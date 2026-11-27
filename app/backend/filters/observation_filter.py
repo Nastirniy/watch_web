@@ -74,7 +74,8 @@ _SINGLES = {"user_id": "user_ids", "post_id": "post_ids", "signal_type_id": "sig
 
 def fold_singles(params: ObservationCriteria) -> ObservationCriteria:
     """Each single becomes its plural as a one-element list (status_in becomes statuses), singles cleared. The one
-    place folding happens. A single and its plural never arrive together (the plural wins here)."""
+    place folding happens. A single and its plural never arrive together (the plural wins here). For a plural
+    None is no filter and an empty list matches nothing; status_in=[] alone is None."""
     changes = {}
     for single, plural in _SINGLES.items():
         value = getattr(params, single)
@@ -85,13 +86,13 @@ def fold_singles(params: ObservationCriteria) -> ObservationCriteria:
     statuses = params.statuses
     if params.status_in is not None:
         changes["status_in"] = None
-        if statuses is None:
+        if statuses is None and params.status_in:   # status_in=[] alone was no filter and stays so
             statuses = list(params.status_in)
     if params.status is not None:
         changes["status"] = None
         if statuses is None:
             statuses = [params.status]
-        elif params.status_in is not None:   # both singles given: they meant "and", the intersection
+        else:   # status and status_in both given: they meant "and", the intersection (empty: matches nothing)
             statuses = [status for status in statuses if status == params.status]
     if statuses is not params.statuses:
         changes["statuses"] = statuses
@@ -146,7 +147,7 @@ class ObservationFilterService(SimpleFilterEngine):
             conditions.append(Observation.post_id.in_(params.post_ids))
         if params.signal_type_ids:
             conditions.append(Observation.signal_type_id.in_(params.signal_type_ids))
-        if params.statuses:
+        if params.statuses is not None:   # None: no filter, an empty list: matches nothing
             conditions.append(Observation.status.in_([stored_value(status) for status in params.statuses]))
         if params.confidence_level:
             conditions.append(Observation.confidence_level == stored_value(params.confidence_level))

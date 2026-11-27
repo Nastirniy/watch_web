@@ -6,6 +6,8 @@ import pytest
 from sqlmodel import select
 
 from app.backend.enums.general import ObservationReportType, ObservationStatus, TagMatch
+from app.backend.api.v1 import V1
+from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_filter import (
     ObservationCriteria, ObservationFilterService, ObservationMatch, fold_singles,
 )
@@ -96,3 +98,40 @@ def test_fold_singles_turns_singles_into_one_element_lists():
     plural = fold_singles(ObservationCriteria(user_ids=[7, 8]))
     assert plural.user_ids == [7, 8]
     assert isinstance(plural, ObservationCriteria) and isinstance(plural, ObservationMatch)
+
+
+def test_fold_singles_status_with_status_in():
+    disjoint = fold_singles(ObservationCriteria(status=ObservationStatus.ACTIVE, status_in=[ObservationStatus.CONFIRMED]))
+    assert disjoint.statuses == [] and disjoint.status is None and disjoint.status_in is None
+    overlap = fold_singles(ObservationCriteria(
+        status=ObservationStatus.ACTIVE, status_in=[ObservationStatus.ACTIVE, ObservationStatus.CONFIRMED]))
+    assert overlap.statuses == [ObservationStatus.ACTIVE]
+    empty_in = fold_singles(ObservationCriteria(status=ObservationStatus.ACTIVE, status_in=[]))
+    assert empty_in.statuses == [ObservationStatus.ACTIVE], "status_in=[] never filtered, status does"
+    assert fold_singles(ObservationCriteria(status_in=[])).statuses is None, "status_in=[] alone is no filter"
+
+
+@pytest.mark.asyncio
+async def test_list_endpoint_status_with_disjoint_status_in_matches_nothing(client, db, headers):
+    s = await scene(db)
+    url = V1.path(ObservationRoutes.LIST_ALL)
+    both = await client.get(url, params={"status": "active", "status_in": ["confirmed"]}, headers=headers(s["alice"]))
+    assert both.status_code == 200 and both.json() == []
+    only = await client.get(url, params={"status": "confirmed"}, headers=headers(s["alice"]))
+    assert {o["id"] for o in only.json()} == {s["ids"][1], s["ids"][2]}
+
+
+@pytest.mark.asyncio
+async def test_status_with_disjoint_status_in_matches_nothing(db):
+    s = await scene(db)
+
+    async def ids(**fields):
+        query = ObservationFilterService.apply_filters_for_count(
+            select(Observation.id), ObservationCriteria(**fields), unit_condition=None)
+        return set((await db.exec(query)).all())
+
+    confirmed = {s["ids"][1], s["ids"][2]}
+    assert await ids(status=ObservationStatus.ACTIVE, status_in=[ObservationStatus.CONFIRMED]) == set()
+    assert await ids(status=ObservationStatus.CONFIRMED, status_in=[]) == confirmed
+    assert await ids(status_in=[]) == set(s["ids"])
+    assert await ids(status=ObservationStatus.CONFIRMED, status_in=[ObservationStatus.CONFIRMED]) == confirmed

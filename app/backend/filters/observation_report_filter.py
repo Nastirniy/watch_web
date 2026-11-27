@@ -5,7 +5,7 @@ observation (ObservationFrequencyFilter.rows_query), so archive flags and the
 post scope always apply. No pagination - fetches all matching rows for export.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable, List, Optional
 
 from sqlalchemy.orm import contains_eager
@@ -54,6 +54,8 @@ class ObservationReportFilter:
         whose archived bands and observations are included (None: every post); unit_condition: corps_ids /
         brigade_ids with placement (services/units.py observation_units_any)."""
         params = as_criteria(ObservationReportCriteria, params)
+        if params.statuses == []:   # a body with statuses: [] never filtered; keep it so
+            params = replace(params, statuses=None)
         query = ObservationFrequencyFilter.rows_query(
             access_post_ids, include_deleted=params.include_deleted, archived_post_ids=archived_post_ids,
         )
