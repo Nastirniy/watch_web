@@ -227,7 +227,9 @@ class ObservationReportParams(BaseModel):
     )
 
     # --- Status filter ---
-    statuses: Optional[List[ObservationStatus]] = Field(default=None, description="Filter by statuses")
+    statuses: Optional[List[ObservationStatus]] = Field(
+        default=None, min_length=1,
+        description="Include only observations in any of these statuses; an empty list answers 422 too_short")
 
     # --- Confidence level filter ---
     confidence_level: Optional[ConfidenceLevel] = Field(default=None, description="Filter by confidence level")

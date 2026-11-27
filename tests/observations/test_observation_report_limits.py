@@ -198,6 +198,26 @@ async def test_coverage_one_post_of_a_corps(client, db, headers):
     assert "Корпус Секрет" not in block[0][1]
 
 
+async def test_coverage_names_the_corps_of_a_post_directly_under_it(client, db, headers):
+    corps = await make_group(db, name="Корпус 1", kind="corps")
+    post = await make_post(db, group_id=corps.id)
+    user = await _reader(db, Node.post(post.id))
+    block = await _filter_block(client, headers(user))
+    assert block[0] == ("Охоплення:", "пости в межах ваших прав: 1, з підрозділів: Корпус 1")
+
+
+async def test_coverage_marks_an_archived_brigade_with_live_posts(client, db, headers):
+    corps = await make_group(db, name="Корпус 1", kind="corps")
+    brigade = await make_group(db, name="Бригада 2", parent_id=corps.id, kind="brigade")
+    await make_post(db, group_id=brigade.id)
+    brigade.is_deleted = True
+    db.add(brigade)
+    await db.commit()
+    user = await _reader(db, Node.group(corps.id))
+    block = await _filter_block(client, headers(user))
+    assert block[0] == ("Охоплення:", "пости в межах ваших прав: 1, з підрозділів: Бригада 2 (архівовано)")
+
+
 async def test_coverage_counts_no_archived_posts(client, db, headers):
     brigade = await make_group(db, name="Бригада 2", kind="brigade")
     await make_post(db, group_id=brigade.id)

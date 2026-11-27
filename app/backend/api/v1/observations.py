@@ -24,9 +24,8 @@ from app.backend.enums.media_types import ContentType, Disposition
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_write_conflict
-from app.backend.services.scope_groups import UNIT_KINDS
-from app.backend.services.units import (coverage_units, current_units_of_group, observation_unit_labels,
-                                        observation_unit_rows, observation_units_any,
+from app.backend.services.units import (asked_unit_ids, coverage_units, current_units_of_group,
+                                        observation_unit_labels, observation_unit_rows, observation_units_any,
                                         unit_labels, visible_unit_ids)
 from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.audit import AuditEvent
@@ -140,8 +139,7 @@ async def list_observations(
     archived = AccessControlService.archived_scope(auth, filters, Permissions.OBSERVATION_ARCHIVE)
     params = ObservationFilterService.criteria(filters)
     filtered_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, params.post_ids)
-    units = observation_units_any(auth.tree, {kind: getattr(params, f"{kind.value}_ids") for kind in UNIT_KINDS},
-                                  params.placement)
+    units = observation_units_any(auth.tree, asked_unit_ids(params), params.placement)
 
     # Build base query and apply filters
     query = select(Observation).options(*OBSERVATION_LOAD_OPTIONS)
@@ -493,7 +491,7 @@ async def generate_observation_report(
         AccessControlService.check_post(auth, Permissions.OBSERVATION_VIEW, post_id)
         AccessControlService.check_post(auth, Permissions.EXPORT_CREATE, post_id)
     scope = AccessControlService.scope_for_all(auth, Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
-    asked_units = {kind: getattr(params, f"{kind.value}_ids") for kind in UNIT_KINDS}
+    asked_units = asked_unit_ids(params)
     query = ObservationReportFilter.build_query(
         params, scope, archived_post_ids=archived,
         unit_condition=observation_units_any(auth.tree, asked_units, params.placement),
@@ -535,8 +533,11 @@ async def generate_observation_report(
 
     # The audit row: the read of the report ended its transaction first (start_write), the file is made already
     post_ids = sorted({band.observation.post_id for band in frequencies})
-    if post_ids:
-        audit_scope = auth.tree.lowest_common_node(post_ids)
+    # The row's filters name the requested posts: its scope holds them as well as the posts of the result, so an
+    # audit reader of that node never sees the id of a post outside it
+    named_posts = set(post_ids) | set(params.post_ids or ())
+    if named_posts:
+        audit_scope = auth.tree.lowest_common_node(named_posts)
     else:
         audit_scope = ROOT if scope is None else auth.tree.lowest_common_node(scope)
     filters = params.model_dump(mode="json", exclude_unset=True)

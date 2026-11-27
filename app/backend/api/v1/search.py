@@ -24,8 +24,8 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.media import MediaFile
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.services.audit import create_audit_log
-from app.backend.services.units import membership_nodes, observation_units_any, observation_units_filter, unit_filter_of
-from app.backend.services.scope_groups import UNIT_KINDS
+from app.backend.services.units import (asked_unit_ids, membership_nodes, observation_units_any,
+                                        observation_units_filter, unit_filter_of)
 from app.backend.utils.row_locks import start_write
 
 # Filter params
@@ -116,8 +116,7 @@ async def search_observations(
     criteria = ObservationFilterService.criteria(params)
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, criteria.post_ids)
     query = select(Observation)
-    units = observation_units_any(auth.tree, {kind: getattr(criteria, f"{kind.value}_ids") for kind in UNIT_KINDS},
-                                  criteria.placement)
+    units = observation_units_any(auth.tree, asked_unit_ids(criteria), criteria.placement)
     query = ObservationFilterService.apply_filters(query, criteria, access_post_ids, archived_post_ids=archived,
                                                    unit_condition=units)
     result = await session.exec(query)

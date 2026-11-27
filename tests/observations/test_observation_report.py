@@ -209,6 +209,15 @@ async def test_last_n_days_with_observed_bounds_is_422(client, db, headers):
     assert item["code"] == "date_filters_conflict" and item["pointer"] == "#/last_n_days", item
 
 
+async def test_empty_statuses_is_422(client, db, headers):
+    """statuses: [] would match nothing (observation_conditions); the report refuses it instead of a silent no-filter"""
+    admin = await make_admin(db)
+    response = await client.post(REPORT, json={"report_type": "all_fields", "statuses": []}, headers=headers(admin))
+    item = _error_item(response)
+    assert item["code"] == "too_short" and item["pointer"] == "#/statuses", item
+    assert item["min_length"] == 1, item
+
+
 async def test_last_n_days_narrows(client, db, headers):
     admin, (recent, old) = await _observations(db, [("rc", "100", "110")], [("rc", "200", "210")])
     await _set(db, old, observed_at=datetime.now(timezone.utc) - timedelta(days=30))

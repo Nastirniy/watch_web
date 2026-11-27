@@ -499,6 +499,35 @@ async def test_export_includes_archived_rows_only_where_observation_archive_is_h
     assert {"archived at A", "live at B"} <= texts and "archived at B" not in texts
 
 
+async def test_band_rows_all_matches_archived_bands_only_where_observation_archive_is_held(
+        client, db, headers, with_grants):
+    """band_rows all with include_deleted: an archived band qualifies its observation and is a row only at the posts
+    where observation.archive is in effect (the archived_post_ids branch of observation_has_shown_band)"""
+    a, b = await make_post(db), await make_post(db)
+    ids = await make_dictionary(db)
+    owner = await make_admin(db)
+    for post, comment in ((a, "bands at A"), (b, "bands at B")):
+        observation = await _observation(db, owner, post, ids["signal_type_id"], comment=comment)
+        db.add(ObservationFrequency(observation_id=observation.id, kind="rc", frequency_min=800,
+                                    frequency_max=900, frequency_center=850, is_deleted=True))
+    await db.commit()
+    perms = [P.OBSERVATION_VIEW, P.EXPORT_CREATE]
+    exporter = await make_user(db, perms=[ADMIN_TRUE, *perms, P.OBSERVATION_ARCHIVE], post_id=a.id,
+                               extra_access={b.id: True})
+    await with_grants(exporter, grant(Node.post(a.id), *perms, P.OBSERVATION_ARCHIVE), grant(Node.post(b.id), *perms))
+
+    body = {**ALL_FIELDS, "include_deleted": True, "band_rows": "all", "frequency_center_from": "800"}
+    response = await client.post(REPORT, json=body, headers=headers(exporter))
+    assert response.status_code == 200, response.text
+    sheet = openpyxl.load_workbook(io.BytesIO(response.content)).active
+    rows = [row for row in sheet.iter_rows(values_only=True) if row[0] is not None]
+    header = next(row for row in rows if "Коментар" in row)
+    comment, center = header.index("Коментар"), header.index("Частота центр (МГц)")
+    shown = sorted((row[comment], float(row[center])) for row in rows[rows.index(header) + 1:])
+    assert shown == [("bands at A", 150.0), ("bands at A", 850.0)], \
+        "the archived band at A qualifies and both bands are rows; the archived band at B neither"
+
+
 async def test_media_monitor_route(client, db, headers):
     post = await make_post(db)
     viewer = await make_user(db, perms=[P.MEDIA_VIEW], post_id=post.id)

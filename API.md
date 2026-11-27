@@ -173,7 +173,10 @@ an observation's `comment`, and a guide's `title` and `description`.
   under `all`). The list matches active bands only, with or without `include_deleted`: an observation found in the
   report through an archived band may be missing from the list.
 - The filter block of the file names every filter given (Ukrainian copy); `Смуги:` says which bands are shown,
-  only when a band condition beyond the report type's kind is given.
+  only when a band condition beyond the report type's kind is given. Its first line, `Охоплення:`, is every post of
+  the system or the number of posts the caller's rights cover with their units; that count leaves out archived
+  posts, also under `include_deleted`.
+- `statuses: []` answers 422 (item code `too_short` on `#/statuses`): leave the field out for every status.
 
 ### Authentication (401)
 
@@ -437,11 +440,12 @@ mover's own rights only.
   only to observations that still have none, and existing rows never change.
 - Unit names on posts and observations are shown to anyone who sees the post or observation, without
   `scope_group.view`; user records show the home post's name and code and its units the same way.
-- Observations and media (lists and search) filter by `corps_id` / `brigade_id` with `placement`: `recorded` (the
+- Observations (lists, search and the report) filter by `corps_ids` / `brigade_ids` (any of the values), media
+  lists by `corps_id` / `brigade_id`, with `placement`: `recorded` (the
   default: where the post was when the observation was created) or `current` (where the post is now; posts archived
   since are left out). `placement` only chooses which unit an observation belongs to; both read today's data, and the
   period is always its own filter (`observed_at_*`, `created_at_*`). Example: a post moved from brigade 10 to
-  brigade 20 in June; for March, `brigade_id=10` finds its March observations with `recorded` and not with
+  brigade 20 in June; for March, `brigade_ids=10` finds its March observations with `recorded` and not with
   `current`. Access still follows today's tree: a caller with a role at brigade 10 only does not see that post any
   more, whatever the placement.
 - `POST /observations/report`: `corps_ids`, `brigade_ids`, `placement`; the `all_fields` report has the columns
@@ -886,6 +890,8 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   | `report_type` | `observation_report.export` | `rc_freq_part`, `video_freq_part`, `all_fields` |
   | `coverage` | `observation_report.export` | `all` (the caller's scope covers every post), `limited` |
 
+- Report exports (`observation_report.export`) are the category `exports`, switchable like every category but
+  `audit`.
 - Device fields: `ip_address`, `user_agent`, `session_id` and `request_url` identify a device and are null without
   `audit.view` (the `session_id` filter then matches nothing). The param `ended_session_id` of `session.end` is not
   one of them: it is the id of the session that was ended, which holders of `user.view` already see in the

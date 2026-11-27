@@ -6,10 +6,11 @@ from decimal import Decimal
 import pytest
 from sqlmodel import select
 
-from app.backend.enums.general import FrequencyKind, ObservationReportType, ObservationStatus, TagMatch
+from app.backend.enums.general import BandRows, FrequencyKind, ObservationReportType, ObservationStatus, TagMatch
 from app.backend.filters.observation_filter import (
     ObservationCriteria, ObservationFilterService, ObservationMatch,
 )
+from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Observation
 from tests.helpers import make_dictionary, make_observation, make_post, make_user
@@ -69,15 +70,18 @@ COMBO_NAMES = ["status_and_all_tags", "status_and_any_tags", "duration_and_creat
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("band_rows", list(BandRows))
 @pytest.mark.parametrize("name", COMBO_NAMES)
-async def test_list_and_report_select_the_same_observations(db, name):
+async def test_list_and_report_select_the_same_observations(db, name, band_rows):
+    """band_rows changes the rows of an observation, never which observations the report selects"""
     s = await scene(db)
     fields = combos(s)[name]
     listed_query = ObservationFilterService.apply_filters_for_count(
         select(Observation.id), ObservationCriteria(**fields), unit_condition=None)
     listed = {row for row in (await db.exec(listed_query)).all()}
     report_query = ObservationReportFilter.build_query(
-        ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS, **fields), unit_condition=None)
+        ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS, band_rows=band_rows, **fields),
+        unit_condition=None)
     reported = {band.observation_id for band in (await db.exec(report_query)).all()}
     assert listed == reported
     assert listed, "the combination selects something, so the comparison means something"
@@ -103,3 +107,13 @@ async def test_empty_statuses_matches_nothing(db):
     assert await ids(statuses=[]) == set(), "an empty list matches nothing"
     assert await ids(statuses=None) == set(s["ids"]), "None is no filter"
     assert await ids(statuses=[ObservationStatus.CONFIRMED]) == {s["ids"][1], s["ids"][2]}
+
+
+def test_shown_band_subquery_without_include_deleted_has_only_the_band_rule():
+    """rows_query already requires a live observation: without include_deleted the band subquery of band_rows all
+    carries only the band's own archive flag; with include_deleted the full rule (the archived posts included)"""
+    plain = str(ObservationFrequencyFilter.observation_has_shown_band([]))
+    assert "band.is_deleted" in plain and "observations.is_deleted" not in plain, plain
+    archived = str(ObservationFrequencyFilter.observation_has_shown_band([], include_deleted=True,
+                                                                         archived_post_ids=[1]))
+    assert "observations.is_deleted" in archived and "observations.post_id" in archived, archived

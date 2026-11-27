@@ -7,14 +7,15 @@ import openpyxl
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.api.v1 import observations as observations_routes
+from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.audit import SWITCHABLE, AuditCategory, AuditEvent
-from app.backend.enums.general import BuiltinRole, UserType
+from app.backend.enums.general import BuiltinRole, Permissions, UserType
 from app.backend.enums.routes import AuditRoutes, ObservationRoutes
 from app.backend.models.audit import AuditLog
 from tests.helpers import (
-    assign, builtin_role, make_admin, make_dictionary, make_group, make_observation, make_post, make_user)
+    assign, builtin_role, make_admin, make_dictionary, make_group, make_observation, make_post, make_role, make_user)
 
 REPORT = V1.path(ObservationRoutes.REPORT)
 ENTRIES = V1.path(AuditRoutes.ROOT)
@@ -91,6 +92,65 @@ async def test_limited_caller_coverage(client, db, headers):
     [row] = await _rows(db)
     assert row.params["coverage"] == "limited"
     assert row.scope_key == Node.post(post_a1.id).key
+
+
+async def test_export_scope_covers_the_requested_posts(client, db, headers):
+    """A2: the filters of the row name every requested post, so the row is scoped to a node holding them all, not
+    only the posts the result came from (an audit reader at a1 must not see the id of b)"""
+    corps, _, _, post_a1, _, post_b = await _units(db)
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    await make_observation(db, admin, post_a1, ids["signal_type_id"])
+    response = await client.post(REPORT, json={"report_type": "all_fields", "post_ids": [post_a1.id, post_b.id]},
+                                 headers=headers(admin))
+    assert response.status_code == 200, response.text
+    [row] = await _rows(db)
+    assert row.new_values["post_ids"] == [post_a1.id]
+    assert row.scope_key == Node.group(corps.id).key
+
+
+async def test_zero_row_export_of_a_limited_caller_is_scoped_to_its_coverage(client, db, headers):
+    _, brigade_a, _, _, _, _ = await _units(db)
+    limited = await _administrator_at(db, Node.group(brigade_a.id))
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=headers(limited))
+    assert response.status_code == 200, response.text
+    [row] = await _rows(db)
+    assert row.params["row_count"] == 0 and row.params["coverage"] == "limited"
+    assert row.scope_key == Node.group(brigade_a.id).key, "the lowest node holding every post of the scope"
+
+
+async def test_export_with_an_empty_scope(client, db, headers):
+    """observation.view at one brigade, export.create at another: no post has both; 0 rows, the row at the root"""
+    _, brigade_a, brigade_b, post_a1, _, _ = await _units(db)
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    await make_observation(db, admin, post_a1, ids["signal_type_id"])
+    user = await make_user(db)
+    await assign(db, user, await make_role(db, [Permissions.OBSERVATION_VIEW]), Node.group(brigade_a.id))
+    await assign(db, user, await make_role(db, [Permissions.EXPORT_CREATE]), Node.group(brigade_b.id))
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=headers(user))
+    assert response.status_code == 200, response.text
+    texts = {cell.value for row in openpyxl.load_workbook(io.BytesIO(response.content)).active.iter_rows()
+             for cell in row}
+    assert "пости в межах ваших прав: 0" in texts, "no unit list without a post"
+    [row] = await _rows(db)
+    assert row.params["row_count"] == 0 and row.params["coverage"] == "limited"
+    assert row.scope_key == ROOT.key
+
+
+async def test_failed_audit_row_sends_no_file(client, db, headers, monkeypatch):
+    async def fails(*args, **kwargs):
+        raise RuntimeError("audit insert failed")
+    monkeypatch.setattr(observations_routes, "create_audit_log", fails)
+    admin = await make_admin(db)
+    post = await make_post(db)
+    ids = await make_dictionary(db)
+    await make_observation(db, admin, post, ids["signal_type_id"])
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=headers(admin))
+    assert response.status_code == 500, response.status_code
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["code"] == "internal_error"
+    assert await _rows(db) == []
 
 
 async def test_no_audit_row_when_refused(client, db, headers, monkeypatch):

@@ -30,12 +30,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - `comment_contains` (report body, `GET /observations/list-all`, `GET /search/observations`) follows the free-text
   rule: a control character answers 422 `text_control_character`, a script pattern `text_script_pattern` (the
   report printed the text in its filter block, where a control character answered 500).
+- `POST /observations/report`: `statuses: []` answers 422 `validation_error` (item code `too_short`, `min_length` 1,
+  on `#/statuses`); it was taken as no status filter, while an empty status list matches nothing in the list's
+  condition builder. Leave the field out for every status.
 
 ### Notes
 
-- Unchanged and now documented (API.md "Observation report filters"): with `include_deleted` the report matches its band
-  filters against archived bands as well (at the posts where `observation.archive` is in effect); the list matches
-  active bands only.
+- Unchanged and now documented (API.md "Observation report filters"): with `include_deleted` the report matches
+  its band filters against archived bands as well (at the posts where `observation.archive` is in effect); the list
+  matches active bands only.
 
 ## Plural filters on the observation list and search
 
@@ -62,8 +65,13 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - Audit: observation report exports (category `exports`, switchable): `POST /observations/report` writes one
   `observation_report.export` row per file (params `report_type`, `row_count`, `observation_count`,
   `result_post_count`, `coverage`, `file_sha256`; `new_values` hold the filters and `post_ids`), scoped to the
-  lowest unit that holds every post of the rows. The file shows the request id in a meta row (after the generation date) and carries
-  it in the workbook identifier, the same id as the audit row's `request_id`. API.md "Audit log".
+  lowest node (a group, a post or the root) that holds every post of the rows and every requested `post_ids`
+  entry; with neither, the lowest node holding the caller's report scope. The file shows the request id in a meta
+  row (after the generation date) and carries it in the workbook identifier, the same id as the audit row's
+  `request_id`. API.md "Audit log".
+- The report's filter block states its coverage first: "Охоплення:" (every post of the system, or the number of
+  posts in the caller's rights, archived posts left out, with their lowest units), then "Додаткові фільтри:" when
+  no other filter is given; the line "Фільтри: Всі записи" is gone.
 
 ## Release images and schema compatibility
 

@@ -66,6 +66,21 @@ async def test_corps_ids_any_of(client, db, headers, search):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
+async def test_brigade_ids_any_of(client, db, headers, search):
+    admin = await make_admin(db)
+    h = headers(admin)
+    ids = await make_dictionary(db)
+    corps = await make_group(db, kind="corps")
+    brigade_a, brigade_b, brigade_c = [await make_group(db, parent_id=corps.id, kind="brigade") for _ in range(3)]
+    made = {}
+    for brigade in (brigade_a, brigade_b, brigade_c):
+        made[brigade.id] = await _create(client, h, (await make_post(db, group_id=brigade.id)).id, ids["signal_type_id"])
+    response = await client.get(_url(search), params={"brigade_ids": [brigade_a.id, brigade_b.id]}, headers=h)
+    assert _ids(response, search) == {made[brigade_a.id], made[brigade_b.id]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
 async def test_user_ids_and_signal_type_ids_any_of(client, db, headers, search):
     admin = await make_admin(db)
     post = await make_post(db)

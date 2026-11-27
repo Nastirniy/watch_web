@@ -232,6 +232,12 @@ def observation_units_filter(tree: ScopeTree, params) -> Optional[ColumnElement]
     return and_(*conditions) if conditions else None
 
 
+def asked_unit_ids(params) -> Dict[ScopeGroupKind, Optional[List[int]]]:
+    """The <kind>_ids fields of a query model or a report body (corps_ids, brigade_ids: one per UNIT_KINDS), the
+    argument of observation_units_any and visible_unit_ids"""
+    return {kind: getattr(params, f"{kind.value}_ids", None) for kind in UNIT_KINDS}
+
+
 def observation_units_any(tree: ScopeTree, unit_ids: Mapping[ScopeGroupKind, Optional[Iterable[int]]],
                           placement: UnitPlacement) -> Optional[ColumnElement]:
     """Observations of any of the units of a kind (corps_ids: one of these corps), every kind given holding (and

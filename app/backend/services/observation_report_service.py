@@ -34,7 +34,7 @@ from app.backend.models.observation import ObservationFrequency
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
 from app.backend.services.scope_groups import UNIT_KINDS
-from app.backend.services.units import UnitLabel
+from app.backend.services.units import UnitLabel, asked_unit_ids
 
 _KYIV_TZ = ZoneInfo("Europe/Kyiv")
 
@@ -226,7 +226,7 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
         rows.append(("ID користувачів:", ", ".join(str(i) for i in params.user_ids)))
     if params.post_ids:
         rows.append(("ID постів:", ", ".join(str(i) for i in params.post_ids)))
-    asked = {kind: getattr(params, f"{kind.value}_ids", None) for kind in UNIT_KINDS}
+    asked = asked_unit_ids(params)
     for kind, ids in asked.items():
         if ids:
             rows.append((_UNIT_FILTER_LABELS[kind], ", ".join(_unit_filter_label(i, units) for i in ids)))

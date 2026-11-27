@@ -53209,14 +53209,15 @@
                 "items": {
                   "$ref": "#/components/schemas/ObservationStatus"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "Statuses",
-            "description": "Filter by statuses"
+            "description": "Include only observations in any of these statuses; an empty list answers 422 too_short"
           },
           "confidence_level": {
             "anyOf": [

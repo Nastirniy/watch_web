@@ -83,8 +83,8 @@ class ObservationFrequencyFilter:
 
     @staticmethod
     def _shown(include_deleted: bool, archived_post_ids: Optional[Iterable[int]]) -> Optional[ColumnElement]:
-        """The archive rule of a band and its observation (None: every band); one rule for rows_query and
-        observation_has_shown_band"""
+        """The archive rule of a band and its observation (None: every band); one rule for rows_query and, with
+        include_deleted, observation_has_shown_band"""
         live = and_(ObservationFrequency.is_deleted == False, Observation.is_deleted == False)
         if not include_deleted:
             return live
@@ -102,8 +102,12 @@ class ObservationFrequencyFilter:
         """Condition on Observation for a query that joins it (rows_query): one band the observation may show, by
         the archive rule of rows_query, meets every condition. One correlated subquery, so the conditions hold for
         the same band; the band conditions are moved onto an alias of observation_frequencies (the outer query
-        selects that table too), correlated to the outer observation only."""
-        shown = ObservationFrequencyFilter._shown(include_deleted, archived_post_ids)
+        selects that table too), correlated to the outer observation only. Without include_deleted rows_query already
+        requires a live observation, so the subquery carries the band's own flag only."""
+        if include_deleted:
+            shown = ObservationFrequencyFilter._shown(include_deleted, archived_post_ids)
+        else:
+            shown = ObservationFrequency.is_deleted == False
         if shown is not None:
             conditions = [*conditions, shown]
         band = ObservationFrequency.__table__.alias("band")

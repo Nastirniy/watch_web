@@ -12,7 +12,7 @@ bands it may show include archived ones (rows_query), so archived bands match to
 the observation list matches active bands only.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Iterable, List, Optional
 
 from sqlalchemy.orm import contains_eager
@@ -77,8 +77,6 @@ class ObservationReportFilter:
         whose archived bands and observations are included (None: every post); unit_condition: corps_ids /
         brigade_ids with placement (services/units.py observation_units_any)."""
         params = as_criteria(ObservationReportCriteria, params)
-        if params.statuses == []:   # a body with statuses: [] never filtered; keep it so
-            params = replace(params, statuses=None)
         if archived_post_ids is not None:   # read twice (the rows and the band subquery of band_rows all)
             archived_post_ids = frozenset(archived_post_ids)
         query = ObservationFrequencyFilter.rows_query(
