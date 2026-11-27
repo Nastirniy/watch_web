@@ -14,6 +14,17 @@ TREE = ScopeTree(
 )
 
 
+def test_lowest_common_node():
+    # East(1) > Kharkiv(2) > posts 7, 8; East > post 12; West(3) > post 9; post 20 under the root
+    assert TREE.lowest_common_node([7, 8]) == Node.group(2)
+    assert TREE.lowest_common_node([7, 12]) == Node.group(1)
+    assert TREE.lowest_common_node([7, 9]) == ROOT
+    assert TREE.lowest_common_node([7, 20]) == ROOT
+    assert TREE.lowest_common_node([7]) == Node.post(7)
+    assert TREE.lowest_common_node([7, 7]) == Node.post(7)
+    assert TREE.lowest_common_node([]) == ROOT
+
+
 def test_group_grant_reaches_descendant_posts():
     assert TREE.posts_under(Node.group(1)) == {7, 8, 12}
     assert TREE.posts_under(Node.group(2)) == {7, 8}

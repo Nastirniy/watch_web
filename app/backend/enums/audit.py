@@ -37,7 +37,8 @@ class AuditCategory(str, Enum):
     STRUCTURE = "structure"            # posts, scope groups, unit history
     DATA = "data"                      # observations, frequencies, media, upload sessions, shares
     DICTIONARIES = "dictionaries"      # categories, signal types, tags, media formats, user guides
-    READS = "reads"                    # searches (later exports, downloads)
+    READS = "reads"                    # searches (later downloads)
+    EXPORTS = "exports"                # data leaving the system: report files
     SYSTEM = "system"                  # poster reconcile, restore reconcile, migrations
     AUDIT = "audit"                    # the audit log's own management; database restore / undo-restore
 
@@ -59,6 +60,7 @@ def event(category: AuditCategory, title: str, **params: Any) -> EventSpec:
 
 _A, _X, _S, _D = AuditCategory.AUTHENTICATION, AuditCategory.ACCESS, AuditCategory.STRUCTURE, AuditCategory.DATA
 _DI, _R, _SY, _AU = (AuditCategory.DICTIONARIES, AuditCategory.READS, AuditCategory.SYSTEM, AuditCategory.AUDIT)
+_E = AuditCategory.EXPORTS
 
 _USER = dict(username=str)
 _ASSIGN = dict(username=str, role_name=str)
@@ -229,6 +231,12 @@ class AuditEvent(Enum):
     SEARCH_TAGS = ("search.tags", event(_R, "Tags searched", **_SEARCH))
     SEARCH_MEDIA = ("search.media", event(_R, "Media searched", **_SEARCH))
     SEARCH_MEDIA_FORMATS = ("search.media_formats", event(_R, "Media formats searched", **_SEARCH))
+
+    # exports: report_type is the ObservationReportType value; coverage is "all" (every post of the data) or "limited"
+    # (the caller's scope is narrower); file_sha256 is the hash of the file, which carries the request id inside
+    OBSERVATION_REPORT_EXPORT = ("observation_report.export", event(
+        _E, "Observation report exported", report_type=str, row_count=int, observation_count=int,
+        result_post_count=int, coverage=str, file_sha256=str))
 
     # system
     MEDIA_POSTERS_RECONCILE = ("media_posters.reconcile", event(

@@ -5,6 +5,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Audit of report exports
+
+### Added
+
+- Audit: observation report exports (category `exports`, switchable): `POST /observations/report` writes one
+  `observation_report.export` row per file (params `report_type`, `row_count`, `observation_count`,
+  `result_post_count`, `coverage`, `file_sha256`; `new_values` hold the filters and `post_ids`), scoped to the
+  lowest unit that holds every post of the rows. The file shows the request id in a meta row (after the generation date) and carries
+  it in the workbook identifier, the same id as the audit row's `request_id`. API.md "Audit log".
+
 ## Release images and schema compatibility
 
 ### Added

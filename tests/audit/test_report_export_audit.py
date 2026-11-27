@@ -1,0 +1,123 @@
+"""Every observation report export writes one audit row (category exports): what was asked, what came out, the hash
+of the file, the unit it covers, and the file carries the request id the row has."""
+import io
+from hashlib import sha256
+
+import openpyxl
+from sqlmodel import select
+
+from app.backend.api.v1 import V1
+from app.backend.auth.scope import Node
+from app.backend.config import settings
+from app.backend.enums.audit import SWITCHABLE, AuditCategory, AuditEvent
+from app.backend.enums.general import BuiltinRole, UserType
+from app.backend.enums.routes import AuditRoutes, ObservationRoutes
+from app.backend.models.audit import AuditLog
+from tests.helpers import (
+    assign, builtin_role, make_admin, make_dictionary, make_group, make_observation, make_post, make_user)
+
+REPORT = V1.path(ObservationRoutes.REPORT)
+ENTRIES = V1.path(AuditRoutes.ROOT)
+
+
+async def _rows(db) -> list:
+    result = await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
+                           .order_by(AuditLog.id).execution_options(populate_existing=True))
+    return result.all()
+
+
+async def _units(db):
+    """corps > brigade A > posts a1, a2; corps > brigade B > post b"""
+    corps = await make_group(db, kind="corps")
+    brigade_a = await make_group(db, parent_id=corps.id, kind="brigade")
+    brigade_b = await make_group(db, parent_id=corps.id, kind="brigade")
+    return (corps, brigade_a, brigade_b,
+            await make_post(db, group_id=brigade_a.id), await make_post(db, group_id=brigade_a.id),
+            await make_post(db, group_id=brigade_b.id))
+
+
+async def _administrator_at(db, node: Node):
+    user = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await assign(db, user, await builtin_role(db, BuiltinRole.ADMINISTRATOR), node)
+    return user
+
+
+async def test_export_writes_one_audit_row(client, db, headers):
+    admin = await make_admin(db)
+    post = await make_post(db)
+    ids = await make_dictionary(db)
+    first = await make_observation(db, admin, post, ids["signal_type_id"], bands=[("rc", "1", "2"), ("video", "3", "4")])
+    second = await make_observation(db, admin, post, ids["signal_type_id"])
+    response = await client.post(REPORT, json={"report_type": "all_fields", "observation_ids": [first.id, second.id]},
+                                 headers=headers(admin))
+    assert response.status_code == 200, response.text
+    [row] = await _rows(db)
+    assert row.params == {"report_type": "all_fields", "row_count": 3, "observation_count": 2,
+                          "result_post_count": 1, "coverage": "all",
+                          "file_sha256": sha256(response.content).hexdigest()}
+    assert row.category == "exports"
+    assert row.request_id == response.headers["X-Request-ID"]
+    assert row.user_id == admin.id
+    assert row.new_values["filters"] == {"report_type": "all_fields", "observation_ids_count": 2}
+    assert row.new_values["post_ids"] == [post.id]
+
+
+async def test_export_scope_is_the_common_unit(client, db, headers):
+    corps, brigade_a, _, post_a1, post_a2, post_b = await _units(db)
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    for post in (post_a1, post_a2, post_b):
+        await make_observation(db, admin, post, ids["signal_type_id"])
+    body = {"report_type": "all_fields"}
+    await client.post(REPORT, json={**body, "post_ids": [post_a1.id, post_a2.id]}, headers=headers(admin))
+    await client.post(REPORT, json={**body, "post_ids": [post_a1.id, post_b.id]}, headers=headers(admin))
+    first, second = await _rows(db)
+    assert (first.scope_key, second.scope_key) == (Node.group(brigade_a.id).key, Node.group(corps.id).key)
+
+    reader = await _administrator_at(db, Node.group(brigade_a.id))
+    response = await client.get(ENTRIES, params={"page_size": 200}, headers=headers(reader))
+    listed = {entry["id"] for entry in response.json()}
+    assert first.id in listed and second.id not in listed
+
+
+async def test_limited_caller_coverage(client, db, headers):
+    _, brigade_a, _, post_a1, _, _ = await _units(db)
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    await make_observation(db, admin, post_a1, ids["signal_type_id"])
+    limited = await _administrator_at(db, Node.group(brigade_a.id))
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=headers(limited))
+    assert response.status_code == 200, response.text
+    [row] = await _rows(db)
+    assert row.params["coverage"] == "limited"
+    assert row.scope_key == Node.post(post_a1.id).key
+
+
+async def test_no_audit_row_when_refused(client, db, headers, monkeypatch):
+    _, brigade_a, _, post_a1, _, post_b = await _units(db)
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    await make_observation(db, admin, post_a1, ids["signal_type_id"])
+    limited = await _administrator_at(db, Node.group(brigade_a.id))
+    denied = await client.post(REPORT, json={"report_type": "all_fields", "post_ids": [post_b.id]},
+                               headers=headers(limited))
+    assert denied.status_code == 403
+    monkeypatch.setattr(settings.reports, "max_rows", 0)
+    too_large = await client.post(REPORT, json={"report_type": "all_fields"}, headers=headers(admin))
+    assert too_large.status_code == 422 and too_large.json()["code"] == "report_too_large"
+    assert await _rows(db) == []
+
+
+async def test_file_carries_export_id(client, db, headers):
+    admin = await make_admin(db)
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=headers(admin))
+    assert response.status_code == 200, response.text
+    request_id = response.headers["X-Request-ID"]
+    book = openpyxl.load_workbook(io.BytesIO(response.content))
+    texts = {cell.value for row in book.active.iter_rows() for cell in row}
+    assert f"Ідентифікатор вивантаження: {request_id}" in texts
+    assert book.properties.identifier == request_id
+
+
+def test_exports_is_switchable():
+    assert AuditCategory.EXPORTS in SWITCHABLE

@@ -12569,7 +12569,7 @@
           "OBSERVATIONS"
         ],
         "summary": "Generate Observation Report",
-        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, corps, brigade (as the placement says; an archived unit is marked), signal type,\nband kind, emitter group, frequency min/max/center, bandwidth,\nobserved time, disappeared time, duration (minutes, one decimal), comment, creation date, tags.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilter combinations supported:\n- By specific observation IDs\n- By date range (observed_at or created_at)\n- By user IDs (one or many)\n- By post IDs (one or many)\n- By signal type IDs\n- By statuses\n- Any combination of the above",
+        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, corps, brigade (as the placement says; an archived unit is marked), signal type,\nband kind, emitter group, frequency min/max/center, bandwidth,\nobserved time, disappeared time, duration (minutes, one decimal), comment, creation date, tags.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilter combinations supported:\n- By specific observation IDs\n- By date range (observed_at or created_at)\n- By user IDs (one or many)\n- By post IDs (one or many)\n- By signal type IDs\n- By statuses\n- Any combination of the above",
         "operationId": "generate_observation_report",
         "requestBody": {
           "content": {
@@ -32170,6 +32170,7 @@
                       "search.tags",
                       "search.media",
                       "search.media_formats",
+                      "observation_report.export",
                       "media_posters.reconcile",
                       "database.reconcile",
                       "legacy.unknown",
@@ -32720,6 +32721,9 @@
                         "$ref": "#/components/schemas/SearchMediaFormatsAuditEntry"
                       },
                       {
+                        "$ref": "#/components/schemas/ObservationReportExportAuditEntry"
+                      },
+                      {
                         "$ref": "#/components/schemas/MediaPostersReconcileAuditEntry"
                       },
                       {
@@ -32826,6 +32830,7 @@
                         "search.tags": "#/components/schemas/SearchTagsAuditEntry",
                         "search.media": "#/components/schemas/SearchMediaAuditEntry",
                         "search.media_formats": "#/components/schemas/SearchMediaFormatsAuditEntry",
+                        "observation_report.export": "#/components/schemas/ObservationReportExportAuditEntry",
                         "media_posters.reconcile": "#/components/schemas/MediaPostersReconcileAuditEntry",
                         "database.reconcile": "#/components/schemas/DatabaseReconcileAuditEntry",
                         "legacy.unknown": "#/components/schemas/LegacyUnknownAuditEntry",
@@ -33352,6 +33357,9 @@
                       "$ref": "#/components/schemas/SearchMediaFormatsAuditEntry"
                     },
                     {
+                      "$ref": "#/components/schemas/ObservationReportExportAuditEntry"
+                    },
+                    {
                       "$ref": "#/components/schemas/MediaPostersReconcileAuditEntry"
                     },
                     {
@@ -33458,6 +33466,7 @@
                       "search.tags": "#/components/schemas/SearchTagsAuditEntry",
                       "search.media": "#/components/schemas/SearchMediaAuditEntry",
                       "search.media_formats": "#/components/schemas/SearchMediaFormatsAuditEntry",
+                      "observation_report.export": "#/components/schemas/ObservationReportExportAuditEntry",
                       "media_posters.reconcile": "#/components/schemas/MediaPostersReconcileAuditEntry",
                       "database.reconcile": "#/components/schemas/DatabaseReconcileAuditEntry",
                       "legacy.unknown": "#/components/schemas/LegacyUnknownAuditEntry",
@@ -36186,6 +36195,7 @@
           "data",
           "dictionaries",
           "reads",
+          "exports",
           "system",
           "audit"
         ],
@@ -36429,6 +36439,7 @@
               "search.tags",
               "search.media",
               "search.media_formats",
+              "observation_report.export",
               "media_posters.reconcile",
               "database.reconcile",
               "legacy.unknown",
@@ -52726,6 +52737,218 @@
             "type": "https://example.org/problems/observation_not_owner"
           }
         ]
+      },
+      "ObservationReportExportAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "observation_report.export",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ObservationReportExportAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "ObservationReportExportAuditEntry",
+        "description": "Observation report exported (event observation_report.export, category exports)"
+      },
+      "ObservationReportExportAuditParams": {
+        "properties": {
+          "report_type": {
+            "type": "string",
+            "title": "Report Type"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "observation_count": {
+            "type": "integer",
+            "title": "Observation Count"
+          },
+          "result_post_count": {
+            "type": "integer",
+            "title": "Result Post Count"
+          },
+          "coverage": {
+            "type": "string",
+            "title": "Coverage"
+          },
+          "file_sha256": {
+            "type": "string",
+            "title": "File Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_type",
+          "row_count",
+          "observation_count",
+          "result_post_count",
+          "coverage",
+          "file_sha256"
+        ],
+        "title": "ObservationReportExportAuditParams",
+        "description": "Params of observation_report.export (Observation report exported)"
       },
       "ObservationReportParams": {
         "properties": {

@@ -18,7 +18,7 @@ post the maps do not know is a live node directly under the root.
 """
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Dict, FrozenSet, List, Literal, Mapping, Optional, Tuple
+from typing import Dict, FrozenSet, Iterable, List, Literal, Mapping, Optional, Tuple
 
 NodeKind = Literal["root", "group", "post"]
 
@@ -135,6 +135,14 @@ class ScopeTree:
             return (ROOT,)
         groups = tuple(Node.group(group_id) for group_id in self._groups_above(node))
         return (node, *groups, ROOT)
+
+    def lowest_common_node(self, post_ids: Iterable[int]) -> Node:
+        """The deepest node that holds every post: the post itself for one, ROOT for none or when no group is shared"""
+        common: Optional[Tuple[Node, ...]] = None
+        for post_id in set(post_ids):
+            chain = self.ancestors(Node.post(post_id))
+            common = chain if common is None else tuple(node for node in common if node in chain)
+        return common[0] if common else ROOT
 
     def contains(self, outer: Node, inner: Node) -> bool:
         """inner is outer or lies below it"""

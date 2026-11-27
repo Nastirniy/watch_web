@@ -1,3 +1,4 @@
+import hashlib
 from typing import List, Optional, Annotated
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Request, Query
@@ -11,7 +12,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
 from app.backend.database import get_session
-from app.backend.utils.row_locks import lock_first
+from app.backend.utils.row_locks import lock_first, start_write
+from app.backend.utils.logging_config import request_id_context
 from app.backend.models.observation import Observation, ObservationFrequency, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.auth.context import AuthContext
@@ -25,7 +27,7 @@ from app.backend.api.shared.helpers.db_errors import is_write_conflict
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import (current_units_of_group, observation_unit_labels, observation_unit_rows,
                                         observation_units_any, observation_units_filter, unit_labels, visible_unit_ids)
-from app.backend.auth.scope import Node
+from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
 from app.backend.enums.events import ObservationChange
@@ -452,12 +454,14 @@ async def get_report_types(
     },
 )
 async def generate_observation_report(
+        request: Request,
         params: ObservationReportParams,
         session: AsyncSession = Depends(get_session),
         auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE]))
 ):
     """
     Generate an Excel (.xlsx) report for observations (observation.view and export.create).
+    Every export writes one audit row (category exports) and the file carries the request id it is written under.
 
     The report header contains the filter criteria used (in Ukrainian).
     One row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);
@@ -515,8 +519,30 @@ async def generate_observation_report(
     if params.tag_ids:
         tag_rows = await session.exec(select(Tag.id, Tag.name).where(Tag.id.in_(params.tag_ids)))
         tag_names = {tag_id: name for tag_id, name in tag_rows.all()}
+    export_id = request_id_context.get()
     excel_bytes = ObservationReportService.generate_excel(frequencies, params, tag_names=tag_names, units=units,
-                                                          unit_filters=unit_filters)
+                                                          unit_filters=unit_filters, export_id=export_id)
+
+    # The audit row: the read of the report ended its transaction first (start_write), the file is made already
+    post_ids = sorted({band.observation.post_id for band in frequencies})
+    if post_ids:
+        audit_scope = auth.tree.lowest_common_node(post_ids)
+    else:
+        audit_scope = ROOT if scope is None else auth.tree.lowest_common_node(scope)
+    filters = params.model_dump(mode="json", exclude_unset=True)
+    if "observation_ids" in filters:
+        filters["observation_ids_count"] = len(filters.pop("observation_ids") or [])
+    await start_write(session)
+    await create_audit_log(
+        session, AuditEvent.OBSERVATION_REPORT_EXPORT,
+        params={"report_type": params.report_type.value, "row_count": len(frequencies),
+                "observation_count": len({band.observation_id for band in frequencies}),
+                "result_post_count": len(post_ids), "coverage": "all" if scope is None else "limited",
+                "file_sha256": hashlib.sha256(excel_bytes).hexdigest()},
+        scope=audit_scope, user_id=auth.user.id, new_values={"filters": filters, "post_ids": post_ids},
+        **client_info(request, auth),
+    )
+    await session.commit()
 
     filename = f"observations_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.xlsx"
     return Response(

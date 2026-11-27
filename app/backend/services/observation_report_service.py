@@ -252,9 +252,12 @@ class ObservationReportService:
         tag_names: Optional[Dict[int, str]] = None,
         units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
         unit_filters: Optional[Dict[int, UnitLabel]] = None,
+        export_id: Optional[str] = None,
     ) -> bytes:
         """units: observation id -> unit kind -> label for the unit columns of all_fields, as the placement says
-        (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids"""
+        (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
+        export_id: the request id, written into the file (a meta row and the workbook identifier) to match the file
+        with its audit row; None (no request) writes neither"""
         params = as_criteria(ObservationReportCriteria, params)
         rtype = params.report_type
         if rtype == ObservationReportType.VIDEO_FREQ_PART:
@@ -320,6 +323,15 @@ class ObservationReportService:
         c.fill = _fill(cls._COLOR_META_BG)
         c.alignment = left
         row += 1
+
+        if export_id is not None:
+            _merge(row)
+            c = ws.cell(row=row, column=1, value=f"Ідентифікатор вивантаження: {export_id}")
+            c.font = _font(bold=True, size=10)
+            c.fill = _fill(cls._COLOR_META_BG)
+            c.alignment = left
+            row += 1
+            wb.properties.identifier = export_id
 
         # --- Record count ---
         _merge(row)

@@ -855,6 +855,8 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   | `node_kind` | `move.*` | `post`, `group` |
   | `cause` | `move.cancelled` | `requested`, `node_archived` |
   | `failure_code` | `move.failed` | a problem code (the codes of the move routes): show it as such an error |
+  | `report_type` | `observation_report.export` | `rc_freq_part`, `video_freq_part`, `all_fields` |
+  | `coverage` | `observation_report.export` | `all` (the caller's scope covers every post), `limited` |
 
 - Device fields: `ip_address`, `user_agent`, `session_id` and `request_url` identify a device and are null without
   `audit.view` (the `session_id` filter then matches nothing). The param `ended_session_id` of `session.end` is not
