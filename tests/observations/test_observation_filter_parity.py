@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from sqlmodel import select
 
-from app.backend.enums.general import ObservationReportType, ObservationStatus, TagMatch
+from app.backend.enums.general import FrequencyKind, ObservationReportType, ObservationStatus, TagMatch
 from app.backend.filters.observation_filter import (
     ObservationCriteria, ObservationFilterService, ObservationMatch, fold_singles,
 )
@@ -56,13 +56,15 @@ def combos(s):
         "duration_and_created": dict(duration_from=100, duration_to=1000, created_at_from=day(4), created_at_to=day(10)),
         "user_and_signal_type": dict(user_ids=[s["bob"].id], signal_type_ids=[s["signal"][1]]),
         "center_range_without_kind": dict(frequency_center_from=Decimal("100"), frequency_center_to=Decimal("200")),
+        "center_range_and_kind": dict(frequency_center_from=Decimal("100"), frequency_center_to=Decimal("1000"),
+                                      frequency_kind=FrequencyKind.VIDEO),
         "observed_range": dict(observed_at_from=day(5), observed_at_to=day(9)),
         "post": dict(post_ids=[s["post"].id]),
     }
 
 
 COMBO_NAMES = ["status_and_all_tags", "status_and_any_tags", "duration_and_created", "user_and_signal_type",
-               "center_range_without_kind", "observed_range", "post"]
+               "center_range_without_kind", "center_range_and_kind", "observed_range", "post"]
 
 
 @pytest.mark.asyncio

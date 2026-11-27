@@ -11752,6 +11752,82 @@
             "description": "Created before"
           },
           {
+            "name": "updated_at_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last changed at or after (ISO datetime)",
+              "title": "Updated At From"
+            },
+            "description": "Last changed at or after (ISO datetime)"
+          },
+          {
+            "name": "updated_at_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last changed at or before (ISO datetime)",
+              "title": "Updated At To"
+            },
+            "description": "Last changed at or before (ISO datetime)"
+          },
+          {
+            "name": "disappeared_at_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Disappeared at or after (ISO datetime); observations that have not disappeared are left out",
+              "title": "Disappeared At From"
+            },
+            "description": "Disappeared at or after (ISO datetime); observations that have not disappeared are left out"
+          },
+          {
+            "name": "disappeared_at_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Disappeared at or before (ISO datetime); observations that have not disappeared are left out",
+              "title": "Disappeared At To"
+            },
+            "description": "Disappeared at or before (ISO datetime); observations that have not disappeared are left out"
+          },
+          {
             "name": "is_disappeared",
             "in": "query",
             "required": false,
@@ -12709,7 +12785,7 @@
           "OBSERVATIONS"
         ],
         "summary": "Generate Observation Report",
-        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, corps, brigade (as the placement says; an archived unit is marked), signal type,\nband kind, emitter group, frequency min/max/center, bandwidth,\nobserved time, disappeared time, duration (minutes, one decimal), comment, creation date, tags.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilter combinations supported:\n- By specific observation IDs\n- By date range (observed_at or created_at)\n- By user IDs (one or many)\n- By post IDs (one or many)\n- By signal type IDs\n- By statuses\n- Any combination of the above",
+        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, corps, brigade (as the placement says; an archived unit is marked), signal type,\nband kind, emitter group, frequency min/max/center, bandwidth,\nobserved time, disappeared time, duration (minutes, one decimal), comment, creation date, tags.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
         "operationId": "generate_observation_report",
         "requestBody": {
           "content": {
@@ -28210,6 +28286,82 @@
             "description": "Created before"
           },
           {
+            "name": "updated_at_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last changed at or after (ISO datetime)",
+              "title": "Updated At From"
+            },
+            "description": "Last changed at or after (ISO datetime)"
+          },
+          {
+            "name": "updated_at_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last changed at or before (ISO datetime)",
+              "title": "Updated At To"
+            },
+            "description": "Last changed at or before (ISO datetime)"
+          },
+          {
+            "name": "disappeared_at_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Disappeared at or after (ISO datetime); observations that have not disappeared are left out",
+              "title": "Disappeared At From"
+            },
+            "description": "Disappeared at or after (ISO datetime); observations that have not disappeared are left out"
+          },
+          {
+            "name": "disappeared_at_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Disappeared at or before (ISO datetime); observations that have not disappeared are left out",
+              "title": "Disappeared At To"
+            },
+            "description": "Disappeared at or before (ISO datetime); observations that have not disappeared are left out"
+          },
+          {
             "name": "is_disappeared",
             "in": "query",
             "required": false,
@@ -37457,6 +37609,15 @@
         ],
         "title": "BackupsResponse"
       },
+      "BandRows": {
+        "type": "string",
+        "enum": [
+          "matching",
+          "all"
+        ],
+        "title": "BandRows",
+        "description": "Which bands of a qualifying observation the report shows: matching (the bands meeting every band filter) or\nall (every band the observation may show, of the preset's kind for rc_freq_part / video_freq_part)"
+      },
       "Body_upload_complete_file": {
         "properties": {
           "observation_id": {
@@ -42677,6 +42838,7 @@
           "pagination_negative",
           "date_filters_conflict",
           "filter_given_twice",
+          "report_kind_conflict",
           "relative_date_filters_conflict",
           "observed_at_range_reversed",
           "frequency_range_invalid",
@@ -53486,6 +53648,20 @@
             "title": "Observed At To",
             "description": "Include observations with observed_at <= this value (ISO datetime, UTC)"
           },
+          "last_n_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last N Days",
+            "description": "Observed in the last N days (today in UTC counts as one); not together with observed_at_from / observed_at_to (422 date_filters_conflict)"
+          },
           "created_at_from": {
             "anyOf": [
               {
@@ -53512,14 +53688,119 @@
             "title": "Created At To",
             "description": "Include observations with created_at <= this value (ISO datetime, UTC)"
           },
+          "updated_at_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At From",
+            "description": "Include observations last changed at or after this value (ISO datetime, UTC)"
+          },
+          "updated_at_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At To",
+            "description": "Include observations last changed at or before this value (ISO datetime, UTC)"
+          },
+          "is_disappeared": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Disappeared",
+            "description": "True: disappeared, False: not disappeared"
+          },
+          "disappeared_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disappeared By",
+            "description": "User ID who marked the observation disappeared"
+          },
+          "disappeared_at_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disappeared At From",
+            "description": "Include observations that disappeared at or after this value (ISO datetime, UTC)"
+          },
+          "disappeared_at_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disappeared At To",
+            "description": "Include observations that disappeared at or before this value (ISO datetime, UTC)"
+          },
+          "comment_contains": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Contains",
+            "description": "Comment contains text"
+          },
           "report_type": {
             "$ref": "#/components/schemas/ObservationReportType",
             "description": "'rc_freq_part' - rc bands; 'video_freq_part' - video bands; 'all_fields' - every band, all fields"
           },
+          "frequency_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Band kind: rc or video. rc_freq_part and video_freq_part have their own kind: another one answers 422 report_kind_conflict"
+          },
+          "band_rows": {
+            "$ref": "#/components/schemas/BandRows",
+            "description": "matching: the rows are the bands meeting every band filter (frequency_kind, the center and bandwidth ranges). all: an observation qualifies when one of its bands meets them all, and every band it may show is a row (of the report type's kind for rc_freq_part / video_freq_part, of every kind for all_fields)",
+            "default": "matching"
+          },
           "include_deleted": {
             "type": "boolean",
             "title": "Include Deleted",
-            "description": "Include archived observations and archived bands in the report (requires observation.archive)",
+            "description": "Include archived observations and archived bands in the report (requires observation.archive; archived rows only at the posts where it is in effect). Unlike the list, archived bands then also match the band filters",
             "default": false
           }
         },
@@ -53529,7 +53810,7 @@
           "report_type"
         ],
         "title": "ObservationReportParams",
-        "description": "Filter parameters for generating an observation Excel report.\n\nSupports filtering by:\n- Specific observation IDs\n- User IDs (one or many)\n- Post IDs (one or many)\n- Signal type IDs\n- Statuses\n- Observed-at date range\n- Created-at date range\n- Any combination of the above"
+        "description": "Filter parameters for generating an observation Excel report: every filter of the observation list\n(GET /observations/list-all, plurals only), plus observation_ids, report_type and band_rows. Filters combine\nwith AND."
       },
       "ObservationReportType": {
         "type": "string",

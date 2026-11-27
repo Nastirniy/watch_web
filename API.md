@@ -152,6 +152,30 @@ an observation's `comment`, and a guide's `title` and `description`.
   `name=tag_b` finds `Tag_B`. `*_contains` matches `%`, `_` and `\` literally.
 - `last_n_days` (observations) is a period of its own: together with `observed_at_from` / `observed_at_to` it answers
   422 `date_filters_conflict`.
+- Observation lists also take `updated_at_from` / `updated_at_to` and `disappeared_at_from` / `disappeared_at_to`
+  (inclusive bounds); an observation that has not disappeared is outside any disappeared range.
+
+### Observation report filters (`POST /observations/report`)
+
+- The body takes every filter of the observation list (the plurals; no deprecated single, no `id`, no paging or
+  sort), plus `observation_ids`, `report_type` and `band_rows`; a field the body does not know answers 422
+  `extra_forbidden`. The same values select the same observations as the list (one condition builder), with the
+  exceptions below. `last_n_days` with `observed_at_from` / `observed_at_to` answers 422 `date_filters_conflict` on
+  `#/last_n_days`.
+- Band conditions: the kind (the report type's: `rc` for `rc_freq_part`, `video` for `video_freq_part`; else
+  `frequency_kind`) and the center and bandwidth ranges, all on the same band. `frequency_kind` other than the
+  report type's kind answers 422 `report_kind_conflict` on `#/frequency_kind`; the same kind is accepted.
+- `band_rows`: `matching` (the default) makes the rows the bands meeting every band condition; `all` lets an
+  observation in when one band it may show meets them all, and makes every band it may show a row (of the report
+  type's kind for `rc_freq_part` / `video_freq_part`, of every kind for `all_fields`). Without a band condition
+  beyond the report type's kind both give the same file. Example: bands rc 100-110 and rc 400-410,
+  `frequency_center_from=300`: `matching` gives the 400-410 row, `all` both rows.
+- `include_deleted` (requires `observation.archive`): archived observations and archived bands appear at the posts
+  where `observation.archive` is in effect, and there archived bands match the band conditions too (and are rows
+  under `all`). The list matches active bands only, with or without `include_deleted`: an observation found in the
+  report through an archived band may be missing from the list.
+- The filter block of the file names every filter given (Ukrainian copy); `Смуги:` says which bands are shown,
+  only when a band condition beyond the report type's kind is given.
 
 ### Authentication (401)
 

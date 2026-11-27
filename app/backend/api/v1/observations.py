@@ -482,14 +482,11 @@ async def generate_observation_report(
     A report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422
     report_too_large with max_rows: narrow the filters.
 
-    Filter combinations supported:
-    - By specific observation IDs
-    - By date range (observed_at or created_at)
-    - By user IDs (one or many)
-    - By post IDs (one or many)
-    - By signal type IDs
-    - By statuses
-    - Any combination of the above
+    Filters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.
+    Band conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same
+    band. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may
+    show (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too
+    (at the posts where observation.archive is in effect); the list matches active bands only.
     """
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
     for post_id in params.post_ids or []:

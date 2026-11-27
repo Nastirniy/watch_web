@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Optional
 
 
 class Permissions(Enum):
@@ -385,6 +386,11 @@ class ObservationReportType(str, Enum):
     ALL_FIELDS      = "all_fields"
 
     @property
+    def band_kind(self) -> Optional[FrequencyKind]:
+        """The band kind a preset shows (rc_freq_part: rc, video_freq_part: video); None for all_fields"""
+        return {"rc_freq_part": FrequencyKind.RC, "video_freq_part": FrequencyKind.VIDEO}.get(self.value)
+
+    @property
     def label(self) -> str:
         _labels = {
             "rc_freq_part":    "RC частоти",
@@ -409,6 +415,13 @@ class ObservationReportType(str, Enum):
             {"value": m.value, "label": m.label, "description": m.description}
             for m in cls
         ]
+
+
+class BandRows(str, Enum):
+    """Which bands of a qualifying observation the report shows: matching (the bands meeting every band filter) or
+    all (every band the observation may show, of the preset's kind for rc_freq_part / video_freq_part)"""
+    MATCHING = "matching"
+    ALL = "all"
 
 
 class TagMatch(str, Enum):

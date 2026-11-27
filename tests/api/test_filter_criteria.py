@@ -77,6 +77,15 @@ def test_report_body_converts_into_the_report_criteria():
     assert criteria.report_type is ObservationReportType.ALL_FIELDS and criteria.tag_ids == [7]
 
 
+def test_report_body_matches_list_filters():
+    """The report filters by everything the observation list filters by (and the list by everything the report
+    does): a filter added to one is added to the other"""
+    report = set(ObservationReportParams.model_fields) - {"report_type", "observation_ids", "band_rows"}
+    deprecated = {name for name, field in ObservationFilterParams.model_fields.items() if field.deprecated}
+    listed = set(ObservationFilterParams.model_fields) - {"page", "page_size", "sort_by", "sort_order", "id"} - deprecated
+    assert report == listed, {"report only": sorted(report - listed), "list only": sorted(listed - report)}
+
+
 def test_a_field_the_service_does_not_know_is_refused():
     class WithUnknownField(TagFilterParams):
         colour: str = "red"

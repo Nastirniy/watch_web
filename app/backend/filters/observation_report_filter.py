@@ -3,6 +3,13 @@ ObservationReportFilter - Query filter for observation Excel reports.
 One report row per frequency band; the query selects bands joined with their
 observation (ObservationFrequencyFilter.rows_query), so archive flags and the
 post scope always apply. No pagination - fetches all matching rows for export.
+
+Band conditions: the kind (the report type's, else frequency_kind) and the center
+and bandwidth ranges. band_rows matching: the rows are the bands meeting them all;
+all: an observation qualifies when one band it may show meets them all, and every
+band it may show (of the report type's kind) is a row. With include_deleted the
+bands it may show include archived ones (rows_query), so archived bands match too;
+the observation list matches active bands only.
 """
 
 from dataclasses import dataclass, replace
@@ -12,23 +19,39 @@ from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
-from app.backend.enums.general import FrequencyKind, ObservationReportType
+from app.backend.enums.general import BandRows, ObservationReportType
 from app.backend.models.observation import Observation, ObservationFrequency
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
 from app.backend.filters.simple_engine import as_criteria
-
-REPORT_TYPE_KIND = {
-    ObservationReportType.RC_FREQ_PART: FrequencyKind.RC,
-    ObservationReportType.VIDEO_FREQ_PART: FrequencyKind.VIDEO,
-}
-
 
 @dataclass(frozen=True, kw_only=True)
 class ObservationReportCriteria(ObservationMatch):
     """What the report filters by; each API version converts its request body into it"""
     report_type: ObservationReportType
     observation_ids: Optional[List[int]] = None
+    band_rows: BandRows = BandRows.MATCHING
+
+
+def narrows_bands(params: ObservationReportCriteria) -> bool:
+    """Whether a band condition beyond the report type's own kind is given (frequency_kind for all_fields, a center
+    or bandwidth bound): without one, band_rows changes nothing"""
+    own_kind = ObservationReportType(params.report_type).band_kind
+    bounds = (params.frequency_center_from, params.frequency_center_to, params.bandwidth_from, params.bandwidth_to)
+    return (own_kind is None and params.frequency_kind is not None) or any(b is not None for b in bounds)
+
+
+def narrowing_band_conditions(params: ObservationReportCriteria) -> List[ColumnElement]:
+    """The band conditions beyond the report type's own kind: frequency_kind (all_fields; a preset refuses another
+    kind) and the center and bandwidth ranges. Empty exactly when narrows_bands is False."""
+    own_kind = ObservationReportType(params.report_type).band_kind
+    return ObservationFrequencyFilter.band_conditions(
+        kind=params.frequency_kind if own_kind is None else None,
+        center_from=params.frequency_center_from,
+        center_to=params.frequency_center_to,
+        bandwidth_from=params.bandwidth_from,
+        bandwidth_to=params.bandwidth_to,
+    )
 
 
 class ObservationReportFilter:
@@ -56,18 +79,24 @@ class ObservationReportFilter:
         params = as_criteria(ObservationReportCriteria, params)
         if params.statuses == []:   # a body with statuses: [] never filtered; keep it so
             params = replace(params, statuses=None)
+        if archived_post_ids is not None:   # read twice (the rows and the band subquery of band_rows all)
+            archived_post_ids = frozenset(archived_post_ids)
         query = ObservationFrequencyFilter.rows_query(
             access_post_ids, include_deleted=params.include_deleted, archived_post_ids=archived_post_ids,
         )
 
-        # Band filters: the report type selects the kind
-        query = query.where(*ObservationFrequencyFilter.band_conditions(
-            kind=REPORT_TYPE_KIND.get(params.report_type),
-            center_from=params.frequency_center_from,
-            center_to=params.frequency_center_to,
-            bandwidth_from=params.bandwidth_from,
-            bandwidth_to=params.bandwidth_to,
-        ))
+        # Band filters: the report type's kind, else frequency_kind, and the ranges, all on the same band
+        row_kind = ObservationFrequencyFilter.band_conditions(kind=ObservationReportType(params.report_type).band_kind)
+        narrowing = narrowing_band_conditions(params)
+        if params.band_rows == BandRows.ALL:
+            # Every band the observation may show is a row (of the report type's kind) when one of them matches
+            query = query.where(*row_kind)
+            if narrowing:
+                query = query.where(ObservationFrequencyFilter.observation_has_shown_band(
+                    row_kind + narrowing, include_deleted=params.include_deleted, archived_post_ids=archived_post_ids,
+                ))
+        else:
+            query = query.where(*row_kind, *narrowing)
 
         # Observation ID filter
         if params.observation_ids:

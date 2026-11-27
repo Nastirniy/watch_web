@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator, PositiveInt
 
-from app.backend.enums.general import (ConfidenceLevel, FrequencyKind, ObservationReportType, ObservationStatus, TagMatch,
-                                      UnitPlacement)
+from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType, ObservationStatus,
+                                      TagMatch, UnitPlacement)
 from app.backend.errors.coded import invalid
 from app.backend.utils.validators import INT_MAX, ObservationTime, SecurityValidators, UtcDatetime, not_null
 from app.backend.enums.errors import FieldErrorCode
@@ -183,17 +183,9 @@ class ObservationDisappeared(BaseModel):
 
 class ObservationReportParams(BaseModel):
     """
-    Filter parameters for generating an observation Excel report.
-
-    Supports filtering by:
-    - Specific observation IDs
-    - User IDs (one or many)
-    - Post IDs (one or many)
-    - Signal type IDs
-    - Statuses
-    - Observed-at date range
-    - Created-at date range
-    - Any combination of the above
+    Filter parameters for generating an observation Excel report: every filter of the observation list
+    (GET /observations/list-all, plurals only), plus observation_ids, report_type and band_rows. Filters combine
+    with AND.
     """
 
     # A misspelt filter answers 422 instead of widening the report unnoticed
@@ -240,7 +232,7 @@ class ObservationReportParams(BaseModel):
     # --- Confidence level filter ---
     confidence_level: Optional[ConfidenceLevel] = Field(default=None, description="Filter by confidence level")
 
-    # --- Band range (applies to the bands of the report's kind; every kind for all_fields) ---
+    # --- Band range (with frequency_kind: every condition holds for the same band; see band_rows) ---
     frequency_center_from: Optional[Decimal] = Field(default=None, description="Band center frequency >= (MHz)")
     frequency_center_to: Optional[Decimal] = Field(default=None, description="Band center frequency <= (MHz)")
     bandwidth_from: Optional[Decimal] = Field(default=None, description="Bandwidth >= (MHz)")
@@ -263,6 +255,11 @@ class ObservationReportParams(BaseModel):
         default=None,
         description="Include observations with observed_at <= this value (ISO datetime, UTC)"
     )
+    # Declared after observed_at_from / observed_at_to: its validator reads them from info.data
+    last_n_days: Optional[int] = Field(
+        default=None, ge=1, le=365,
+        description="Observed in the last N days (today in UTC counts as one); not together with observed_at_from / "
+                    "observed_at_to (422 date_filters_conflict)")
 
     # --- Date range (created_at) ---
     created_at_from: Optional[UtcDatetime] = Field(
@@ -274,13 +271,68 @@ class ObservationReportParams(BaseModel):
         description="Include observations with created_at <= this value (ISO datetime, UTC)"
     )
 
+    # --- Date range (updated_at) ---
+    updated_at_from: Optional[UtcDatetime] = Field(
+        default=None, description="Include observations last changed at or after this value (ISO datetime, UTC)")
+    updated_at_to: Optional[UtcDatetime] = Field(
+        default=None, description="Include observations last changed at or before this value (ISO datetime, UTC)")
+
+    # --- Disappeared ---
+    is_disappeared: Optional[bool] = Field(default=None, description="True: disappeared, False: not disappeared")
+    disappeared_by: Optional[int] = Field(default=None, description="User ID who marked the observation disappeared")
+    disappeared_at_from: Optional[UtcDatetime] = Field(
+        default=None, description="Include observations that disappeared at or after this value (ISO datetime, UTC)")
+    disappeared_at_to: Optional[UtcDatetime] = Field(
+        default=None, description="Include observations that disappeared at or before this value (ISO datetime, UTC)")
+
+    # --- Text search ---
+    comment_contains: Optional[str] = Field(default=None, max_length=100, description="Comment contains text")
+
     # --- Report type (required) ---
     report_type: ObservationReportType = Field(
         description="'rc_freq_part' - rc bands; 'video_freq_part' - video bands; 'all_fields' - every band, all fields"
     )
 
+    # --- Band kind and rows (declared after report_type: the validator reads it from info.data) ---
+    frequency_kind: Optional[FrequencyKind] = Field(
+        default=None,
+        description="Band kind: rc or video. rc_freq_part and video_freq_part have their own kind: another one answers "
+                    "422 report_kind_conflict")
+    band_rows: BandRows = Field(
+        default=BandRows.MATCHING,
+        description="matching: the rows are the bands meeting every band filter (frequency_kind, the center and "
+                    "bandwidth ranges). all: an observation qualifies when one of its bands meets them all, and every "
+                    "band it may show is a row (of the report type's kind for rc_freq_part / video_freq_part, of every "
+                    "kind for all_fields)")
+
     # --- Soft delete ---
     include_deleted: bool = Field(
         default=False,
-        description="Include archived observations and archived bands in the report (requires observation.archive)"
+        description="Include archived observations and archived bands in the report (requires observation.archive; "
+                    "archived rows only at the posts where it is in effect). Unlike the list, archived bands then "
+                    "also match the band filters"
     )
+
+    @field_validator("last_n_days")
+    @classmethod
+    def last_n_days_alone(cls, value: Optional[int], info: ValidationInfo) -> Optional[int]:
+        """A relative period next to an absolute bound would drop one of them unnoticed"""
+        if value is not None and (info.data.get("observed_at_from") or info.data.get("observed_at_to")):
+            raise invalid(FieldErrorCode.DATE_FILTERS_CONFLICT)
+        return value
+
+    @field_validator("frequency_kind")
+    @classmethod
+    def kind_of_the_report(cls, value: Optional[FrequencyKind], info: ValidationInfo) -> Optional[FrequencyKind]:
+        """rc_freq_part and video_freq_part show bands of their own kind: another kind would give an empty report"""
+        report_type = info.data.get("report_type")
+        preset = report_type.band_kind if isinstance(report_type, ObservationReportType) else None
+        if value is not None and preset is not None and value != preset:
+            raise invalid(FieldErrorCode.REPORT_KIND_CONFLICT)
+        return value
+
+    @field_validator("comment_contains")
+    @classmethod
+    def comment_text(cls, value: Optional[str]) -> Optional[str]:
+        """The free-text rule: the filter text is printed in the file, where a control character cannot go"""
+        return SecurityValidators.plain_text(value, max_length=100) if value is not None else value

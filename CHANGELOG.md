@@ -5,6 +5,38 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The observation report takes every filter of the list; band_rows
+
+### Added
+
+- `POST /observations/report`: `frequency_kind`, `is_disappeared`, `disappeared_by`, `comment_contains` (at most 100
+  characters), `last_n_days` (1 to 365; with `observed_at_from` / `observed_at_to` 422 `date_filters_conflict` on
+  `#/last_n_days`, as in the list), `updated_at_from` / `updated_at_to`, `disappeared_at_from` /
+  `disappeared_at_to`: the report body now has every filter of the observation list (plurals), plus
+  `observation_ids` (a test keeps the two in step).
+- `POST /observations/report`: `band_rows` (`matching`, the default and the behaviour so far: the rows are the
+  bands meeting every band filter; `all`: an observation qualifies when one band it may show meets them all, and
+  every band it may show is a row, of the report type's kind for `rc_freq_part` / `video_freq_part`, of every kind
+  for `all_fields`). The filter block of the file names the new filters and, when a band filter of its own is
+  given, which bands are shown.
+- Field code `report_kind_conflict` (422 item, no params, on `#/frequency_kind`): `frequency_kind` differs from the
+  kind of `rc_freq_part` (rc) or `video_freq_part` (video).
+- `GET /observations/list-all` and `GET /search/observations`: `updated_at_from` / `updated_at_to`,
+  `disappeared_at_from` / `disappeared_at_to` (inclusive bounds; an observation that has not disappeared is outside
+  any disappeared range).
+
+### Changed
+
+- `comment_contains` (report body, `GET /observations/list-all`, `GET /search/observations`) follows the free-text
+  rule: a control character answers 422 `text_control_character`, a script pattern `text_script_pattern` (the
+  report printed the text in its filter block, where a control character answered 500).
+
+### Notes
+
+- Unchanged and now documented (API.md "Observation report filters"): with `include_deleted` the report matches its band
+  filters against archived bands as well (at the posts where `observation.archive` is in effect); the list matches
+  active bands only.
+
 ## Plural filters on the observation list and search
 
 ### Added

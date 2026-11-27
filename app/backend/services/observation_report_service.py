@@ -28,9 +28,10 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-from app.backend.enums.general import FrequencyKind, ObservationReportType, ScopeGroupKind, TagMatch, UnitPlacement
+from app.backend.enums.general import (BandRows, FrequencyKind, ObservationReportType, ScopeGroupKind, TagMatch,
+                                      UnitPlacement)
 from app.backend.models.observation import ObservationFrequency
-from app.backend.filters.observation_report_filter import ObservationReportCriteria
+from app.backend.filters.observation_report_filter import ObservationReportCriteria, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import UnitLabel
@@ -93,6 +94,10 @@ _UNIT_FILTER_LABELS = {ScopeGroupKind.CORPS: "Корпуси:", ScopeGroupKind.B
 _PLACEMENT_LABELS = {
     UnitPlacement.RECORDED: "на момент створення спостереження",
     UnitPlacement.CURRENT: "поточна (де пост зараз)",
+}
+_BAND_ROWS_LABELS = {
+    BandRows.MATCHING: "лише ті, що відповідають фільтрам",
+    BandRows.ALL: "усі смуги спостереження",
 }
 # Until the report is localised on the web side
 ARCHIVED_UNIT_SUFFIX = " (архівовано)"
@@ -233,9 +238,15 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
         rows.append(("Статуси:", ", ".join(stored_value(status) for status in params.statuses)))
     if params.confidence_level:
         rows.append(("Рівень впевненості:", stored_value(params.confidence_level)))
+    if params.is_disappeared is not None:
+        rows.append(("Зникнення:", "зникли" if params.is_disappeared else "не зникли"))
+    if params.disappeared_by is not None:
+        rows.append(("Зникнення зафіксував:", f"#{params.disappeared_by}"))
     if params.tag_ids:
         label = "Теги (усі):" if params.tag_match == TagMatch.ALL else "Теги (будь-який):"
         rows.append((label, ", ".join(_tag_filter_label(i, tag_names) for i in params.tag_ids)))
+    if params.frequency_kind is not None:
+        rows.append(("Тип частоти:", _kind_label(stored_value(params.frequency_kind))))
     if params.frequency_center_from is not None:
         rows.append(("Частота центр від (МГц):", str(params.frequency_center_from)))
     if params.frequency_center_to is not None:
@@ -244,18 +255,32 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
         rows.append(("Смуга від (МГц):", str(params.bandwidth_from)))
     if params.bandwidth_to is not None:
         rows.append(("Смуга до (МГц):", str(params.bandwidth_to)))
+    if narrows_bands(params):   # band_rows changes nothing without a band condition of its own
+        rows.append(("Смуги:", _BAND_ROWS_LABELS[BandRows(params.band_rows)]))
     if params.duration_from is not None:
         rows.append(("Тривалість від (хв):", str(_fmt_minutes(params.duration_from))))
     if params.duration_to is not None:
         rows.append(("Тривалість до (хв):", str(_fmt_minutes(params.duration_to))))
+    if params.comment_contains:
+        rows.append(("Коментар містить:", params.comment_contains))
     if params.observed_at_from:
         rows.append(("Час спостереження від:", _fmt_dt(params.observed_at_from)))
     if params.observed_at_to:
         rows.append(("Час спостереження до:", _fmt_dt(params.observed_at_to)))
+    if params.last_n_days is not None:
+        rows.append(("За останні днів:", str(params.last_n_days)))
     if params.created_at_from:
         rows.append(("Дата створення від:", _fmt_dt(params.created_at_from)))
     if params.created_at_to:
         rows.append(("Дата створення до:", _fmt_dt(params.created_at_to)))
+    if params.updated_at_from:
+        rows.append(("Змінено від:", _fmt_dt(params.updated_at_from)))
+    if params.updated_at_to:
+        rows.append(("Змінено до:", _fmt_dt(params.updated_at_to)))
+    if params.disappeared_at_from:
+        rows.append(("Час зникнення від:", _fmt_dt(params.disappeared_at_from)))
+    if params.disappeared_at_to:
+        rows.append(("Час зникнення до:", _fmt_dt(params.disappeared_at_to)))
     if params.include_deleted:
         rows.append(("Включати видалені:", "Так"))
     if len(rows) == covered:

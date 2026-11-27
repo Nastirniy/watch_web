@@ -1,5 +1,8 @@
 """The plural filters of the observation list and the search (user_ids, post_ids, signal_type_ids, corps_ids,
-brigade_ids, statuses), the singles that stay as deprecated spellings, and the refusal of both spellings together."""
+brigade_ids, statuses), the singles that stay as deprecated spellings, the refusal of both spellings together, and
+the updated_at / disappeared_at ranges."""
+from datetime import datetime, timezone
+
 import pytest
 
 from app.backend.api.v1 import V1
@@ -112,3 +115,56 @@ async def test_status_and_status_in_given_twice(client, db, headers, search):
     assert response.status_code == 422, response.text
     first = response.json()["errors"][0]
     assert first["code"] == "filter_given_twice" and first["parameter"] == "status_in"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_comment_contains_follows_the_text_rule(client, db, headers, search):
+    admin = await make_admin(db)
+    response = await client.get(_url(search), params={"comment_contains": "abc"}, headers=headers(admin))
+    assert response.status_code == 422, response.text
+    first = response.json()["errors"][0]
+    assert (first["code"], first["parameter"]) == ("text_control_character", "comment_contains")
+
+
+async def _set_times(db, observation_id, **values):
+    row = await db.get(Observation, observation_id)
+    for name, value in values.items():
+        setattr(row, name, value)
+    db.add(row)
+    await db.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_updated_at_range(client, db, headers, search):
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    post = await make_post(db)
+    early = (await make_observation(db, admin, post, ids["signal_type_id"])).id
+    late = (await make_observation(db, admin, post, ids["signal_type_id"])).id
+    await _set_times(db, early, updated_at=datetime(2026, 11, 2, 12, 0, tzinfo=timezone.utc))
+    await _set_times(db, late, updated_at=datetime(2026, 11, 22, 12, 0, tzinfo=timezone.utc))
+    h = headers(admin)
+    after = await client.get(_url(search), params={"updated_at_from": "2026-11-10T00:00:00Z"}, headers=h)
+    assert _ids(after, search) == {late}
+    before = await client.get(_url(search), params={"updated_at_to": "2026-11-10T00:00:00Z"}, headers=h)
+    assert _ids(before, search) == {early}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_disappeared_at_range(client, db, headers, search):
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    post = await make_post(db)
+    early = (await make_observation(db, admin, post, ids["signal_type_id"])).id
+    late = (await make_observation(db, admin, post, ids["signal_type_id"])).id
+    await make_observation(db, admin, post, ids["signal_type_id"])   # never disappeared: outside any range
+    await _set_times(db, early, disappeared_at=datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc))
+    await _set_times(db, late, disappeared_at=datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc))
+    h = headers(admin)
+    after = await client.get(_url(search), params={"disappeared_at_from": "2026-11-15T00:00:00Z"}, headers=h)
+    assert _ids(after, search) == {late}
+    before = await client.get(_url(search), params={"disappeared_at_to": "2026-11-15T00:00:00Z"}, headers=h)
+    assert _ids(before, search) == {early}

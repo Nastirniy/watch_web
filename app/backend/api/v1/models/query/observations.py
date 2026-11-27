@@ -11,7 +11,7 @@ from app.backend.enums.errors import FieldErrorCode
 from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
 from app.backend.errors.coded import invalid
 from app.backend.api.v1.models.query.base import BaseFilterParams
-from app.backend.utils.validators import UtcDatetime
+from app.backend.utils.validators import SecurityValidators, UtcDatetime
 
 # Fields the results can be sorted by; sort_by accepts exactly these (another value answers 422)
 ObservationSortField = Literal["id", "observed_at", "created_at", "updated_at", "status", "post_id", "frequency_center"]
@@ -68,8 +68,14 @@ class ObservationFilterParams(BaseFilterParams):
     # --- Created/Updated Range ---
     created_at_from: Optional[UtcDatetime] = Field(default=None, description="Created after")
     created_at_to: Optional[UtcDatetime] = Field(default=None, description="Created before")
+    updated_at_from: Optional[UtcDatetime] = Field(default=None, description="Last changed at or after (ISO datetime)")
+    updated_at_to: Optional[UtcDatetime] = Field(default=None, description="Last changed at or before (ISO datetime)")
 
     # --- Disappeared ---
+    disappeared_at_from: Optional[UtcDatetime] = Field(
+        default=None, description="Disappeared at or after (ISO datetime); observations that have not disappeared are left out")
+    disappeared_at_to: Optional[UtcDatetime] = Field(
+        default=None, description="Disappeared at or before (ISO datetime); observations that have not disappeared are left out")
     is_disappeared: Optional[bool] = Field(default=None, description="True=disappeared, False=not disappeared")
     disappeared_by: Optional[int] = Field(default=None, description="User ID who marked disappeared")
 
@@ -102,6 +108,12 @@ class ObservationFilterParams(BaseFilterParams):
         if value is not None and (info.data.get("observed_at_from") or info.data.get("observed_at_to")):
             raise invalid(FieldErrorCode.DATE_FILTERS_CONFLICT)
         return value
+
+    @field_validator("comment_contains")
+    @classmethod
+    def comment_text(cls, value: Optional[str]) -> Optional[str]:
+        """The free-text rule, as in the report body"""
+        return SecurityValidators.plain_text(value, max_length=100) if value is not None else value
 
 
 class ObservationFrequencyListParams(BaseModel):
