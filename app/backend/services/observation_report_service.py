@@ -7,13 +7,18 @@ One row per frequency band (ObservationFrequency); observation columns repeat
 for every band of the observation.
 
 Three report types:
-  RC_FREQ_PART    - rc bands: date of creation, start time, disappear time,
+  RC_FREQ_PART    - rc bands: observed date, start time, disappear time,
                     signal type, frequency_min, frequency_max, [spacer], comment
   VIDEO_FREQ_PART - same layout for video bands
-  ALL_FIELDS      - every band: user, post, corps, brigade, signal type, band kind, emitter
-                    group, frequency min/max/center, bandwidth,
-                    observed/disappeared time, duration, comment,
-                    creation date, tags
+  ALL_FIELDS      - every band: user, post, post code, corps, brigade, signal type, category,
+                    status, confidence, band kind, emitter group, frequency min/max/center,
+                    bandwidth, observed date and time, disappear time, duration,
+                    disappearance marked by, comment, creation date, tags, archive
+
+Rows are ordered by observation, then band id; the row fill alternates per observation, not per
+band. A disappear time on a later Kyiv day than the observed one carries " (+N д)". Archived rows
+(the band or its observation) show "Так" in the all_fields archive column and grey italics in the
+presets.
 """
 
 import io
@@ -28,8 +33,8 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-from app.backend.enums.general import (BandRows, FrequencyKind, ObservationReportType, ScopeGroupKind, TagMatch,
-                                      UnitPlacement)
+from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType,
+                                      ObservationStatus, ScopeGroupKind, TagMatch, UnitPlacement)
 from app.backend.models.observation import ObservationFrequency
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
@@ -39,7 +44,7 @@ from app.backend.services.units import UnitLabel, asked_unit_ids
 _KYIV_TZ = ZoneInfo("Europe/Kyiv")
 
 _HEADERS_RC_FREQ = [
-    "Дата створення",
+    "Дата спостереження",
     "Час початку",
     "Час зникнення",
     "Тип сигналу",
@@ -50,7 +55,7 @@ _HEADERS_RC_FREQ = [
 ]
 
 _HEADERS_VIDEO_FREQ = [
-    "Дата створення",
+    "Дата спостереження",
     "Час початку",
     "Час зникнення",
     "Тип сигналу",
@@ -63,30 +68,50 @@ _HEADERS_VIDEO_FREQ = [
 _HEADERS_ALL_FIELDS = [
     "Користувач",
     "Пост",
+    "Код поста",
     "Корпус",       # one column per unit kind (_UNIT_COLUMNS), in UNIT_KINDS order
     "Бригада",
     "Тип сигналу",
+    "Категорія",
+    "Статус",
+    "Рівень впевненості",
     "Тип частоти",
     "Група",
     "Частота мін (МГц)",
     "Частота макс (МГц)",
     "Частота центр (МГц)",
     "Смуга (МГц)",
+    "Дата спостереження",
     "Час спостереження",
     "Час зникнення",
     "Тривалість (хв)",
+    "Зникнення зафіксував",
     "Коментар",
     "Дата створення",
     "Теги",
+    "Архів",
 ]
 
-_COLUMN_WIDTHS_PARTIAL = [16, 12, 12, 28, 22, 22, 4, 40]
-_COLUMN_WIDTHS_ALL     = [20, 20, 20, 20, 28, 12, 8, 20, 20, 20, 14, 18, 18, 16, 40, 16, 30]
+# One width per header, in header order
+_COLUMN_WIDTHS_PARTIAL = [16, 12, 16, 28, 22, 22, 4, 40]
+_COLUMN_WIDTHS_ALL     = [20, 20, 12, 20, 20, 28, 20, 12, 14, 12, 8, 20, 20, 20, 14, 16, 18, 18, 16, 20, 40, 16, 30, 8]
 
 _KIND_LABELS = {
     FrequencyKind.RC.value: "RC",
     FrequencyKind.VIDEO.value: "Відео",
 }
+# A stored value without a label (a status Task 2b removes, data written outside the API) is shown as stored
+_STATUS_LABELS = {
+    ObservationStatus.ACTIVE.value: "Активне",
+    ObservationStatus.DISAPPEARED.value: "Зникло",
+}
+_CONFIDENCE_LABELS = {
+    ConfidenceLevel.LOW.value: "Низький",
+    ConfidenceLevel.MEDIUM.value: "Середній",
+    ConfidenceLevel.HIGH.value: "Високий",
+}
+_ARCHIVED_COLOR = "808080"
+_ARCHIVED_LEGEND = "Сірим курсивом - архівні записи"
 
 # The unit columns of all_fields and the filter rows of corps_ids / brigade_ids, one per UNIT_KINDS
 _UNIT_COLUMNS = {ScopeGroupKind.CORPS: "Корпус", ScopeGroupKind.BRIGADE: "Бригада"}
@@ -120,6 +145,14 @@ def _kind_label(kind: str) -> str:
     return _KIND_LABELS.get(kind, kind)
 
 
+def _status_label(status: Optional[str]) -> str:
+    return _STATUS_LABELS.get(status, status or "")
+
+
+def _confidence_label(level: Optional[str]) -> str:
+    return _CONFIDENCE_LABELS.get(level, level or "")
+
+
 def _to_kyiv(value: Optional[datetime]) -> Optional[datetime]:
     if value is None:
         return None
@@ -138,16 +171,25 @@ def _fmt_date(value: Optional[datetime]) -> str:
     return k.strftime("%d.%m.%Y") if k else ""
 
 
-def _fmt_time(value: Optional[datetime]) -> str:
-    """HH:MM:SS"""
-    k = _to_kyiv(value)
-    return k.strftime("%H:%M:%S") if k else ""
-
-
 def _fmt_dt(value: Optional[datetime]) -> str:
     """DD.MM.YYYY HH:MM:SS - used in header meta block"""
     k = _to_kyiv(value)
     return k.strftime("%d.%m.%Y %H:%M:%S") if k else ""
+
+
+def _observed_cells(observed_at: Optional[datetime], disappeared_at: Optional[datetime]) -> Tuple[str, str, str]:
+    """Observed date, observed time and disappear time, each value converted once; a disappear time on a later Kyiv
+    day than the observed one carries " (+N д)" (D4)"""
+    observed = _to_kyiv(observed_at)
+    disappeared = _to_kyiv(disappeared_at)
+    disappear_time = disappeared.strftime("%H:%M:%S") if disappeared else ""
+    if observed and disappeared:
+        days = (disappeared.date() - observed.date()).days
+        if days > 0:
+            disappear_time += f" (+{days} д)"
+    if observed is None:
+        return "", "", disappear_time
+    return observed.strftime("%d.%m.%Y"), observed.strftime("%H:%M:%S"), disappear_time
 
 
 def _fmt_decimal(value: Optional[Decimal]) -> Optional[float]:
@@ -163,17 +205,35 @@ def _fmt_minutes(seconds: Optional[int]) -> Optional[float]:
     return round(seconds / 60, 1)
 
 
-DELETED_TAG_SUFFIX = " (видалено)"
+# An archived tag or signal type: the archive wording of the units
+DELETED_TAG_SUFFIX = ARCHIVED_UNIT_SUFFIX
+
+
+def _archived_label(row) -> str:
+    """The name of a tag or signal type, marked when archived"""
+    return f"{row.name}{DELETED_TAG_SUFFIX}" if getattr(row, "is_deleted", False) else row.name
 
 
 def _tag_label(tag) -> str:
-    return f"{tag.name}{DELETED_TAG_SUFFIX}" if getattr(tag, "is_deleted", False) else tag.name
+    return _archived_label(tag)
 
 
 def _tag_filter_label(tag_id: int, tag_names: Optional[Dict[int, str]]) -> str:
     if tag_names and tag_id in tag_names:
         return f"{tag_names[tag_id]} (#{tag_id})"
     return f"#{tag_id}"
+
+
+def _named_ids(ids, names: Optional[Dict[int, str]]) -> str:
+    """Filter ids as "name (#id)" where the route gave a name, else as "#id" """
+    return ", ".join(_tag_filter_label(i, names) for i in ids)
+
+
+def _user_name(user, user_id: Optional[int]) -> str:
+    """The alias, else the username; a row whose user is not loaded shows the id"""
+    if user is None:
+        return "" if user_id is None else str(user_id)
+    return user.username_alias or user.username
 
 
 def _unit_label(unit: Optional[UnitLabel]) -> str:
@@ -189,6 +249,9 @@ def _unit_filter_label(unit_id: int, units: Optional[Dict[int, UnitLabel]]) -> s
 
 
 MAX_COVERAGE_UNITS = 10
+
+# The kinds of names a report's filter rows may carry (generate_excel names)
+REPORT_NAME_KINDS = ("posts", "users", "signal_types")
 
 
 @dataclass(frozen=True)
@@ -214,8 +277,12 @@ def _coverage_value(coverage: ReportCoverage) -> str:
 
 def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Dict[int, str]] = None,
                        units: Optional[Dict[int, UnitLabel]] = None,
-                       coverage: Optional[ReportCoverage] = None) -> List[tuple]:
-    """units: the labels of the corps_ids / brigade_ids (unit_labels); coverage: the first row"""
+                       coverage: Optional[ReportCoverage] = None,
+                       names: Optional[Dict[str, Dict[int, str]]] = None) -> List[tuple]:
+    """units: the labels of the corps_ids / brigade_ids (unit_labels); coverage: the first row; names: kind
+    (REPORT_NAME_KINDS) -> id -> name of the post_ids, of the user_ids and disappeared_by, of the signal_type_ids
+    the caller may see named (the route decides); every other id is shown as #id"""
+    names = names or {}
     rows = []
     if coverage is not None:
         rows.append(("Охоплення:", _coverage_value(coverage)))
@@ -223,9 +290,9 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
     if params.observation_ids:
         rows.append(("ID спостережень:", ", ".join(str(i) for i in params.observation_ids)))
     if params.user_ids:
-        rows.append(("ID користувачів:", ", ".join(str(i) for i in params.user_ids)))
+        rows.append(("ID користувачів:", _named_ids(params.user_ids, names.get("users"))))
     if params.post_ids:
-        rows.append(("ID постів:", ", ".join(str(i) for i in params.post_ids)))
+        rows.append(("ID постів:", _named_ids(params.post_ids, names.get("posts"))))
     asked = asked_unit_ids(params)
     for kind, ids in asked.items():
         if ids:
@@ -233,15 +300,15 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
     if any(asked.values()):
         rows.append(("Належність:", _PLACEMENT_LABELS[UnitPlacement(params.placement)]))
     if params.signal_type_ids:
-        rows.append(("ID типів сигналів:", ", ".join(str(i) for i in params.signal_type_ids)))
+        rows.append(("ID типів сигналів:", _named_ids(params.signal_type_ids, names.get("signal_types"))))
     if params.statuses:
-        rows.append(("Статуси:", ", ".join(stored_value(status) for status in params.statuses)))
+        rows.append(("Статуси:", ", ".join(_status_label(stored_value(status)) for status in params.statuses)))
     if params.confidence_level:
-        rows.append(("Рівень впевненості:", stored_value(params.confidence_level)))
+        rows.append(("Рівень впевненості:", _confidence_label(stored_value(params.confidence_level))))
     if params.is_disappeared is not None:
         rows.append(("Зникнення:", "зникли" if params.is_disappeared else "не зникли"))
     if params.disappeared_by is not None:
-        rows.append(("Зникнення зафіксував:", f"#{params.disappeared_by}"))
+        rows.append(("Зникнення зафіксував:", _named_ids([params.disappeared_by], names.get("users"))))
     if params.tag_ids:
         label = "Теги (усі):" if params.tag_match == TagMatch.ALL else "Теги (будь-який):"
         rows.append((label, ", ".join(_tag_filter_label(i, tag_names) for i in params.tag_ids)))
@@ -282,7 +349,7 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
     if params.disappeared_at_to:
         rows.append(("Час зникнення до:", _fmt_dt(params.disappeared_at_to)))
     if params.include_deleted:
-        rows.append(("Включати видалені:", "Так"))
+        rows.append(("Включати архівні:", "Так"))
     if len(rows) == covered:
         rows.append(("Додаткові фільтри:", "не задано"))
     return rows
@@ -308,11 +375,14 @@ class ObservationReportService:
         unit_filters: Optional[Dict[int, UnitLabel]] = None,
         export_id: Optional[str] = None,
         coverage: Optional[ReportCoverage] = None,
+        names: Optional[Dict[str, Dict[int, str]]] = None,
     ) -> bytes:
         """units: observation id -> unit kind -> label for the unit columns of all_fields, as the placement says
         (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
         export_id: the request id, written into the file (a meta row and the workbook identifier) to match the file
-        with its audit row; None (no request) writes neither"""
+        with its audit row; None (no request) writes neither; names: the names of the filter rows
+        (_build_filter_rows). The bands come with their observation, its user, post, signal type with category,
+        disappeared_by_user and tags loaded (ObservationReportFilter.build_query)."""
         params = as_criteria(ObservationReportCriteria, params)
         rtype = params.report_type
         if rtype == ObservationReportType.VIDEO_FREQ_PART:
@@ -337,10 +407,10 @@ class ObservationReportService:
         fonts: Dict[tuple, Font] = {}
         fills: Dict[str, PatternFill] = {}
 
-        def _font(bold=False, size=10, color="000000"):
-            key = (bold, size, color)
+        def _font(bold=False, size=10, color="000000", italic=False):
+            key = (bold, size, color, italic)
             if key not in fonts:
-                fonts[key] = Font(name="Arial", bold=bold, size=size, color=color)
+                fonts[key] = Font(name="Arial", bold=bold, size=size, color=color, italic=italic)
             return fonts[key]
 
         def _fill(hex_color):
@@ -398,6 +468,15 @@ class ObservationReportService:
         c.alignment = left
         row += 1
 
+        # The presets mark archived rows by their look only: say so where the report may hold any (include_deleted)
+        if rtype != ObservationReportType.ALL_FIELDS and params.include_deleted:
+            _merge(row)
+            c = ws.cell(row=row, column=1, value=_ARCHIVED_LEGEND)
+            c.font = _font(size=10, color=_ARCHIVED_COLOR, italic=True)
+            c.fill = _fill(cls._COLOR_META_BG)
+            c.alignment = left
+            row += 1
+
         row += 1  # blank
 
         # --- Filter criteria heading ---
@@ -410,7 +489,7 @@ class ObservationReportService:
         row += 1
 
         # --- Filter rows ---
-        for label, value in _build_filter_rows(params, tag_names, unit_filters, coverage):
+        for label, value in _build_filter_rows(params, tag_names, unit_filters, coverage, names):
             c_lbl = ws.cell(row=row, column=1, value=label)
             c_lbl.font = _font(bold=True, size=10)
             c_lbl.fill = _fill(cls._COLOR_META_BG)
@@ -439,47 +518,58 @@ class ObservationReportService:
         row += 1
 
         # --- Data rows ---
-        spacer_col = 7 if rtype != ObservationReportType.ALL_FIELDS else None
+        spacer_col = headers.index("") + 1 if "" in headers else None
+        preset = rtype != ObservationReportType.ALL_FIELDS
         looks: Dict[tuple, object] = {}
+        use_alt = True
+        previous_observation = None
 
-        for i, band in enumerate(frequencies):
-            use_alt = i % 2 == 1
+        for band in frequencies:
+            # The fill alternates per observation (D7): the rows come ordered by observation, then band id
+            if band.observation_id != previous_observation:
+                use_alt = not use_alt
+                previous_observation = band.observation_id
             obs = band.observation
+            archived = bool(band.is_deleted or obs.is_deleted)
 
-            signal_name = obs.signal_type.name if obs.signal_type else str(obs.signal_type_id)
+            signal_name = _archived_label(obs.signal_type) if obs.signal_type else str(obs.signal_type_id)
+            observed_date, observed_time, disappear_time = _observed_cells(obs.observed_at, obs.disappeared_at)
 
-            if rtype == ObservationReportType.ALL_FIELDS:
-                user_name = (
-                    obs.user.username_alias
-                    if obs.user and obs.user.username_alias
-                    else (obs.user.username if obs.user else str(obs.user_id))
-                )
-                post_name = obs.post.name if obs.post else str(obs.post_id)
+            if not preset:
+                post = obs.post
+                category = obs.signal_type.category if obs.signal_type is not None else None
                 tags_str = ", ".join(_tag_label(t) for t in obs.tags) if obs.tags else ""
                 observation_units = (units or {}).get(obs.id, {})
                 row_data = [
-                    user_name,
-                    post_name,
+                    _user_name(obs.user, obs.user_id),
+                    post.name if post else str(obs.post_id),
+                    post.code if post else "",
                     *(_unit_label(observation_units.get(kind.value)) for kind in UNIT_KINDS),
                     signal_name,
+                    category.name if category is not None else "",
+                    _status_label(obs.status),
+                    _confidence_label(obs.confidence_level),
                     _kind_label(band.kind),
                     band.link_group,
                     _fmt_decimal(band.frequency_min),
                     _fmt_decimal(band.frequency_max),
                     _fmt_decimal(band.frequency_center),
                     _fmt_decimal(band.bandwidth),
-                    _fmt_time(obs.observed_at),
-                    _fmt_time(obs.disappeared_at),
+                    observed_date,
+                    observed_time,
+                    disappear_time,
                     _fmt_minutes(obs.duration_seconds),
+                    _user_name(obs.disappeared_by_user, obs.disappeared_by),
                     obs.comment or "",
                     _fmt_date(obs.created_at),
                     tags_str,
+                    "Так" if archived else "",
                 ]
             else:  # RC_FREQ_PART / VIDEO_FREQ_PART: the query already selected the kind
                 row_data = [
-                    _fmt_date(obs.created_at),
-                    _fmt_time(obs.observed_at),
-                    _fmt_time(obs.disappeared_at),
+                    observed_date,
+                    observed_time,
+                    disappear_time,
                     signal_name,
                     _fmt_decimal(band.frequency_min),
                     _fmt_decimal(band.frequency_max),
@@ -487,12 +577,14 @@ class ObservationReportService:
                     obs.comment or "",
                 ]
 
+            # The presets mark an archived row in grey italics (D5); all_fields has its archive column
+            grey = preset and archived
             for col_idx, value in enumerate(row_data, start=1):
                 c = _put(ws, row, col_idx, value)
-                is_spacer = bool(spacer_col) and col_idx == spacer_col
-                # Four looks in all: a cell takes the style of the first cell that looks the same (openpyxl would
+                is_spacer = col_idx == spacer_col
+                # At most eight looks: a cell takes the style of the first cell that looks the same (openpyxl would
                 # hash its font, fill and border again for every cell, most of the time of a large report)
-                look = (is_spacer, use_alt, isinstance(value, str))
+                look = (is_spacer, use_alt, isinstance(value, str), grey)
                 if look in looks:
                     c._style = copy(looks[look])
                     continue
@@ -500,7 +592,7 @@ class ObservationReportService:
                 if is_spacer:
                     c.fill = _fill(cls._COLOR_SPACER_ALT if use_alt else cls._COLOR_SPACER_BG)
                 else:
-                    c.font = _font(size=10)
+                    c.font = _font(size=10, color=_ARCHIVED_COLOR, italic=True) if grey else _font(size=10)
                     c.alignment = left
                     if use_alt:
                         c.fill = _fill(cls._COLOR_ALT_ROW_BG)

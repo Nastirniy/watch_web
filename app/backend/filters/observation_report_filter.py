@@ -20,7 +20,9 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
 from app.backend.enums.general import BandRows, ObservationReportType
-from app.backend.models.observation import Observation, ObservationFrequency
+from app.backend.models.observation import Observation, ObservationFrequency, SignalType
+from app.backend.models.post import Post
+from app.backend.models.user import User
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
 from app.backend.filters.simple_engine import as_criteria
@@ -110,12 +112,15 @@ class ObservationReportFilter:
         # Default sort: by observation time ascending, bands of one observation together
         query = query.order_by(Observation.observed_at.asc(), Observation.id.asc(), ObservationFrequency.id.asc())
 
-        # The joined observation fills ObservationFrequency.observation; its relations load in one query each
+        # The joined observation fills ObservationFrequency.observation; its relations load in one query each (the
+        # users and posts with only the columns the report reads: no presence subqueries)
         observation = contains_eager(ObservationFrequency.observation)
         query = query.options(
-            observation.selectinload(Observation.user),
-            observation.selectinload(Observation.post),
-            observation.selectinload(Observation.signal_type),
+            observation.selectinload(Observation.user).load_only(User.id, User.username, User.username_alias),
+            observation.selectinload(Observation.disappeared_by_user).load_only(
+                User.id, User.username, User.username_alias),
+            observation.selectinload(Observation.post).load_only(Post.id, Post.name, Post.code, Post.group_id),
+            observation.selectinload(Observation.signal_type).selectinload(SignalType.category),
             observation.selectinload(Observation.tags),
         )
 

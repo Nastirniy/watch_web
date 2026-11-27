@@ -1,5 +1,5 @@
 """Excel report: the duration column is expressed in minutes, not in the stored seconds; every filter of the
-observation list, frequency_kind and band_rows."""
+observation list, frequency_kind and band_rows; columns, labels, archive marks, names in the filter rows."""
 import io
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -8,17 +8,24 @@ import openpyxl
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.enums.general import BandRows, FrequencyKind, ObservationReportType
+from openpyxl.utils import get_column_letter
+
+from app.backend.auth.scope import Node
+from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType,
+                                      ObservationStatus, Permissions, UserType)
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
-from app.backend.models.observation import Observation, ObservationFrequency
+from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
 from app.backend.services.observation_report_service import (
     ObservationReportService,
+    _COLUMN_WIDTHS_ALL,
+    _COLUMN_WIDTHS_PARTIAL,
     _HEADERS_ALL_FIELDS,
+    _HEADERS_RC_FREQ,
     _build_filter_rows,
     _fmt_minutes,
 )
-from tests.helpers import make_admin, make_dictionary, make_observation, make_post, make_user
+from tests.helpers import assign, make_admin, make_dictionary, make_observation, make_post, make_role, make_user
 
 
 def test_fmt_minutes_rounds_to_one_decimal():
@@ -92,7 +99,7 @@ def test_report_survives_dates_at_the_edge_of_the_calendar():
 
 # ---------------------------------------------------------------- every filter of the list; frequency_kind; band_rows
 REPORT = V1.path(ObservationRoutes.REPORT)
-RC_FIRST_HEADER = "Дата створення"
+RC_FIRST_HEADER = "Дата спостереження"
 ALL_FIRST_HEADER = _HEADERS_ALL_FIELDS[0]
 RC_MIN_COLUMN = 4                                            # "Частота мін (МГц)" of rc_freq_part
 ALL_MIN_COLUMN = _HEADERS_ALL_FIELDS.index("Частота мін (МГц)")
@@ -304,3 +311,255 @@ def test_filter_rows_new_labels():
     assert "Смуги:" not in rc, "the preset's own kind is no band condition of its own"
     assert "Смуги:" not in dict(_build_filter_rows(ObservationReportCriteria(
         report_type=ObservationReportType.ALL_FIELDS, band_rows=BandRows.ALL)))
+
+
+# ---------------------------------------------------------------- columns, labels, archive marks (Task 4)
+UTC = timezone.utc
+ARCHIVED = " (архівовано)"
+
+
+def _obs(observation_id, observed_at, disappeared_at=None, **values):
+    return Observation(id=observation_id, user_id=1, post_id=1, signal_type_id=1, observed_at=observed_at,
+                       disappeared_at=disappeared_at, created_at=datetime(2026, 9, 1, 8, 0, tzinfo=UTC), **values)
+
+
+def _freq(band_id, observation, low="100.000", kind="rc", is_deleted=False):
+    band = ObservationFrequency(id=band_id, observation_id=observation.id, kind=kind, frequency_min=Decimal(low),
+                                frequency_max=Decimal(low) + 10, frequency_center=Decimal(low) + 5,
+                                bandwidth=Decimal("10.000"), is_deleted=is_deleted)
+    band.observation = observation
+    return band
+
+
+def _sheet(bands, report_type=ObservationReportType.ALL_FIELDS, **criteria):
+    """(rows above the header, the header row, the data rows as cells) of an in-memory report"""
+    out = ObservationReportService.generate_excel(
+        bands, ObservationReportCriteria(report_type=report_type, **criteria))
+    sheet = openpyxl.load_workbook(io.BytesIO(out)).active
+    rows = list(sheet.iter_rows())
+    first = _HEADERS_ALL_FIELDS[0] if report_type == ObservationReportType.ALL_FIELDS else _HEADERS_RC_FREQ[0]
+    at = next(i for i, row in enumerate(rows) if row[0].value == first)
+    return sheet, [[c.value for c in row] for row in rows[:at]], [c.value for c in rows[at]], rows[at + 1:]
+
+
+def _named(header, row):
+    return dict(zip(header, (cell.value for cell in row)))
+
+
+def test_all_fields_headers_and_widths():
+    assert _HEADERS_ALL_FIELDS == [
+        "Користувач", "Пост", "Код поста", "Корпус", "Бригада", "Тип сигналу", "Категорія", "Статус",
+        "Рівень впевненості", "Тип частоти", "Група", "Частота мін (МГц)", "Частота макс (МГц)",
+        "Частота центр (МГц)", "Смуга (МГц)", "Дата спостереження", "Час спостереження", "Час зникнення",
+        "Тривалість (хв)", "Зникнення зафіксував", "Коментар", "Дата створення", "Теги", "Архів"]
+    assert len(_COLUMN_WIDTHS_ALL) == len(_HEADERS_ALL_FIELDS)
+    observation = _obs(1, datetime(2026, 9, 9, 10, 0, tzinfo=UTC))
+    sheet, _, header, _ = _sheet([_freq(1, observation)])
+    assert header == _HEADERS_ALL_FIELDS
+    for column, width in enumerate(_COLUMN_WIDTHS_ALL, start=1):
+        assert sheet.column_dimensions[get_column_letter(column)].width == width
+    assert _HEADERS_RC_FREQ[0] == "Дата спостереження"
+    assert _COLUMN_WIDTHS_PARTIAL[_HEADERS_RC_FREQ.index("Час зникнення")] == 16
+    preset, _, header, _ = _sheet([_freq(1, observation)], ObservationReportType.RC_FREQ_PART)
+    assert [value or "" for value in header] == _HEADERS_RC_FREQ    # the spacer header reads back empty
+    assert preset.column_dimensions["C"].width == 16
+
+
+def test_status_and_confidence_labels():
+    at = datetime(2026, 9, 9, 10, 0, tzinfo=UTC)
+    bands = [
+        _freq(1, _obs(1, at, status="active", confidence_level="low")),
+        _freq(2, _obs(2, at, status="disappeared", confidence_level="high")),
+        _freq(3, _obs(3, at, status="under_review", confidence_level="medium")),
+        _freq(4, _obs(4, at, status="odd", confidence_level="unknown")),
+    ]
+    _, _, header, data = _sheet(bands)
+    shown = [(_named(header, row)["Статус"], _named(header, row)["Рівень впевненості"]) for row in data]
+    assert shown == [("Активне", "Низький"), ("Зникло", "Високий"), ("under_review", "Середній"), ("odd", "unknown")]
+    rows = dict(_build_filter_rows(ObservationReportCriteria(
+        report_type=ObservationReportType.ALL_FIELDS,
+        statuses=[ObservationStatus.ACTIVE, ObservationStatus.DISAPPEARED, ObservationStatus.CONFIRMED],
+        confidence_level=ConfidenceLevel.HIGH)))
+    assert rows["Статуси:"] == "Активне, Зникло, confirmed"
+    assert rows["Рівень впевненості:"] == "Високий"
+
+
+def test_observed_date_and_next_day_disappear():
+    bands = [
+        # 23:59 -> 00:01 Kyiv (EEST, UTC+3): the next day
+        _freq(1, _obs(1, datetime(2026, 9, 9, 20, 59, tzinfo=UTC), datetime(2026, 9, 9, 21, 1, tzinfo=UTC))),
+        # 22:30 UTC is the next Kyiv date
+        _freq(2, _obs(2, datetime(2026, 9, 9, 22, 30, tzinfo=UTC))),
+        # over the DST change (25.10.2026 04:00 EEST -> 03:00 EET): 00:30 -> 23:30 Kyiv of the same day
+        _freq(3, _obs(3, datetime(2026, 10, 24, 21, 30, tzinfo=UTC), datetime(2026, 10, 25, 21, 30, tzinfo=UTC))),
+        _freq(4, _obs(4, datetime(2026, 10, 24, 21, 30, tzinfo=UTC), datetime(2026, 10, 25, 22, 30, tzinfo=UTC))),
+        _freq(5, _obs(5, datetime(2026, 9, 1, 10, 0, tzinfo=UTC), datetime(2026, 9, 4, 10, 0, tzinfo=UTC))),
+        # the edge of the calendar: shown in UTC, no suffix
+        _freq(6, _obs(6, datetime(9999, 12, 31, 23, 59, 59), datetime(9999, 12, 31, 23, 59, 59))),
+    ]
+    expected = [
+        ("09.09.2026", "23:59:00", "00:01:00 (+1 д)"),
+        ("10.09.2026", "01:30:00", None),
+        ("25.10.2026", "00:30:00", "23:30:00"),
+        ("25.10.2026", "00:30:00", "00:30:00 (+1 д)"),
+        ("01.09.2026", "13:00:00", "13:00:00 (+3 д)"),
+        ("31.12.9999", "23:59:59", "23:59:59"),
+    ]
+    _, _, header, data = _sheet(bands, ObservationReportType.RC_FREQ_PART)
+    assert [tuple(cell.value or None for cell in row[:3]) for row in data] == expected
+    _, _, header, data = _sheet(bands)
+    columns = ("Дата спостереження", "Час спостереження", "Час зникнення")
+    assert [tuple(_named(header, row)[c] or None for c in columns) for row in data] == expected
+
+
+def test_archived_rows_marked():
+    at = datetime(2026, 9, 9, 10, 0, tzinfo=UTC)
+    live = _obs(1, at, comment="live")
+    gone = _obs(2, at, comment="gone", is_deleted=True)
+    bands = [_freq(1, live), _freq(2, live, low="200.000", is_deleted=True), _freq(3, gone)]
+    _, top, header, data = _sheet(bands, include_deleted=True)
+    assert [_named(header, row)["Архів"] or None for row in data] == [None, "Так", "Так"]
+    assert all(not row[0].font.i for row in data), "all_fields marks archived rows by its column only"
+    assert not any("Сірим курсивом" in str(value) for row in top for value in row)
+
+    for report_type in (ObservationReportType.RC_FREQ_PART, ObservationReportType.VIDEO_FREQ_PART):
+        kind = "rc" if report_type == ObservationReportType.RC_FREQ_PART else "video"
+        typed = [_freq(1, live, kind=kind), _freq(2, live, low="200.000", kind=kind, is_deleted=True),
+                 _freq(3, gone, kind=kind)]
+        _, top, header, data = _sheet(typed, report_type, include_deleted=True)
+        assert ["Сірим курсивом - архівні записи"] in [[v for v in row if v] for row in top]
+        looks = [(row[0].font.i, row[0].font.color.rgb[-6:]) for row in data]
+        assert looks == [(False, "000000"), (True, "808080"), (True, "808080")], report_type
+        assert data[1][7].font.i and data[1][7].font.color.rgb.endswith("808080"), "the comment too"
+        _, top, _, _ = _sheet(typed[:1], report_type)
+        assert not any("Сірим курсивом" in str(value) for row in top for value in row), "only with include_deleted"
+
+
+def test_fill_alternates_per_observation():
+    at = datetime(2026, 9, 9, 10, 0, tzinfo=UTC)
+    a, b, c = _obs(1, at), _obs(2, at), _obs(3, at)
+    bands = [_freq(1, a), _freq(2, a, low="200.000"), _freq(3, b), _freq(4, c), _freq(5, c, low="300.000")]
+    for report_type in (ObservationReportType.ALL_FIELDS, ObservationReportType.RC_FREQ_PART):
+        _, _, _, data = _sheet(bands, report_type)
+        alt = [row[0].fill.fill_type is not None for row in data]
+        assert alt == [False, False, True, False, False], report_type
+        assert data[2][0].fill.fgColor.rgb.endswith("EBF3FB")
+
+
+def test_archived_tag_and_signal_type_suffix():
+    at = datetime(2026, 9, 9, 10, 0, tzinfo=UTC)
+    observation = _obs(1, at)
+    observation.signal_type = SignalType(id=1, code="ST", name="Old type", is_deleted=True)
+    observation.tags = [Tag(id=1, name="kept"), Tag(id=2, name="gone", is_deleted=True)]
+    _, top, header, data = _sheet([_freq(1, observation)], include_deleted=True)
+    row = _named(header, data[0])
+    assert row["Тип сигналу"] == "Old type" + ARCHIVED
+    assert row["Теги"] == "kept, gone" + ARCHIVED
+    _, _, _, data = _sheet([_freq(1, observation)], ObservationReportType.RC_FREQ_PART)
+    assert data[0][3].value == "Old type" + ARCHIVED
+    rows = dict(_build_filter_rows(ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS,
+                                                             include_deleted=True)))
+    assert rows["Включати архівні:"] == "Так"
+    assert "Включати видалені:" not in rows
+
+
+def test_filter_rows_use_the_given_names():
+    rows = dict(_build_filter_rows(
+        ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS, post_ids=[3, 4], user_ids=[5, 6],
+                                  signal_type_ids=[7, 8], disappeared_by=5),
+        names={"posts": {3: "Alpha"}, "users": {5: "User 5"}, "signal_types": {8: "Beta"}}))
+    assert rows["ID постів:"] == "Alpha (#3), #4"
+    assert rows["ID користувачів:"] == "User 5 (#5), #6"
+    assert rows["ID типів сигналів:"] == "#7, Beta (#8)"
+    assert rows["Зникнення зафіксував:"] == "User 5 (#5)"
+
+
+async def test_two_bands_of_one_kind_are_two_rows(client, db, headers):
+    admin, (observation,) = await _observations(
+        db, [("rc", "400", "410"), ("rc", "100", "110"), ("video", "1200", "1210")])
+    await _set(db, observation, comment="two bands")
+    response = await client.post(REPORT, json={"report_type": "rc_freq_part"}, headers=headers(admin))
+    rows = _data_rows(response, RC_FIRST_HEADER)
+    assert [row[RC_MIN_COLUMN] for row in rows] == [400.0, 100.0], "one row per rc band, in band id order"
+    assert rows[0][:4] == rows[1][:4] and rows[0][7] == rows[1][7] == "two bands"
+
+
+def _filter_rows_of(response, first_header=ALL_FIRST_HEADER):
+    assert response.status_code == 200, response.text
+    rows = list(openpyxl.load_workbook(io.BytesIO(response.content)).active.iter_rows(values_only=True))
+    header_at = next(i for i, row in enumerate(rows) if row[0] == first_header)
+    return {row[0]: row[1] for row in rows[:header_at] if row[0] and str(row[0]).endswith(":")}
+
+
+def _file_text(response) -> str:
+    sheet = openpyxl.load_workbook(io.BytesIO(response.content)).active
+    return "\n".join(str(value) for row in sheet.iter_rows(values_only=True) for value in row if value is not None)
+
+
+async def test_filter_rows_name_posts_users_signal_types(client, db, headers):
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    signal_type = await db.get(SignalType, ids["signal_type_id"])
+    post = await make_post(db, name="Alpha post")
+    author = await make_user(db, post_id=post.id)
+    marker = await make_user(db, post_id=post.id)
+    observation = await make_observation(db, author, post, ids["signal_type_id"])
+    await _set(db, observation, disappeared_at=datetime.now(timezone.utc), disappeared_by=marker.id)
+    response = await client.post(REPORT, json={
+        "report_type": "all_fields", "post_ids": [post.id], "user_ids": [author.id],
+        "signal_type_ids": [signal_type.id], "disappeared_by": marker.id}, headers=headers(admin))
+    block = _filter_rows_of(response)
+    assert block["ID постів:"] == f"Alpha post (#{post.id})"
+    assert block["ID користувачів:"] == f"{author.username_alias} (#{author.id})"
+    assert block["ID типів сигналів:"] == f"{signal_type.name} (#{signal_type.id})"
+    assert block["Зникнення зафіксував:"] == f"{marker.username_alias} (#{marker.id})"
+    (row,) = _data_rows(response, ALL_FIRST_HEADER)
+    row = dict(zip(_HEADERS_ALL_FIELDS, row))
+    assert row["Код поста"] == post.code
+    assert row["Категорія"] == (await db.get(Category, ids["category_id"])).name
+    assert row["Статус"] == "Активне" and row["Рівень впевненості"] == "Середній"
+    assert row["Зникнення зафіксував"] == marker.username_alias
+    assert row["Архів"] in ("", None)
+
+
+async def _reader(db, node, *extra, user_type=None):
+    role = await make_role(db, [Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE])
+    user = await make_user(db, user_type=user_type)
+    await assign(db, user, role, node)
+    for permission, at in extra:
+        await assign(db, user, await make_role(db, [permission]), at)
+    return user
+
+
+async def test_filter_rows_hide_foreign_user_names(client, db, headers):
+    ids = await make_dictionary(db)
+    other_type = (await make_dictionary(db))["signal_type_id"]
+    mine = await make_post(db)
+    other = await make_post(db)
+    reader = await _reader(db, Node.post(mine.id))
+    foreign = await make_user(db, post_id=other.id)
+    author = await make_user(db, post_id=other.id)       # home elsewhere, but the author of a row of the report
+    await make_observation(db, author, mine, ids["signal_type_id"])
+
+    response = await client.post(REPORT, json={
+        "report_type": "all_fields", "user_ids": [foreign.id, reader.id], "disappeared_by": foreign.id,
+        "signal_type_ids": [other_type]}, headers=headers(reader))
+    block = _filter_rows_of(response)
+    assert block["ID користувачів:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
+    assert block["Зникнення зафіксував:"] == f"#{foreign.id}"
+    assert block["ID типів сигналів:"] == f"#{other_type}", "no signal_type.view and not in the rows"
+    text = _file_text(response)
+    assert foreign.username not in text and foreign.username_alias not in text
+
+    authored = await client.post(REPORT, json={
+        "report_type": "rc_freq_part", "user_ids": [author.id], "signal_type_ids": [ids["signal_type_id"]]},
+        headers=headers(reader))
+    block = _filter_rows_of(authored, RC_FIRST_HEADER)
+    assert block["ID користувачів:"] == f"{author.username_alias} (#{author.id})", "the author of a row"
+    assert block["ID типів сигналів:"].endswith(f"(#{ids['signal_type_id']})"), "a type of the rows"
+
+    viewer = await _reader(db, Node.post(mine.id), (Permissions.USER_VIEW, Node.post(other.id)),
+                           user_type=UserType.ADMINISTRATOR)
+    covered = await client.post(REPORT, json={"report_type": "all_fields", "disappeared_by": foreign.id},
+                                headers=headers(viewer))
+    assert _filter_rows_of(covered)["Зникнення зафіксував:"] == f"{foreign.username_alias} (#{foreign.id})"

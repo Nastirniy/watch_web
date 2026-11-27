@@ -377,9 +377,12 @@ class ObservationReportType(str, Enum):
     Selects report layout.
 
     One row per frequency band.
-    RC_FREQ_PART    - rc bands only: frequency_min, frequency_max
-    VIDEO_FREQ_PART - video bands only: frequency_min, frequency_max
-    ALL_FIELDS      - every band with all fields: user, post, kind, emitter group, frequencies, bandwidth, duration, tags
+    RC_FREQ_PART    - rc bands only: observed date, start and disappear time, signal type, frequency_min,
+                      frequency_max, comment
+    VIDEO_FREQ_PART - video bands only: the same columns
+    ALL_FIELDS      - every band with all fields: user, post and its code, units, signal type and category, status,
+                      confidence, kind, emitter group, frequencies, bandwidth, times, duration, disappearance marked
+                      by, comment, tags, archived
     """
     RC_FREQ_PART    = "rc_freq_part"
     VIDEO_FREQ_PART = "video_freq_part"
@@ -402,9 +405,12 @@ class ObservationReportType(str, Enum):
     @property
     def description(self) -> str:
         _desc = {
-            "rc_freq_part":    "Частота мiн/макс, тип сигналу, коментар",
-            "video_freq_part": "Вiдео частота мiн/макс, тип сигналу, коментар",
-            "all_fields":      "Всi поля: користувач, пост, тип частоти, група, частоти та смуга, тривалiсть, теги",
+            "rc_freq_part":    "Дата спостереження, час початку i зникнення, тип сигналу, частота мiн/макс, коментар",
+            "video_freq_part": "Дата спостереження, час початку i зникнення, тип сигналу, вiдео частота мiн/макс, "
+                               "коментар",
+            "all_fields":      "Всi поля: користувач, пост i його код, корпус, бригада, тип сигналу, категорiя, "
+                               "статус, рiвень впевненостi, тип частоти, група, частоти та смуга, час, тривалiсть, "
+                               "коментар, теги, архiв",
         }
         return _desc[self.value]
 

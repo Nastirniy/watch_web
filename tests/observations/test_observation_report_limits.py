@@ -68,7 +68,7 @@ async def test_rc_report_reads_no_unit_labels(client, db, headers, monkeypatch):
 
     monkeypatch.setattr(observations_routes, "observation_unit_labels", refuse)
     response = await client.post(REPORT, json={"report_type": "rc_freq_part", "corps_ids": [corps.id]}, headers=h)
-    _, data = _rows(response, "Дата створення")
+    _, data = _rows(response, "Дата спостереження")
     assert len(data) == 1
 
 
@@ -95,7 +95,7 @@ async def test_report_names_a_filter_unit_only_where_export_create_is_held_too(c
     assert await unit_row(whole) == f"Corps A (#{corps_a.id})"
 
 
-def _band(i):
+def _band(i, archived=False):
     observation = Observation(
         id=i, user_id=1, post_id=1, signal_type_id=1, comment=f"c{i}",
         observed_at=datetime(2026, 9, 9, 10, 0, tzinfo=timezone.utc),
@@ -103,7 +103,7 @@ def _band(i):
         created_at=datetime(2026, 9, 9, 10, 0, tzinfo=timezone.utc), duration_seconds=150)
     band = ObservationFrequency(id=i, observation_id=i, kind="rc", frequency_min=Decimal("100.000"),
                                 frequency_max=Decimal("200.000"), frequency_center=Decimal("150.000"),
-                                bandwidth=Decimal("100.000"))
+                                bandwidth=Decimal("100.000"), is_deleted=archived)
     band.observation = observation
     return band
 
@@ -123,15 +123,16 @@ def test_styles_are_built_once_per_report(monkeypatch):
     for name in built:
         monkeypatch.setattr(report_service, name, counting(name))
 
-    def count_for(bands):
+    def count_for(bands, report_type):
         for name in built:
             built[name] = 0
         report_service.ObservationReportService.generate_excel(
-            [_band(i) for i in range(bands)],
-            ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS))
+            [_band(i, archived=i % 2 == 1) for i in range(bands)],      # half the bands archived
+            ObservationReportCriteria(report_type=report_type, include_deleted=True))
         return dict(built)
 
-    assert count_for(50) == count_for(5)
+    for report_type in ObservationReportType:
+        assert count_for(50, report_type) == count_for(5, report_type), report_type
 
 
 def test_rows_keep_their_look_when_cells_share_styles():
@@ -145,9 +146,10 @@ def test_rows_keep_their_look_when_cells_share_styles():
     plain, alt = sheet.cell(first, 1), sheet.cell(first + 1, 1)
     assert plain.fill.fill_type is None and alt.fill.fgColor.rgb.endswith("EBF3FB")
     assert alt.font.name == "Arial" and alt.border.left.style == "thin" and alt.alignment.wrap_text
-    comment = sheet.cell(first + 1, 15)
+    comment = sheet.cell(first + 1, report_service._HEADERS_ALL_FIELDS.index("Коментар") + 1)
     assert comment.value == "=SUM(A1)" and comment.data_type == "s" and comment.quotePrefix
-    assert not sheet.cell(first, 8).quotePrefix            # a number
+    number = report_service._HEADERS_ALL_FIELDS.index("Частота мін (МГц)") + 1
+    assert sheet.cell(first, number).value == 100.0 and not sheet.cell(first, number).quotePrefix
     assert sheet.cell(first + 2, 1).fill.fill_type is None  # parity goes on
 
 

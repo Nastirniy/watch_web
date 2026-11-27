@@ -57,7 +57,7 @@ async def test_unit_columns_follow_the_placement(client, db, headers):
     h = headers(await make_admin(db))
     await _scenario(client, db, h)
     header, data, _ = await _report(client, h)
-    assert list(header[:4]) == ["Користувач", "Пост", "Корпус", "Бригада"]
+    assert list(header[:5]) == ["Користувач", "Пост", "Код поста", "Корпус", "Бригада"]
     assert _units(data) == {"o1": ("Corps 1", "Brigade 10"), "o2": ("Corps 1", "Brigade 20")}
     _, data, _ = await _report(client, h, placement="current")
     assert _units(data) == {"o1": ("Corps 1", "Brigade 20"), "o2": ("Corps 1", "Brigade 20")}

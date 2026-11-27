@@ -1,5 +1,5 @@
 import hashlib
-from typing import List, Optional, Annotated
+from typing import Dict, List, Optional, Annotated
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Request, Query
 from fastapi.responses import Response
@@ -16,6 +16,7 @@ from app.backend.utils.row_locks import lock_first, start_write
 from app.backend.utils.logging_config import request_id_context
 from app.backend.models.observation import Observation, ObservationFrequency, SignalType, Tag
 from app.backend.models.post import Post
+from app.backend.models.user import User
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import require
 from app.backend.auth.access_control import AccessControlService
@@ -63,7 +64,8 @@ from app.backend.filters.observation_frequency_filter import ObservationFrequenc
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
 from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_report_filter import ObservationReportFilter
-from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage
+from app.backend.services.observation_report_service import (ARCHIVED_UNIT_SUFFIX, ObservationReportService,
+                                                             ReportCoverage)
 from app.backend.services.files.serve import file_headers
 from app.backend.api.v1.models.response.media import FILE_SAFETY_HEADERS, disposition_header
 from app.backend.errors.problems import ApiError, field_problem
@@ -442,6 +444,41 @@ async def get_report_types(
     return ObservationReportType.choices()
 
 
+async def _report_filter_names(session: AsyncSession, auth: AuthContext, params: ObservationReportParams,
+                               frequencies: List[ObservationFrequency]) -> Dict[str, Dict[int, str]]:
+    """The names the report's filter rows may print, one read per kind: every post of post_ids (each was checked
+    against the caller's scope); a signal type of signal_type_ids where signal_type.view is held anywhere or the
+    type is in the rows; a user of user_ids / disappeared_by who is the caller, whose home user.view covers
+    (covers_user), or who is the author or disappeared_by of a row. Any other id stays #id."""
+    observations = {band.observation_id: band.observation for band in frequencies}.values()
+    names: Dict[str, Dict[int, str]] = {}
+    if params.post_ids:
+        rows = await session.exec(select(Post.id, Post.name).where(Post.id.in_(params.post_ids)))
+        names["posts"] = {post_id: name for post_id, name in rows.all()}
+    if params.signal_type_ids:
+        in_rows = {observation.signal_type_id for observation in observations}
+        named_types = [type_id for type_id in params.signal_type_ids
+                       if type_id in in_rows or auth.has_anywhere(Permissions.SIGNAL_TYPE_VIEW)]
+        if named_types:
+            rows = await session.exec(select(SignalType.id, SignalType.name, SignalType.is_deleted)
+                                      .where(SignalType.id.in_(named_types)))
+            names["signal_types"] = {type_id: f"{name}{ARCHIVED_UNIT_SUFFIX}" if archived else name
+                                     for type_id, name, archived in rows.all()}
+    asked_users = set(params.user_ids or ())
+    if params.disappeared_by is not None:
+        asked_users.add(params.disappeared_by)
+    if asked_users:
+        in_rows = ({observation.user_id for observation in observations}
+                   | {observation.disappeared_by for observation in observations})
+        rows = await session.exec(select(User.id, User.username, User.username_alias, User.post_id)
+                                  .where(User.id.in_(sorted(asked_users))))
+        names["users"] = {
+            row.id: row.username_alias or row.username for row in rows.all()
+            if row.id == auth.user.id or row.id in in_rows or auth.covers_user(Permissions.USER_VIEW, row)
+        }
+    return names
+
+
 @router.post(
     ObservationRoutes.REPORT.value,
     response_class=Response,
@@ -473,9 +510,16 @@ async def generate_observation_report(
     are included; a post_ids entry outside them answers 403.
     corps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post
     was when the observation was created, or current, where it is now); access always follows the current tree.
-    all_fields columns: user, post, corps, brigade (as the placement says; an archived unit is marked), signal type,
-    band kind, emitter group, frequency min/max/center, bandwidth,
-    observed time, disappeared time, duration (minutes, one decimal), comment, creation date, tags.
+    all_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),
+    signal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,
+    observed date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,
+    comment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:
+    observed date, start time, disappeared time, signal type, frequency min/max, comment; archived rows in grey
+    italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N). Rows are ordered by
+    observation, then band; the row fill alternates per observation. Archived tags and signal types are marked.
+    The filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held
+    or the type is in the rows, and the users of user_ids / disappeared_by only where the caller is the user,
+    user.view covers the user, or the user wrote or marked a row; any other id is printed as #id.
     All datetimes are displayed in Kyiv local time (EET/EEST).
     A report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422
     report_too_large with max_rows: narrow the filters.
@@ -526,10 +570,11 @@ async def generate_observation_report(
         coverage = ReportCoverage(
             all_posts=False, post_count=len(covered_posts),
             units=tuple((await unit_labels(session, coverage_units(auth.tree, covered_posts))).values()))
+    names = await _report_filter_names(session, auth, params, frequencies)
     export_id = request_id_context.get()
     excel_bytes = ObservationReportService.generate_excel(frequencies, params, tag_names=tag_names, units=units,
                                                           unit_filters=unit_filters, export_id=export_id,
-                                                          coverage=coverage)
+                                                          coverage=coverage, names=names)
 
     # The audit row: the read of the report ended its transaction first (start_write), the file is made already
     post_ids = sorted({band.observation.post_id for band in frequencies})

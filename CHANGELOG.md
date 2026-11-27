@@ -5,6 +5,28 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The observation report: status, confidence, category, post code, observed date, archive marks
+
+### Changed
+
+- `POST /observations/report`, `all_fields`: new columns post code, category, status, confidence level, observed
+  date, disappearance marked by and archived (24 columns, one width each); status and confidence as words, here and
+  in the filter block (a value without a word is shown as stored).
+- `rc_freq_part` / `video_freq_part`: the first column is the observed date (from `observed_at`; it was the
+  creation date); the disappear time column is wider.
+- Every layout: a disappear time on a later Kyiv day than the observed one carries "(+N д)"; the row fill
+  alternates per observation, not per band.
+- Archived rows (the band or its observation, with `include_deleted`): "Так" in the `all_fields` archive column,
+  grey italics in the presets with a header line saying so. Archived tags and signal types are marked
+  " (архівовано)" (tags read " (видалено)" before); the filter row "Включати видалені:" reads "Включати архівні:".
+- The filter block names posts, signal types and users as `name (#id)`: posts of `post_ids`; a signal type where
+  `signal_type.view` is held or it is in the rows; a user (also `disappeared_by`, which printed `#id` only) only
+  when the caller is that user, `user.view` covers them, or they wrote or marked a row; otherwise `#id`.
+- `GET /observations/report/types`: the descriptions name the new columns (texts only; contract: the route and the
+  `ObservationReportType` descriptions).
+- The workbook build of 20000 `all_fields` rows takes about 8 s in-process (0.4 ms per row, was 0.3 with 17
+  columns); DEPLOYMENT.md.
+
 ## The observation report takes every filter of the list; band_rows
 
 ### Added

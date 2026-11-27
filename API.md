@@ -178,6 +178,30 @@ an observation's `comment`, and a guide's `title` and `description`.
   posts, also under `include_deleted`.
 - `statuses: []` answers 422 (item code `too_short` on `#/statuses`): leave the field out for every status.
 
+### Observation report file (`POST /observations/report`)
+
+The file is for people (Ukrainian copy, Kyiv time); a client only offers the download. What it holds:
+
+- One row per frequency band; the observation columns repeat for each of its bands. Rows are ordered by observed
+  time, then observation, then band id (two rc bands of one observation are two rows in `rc_freq_part`). The row
+  fill alternates per observation, not per band.
+- `rc_freq_part` / `video_freq_part`: observed date ("Дата спостереження", from `observed_at`), start time,
+  disappear time, signal type, frequency min / max, comment.
+- `all_fields`: user, post, post code, corps, brigade, signal type, category, status, confidence level, band kind,
+  emitter group, frequency min / max / center, bandwidth, observed date, observed time, disappear time, duration
+  (minutes), disappearance marked by, comment, creation date, tags, archived.
+- Status and confidence are shown as words ("Активне", "Зникло"; "Низький", "Середній", "Високий"), in the rows and
+  in the filter block; any other stored value is shown as stored.
+- A disappear time on a later Kyiv day than the observed one carries the day count, for example `00:01:00 (+1 д)`
+  for 23:59 to 00:01.
+- Archived rows (the band or its observation, only with `include_deleted`): "Так" in the `all_fields` column
+  "Архів"; grey italics in the presets, whose header then says "Сірим курсивом - архівні записи". An archived tag,
+  signal type or unit is marked " (архівовано)".
+- The filter block prints names as `name (#id)`: the posts of `post_ids` (each checked against the caller's scope),
+  a signal type of `signal_type_ids` where `signal_type.view` is held anywhere or the type is in the rows, a user of
+  `user_ids` / `disappeared_by` only where the caller is that user, `user.view` covers the user's home, or the user
+  wrote or marked the disappearance of a row of the report. Any other id is printed as `#id`, never a name.
+
 ### Authentication (401)
 
 Send `Authorization: Bearer <access token>` from `POST /api/v1/auth/login`.
@@ -994,7 +1018,7 @@ format's canonical `content_type` and its `aliases`.
 | `GET /api/v1/media/{media_id}/download`, `/stream` | The file in its stored type (the canonical name, see Media types); `206` for a single `Range`; an unsatisfiable one is `416` `range_not_satisfiable` with `Content-Range: bytes */size`; `304` for `If-None-Match` with its `ETag` |
 | `GET /api/v1/media/{media_id}/thumbnail` | The image; `202` with `Retry-After` while a video poster is being extracted |
 | `GET /api/v1/media/{media_id}/storyboard` | WebVTT (`text/vtt`) for seek previews; `202` with `Retry-After` and `X-Storyboard-Status` while the worker has not produced it |
-| `POST /api/v1/observations/report` | An `.xlsx` file with one row per frequency band; at most `reports.max_rows` rows (20000 by default), a larger result is `422` `report_too_large` with `max_rows`: narrow the filters |
+| `POST /api/v1/observations/report` | An `.xlsx` file with one row per frequency band (columns: "Observation report file"); at most `reports.max_rows` rows (20000 by default), a larger result is `422` `report_too_large` with `max_rows`: narrow the filters |
 | `PATCH /api/v1/media/uploads/{upload_id}` | `204`, the result is in the `Upload-*` headers |
 
 Resumable uploads step by step: `UPLOADS.md`.
