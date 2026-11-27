@@ -113,9 +113,13 @@ class SimpleFilterEngine:
     def _apply_contains(cls, query: Select, column, value: Optional[str]) -> Select:
         """Apply case-insensitive contains filter; %, _ and the escape character match themselves"""
         if value:
-            escaped = value.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2).replace("%", LIKE_ESCAPE + "%").replace("_", LIKE_ESCAPE + "_")
-            return query.where(column.ilike(f"%{escaped}%", escape=LIKE_ESCAPE))
+            return query.where(cls._contains_condition(column, value))
         return query
+
+    @classmethod
+    def _contains_condition(cls, column, value: str):
+        escaped = value.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2).replace("%", LIKE_ESCAPE + "%").replace("_", LIKE_ESCAPE + "_")
+        return column.ilike(f"%{escaped}%", escape=LIKE_ESCAPE)
 
     @classmethod
     def _apply_in_list(cls, query: Select, column, values: Optional[List]) -> Select:
@@ -129,15 +133,21 @@ class SimpleFilterEngine:
         """Apply range filter (from/to). A datetime bound is compared as its UTC instant: the database holds naive
         UTC and the drivers drop tzinfo, so 10:00+03:00 must reach SQL as 07:00 (criteria a version builds itself
         may carry any offset)."""
+        return query.where(*cls._range_conditions(column, from_val, to_val))
+
+    @classmethod
+    def _range_conditions(cls, column, from_val, to_val) -> list:
+        """The conditions of _apply_range as a list (empty when no bound is set)"""
         if isinstance(from_val, datetime):
             from_val = as_utc(from_val)
         if isinstance(to_val, datetime):
             to_val = as_utc(to_val)
+        conditions = []
         if from_val is not None:
-            query = query.where(column >= from_val)
+            conditions.append(column >= from_val)
         if to_val is not None:
-            query = query.where(column <= to_val)
-        return query
+            conditions.append(column <= to_val)
+        return conditions
 
     @classmethod
     def _apply_is_null(cls, query: Select, column, is_null: Optional[bool]) -> Select:
