@@ -25,8 +25,9 @@ from app.backend.enums.routes import ObservationRoutes
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_write_conflict
 from app.backend.services.scope_groups import UNIT_KINDS
-from app.backend.services.units import (current_units_of_group, observation_unit_labels, observation_unit_rows,
-                                        observation_units_any, observation_units_filter, unit_labels, visible_unit_ids)
+from app.backend.services.units import (coverage_units, current_units_of_group, observation_unit_labels,
+                                        observation_unit_rows, observation_units_any, observation_units_filter,
+                                        unit_labels, visible_unit_ids)
 from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
@@ -63,7 +64,7 @@ from app.backend.filters.observation_frequency_filter import ObservationFrequenc
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
 from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_report_filter import ObservationReportFilter
-from app.backend.services.observation_report_service import ObservationReportService
+from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage
 from app.backend.services.files.serve import file_headers
 from app.backend.api.v1.models.response.media import FILE_SAFETY_HEADERS, disposition_header
 from app.backend.errors.problems import ApiError, field_problem
@@ -519,9 +520,18 @@ async def generate_observation_report(
     if params.tag_ids:
         tag_rows = await session.exec(select(Tag.id, Tag.name).where(Tag.id.in_(params.tag_ids)))
         tag_names = {tag_id: name for tag_id, name in tag_rows.all()}
+    # The units of the posts the caller reads observations of: named as the unit columns of post responses name them
+    if scope is None:
+        coverage = ReportCoverage(all_posts=True, post_count=0)
+    else:
+        covered_posts = scope - auth.tree.archived_posts
+        coverage = ReportCoverage(
+            all_posts=False, post_count=len(covered_posts),
+            units=tuple((await unit_labels(session, coverage_units(auth.tree, covered_posts))).values()))
     export_id = request_id_context.get()
     excel_bytes = ObservationReportService.generate_excel(frequencies, params, tag_names=tag_names, units=units,
-                                                          unit_filters=unit_filters, export_id=export_id)
+                                                          unit_filters=unit_filters, export_id=export_id,
+                                                          coverage=coverage)
 
     # The audit row: the read of the report ended its transaction first (start_write), the file is made already
     post_ids = sorted({band.observation.post_id for band in frequencies})

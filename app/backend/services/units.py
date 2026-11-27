@@ -69,6 +69,19 @@ async def post_unit_names(session: AsyncSession, tree: ScopeTree, group_ids: Ite
                                       for unit_id in post_units(tree, group_id).values()))
 
 
+def coverage_units(tree: ScopeTree, post_ids: FrozenSet[int]) -> List[int]:
+    """The lowest unit of each of these posts (its brigade, else its corps), distinct, by id; a post outside any
+    unit adds nothing. Units of posts the caller reads, as the unit columns of post responses name them."""
+    lowest = set()
+    for post_id in post_ids:
+        found = tree.units_of_post(post_id)
+        for kind in reversed(UNIT_KINDS):       # the lowest level first
+            if kind.value in found:
+                lowest.add(found[kind.value])
+                break
+    return sorted(lowest)
+
+
 def is_unit(tree: ScopeTree, kind: ScopeGroupKind, unit_id: int) -> bool:
     """The one check of a unit's kind: unit_id is a group of this kind (a plain group, another kind or an unknown id
     is not)"""

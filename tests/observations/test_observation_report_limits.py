@@ -149,3 +149,82 @@ def test_rows_keep_their_look_when_cells_share_styles():
     assert comment.value == "=SUM(A1)" and comment.data_type == "s" and comment.quotePrefix
     assert not sheet.cell(first, 8).quotePrefix            # a number
     assert sheet.cell(first + 2, 1).fill.fill_type is None  # parity goes on
+
+
+# ---------------------------------------------------------------- the coverage line
+async def _filter_block(client, h, body=None):
+    response = await client.post(REPORT, json={"report_type": "all_fields", **(body or {})}, headers=h)
+    top, _ = _rows(response, "Користувач")
+    start = next(i for i, row in enumerate(top) if str(row[0]).startswith("Критер"))
+    return [(row[0], row[1]) for row in top[start + 1:] if row[0]]
+
+
+async def _reader(db, node):
+    role = await make_role(db, [Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE])
+    user = await make_user(db)
+    await assign(db, user, role, node)
+    return user
+
+
+async def test_coverage_line_root_caller(client, db, headers):
+    block = await _filter_block(client, headers(await make_admin(db)))
+    assert block == [("Охоплення:", "усі пости системи"), ("Додаткові фільтри:", "не задано")]
+
+
+async def test_coverage_line_limited_caller(client, db, headers):
+    corps = await make_group(db, name="Корпус 1", kind="corps")
+    b1 = await make_group(db, name="Бригада 1", parent_id=corps.id, kind="brigade")
+    b2 = await make_group(db, name="Бригада А", parent_id=corps.id, kind="brigade")
+    b3 = await make_group(db, name="Бригада Б", parent_id=corps.id, kind="brigade")
+    await make_post(db, group_id=b1.id)
+    await make_post(db, group_id=b2.id)
+    await make_post(db, group_id=b2.id)
+    await make_post(db, group_id=b3.id)
+    user = await _reader(db, Node.group(b2.id))
+    await assign(db, user, await make_role(db, [Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE]),
+                 Node.group(b3.id))
+    block = await _filter_block(client, headers(user))
+    assert block[0] == ("Охоплення:", "пости в межах ваших прав: 3, з підрозділів: Бригада А, Бригада Б")
+
+
+async def test_coverage_one_post_of_a_corps(client, db, headers):
+    corps = await make_group(db, name="Корпус Секрет", kind="corps")
+    brigade = await make_group(db, name="Бригада 2", parent_id=corps.id, kind="brigade")
+    post = await make_post(db, group_id=brigade.id)
+    await make_post(db, group_id=brigade.id)
+    user = await _reader(db, Node.post(post.id))
+    block = await _filter_block(client, headers(user))
+    assert block[0] == ("Охоплення:", "пости в межах ваших прав: 1, з підрозділів: Бригада 2")
+    assert "Корпус Секрет" not in block[0][1]
+
+
+async def test_coverage_counts_no_archived_posts(client, db, headers):
+    brigade = await make_group(db, name="Бригада 2", kind="brigade")
+    await make_post(db, group_id=brigade.id)
+    archived = await make_post(db, group_id=brigade.id)
+    archived.is_deleted = True
+    db.add(archived)
+    await db.commit()
+    user = await _reader(db, Node.group(brigade.id))
+    block = await _filter_block(client, headers(user))
+    assert block[0] == ("Охоплення:", "пости в межах ваших прав: 1, з підрозділів: Бригада 2")
+
+
+async def test_coverage_names_capped_at_ten(client, db, headers):
+    corps = await make_group(db, name="Корпус 1", kind="corps")
+    for i in range(12):
+        brigade = await make_group(db, name=f"Бригада {i:02d}", parent_id=corps.id, kind="brigade")
+        await make_post(db, group_id=brigade.id)
+    user = await _reader(db, Node.group(corps.id))
+    block = await _filter_block(client, headers(user))
+    names = ", ".join(f"Бригада {i:02d}" for i in range(10))
+    assert block[0] == ("Охоплення:", f"пости в межах ваших прав: 12, з підрозділів: {names} та ще 2")
+
+
+async def test_no_filters_line(client, db, headers):
+    h = headers(await make_admin(db))
+    assert ("Додаткові фільтри:", "не задано") in await _filter_block(client, h)
+    block = await _filter_block(client, h, {"include_deleted": True})
+    assert block[0][0] == "Охоплення:"
+    assert all(label != "Додаткові фільтри:" for label, _ in block)
+    assert all("Всі записи" not in str(value) for _, value in block)

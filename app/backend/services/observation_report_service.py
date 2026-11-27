@@ -20,7 +20,8 @@ import io
 from copy import copy
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import List, Optional, Dict
+from dataclasses import dataclass
+from typing import List, Optional, Dict, Tuple
 from zoneinfo import ZoneInfo
 
 import openpyxl
@@ -182,10 +183,38 @@ def _unit_filter_label(unit_id: int, units: Optional[Dict[int, UnitLabel]]) -> s
     return f"#{unit_id}"
 
 
+MAX_COVERAGE_UNITS = 10
+
+
+@dataclass(frozen=True)
+class ReportCoverage:
+    """What the caller's rights let the report read: all_posts (every post), else post_count (posts not archived)
+    and the lowest unit of each of them (coverage_units, labelled)"""
+    all_posts: bool
+    post_count: int
+    units: Tuple[UnitLabel, ...] = ()
+
+
+def _coverage_value(coverage: ReportCoverage) -> str:
+    if coverage.all_posts:
+        return "усі пости системи"
+    value = f"пости в межах ваших прав: {coverage.post_count}"
+    if coverage.units:
+        shown = sorted(coverage.units, key=lambda unit: (unit.name, unit.id))[:MAX_COVERAGE_UNITS]
+        value += ", з підрозділів: " + ", ".join(_unit_label(unit) for unit in shown)
+        if len(coverage.units) > len(shown):
+            value += f" та ще {len(coverage.units) - len(shown)}"
+    return value
+
+
 def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Dict[int, str]] = None,
-                       units: Optional[Dict[int, UnitLabel]] = None) -> List[tuple]:
-    """units: the labels of the corps_ids / brigade_ids (unit_labels)"""
+                       units: Optional[Dict[int, UnitLabel]] = None,
+                       coverage: Optional[ReportCoverage] = None) -> List[tuple]:
+    """units: the labels of the corps_ids / brigade_ids (unit_labels); coverage: the first row"""
     rows = []
+    if coverage is not None:
+        rows.append(("Охоплення:", _coverage_value(coverage)))
+    covered = len(rows)
     if params.observation_ids:
         rows.append(("ID спостережень:", ", ".join(str(i) for i in params.observation_ids)))
     if params.user_ids:
@@ -229,8 +258,8 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
         rows.append(("Дата створення до:", _fmt_dt(params.created_at_to)))
     if params.include_deleted:
         rows.append(("Включати видалені:", "Так"))
-    if not rows:
-        rows.append(("Фільтри:", "Всі записи (без обмежень)"))
+    if len(rows) == covered:
+        rows.append(("Додаткові фільтри:", "не задано"))
     return rows
 
 
@@ -253,6 +282,7 @@ class ObservationReportService:
         units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
         unit_filters: Optional[Dict[int, UnitLabel]] = None,
         export_id: Optional[str] = None,
+        coverage: Optional[ReportCoverage] = None,
     ) -> bytes:
         """units: observation id -> unit kind -> label for the unit columns of all_fields, as the placement says
         (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
@@ -355,7 +385,7 @@ class ObservationReportService:
         row += 1
 
         # --- Filter rows ---
-        for label, value in _build_filter_rows(params, tag_names, unit_filters):
+        for label, value in _build_filter_rows(params, tag_names, unit_filters, coverage):
             c_lbl = ws.cell(row=row, column=1, value=label)
             c_lbl.font = _font(bold=True, size=10)
             c_lbl.fill = _fill(cls._COLOR_META_BG)
