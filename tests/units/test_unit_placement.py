@@ -49,14 +49,14 @@ async def _observations(client, h, params):
 async def test_recorded_and_current_after_a_move(client, db, headers):
     h = headers(await make_admin(db))
     corps, b10, b20, _, (o1, o2, o3) = await _scenario(client, db, h)
-    assert await _observations(client, h, {"brigade_id": b10.id}) == {o1}
-    assert await _observations(client, h, {"brigade_id": b10.id, "placement": "recorded"}) == {o1}
-    assert await _observations(client, h, {"brigade_id": b20.id}) == {o2}
-    assert await _observations(client, h, {"brigade_id": b20.id, "placement": "current"}) == {o1, o2}
-    assert await _observations(client, h, {"brigade_id": b10.id, "placement": "current"}) == set()
-    assert await _observations(client, h, {"corps_id": corps.id}) == {o1, o2}
-    assert await _observations(client, h, {"corps_id": corps.id, "placement": "current"}) == {o1, o2}
-    assert await _observations(client, h, {"corps_id": corps.id, "brigade_id": b10.id}) == {o1}
+    assert await _observations(client, h, {"brigade_ids": [b10.id]}) == {o1}
+    assert await _observations(client, h, {"brigade_ids": [b10.id], "placement": "recorded"}) == {o1}
+    assert await _observations(client, h, {"brigade_ids": [b20.id]}) == {o2}
+    assert await _observations(client, h, {"brigade_ids": [b20.id], "placement": "current"}) == {o1, o2}
+    assert await _observations(client, h, {"brigade_ids": [b10.id], "placement": "current"}) == set()
+    assert await _observations(client, h, {"corps_ids": [corps.id]}) == {o1, o2}
+    assert await _observations(client, h, {"corps_ids": [corps.id], "placement": "current"}) == {o1, o2}
+    assert await _observations(client, h, {"corps_ids": [corps.id], "brigade_ids": [b10.id]}) == {o1}
     assert await _observations(client, h, {}) == {o1, o2, o3}
 
 
@@ -64,9 +64,9 @@ async def test_wrong_kind_or_unknown_unit_gives_nothing(client, db, headers):
     h = headers(await make_admin(db))
     corps, b10, _, _, _ = await _scenario(client, db, h)
     for placement in ("recorded", "current"):
-        assert await _observations(client, h, {"brigade_id": corps.id, "placement": placement}) == set()
-        assert await _observations(client, h, {"corps_id": b10.id, "placement": placement}) == set()
-        assert await _observations(client, h, {"corps_id": 99999, "placement": placement}) == set()
+        assert await _observations(client, h, {"brigade_ids": [corps.id], "placement": placement}) == set()
+        assert await _observations(client, h, {"corps_ids": [b10.id], "placement": placement}) == set()
+        assert await _observations(client, h, {"corps_ids": [99999], "placement": placement}) == set()
     r = await client.get(OBSERVATIONS, params={"placement": "then"}, headers=h)
     assert r.status_code == 422
 
@@ -98,10 +98,10 @@ async def test_access_follows_the_current_tree(client, db, headers):
     corps, b10, _, _, (o1, _, _) = await _scenario(client, db, h)
     at_b10 = await make_user(db)
     await assign(db, at_b10, await make_role(db, [Permissions.OBSERVATION_VIEW]), Node.group(b10.id))
-    assert await _observations(client, headers(at_b10), {"brigade_id": b10.id}) == set()
+    assert await _observations(client, headers(at_b10), {"brigade_ids": [b10.id]}) == set()
     at_corps = await make_user(db)
     await assign(db, at_corps, await make_role(db, [Permissions.OBSERVATION_VIEW]), Node.group(corps.id))
-    assert await _observations(client, headers(at_corps), {"brigade_id": b10.id}) == {o1}
+    assert await _observations(client, headers(at_corps), {"brigade_ids": [b10.id]}) == {o1}
 
 
 async def test_current_leaves_out_posts_that_left_the_unit_or_are_archived(client, db, headers):
@@ -109,12 +109,12 @@ async def test_current_leaves_out_posts_that_left_the_unit_or_are_archived(clien
     corps, _, b20, post, (o1, o2, _) = await _scenario(client, db, h)
     r = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=post.id), json={"group_id": None}, headers=h)
     assert r.status_code == 200, r.text
-    assert await _observations(client, h, {"corps_id": corps.id, "placement": "current"}) == set()
-    assert await _observations(client, h, {"corps_id": corps.id}) == {o1, o2}
+    assert await _observations(client, h, {"corps_ids": [corps.id], "placement": "current"}) == set()
+    assert await _observations(client, h, {"corps_ids": [corps.id]}) == {o1, o2}
 
     r = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=post.id), json={"group_id": b20.id}, headers=h)
     assert r.status_code == 200, r.text
     assert (await client.post(V1.path(PostRoutes.POST_ARCHIVE, post_id=post.id), headers=h)).status_code == 200
-    params = {"corps_id": corps.id, "placement": "current", "include_deleted": "true"}
+    params = {"corps_ids": [corps.id], "placement": "current", "include_deleted": "true"}
     assert await _observations(client, h, params) == set()
-    assert await _observations(client, h, {"corps_id": corps.id, "include_deleted": "true"}) == {o1, o2}
+    assert await _observations(client, h, {"corps_ids": [corps.id], "include_deleted": "true"}) == {o1, o2}

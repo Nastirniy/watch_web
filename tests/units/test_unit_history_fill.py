@@ -70,8 +70,8 @@ async def test_old_observations_get_the_post_units(client, db, headers):
     assert result.observations == 3 and result.rows == 6 and not result.dry_run and result.posts_skipped == 0
     assert [(u.kind, u.group_id, u.name, u.observations) for u in result.units] == [
         ("brigade", b1.id, "Brigade 1", 3), ("corps", k1.id, "Corps 1", 3)]
-    assert await _listed(client, h, corps_id=k1.id) == sorted(old_ids)
-    assert await _listed(client, h, brigade_id=b1.id) == sorted(old_ids)
+    assert await _listed(client, h, corps_ids=[k1.id]) == sorted(old_ids)
+    assert await _listed(client, h, brigade_ids=[b1.id]) == sorted(old_ids)
     stats = await client.get(V1.path(CorpsRoutes.CORPS_OBSERVATION_STATS, corps_id=k1.id), params={"tz": "UTC"},
                              headers=h)
     assert stats.status_code == 200, stats.text
@@ -135,9 +135,9 @@ async def test_corps_only_history_does_not_gain_a_brigade_or_a_new_pair(client, 
     assert result.rows == 0 and result.observations == 0
     assert [await _kinds(db, o) for o in in_k1] == [{"corps": k1.id}] * 2
     assert [await _kinds(db, o) for o in in_k1_too] == [{"corps": k1.id}] * 2
-    assert await _listed(client, h, corps_id=k1.id, brigade_id=b2.id) == []
-    assert await _listed(client, h, corps_id=k1.id, brigade_id=b1.id) == []
-    assert await _listed(client, h, corps_id=k1.id) == sorted([*in_k1, *in_k1_too])
+    assert await _listed(client, h, corps_ids=[k1.id], brigade_ids=[b2.id]) == []
+    assert await _listed(client, h, corps_ids=[k1.id], brigade_ids=[b1.id]) == []
+    assert await _listed(client, h, corps_ids=[k1.id]) == sorted([*in_k1, *in_k1_too])
 
 
 async def test_filled_post_is_not_touched_next_to_a_post_with_old_observations(client, db, headers):
@@ -279,9 +279,9 @@ async def test_move_after_fill_keeps_history(client, db, headers):
     await _move(client, h, post.id, b2.id)
     new_id = await _create(client, h, post.id, ids["signal_type_id"])
 
-    assert await _listed(client, h, corps_id=k1.id) == sorted(old_ids)
-    assert await _listed(client, h, corps_id=k2.id, placement="current") == sorted([*old_ids, new_id])
-    assert await _listed(client, h, corps_id=k2.id) == [new_id]
+    assert await _listed(client, h, corps_ids=[k1.id]) == sorted(old_ids)
+    assert await _listed(client, h, corps_ids=[k2.id], placement="current") == sorted([*old_ids, new_id])
+    assert await _listed(client, h, corps_ids=[k2.id]) == [new_id]
 
 
 async def test_audit_row_only_when_written(client, db, headers):

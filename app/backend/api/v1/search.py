@@ -40,7 +40,7 @@ from app.backend.api.v1.models.query.tags import TagFilterParams
 from app.backend.api.v1.models.query.media import MediaFilterParams
 
 # Filter services
-from app.backend.filters.observation_filter import ObservationFilterService, fold_singles
+from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.user_filter import UserFilterService
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.role_filter import RoleFilterService
@@ -113,7 +113,7 @@ async def search_observations(
 ) -> SearchResponse[ObservationWithMedia]:
     # Scope of GET /observations/list-all: observation.view, archived rows where observation.archive is in effect
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
-    criteria = fold_singles(ObservationFilterService.criteria(params))
+    criteria = ObservationFilterService.criteria(params)
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, criteria.post_ids)
     query = select(Observation)
     units = observation_units_any(auth.tree, {kind: getattr(criteria, f"{kind.value}_ids") for kind in UNIT_KINDS},

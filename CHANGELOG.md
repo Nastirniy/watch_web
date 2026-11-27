@@ -42,18 +42,18 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 ### Added
 
 - `GET /observations/list-all` and `GET /search/observations`: `user_ids`, `post_ids`, `signal_type_ids`,
-  `corps_ids`, `brigade_ids` and `statuses` (repeated parameters, any of the values), as in the report body. A
-  `post_ids` entry where `observation.view` is not in effect answers 403 `post_access_denied` (or
-  `no_post_assigned`), as `post_id` does.
-- Field code `filter_given_twice` (422 item, no params): a single next to its plural, or `status` next to
-  `status_in`.
+  `corps_ids`, `brigade_ids` and `statuses` (repeated parameters, any of the values), the names of the report body.
+  A `post_ids` entry where `observation.view` is not in effect answers 403 `post_access_denied` (or
+  `no_post_assigned`).
 
-### Changed
+### Removed
 
-- Deprecated (`deprecated: true` on the query parameter): `user_id`, `post_id`, `signal_type_id`, `corps_id`,
-  `brigade_id`, `status`, `status_in`; use the plurals. They still work alone.
-- `status` together with `status_in` (before: their intersection) and any single together with its plural answer 422
-  `filter_given_twice`; `parameter` names the plural (`status_in` for `status` with `status_in`).
+- `GET /observations/list-all` and `GET /search/observations`: the singles `user_id`, `post_id`, `signal_type_id`,
+  `corps_id`, `brigade_id`, `status` and `status_in` (no web client used them yet; the plurals replace them, nothing
+  is deprecated). Like any parameter a list does not know, each answers 422 `validation_error` with item code
+  `extra_forbidden`: send `?post_ids=7` for `?post_id=7`, `?statuses=active&statuses=confirmed` for `status_in`.
+  The rule that `status` with `status_in` meant their intersection is gone with them. Other lists (media, users,
+  posts, audit) keep their filters.
 
 ## Audit of report exports
 

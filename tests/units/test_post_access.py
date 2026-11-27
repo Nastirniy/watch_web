@@ -35,11 +35,11 @@ async def test_home_post_scope(client, db, headers):
     assert {o["id"] for o in listed} == {obs_a.id}
     assert listed[0]["user"]["username"] == admin.username
 
-    foreign = await client.get(LIST, params={"post_id": post_b.id}, headers=headers(user))
+    foreign = await client.get(LIST, params={"post_ids": [post_b.id]}, headers=headers(user))
     assert foreign.status_code == 403
     assert foreign.json()["code"] == "post_access_denied"
 
-    own_filter = await client.get(LIST, params={"post_id": post_a.id}, headers=headers(user))
+    own_filter = await client.get(LIST, params={"post_ids": [post_a.id]}, headers=headers(user))
     assert own_filter.status_code == 200
 
     post_b_view = await client.get(V1.path(PostRoutes.POST_BY_ID, post_id=post_b.id), headers=headers(user))
@@ -118,7 +118,7 @@ async def test_post_access_all_sees_everything(client, db, headers):
     supervisor = await make_user(db, perms=OPERATOR + [ACCESS_ALL], post_id=post_a.id)
     listed = (await client.get(LIST, headers=headers(supervisor))).json()
     assert {o["id"] for o in listed} == {obs_a.id, obs_b.id}
-    filtered = await client.get(LIST, params={"post_id": post_b.id}, headers=headers(supervisor))
+    filtered = await client.get(LIST, params={"post_ids": [post_b.id]}, headers=headers(supervisor))
     assert {o["id"] for o in filtered.json()} == {obs_b.id}
     me = (await client.get(V1.path(AuthRoutes.ME), headers=headers(supervisor))).json()
     assert "observation.view" in me["root_permissions"] and "is_admin" not in me

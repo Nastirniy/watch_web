@@ -62,7 +62,7 @@ from app.backend.api.shared.helpers.observation_helper import (
 )
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
-from app.backend.filters.observation_filter import ObservationFilterService, fold_singles
+from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_report_filter import ObservationReportFilter
 from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage
 from app.backend.services.files.serve import file_headers
@@ -138,7 +138,7 @@ async def list_observations(
     (requires observation.archive), and only at the posts where observation.archive is in effect. Media files are
     loaded with selectinload: two queries for any number of observations."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.OBSERVATION_ARCHIVE)
-    params = fold_singles(ObservationFilterService.criteria(filters))
+    params = ObservationFilterService.criteria(filters)
     filtered_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, params.post_ids)
     units = observation_units_any(auth.tree, {kind: getattr(params, f"{kind.value}_ids") for kind in UNIT_KINDS},
                                   params.placement)

@@ -131,7 +131,7 @@ filter is a build error in `npm run api:check` (excess property) instead of a 42
 
 ```ts
 type ObservationQuery = NonNullable<paths["/api/v1/search/observations"]["get"]["parameters"]["query"]>;
-const query: ObservationQuery = { status_in: ["active"], last_n_days: 7 };   // a typo here fails tsc
+const query: ObservationQuery = { statuses: ["active"], last_n_days: 7 };   // a typo here fails tsc
 await api.GET("/api/v1/search/observations", { params: { query } });
 ```
 

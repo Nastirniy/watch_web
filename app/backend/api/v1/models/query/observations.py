@@ -17,13 +17,6 @@ from app.backend.utils.validators import SecurityValidators, UtcDatetime
 ObservationSortField = Literal["id", "observed_at", "created_at", "updated_at", "status", "post_id", "frequency_center"]
 
 
-# Each plural, and the single it replaces: giving both is 422 filter_given_twice (the single is read from
-# info.data, so it is declared before the plural). status_in is deprecated too and meets status the same way.
-_SINGLE_OF = {"user_ids": ("user_id",), "post_ids": ("post_id",), "signal_type_ids": ("signal_type_id",),
-              "corps_ids": ("corps_id",), "brigade_ids": ("brigade_id",), "status_in": ("status",),
-              "statuses": ("status", "status_in")}
-
-
 class ObservationFilterParams(BaseFilterParams):
     """Filter parameters for Observation search"""
 
@@ -31,21 +24,14 @@ class ObservationFilterParams(BaseFilterParams):
     sort_by: Optional[ObservationSortField] = Field(default=None, description="Field to sort by")
 
     id: Optional[int] = Field(default=None, description="Exact observation ID")
-    user_id: Optional[int] = Field(default=None, deprecated=True, description="Deprecated: use user_ids. Filter by user ID")
     user_ids: Optional[List[int]] = Field(default=None, description="Any of these users: ?user_ids=1&user_ids=2")
-    post_id: Optional[int] = Field(default=None, deprecated=True, description="Deprecated: use post_ids. Filter by post ID")
     post_ids: Optional[List[int]] = Field(default=None, description="Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)")
-    signal_type_id: Optional[int] = Field(default=None, deprecated=True, description="Deprecated: use signal_type_ids. Filter by signal type ID")
     signal_type_ids: Optional[List[int]] = Field(default=None, description="Any of these signal types: ?signal_type_ids=1&signal_type_ids=2")
-    corps_id: Optional[int] = Field(default=None, deprecated=True, description="Deprecated: use corps_ids. Observations of this corps, its brigades included (see placement); an id of another kind gives nothing")
     corps_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing")
-    brigade_id: Optional[int] = Field(default=None, deprecated=True, description="Deprecated: use brigade_ids. Observations of this brigade (see placement); an id of another kind gives nothing")
     brigade_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these brigades (see placement); an id of another kind gives nothing")
-    placement: UnitPlacement = Field(default=UnitPlacement.RECORDED, description="Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter")
+    placement: UnitPlacement = Field(default=UnitPlacement.RECORDED, description="Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter")
 
     # --- Status ---
-    status: Optional[ObservationStatus] = Field(default=None, deprecated=True, description="Deprecated: use statuses. Exact status")
-    status_in: Optional[List[ObservationStatus]] = Field(default=None, deprecated=True, description="Deprecated: use statuses. Any of these statuses: ?status_in=active&status_in=confirmed")
     statuses: Optional[List[ObservationStatus]] = Field(default=None, description="Any of these statuses: ?statuses=active&statuses=confirmed")
     confidence_level: Optional[ConfidenceLevel] = Field(default=None, description="Confidence level")
 
@@ -92,14 +78,6 @@ class ObservationFilterParams(BaseFilterParams):
 
     # --- Soft Delete ---
     include_deleted: bool = Field(default=False, description="Include archived records (requires observation.archive held anywhere; archived rows only at the posts where it is in effect)")
-
-    @field_validator(*_SINGLE_OF)
-    @classmethod
-    def not_given_twice(cls, value, info: ValidationInfo):
-        """A single (or status_in) next to its plural, or status next to status_in, is refused, never merged"""
-        if value is not None and any(info.data.get(single) is not None for single in _SINGLE_OF[info.field_name]):
-            raise invalid(FieldErrorCode.FILTER_GIVEN_TWICE)
-        return value
 
     @field_validator("last_n_days")
     @classmethod

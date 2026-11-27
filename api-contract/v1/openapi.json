@@ -11256,26 +11256,6 @@
             "description": "Exact observation ID"
           },
           {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use user_ids. Filter by user ID",
-              "deprecated": true,
-              "title": "User Id"
-            },
-            "description": "Deprecated: use user_ids. Filter by user ID",
-            "deprecated": true
-          },
-          {
             "name": "user_ids",
             "in": "query",
             "required": false,
@@ -11295,26 +11275,6 @@
               "title": "User Ids"
             },
             "description": "Any of these users: ?user_ids=1&user_ids=2"
-          },
-          {
-            "name": "post_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use post_ids. Filter by post ID",
-              "deprecated": true,
-              "title": "Post Id"
-            },
-            "description": "Deprecated: use post_ids. Filter by post ID",
-            "deprecated": true
           },
           {
             "name": "post_ids",
@@ -11338,26 +11298,6 @@
             "description": "Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)"
           },
           {
-            "name": "signal_type_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use signal_type_ids. Filter by signal type ID",
-              "deprecated": true,
-              "title": "Signal Type Id"
-            },
-            "description": "Deprecated: use signal_type_ids. Filter by signal type ID",
-            "deprecated": true
-          },
-          {
             "name": "signal_type_ids",
             "in": "query",
             "required": false,
@@ -11379,26 +11319,6 @@
             "description": "Any of these signal types: ?signal_type_ids=1&signal_type_ids=2"
           },
           {
-            "name": "corps_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use corps_ids. Observations of this corps, its brigades included (see placement); an id of another kind gives nothing",
-              "deprecated": true,
-              "title": "Corps Id"
-            },
-            "description": "Deprecated: use corps_ids. Observations of this corps, its brigades included (see placement); an id of another kind gives nothing",
-            "deprecated": true
-          },
-          {
             "name": "corps_ids",
             "in": "query",
             "required": false,
@@ -11418,26 +11338,6 @@
               "title": "Corps Ids"
             },
             "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
-          },
-          {
-            "name": "brigade_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use brigade_ids. Observations of this brigade (see placement); an id of another kind gives nothing",
-              "deprecated": true,
-              "title": "Brigade Id"
-            },
-            "description": "Deprecated: use brigade_ids. Observations of this brigade (see placement); an id of another kind gives nothing",
-            "deprecated": true
           },
           {
             "name": "brigade_ids",
@@ -11466,53 +11366,10 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/UnitPlacement",
-              "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
+              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
               "default": "recorded"
             },
-            "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/ObservationStatus"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use statuses. Exact status",
-              "deprecated": true,
-              "title": "Status"
-            },
-            "description": "Deprecated: use statuses. Exact status",
-            "deprecated": true
-          },
-          {
-            "name": "status_in",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ObservationStatus"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use statuses. Any of these statuses: ?status_in=active&status_in=confirmed",
-              "deprecated": true,
-              "title": "Status In"
-            },
-            "description": "Deprecated: use statuses. Any of these statuses: ?status_in=active&status_in=confirmed",
-            "deprecated": true
+            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
           },
           {
             "name": "statuses",
@@ -27790,26 +27647,6 @@
             "description": "Exact observation ID"
           },
           {
-            "name": "user_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use user_ids. Filter by user ID",
-              "deprecated": true,
-              "title": "User Id"
-            },
-            "description": "Deprecated: use user_ids. Filter by user ID",
-            "deprecated": true
-          },
-          {
             "name": "user_ids",
             "in": "query",
             "required": false,
@@ -27829,26 +27666,6 @@
               "title": "User Ids"
             },
             "description": "Any of these users: ?user_ids=1&user_ids=2"
-          },
-          {
-            "name": "post_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use post_ids. Filter by post ID",
-              "deprecated": true,
-              "title": "Post Id"
-            },
-            "description": "Deprecated: use post_ids. Filter by post ID",
-            "deprecated": true
           },
           {
             "name": "post_ids",
@@ -27872,26 +27689,6 @@
             "description": "Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)"
           },
           {
-            "name": "signal_type_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use signal_type_ids. Filter by signal type ID",
-              "deprecated": true,
-              "title": "Signal Type Id"
-            },
-            "description": "Deprecated: use signal_type_ids. Filter by signal type ID",
-            "deprecated": true
-          },
-          {
             "name": "signal_type_ids",
             "in": "query",
             "required": false,
@@ -27913,26 +27710,6 @@
             "description": "Any of these signal types: ?signal_type_ids=1&signal_type_ids=2"
           },
           {
-            "name": "corps_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use corps_ids. Observations of this corps, its brigades included (see placement); an id of another kind gives nothing",
-              "deprecated": true,
-              "title": "Corps Id"
-            },
-            "description": "Deprecated: use corps_ids. Observations of this corps, its brigades included (see placement); an id of another kind gives nothing",
-            "deprecated": true
-          },
-          {
             "name": "corps_ids",
             "in": "query",
             "required": false,
@@ -27952,26 +27729,6 @@
               "title": "Corps Ids"
             },
             "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
-          },
-          {
-            "name": "brigade_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use brigade_ids. Observations of this brigade (see placement); an id of another kind gives nothing",
-              "deprecated": true,
-              "title": "Brigade Id"
-            },
-            "description": "Deprecated: use brigade_ids. Observations of this brigade (see placement); an id of another kind gives nothing",
-            "deprecated": true
           },
           {
             "name": "brigade_ids",
@@ -28000,53 +27757,10 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/UnitPlacement",
-              "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
+              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
               "default": "recorded"
             },
-            "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/ObservationStatus"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use statuses. Exact status",
-              "deprecated": true,
-              "title": "Status"
-            },
-            "description": "Deprecated: use statuses. Exact status",
-            "deprecated": true
-          },
-          {
-            "name": "status_in",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ObservationStatus"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Deprecated: use statuses. Any of these statuses: ?status_in=active&status_in=confirmed",
-              "deprecated": true,
-              "title": "Status In"
-            },
-            "description": "Deprecated: use statuses. Any of these statuses: ?status_in=active&status_in=confirmed",
-            "deprecated": true
+            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
           },
           {
             "name": "statuses",
@@ -42837,7 +42551,6 @@
           "confidence_level_invalid",
           "pagination_negative",
           "date_filters_conflict",
-          "filter_given_twice",
           "report_kind_conflict",
           "relative_date_filters_conflict",
           "observed_at_range_reversed",

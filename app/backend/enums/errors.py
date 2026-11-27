@@ -602,8 +602,6 @@ class FieldErrorCode(FieldCode):
     PAGINATION_NEGATIVE = ("pagination_negative", field("Pagination values must be non-negative"))
     DATE_FILTERS_CONFLICT = ("date_filters_conflict", field(
         "Cannot use last_n_days together with observed_at_from or observed_at_to"))
-    FILTER_GIVEN_TWICE = ("filter_given_twice", field(
-        "The filter is given twice: use only the plural (or only the deprecated single)"))
     REPORT_KIND_CONFLICT = ("report_kind_conflict", field(
         "frequency_kind differs from the band kind of the report type (rc_freq_part: rc, video_freq_part: video)"))
     RELATIVE_DATE_FILTERS_CONFLICT = ("relative_date_filters_conflict", field("Cannot use both last_n_days and day_offset"))

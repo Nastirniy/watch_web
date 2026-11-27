@@ -51,8 +51,8 @@ async def test_an_unknown_filter_parameter_is_422_not_an_unfiltered_list(client,
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
 @pytest.mark.parametrize("params, parameter", [
-    ({"status": "bogus"}, "status"),
-    ({"status_in": ["active", "bogus"]}, "status_in.1"),
+    ({"statuses": "bogus"}, "statuses.0"),
+    ({"statuses": ["active", "bogus"]}, "statuses.1"),
     ({"confidence_level": "certain"}, "confidence_level"),
 ])
 async def test_observation_values_outside_their_set_are_422(client, db, headers, search, params, parameter):
@@ -84,8 +84,8 @@ async def test_known_statuses_and_levels_still_filter(client, db, headers, searc
     observation = await make_observation(db, admin, post, ids["signal_type_id"])
     url = V1.path(SearchRoutes.OBSERVATIONS if search else ObservationRoutes.LIST_ALL)
     for params, found in (
-        ({"status": "active"}, True), ({"status": "confirmed"}, False),
-        ({"status_in": ["confirmed", "active"]}, True), ({"confidence_level": "medium"}, True),
+        ({"statuses": "active"}, True), ({"statuses": "confirmed"}, False),
+        ({"statuses": ["confirmed", "active"]}, True), ({"confidence_level": "medium"}, True),
         ({"confidence_level": "high"}, False),
     ):
         response = await client.get(url, params=params, headers=headers(admin))

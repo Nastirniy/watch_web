@@ -3,7 +3,7 @@ ObservationFilterService - Filter service for Observation entity
 Uses simple typed params for clear FastAPI docs
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import FrozenSet, Optional, Iterable, List
@@ -57,46 +57,8 @@ class ObservationMatch:
 @dataclass(frozen=True, kw_only=True)
 class ObservationCriteria(ListCriteria, ObservationMatch):
     """What ObservationFilterService filters by; each API version converts its query model into it.
-    The singles (user_id, ..., status, status_in) are folded into their plurals by fold_singles."""
+    The filters are the plurals of ObservationMatch (the names of the report body), plus id."""
     id: Optional[int] = None
-    user_id: Optional[int] = None
-    post_id: Optional[int] = None
-    signal_type_id: Optional[int] = None
-    corps_id: Optional[int] = None
-    brigade_id: Optional[int] = None
-    status: Optional[ObservationStatus] = None
-    status_in: Optional[List[ObservationStatus]] = None
-
-
-_SINGLES = {"user_id": "user_ids", "post_id": "post_ids", "signal_type_id": "signal_type_ids",
-            "corps_id": "corps_ids", "brigade_id": "brigade_ids"}
-
-
-def fold_singles(params: ObservationCriteria) -> ObservationCriteria:
-    """Each single becomes its plural as a one-element list (status_in becomes statuses), singles cleared. The one
-    place folding happens. A single and its plural never arrive together (the plural wins here). For a plural
-    None is no filter and an empty list matches nothing; status_in=[] alone is None."""
-    changes = {}
-    for single, plural in _SINGLES.items():
-        value = getattr(params, single)
-        if value is not None:
-            changes[single] = None
-            if getattr(params, plural) is None:
-                changes[plural] = [value]
-    statuses = params.statuses
-    if params.status_in is not None:
-        changes["status_in"] = None
-        if statuses is None and params.status_in:   # status_in=[] alone was no filter and stays so
-            statuses = list(params.status_in)
-    if params.status is not None:
-        changes["status"] = None
-        if statuses is None:
-            statuses = [params.status]
-        else:   # status and status_in both given: they meant "and", the intersection (empty: matches nothing)
-            statuses = [status for status in statuses if status == params.status]
-    if statuses is not params.statuses:
-        changes["statuses"] = statuses
-    return replace(params, **changes) if changes else params
 
 
 class ObservationFilterService(SimpleFilterEngine):
@@ -206,8 +168,7 @@ class ObservationFilterService(SimpleFilterEngine):
         *,
         unit_condition: Optional[ColumnElement],
     ) -> Select:
-        """Apply all filters from ObservationCriteria (already folded by fold_singles: the singles are not read here).
-        access_post_ids: the posts listed (None: every post);
+        """Apply all filters from ObservationCriteria. access_post_ids: the posts listed (None: every post);
         archived_post_ids: with include_deleted, the posts whose archived observations are shown (None: every post)"""
         params = cls.criteria(params)
         query = cls._filtered(query, params, access_post_ids, archived_post_ids, unit_condition)
@@ -232,6 +193,6 @@ class ObservationFilterService(SimpleFilterEngine):
         *,
         unit_condition: Optional[ColumnElement],
     ) -> Select:
-        """Apply filters without pagination (for counting); criteria folded by fold_singles, as for apply_filters"""
+        """Apply filters without pagination (for counting)"""
         params = cls.criteria(params)
         return cls._filtered(query, params, access_post_ids, archived_post_ids, unit_condition)

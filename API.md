@@ -140,14 +140,12 @@ an observation's `comment`, and a guide's `title` and `description`.
 - Filters are query parameters, combined with AND. A parameter the list does not know answers 422 (item code
   `extra_forbidden`, `parameter` = its name), so a misspelt filter never widens the result unnoticed. Statuses,
   confidence levels and media types accept only the values of their enum in the OpenAPI document (item code `enum`).
-- Send a parameter that takes one value once: a repeated one keeps its last value. Lists (`status_in`, `tag_ids`)
-  are repeated: `?status_in=active&status_in=confirmed`.
+- Send a parameter that takes one value once: a repeated one keeps its last value. Lists (`statuses`, `tag_ids`)
+  are repeated: `?statuses=active&statuses=confirmed`.
 - Observation lists (`/observations/list-all`, `/search/observations`) take the plural filters `user_ids`, `post_ids`,
-  `signal_type_ids`, `corps_ids`, `brigade_ids` and `statuses` (any of the values, as in the report body). The
-  singles `user_id`, `post_id`, `signal_type_id`, `corps_id`, `brigade_id`, `status` and `status_in` are deprecated
-  (`deprecated: true` in the OpenAPI document): use the plurals. A single together with its plural, or `status`
-  together with `status_in`, answers 422 with item code `filter_given_twice` (`parameter` = the plural, `status_in`
-  for the last pair). A `post_ids` entry the caller cannot read answers 403 `post_access_denied`.
+  `signal_type_ids`, `corps_ids`, `brigade_ids` and `statuses` (any of the values), the names of the report body;
+  there are no singles (`post_id`, `status`, ... answer 422 `extra_forbidden` like any unknown parameter). A
+  `post_ids` entry the caller cannot read answers 403 `post_access_denied`.
 - Exact text filters (`name`, `code`, `username`, ...) and `*_contains` ignore case (the database collation):
   `name=tag_b` finds `Tag_B`. `*_contains` matches `%`, `_` and `\` literally.
 - `last_n_days` (observations) is a period of its own: together with `observed_at_from` / `observed_at_to` it answers
@@ -157,7 +155,7 @@ an observation's `comment`, and a guide's `title` and `description`.
 
 ### Observation report filters (`POST /observations/report`)
 
-- The body takes every filter of the observation list (the plurals; no deprecated single, no `id`, no paging or
+- The body takes every filter of the observation list (the same plurals; no `id`, no paging or
   sort), plus `observation_ids`, `report_type` and `band_rows`; a field the body does not know answers 422
   `extra_forbidden`. The same values select the same observations as the list (one condition builder), with the
   exceptions below. `last_n_days` with `observed_at_from` / `observed_at_to` answers 422 `date_filters_conflict` on

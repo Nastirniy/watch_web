@@ -999,7 +999,7 @@ class Sim:
         return ids
 
     def unit_param(self, kind, uid):
-        return {f"{kind}_id": uid}
+        return {f"{kind}_ids": [uid]}
 
     async def check_heavy(self):
         m = self.model
@@ -1046,13 +1046,13 @@ class Sim:
             if ka == kb:
                 continue
             want = m.obs_expected({ka: a, kb: b}, placement, False)
-            params = {f"{ka}_id": a, f"{kb}_id": b, "placement": placement}
+            params = {f"{ka}_ids": [a], f"{kb}_ids": [b], "placement": placement}
             got = await self.list_ids(params)
             if got != want:
                 self.fail(("d", "combined", placement), f"(d) {params}: api {sorted(got)} model {sorted(want)}")
         wrong = [g for g in m.groups if m.groups[g]["kind"] == "brigade"][:1]
         for g in wrong:
-            got = await self.list_ids({"corps_id": g, "placement": "recorded"})
+            got = await self.list_ids({"corps_ids": [g], "placement": "recorded"})
             if got:
                 self.fail(("d", "wrong-kind"), f"(d) corps_id of a brigade ({g}) gave {sorted(got)}")
         await self.check_extra(self.h)
@@ -1206,7 +1206,7 @@ class Sim:
             kind = m.groups[g]["kind"]
             for placement in ("recorded", "current"):
                 want = {o for o in m.obs_expected({kind: g}, placement, False) if m.obs[o]["post"] in accessible}
-                got = await self.list_ids({f"{kind}_id": g, "placement": placement}, headers=vh)
+                got = await self.list_ids({f"{kind}_ids": [g], "placement": placement}, headers=vh)
                 if got != want:
                     self.fail(("v", "obs-filter", kind, placement),
                               f"(v) viewer at {m.groups[node]['kind']} {node}: {kind}_id={g} {placement}: api {sorted(got)} model {sorted(want)}")

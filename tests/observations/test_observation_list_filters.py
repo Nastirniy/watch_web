@@ -1,6 +1,6 @@
 """The plural filters of the observation list and the search (user_ids, post_ids, signal_type_ids, corps_ids,
-brigade_ids, statuses), the singles that stay as deprecated spellings, the refusal of both spellings together, and
-the updated_at / disappeared_at ranges."""
+brigade_ids, statuses; the singles are not filters: an unknown parameter answers 422 extra_forbidden), and the
+updated_at / disappeared_at ranges."""
 from datetime import datetime, timezone
 
 import pytest
@@ -66,6 +66,24 @@ async def test_corps_ids_any_of(client, db, headers, search):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
+async def test_user_ids_and_signal_type_ids_any_of(client, db, headers, search):
+    admin = await make_admin(db)
+    post = await make_post(db)
+    other = await make_user(db, perms=["observation.view"], post_id=post.id)
+    first, second = await make_dictionary(db), await make_dictionary(db)
+    mine = (await make_observation(db, admin, post, first["signal_type_id"])).id
+    theirs = (await make_observation(db, other, post, second["signal_type_id"])).id
+    h = headers(admin)
+    by_user = await client.get(_url(search), params={"user_ids": [other.id]}, headers=h)
+    assert _ids(by_user, search) == {theirs}
+    both = await client.get(_url(search), params={"user_ids": [admin.id, other.id]}, headers=h)
+    assert _ids(both, search) == {mine, theirs}
+    by_type = await client.get(_url(search), params={"signal_type_ids": [first["signal_type_id"]]}, headers=h)
+    assert _ids(by_type, search) == {mine}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
 async def test_statuses_any_of(client, db, headers, search):
     admin = await make_admin(db)
     h = headers(admin)
@@ -85,36 +103,17 @@ async def test_statuses_any_of(client, db, headers, search):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
-async def test_single_still_works(client, db, headers, search):
+@pytest.mark.parametrize("name, value", [
+    ("user_id", 1), ("post_id", 1), ("signal_type_id", 1), ("corps_id", 1), ("brigade_id", 1),
+    ("status", "active"), ("status_in", "active"),
+])
+async def test_a_single_is_not_a_filter(client, db, headers, search, name, value):
+    """The singles were removed for the plurals: like any parameter the list does not know, 422 extra_forbidden"""
     admin = await make_admin(db)
-    ids = await make_dictionary(db)
-    first, second = await make_post(db), await make_post(db)
-    wanted = (await make_observation(db, admin, first, ids["signal_type_id"])).id
-    await make_observation(db, admin, second, ids["signal_type_id"])
-    response = await client.get(_url(search), params={"post_id": first.id}, headers=headers(admin))
-    assert _ids(response, search) == {wanted}
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("search", [False, True])
-async def test_single_and_plural_given_twice(client, db, headers, search):
-    admin = await make_admin(db)
-    post = await make_post(db)
-    response = await client.get(_url(search), params={"post_id": post.id, "post_ids": [post.id]}, headers=headers(admin))
+    response = await client.get(_url(search), params={name: value}, headers=headers(admin))
     assert response.status_code == 422, response.text
-    first = response.json()["errors"][0]
-    assert first["code"] == "filter_given_twice" and first["parameter"] == "post_ids"
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("search", [False, True])
-async def test_status_and_status_in_given_twice(client, db, headers, search):
-    admin = await make_admin(db)
-    response = await client.get(_url(search), params={"status": "active", "status_in": ["confirmed"]},
-                                headers=headers(admin))
-    assert response.status_code == 422, response.text
-    first = response.json()["errors"][0]
-    assert first["code"] == "filter_given_twice" and first["parameter"] == "status_in"
+    items = response.json()["errors"]
+    assert [(item["code"], item["parameter"]) for item in items] == [("extra_forbidden", name)]
 
 
 @pytest.mark.asyncio
