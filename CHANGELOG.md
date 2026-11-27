@@ -5,6 +5,24 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Plural filters on the observation list and search
+
+### Added
+
+- `GET /observations/list-all` and `GET /search/observations`: `user_ids`, `post_ids`, `signal_type_ids`,
+  `corps_ids`, `brigade_ids` and `statuses` (repeated parameters, any of the values), as in the report body. A
+  `post_ids` entry where `observation.view` is not in effect answers 403 `post_access_denied` (or
+  `no_post_assigned`), as `post_id` does.
+- Field code `filter_given_twice` (422 item, no params): a single next to its plural, or `status` next to
+  `status_in`.
+
+### Changed
+
+- Deprecated (`deprecated: true` on the query parameter): `user_id`, `post_id`, `signal_type_id`, `corps_id`,
+  `brigade_id`, `status`, `status_in`; use the plurals. They still work alone.
+- `status` together with `status_in` (before: their intersection) and any single together with its plural answer 422
+  `filter_given_twice`; `parameter` names the plural (`status_in` for `status` with `status_in`).
+
 ## Audit of report exports
 
 ### Added

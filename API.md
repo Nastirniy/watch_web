@@ -142,6 +142,12 @@ an observation's `comment`, and a guide's `title` and `description`.
   confidence levels and media types accept only the values of their enum in the OpenAPI document (item code `enum`).
 - Send a parameter that takes one value once: a repeated one keeps its last value. Lists (`status_in`, `tag_ids`)
   are repeated: `?status_in=active&status_in=confirmed`.
+- Observation lists (`/observations/list-all`, `/search/observations`) take the plural filters `user_ids`, `post_ids`,
+  `signal_type_ids`, `corps_ids`, `brigade_ids` and `statuses` (any of the values, as in the report body). The
+  singles `user_id`, `post_id`, `signal_type_id`, `corps_id`, `brigade_id`, `status` and `status_in` are deprecated
+  (`deprecated: true` in the OpenAPI document): use the plurals. A single together with its plural, or `status`
+  together with `status_in`, answers 422 with item code `filter_given_twice` (`parameter` = the plural, `status_in`
+  for the last pair). A `post_ids` entry the caller cannot read answers 403 `post_access_denied`.
 - Exact text filters (`name`, `code`, `username`, ...) and `*_contains` ignore case (the database collation):
   `name=tag_b` finds `Tag_B`. `*_contains` matches `%`, `_` and `\` literally.
 - `last_n_days` (observations) is a period of its own: together with `observed_at_from` / `observed_at_to` it answers

@@ -206,9 +206,10 @@ class ObservationFilterService(SimpleFilterEngine):
         *,
         unit_condition: Optional[ColumnElement],
     ) -> Select:
-        """Apply all filters from ObservationCriteria. access_post_ids: the posts listed (None: every post);
+        """Apply all filters from ObservationCriteria (already folded by fold_singles: the singles are not read here).
+        access_post_ids: the posts listed (None: every post);
         archived_post_ids: with include_deleted, the posts whose archived observations are shown (None: every post)"""
-        params = fold_singles(cls.criteria(params))
+        params = cls.criteria(params)
         query = cls._filtered(query, params, access_post_ids, archived_post_ids, unit_condition)
         query = cls._apply_sorting(query, params)
         query = cls._apply_pagination(query, params)
@@ -231,6 +232,6 @@ class ObservationFilterService(SimpleFilterEngine):
         *,
         unit_condition: Optional[ColumnElement],
     ) -> Select:
-        """Apply filters without pagination (for counting)"""
-        params = fold_singles(cls.criteria(params))
+        """Apply filters without pagination (for counting); criteria folded by fold_singles, as for apply_filters"""
+        params = cls.criteria(params)
         return cls._filtered(query, params, access_post_ids, archived_post_ids, unit_condition)

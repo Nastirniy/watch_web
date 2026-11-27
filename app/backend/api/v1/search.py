@@ -24,7 +24,8 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.media import MediaFile
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.services.audit import create_audit_log
-from app.backend.services.units import membership_nodes, observation_units_filter, unit_filter_of
+from app.backend.services.units import membership_nodes, observation_units_any, observation_units_filter, unit_filter_of
+from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.utils.row_locks import start_write
 
 # Filter params
@@ -39,7 +40,7 @@ from app.backend.api.v1.models.query.tags import TagFilterParams
 from app.backend.api.v1.models.query.media import MediaFilterParams
 
 # Filter services
-from app.backend.filters.observation_filter import ObservationFilterService
+from app.backend.filters.observation_filter import ObservationFilterService, fold_singles
 from app.backend.filters.user_filter import UserFilterService
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.role_filter import RoleFilterService
@@ -112,10 +113,12 @@ async def search_observations(
 ) -> SearchResponse[ObservationWithMedia]:
     # Scope of GET /observations/list-all: observation.view, archived rows where observation.archive is in effect
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
-    access_post_ids = AccessControlService.resolve_scope(auth, Permissions.OBSERVATION_VIEW, params.post_id)
+    criteria = fold_singles(ObservationFilterService.criteria(params))
+    access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, criteria.post_ids)
     query = select(Observation)
-    units = observation_units_filter(auth.tree, params)
-    query = ObservationFilterService.apply_filters(query, params, access_post_ids, archived_post_ids=archived,
+    units = observation_units_any(auth.tree, {kind: getattr(criteria, f"{kind.value}_ids") for kind in UNIT_KINDS},
+                                  criteria.placement)
+    query = ObservationFilterService.apply_filters(query, criteria, access_post_ids, archived_post_ids=archived,
                                                    unit_condition=units)
     result = await session.exec(query)
     items = result.all()
@@ -124,7 +127,7 @@ async def search_observations(
     processed_items = await observations_to_response(session, items)
 
     count_query = select(func.count()).select_from(Observation)
-    count_query = ObservationFilterService.apply_filters_for_count(count_query, params, access_post_ids, archived_post_ids=archived,
+    count_query = ObservationFilterService.apply_filters_for_count(count_query, criteria, access_post_ids, archived_post_ids=archived,
                                                                    unit_condition=units)
     total = (await session.exec(count_query)).one()
 

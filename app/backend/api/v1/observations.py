@@ -26,7 +26,7 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_write_conflict
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import (coverage_units, current_units_of_group, observation_unit_labels,
-                                        observation_unit_rows, observation_units_any, observation_units_filter,
+                                        observation_unit_rows, observation_units_any,
                                         unit_labels, visible_unit_ids)
 from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.audit import AuditEvent
@@ -62,7 +62,7 @@ from app.backend.api.shared.helpers.observation_helper import (
 )
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
-from app.backend.filters.observation_filter import ObservationFilterService
+from app.backend.filters.observation_filter import ObservationFilterService, fold_singles
 from app.backend.filters.observation_report_filter import ObservationReportFilter
 from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage
 from app.backend.services.files.serve import file_headers
@@ -138,12 +138,15 @@ async def list_observations(
     (requires observation.archive), and only at the posts where observation.archive is in effect. Media files are
     loaded with selectinload: two queries for any number of observations."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.OBSERVATION_ARCHIVE)
-    filtered_post_ids = AccessControlService.resolve_scope(auth, Permissions.OBSERVATION_VIEW, filters.post_id)
+    params = fold_singles(ObservationFilterService.criteria(filters))
+    filtered_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, params.post_ids)
+    units = observation_units_any(auth.tree, {kind: getattr(params, f"{kind.value}_ids") for kind in UNIT_KINDS},
+                                  params.placement)
 
     # Build base query and apply filters
     query = select(Observation).options(*OBSERVATION_LOAD_OPTIONS)
-    query = ObservationFilterService.apply_filters(query, filters, filtered_post_ids, archived_post_ids=archived,
-                                                   unit_condition=observation_units_filter(auth.tree, filters))
+    query = ObservationFilterService.apply_filters(query, params, filtered_post_ids, archived_post_ids=archived,
+                                                   unit_condition=units)
 
     # Execute query
     result = await session.exec(query)

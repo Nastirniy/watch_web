@@ -1,4 +1,4 @@
-from typing import Optional, FrozenSet, Union
+from typing import Optional, FrozenSet, Sequence, Union
 from loguru import logger
 
 from app.backend.enums.general import Permissions, ObservationStatus
@@ -61,6 +61,19 @@ class AccessControlService:
             return auth.posts_with(permission)
         AccessControlService.check_post(auth, permission, requested_post_id)
         return frozenset({requested_post_id})
+
+    @staticmethod
+    def resolve_scope_many(
+            auth: AuthContext, permission: Union[Permissions, str], requested_post_ids: Optional[Sequence[int]],
+    ) -> Optional[FrozenSet[int]]:
+        """resolve_scope for a list of requested posts: the whole scope_for when none is requested (None or empty),
+        otherwise every requested post must have the permission in effect (403 from check_post for the first one
+        that has not) and the scope is exactly those posts"""
+        if not requested_post_ids:
+            return auth.posts_with(permission)
+        for post_id in requested_post_ids:
+            AccessControlService.check_post(auth, permission, post_id)
+        return frozenset(requested_post_ids)
 
     @staticmethod
     def check_post(
