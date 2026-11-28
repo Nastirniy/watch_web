@@ -85,33 +85,41 @@ class AuditCriteria(ListCriteria):
     """What the audit log is filtered by; each API version converts its query model into it (the same names).
 
     event / category: any of these stored values (legacy.unknown also matches rows without an event or with a code
-    the catalog does not have). post_id: rows at that post.
-    group_id, corps_id, brigade_id: rows at the node or below it in the scope tree as it is now (corps_id / brigade_id
-    of a group of another kind: nothing). Several given: all must hold. session_id needs the device fields (without
-    them it matches nothing). before_id: rows with a smaller id (the keyset of the default order, id descending)."""
+    the catalog does not have). user_ids, resource_types, resource_ids: any of these values. post_ids: rows at any of
+    these posts. group_ids, corps_ids, brigade_ids: rows at any of the nodes or below them in the scope tree as it is
+    now (in corps_ids / brigade_ids a group of another kind matches nothing). Several fields given: all must hold.
+    The route narrows the scope fields of a scoped reader first (narrow_scope_filters). session_id needs the device
+    fields (without them it matches nothing). before_id: rows with a smaller id (the keyset of the default order, id
+    descending)."""
     sort_order: SortOrder = SortOrder.DESCENDING
     event: Optional[List[str]] = None
     category: Optional[List[AuditCategory]] = None
-    user_id: Optional[int] = None
-    resource_type: Optional[str] = None
-    resource_id: Optional[int] = None
+    user_ids: Optional[List[int]] = None
+    resource_types: Optional[List[str]] = None
+    resource_ids: Optional[List[int]] = None
     success: Optional[bool] = None
     created_from: Optional[datetime] = None
     created_to: Optional[datetime] = None
     request_id: Optional[str] = None
     session_id: Optional[str] = None
-    post_id: Optional[int] = None
-    group_id: Optional[int] = None
-    corps_id: Optional[int] = None
-    brigade_id: Optional[int] = None
+    post_ids: Optional[List[int]] = None
+    group_ids: Optional[List[int]] = None
+    corps_ids: Optional[List[int]] = None
+    brigade_ids: Optional[List[int]] = None
     before_id: Optional[int] = None
 
 
-def _at_or_below(tree: ScopeTree, group_id: int) -> ColumnElement:
-    """Rows at the group (known to the tree or not) or anywhere below it"""
-    node = Node.group(group_id)
-    groups = tree.groups_under(node) | {group_id}
-    posts = tree.posts_under(node)
+def _at_or_below(tree: ScopeTree, group_ids: Iterable[int]) -> ColumnElement:
+    """Rows at any of the groups (known to the tree or not) or anywhere below one of them. An id the tree does not
+    know matches only rows at that id (no Node is built for it: 0 and negative ids name no node)."""
+    groups: set = set()
+    posts: set = set()
+    for group_id in group_ids:
+        groups.add(group_id)
+        if group_id in tree.group_parent:
+            node = Node.group(group_id)
+            groups |= tree.groups_under(node)
+            posts |= tree.posts_under(node)
     return or_(AuditLog.scope_group_id.in_(sorted(groups)), AuditLog.scope_post_id.in_(sorted(posts)))
 
 
@@ -133,20 +141,21 @@ class AuditFilterService(SimpleFilterEngine):
                 matches = or_(matches, AuditLog.event.is_(None), AuditLog.event.not_in(CATALOG_CODES))
             query = query.where(matches)
         query = cls._apply_in_list(query, AuditLog.category, params.category)
-        query = cls._apply_exact(query, AuditLog.user_id, params.user_id)
-        query = cls._apply_exact(query, AuditLog.resource_type, params.resource_type)
-        query = cls._apply_exact(query, AuditLog.resource_id, params.resource_id)
+        query = cls._apply_in_list(query, AuditLog.user_id, params.user_ids)
+        query = cls._apply_in_list(query, AuditLog.resource_type, params.resource_types)
+        query = cls._apply_in_list(query, AuditLog.resource_id, params.resource_ids)
         query = cls._apply_exact(query, AuditLog.success, params.success)
         query = cls._apply_range(query, AuditLog.created_at, params.created_from, params.created_to)
         query = cls._apply_exact(query, AuditLog.request_id, params.request_id)
         if params.session_id is not None:
             query = query.where(AuditLog.session_id == params.session_id if visibility.device_fields else false())
-        query = cls._apply_exact(query, AuditLog.scope_post_id, params.post_id)
-        if params.group_id is not None:
-            query = query.where(_at_or_below(tree, params.group_id))
-        for kind, unit_id in ((ScopeGroupKind.CORPS, params.corps_id), (ScopeGroupKind.BRIGADE, params.brigade_id)):
-            if unit_id is not None:
-                query = query.where(_at_or_below(tree, unit_id) if is_unit(tree, kind, unit_id) else false())
+        query = cls._apply_in_list(query, AuditLog.scope_post_id, params.post_ids)
+        if params.group_ids:
+            query = query.where(_at_or_below(tree, params.group_ids))
+        for kind, unit_ids in ((ScopeGroupKind.CORPS, params.corps_ids), (ScopeGroupKind.BRIGADE, params.brigade_ids)):
+            if unit_ids:
+                units = [unit_id for unit_id in unit_ids if is_unit(tree, kind, unit_id)]
+                query = query.where(_at_or_below(tree, units) if units else false())
         if params.before_id is not None:
             query = query.where(AuditLog.id < params.before_id)
         order = AuditLog.id.desc() if params.sort_order in _DESCENDING else AuditLog.id.asc()
@@ -266,7 +275,7 @@ async def _entries(session: AsyncSession, rows: List[AuditLog], visibility: Audi
 async def list_entries(session: AsyncSession, criteria: AuditCriteria, visibility: AuditVisibility,
                        tree: ScopeTree) -> List[AuditEntry]:
     """A page of the rows the caller may see that match the criteria (tree: the scope tree of the request, for
-    group_id / corps_id / brigade_id), newest first by default. Three queries."""
+    group_ids / corps_ids / brigade_ids), newest first by default. Three queries."""
     query = AuditFilterService.apply_filters(select(AuditLog), criteria, visibility, tree)
     rows = list((await session.exec(query)).all())
     return await _entries(session, rows, visibility)

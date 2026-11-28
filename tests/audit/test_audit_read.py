@@ -211,6 +211,7 @@ async def _dataset(db):
     p0 = await make_post(db, group_id=corps.id)
     p3 = await make_post(db, group_id=plain.id)
     actor = await make_user(db, post_id=p1.id)
+    other = await make_user(db, post_id=p3.id)
     rows = {
         "login": await add_row(db, AuditEvent.USER_LOGIN, {"username": actor.username}, scope=Node.post(p1.id),
                                user_id=actor.id, resource_id=actor.id, request_id="1f" * 16, session_id="sess-a",
@@ -224,7 +225,8 @@ async def _dataset(db):
                                scope=Node.group(plain.id), resource_id=plain.id, created_at=NOW - timedelta(days=3)),
         "p3": await add_row(db, AuditEvent.OBSERVATION_CREATE,
                             {"post_name": "P3", "observation_id": 5, "signal_type_code": "X"},
-                            scope=Node.post(p3.id), resource_id=5, created_at=NOW - timedelta(days=2)),
+                            scope=Node.post(p3.id), resource_id=5, user_id=other.id,
+                            created_at=NOW - timedelta(days=2)),
         "refused": await add_row(db, AuditEvent.AUTH_CERTIFICATE_LOGIN,
                                  {"certificate_cn": "cn", "certificate_serial": "0a", "matched": False},
                                  scope=ROOT, success=False, created_at=NOW - timedelta(days=1)),
@@ -232,7 +234,7 @@ async def _dataset(db):
         "old": await add_row(db, None, action="frobnicate", resource_type="widget", created_at=NOW),
     }
     return {"corps": corps, "brigade": brigade, "plain": plain, "p1": p1, "p0": p0, "p3": p3, "actor": actor,
-            "rows": rows}
+            "other": other, "rows": rows}
 
 
 FILTERS = [
@@ -241,23 +243,32 @@ FILTERS = [
     ("event_legacy", lambda d: {"event": ["legacy.unknown"]}, {"old"}),
     ("category", lambda d: {"category": ["structure"]}, {"post", "brigade", "plain"}),
     ("category_several", lambda d: {"category": ["authentication", "dictionaries"]}, {"login", "refused", "tag"}),
-    ("user_id", lambda d: {"user_id": d["actor"].id}, {"login"}),
-    ("resource_type", lambda d: {"resource_type": "scope_group"}, {"brigade", "plain"}),
-    ("resource_id", lambda d: {"resource_id": 424242}, {"post"}),
+    ("user_ids", lambda d: {"user_ids": [d["actor"].id]}, {"login"}),
+    ("user_ids_several", lambda d: {"user_ids": [d["actor"].id, d["other"].id, 987654]}, {"login", "p3"}),
+    ("resource_types", lambda d: {"resource_types": ["scope_group"]}, {"brigade", "plain"}),
+    ("resource_types_several", lambda d: {"resource_types": ["scope_group", "widget"]}, {"brigade", "plain", "old"}),
+    ("resource_ids", lambda d: {"resource_ids": [424242]}, {"post"}),
+    ("resource_ids_several", lambda d: {"resource_ids": [424242, 77]}, {"post", "tag"}),
     ("success", lambda d: {"success": "false"}, {"refused"}),
     ("created_from", lambda d: {"created_from": (NOW - timedelta(days=1, hours=12)).isoformat()},
      {"refused", "tag", "old"}),
     ("created_to", lambda d: {"created_to": (NOW - timedelta(days=3, hours=12)).isoformat()}, {"login", "post"}),
     ("request_id", lambda d: {"request_id": "1f" * 16}, {"login"}),
     ("session_id", lambda d: {"session_id": "sess-a"}, {"login"}),
-    ("post_id", lambda d: {"post_id": d["p0"].id}, {"post"}),
-    ("group_id", lambda d: {"group_id": d["brigade"].id}, {"login", "brigade"}),
-    ("group_id_plain", lambda d: {"group_id": d["plain"].id}, {"plain", "p3"}),
-    ("corps_id", lambda d: {"corps_id": d["corps"].id}, {"login", "post", "brigade"}),
-    ("brigade_id", lambda d: {"brigade_id": d["brigade"].id}, {"login", "brigade"}),
-    ("corps_id_of_a_brigade", lambda d: {"corps_id": d["brigade"].id}, set()),
-    ("brigade_id_of_a_plain_group", lambda d: {"brigade_id": d["plain"].id}, set()),
-    ("corps_and_post", lambda d: {"corps_id": d["corps"].id, "post_id": d["p0"].id}, {"post"}),
+    ("post_ids", lambda d: {"post_ids": [d["p0"].id]}, {"post"}),
+    ("post_ids_several", lambda d: {"post_ids": [d["p0"].id, d["p3"].id]}, {"post", "p3"}),
+    ("group_ids", lambda d: {"group_ids": [d["brigade"].id]}, {"login", "brigade"}),
+    ("group_ids_plain", lambda d: {"group_ids": [d["plain"].id]}, {"plain", "p3"}),
+    ("group_ids_several", lambda d: {"group_ids": [d["brigade"].id, d["plain"].id]},
+     {"login", "brigade", "plain", "p3"}),
+    ("corps_ids", lambda d: {"corps_ids": [d["corps"].id]}, {"login", "post", "brigade"}),
+    ("brigade_ids", lambda d: {"brigade_ids": [d["brigade"].id]}, {"login", "brigade"}),
+    ("corps_ids_of_a_brigade", lambda d: {"corps_ids": [d["brigade"].id]}, set()),
+    ("corps_ids_of_both_kinds", lambda d: {"corps_ids": [d["corps"].id, d["brigade"].id]},
+     {"login", "post", "brigade"}),
+    ("brigade_ids_of_a_plain_group", lambda d: {"brigade_ids": [d["plain"].id]}, set()),
+    ("corps_and_post", lambda d: {"corps_ids": [d["corps"].id], "post_ids": [d["p0"].id]}, {"post"}),
+    ("unknown_ids_of_the_system_view", lambda d: {"group_ids": [987654, 0, -1], "post_ids": [987654]}, set()),
 ]
 
 
@@ -269,6 +280,17 @@ async def test_each_filter_narrows_the_list(client, db, headers, params, expecte
     found = await _ids(client, h, **params(data))
     assert {names[i] for i in found} == expected
     assert found == sorted(found, reverse=True)
+
+
+@pytest.mark.parametrize("name", ["user_id", "resource_type", "resource_id", "post_id", "group_id", "corps_id",
+                                  "brigade_id"])
+async def test_a_single_is_not_a_filter(client, db, headers, name):
+    """The singles were replaced by the plurals: like any parameter the list does not know, 422 extra_forbidden"""
+    h = headers(await make_admin(db))
+    response = await client.get(ENTRIES, params={name: 1}, headers=h)
+    assert response.status_code == 422, response.text
+    (error,) = response.json()["errors"]
+    assert error["parameter"] == name and error["code"] == "extra_forbidden"
 
 
 async def test_before_id_pages_through_newest_first(client, db, headers):

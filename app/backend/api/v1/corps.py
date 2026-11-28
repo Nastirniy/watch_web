@@ -229,7 +229,7 @@ async def list_corps_brigades(
     as on GET /corps/{corps_id}."""
     archived = AccessControlService.archived_group_scope(auth, filters, Permissions.SCOPE_GROUP_ARCHIVE)
     corps = await get_unit(session, auth, CORPS, corps_id)
-    criteria = replace(UnitFilterService.criteria(filters), corps_id=corps.id)
+    criteria = replace(UnitFilterService.criteria(filters), corps_ids=[corps.id])
     query = UnitFilterService.apply_filters(
         select(ScopeGroup), criteria, ScopeGroupKind.BRIGADE, auth.groups_with(Permissions.SCOPE_GROUP_VIEW), archived_ids=archived,
     )

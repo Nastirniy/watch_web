@@ -181,6 +181,13 @@ an observation's `comment`, and a guide's `title` and `description`.
 - The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups; the single
   `parent_id` answers 422 `extra_forbidden`), `description_contains` (the free-text rule, at most 100 characters)
   and `created_at_from` / `created_at_to` (inclusive bounds).
+- The brigade list (`/brigades/`) takes `corps_ids` (the brigades of any of the corps); the single `corps_id` answers
+  422 `extra_forbidden`. It follows "Filters outside your rights" (rights: `scope_group.view`, the records the list
+  reads). The corps list keeps `id` (exact) and `name_contains`.
+- The audit log (`/audit-logs/`) takes the plurals `user_ids`, `resource_types`, `resource_ids`, `post_ids`,
+  `group_ids`, `corps_ids` and `brigade_ids` (any of the values, every one given holding); the singles answer 422
+  `extra_forbidden`; `request_id` and `session_id` stay exact single identifiers. The four scope fields follow
+  "Filters outside your rights" for `audit.view_scope` (see "Audit log").
 - Exact text filters (`name`, `code`, `username`, ...) and `*_contains` ignore case (the database collation):
   `name=tag_b` finds `Tag_B`. `*_contains` matches `%`, `_` and `\` literally.
 - `last_n_days` (observations) is a period of its own: together with `observed_at_from` / `observed_at_to` it answers
@@ -191,7 +198,8 @@ an observation's `comment`, and a guide's `title` and `description`.
 ### Filters outside your rights
 
 A list filter that names scope entities (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) on the observation
-lists, the report, the media lists, the post lists, the user lists and the certificate list:
+lists, the report, the media lists, the post lists, the user lists, the certificate list, the brigade list and the
+audit log (for `audit.view_scope`; `audit.view` filters by any id):
 
 - Ids within the caller's rights stay, the others are dropped silently: the answer equals the request with only the
   allowed ids. A client that keeps an old selection after the user's rights shrank gets the part still allowed.
@@ -204,9 +212,10 @@ lists, the report, the media lists, the post lists, the user lists and the certi
   field would widen the list).
 - Within the rights means: a post where the list's permission is in effect (`observation.view` for observations,
   `observation.view` and `export.create` for the report, `media.view` for media, `user.view` for users,
-  `certificate.view` and `user.view` for certificates); a group (any kind) the caller may be told of: inside a subtree
-  where it holds `scope_group.view`, or on one path with a node where the list's permission is held (for posts
-  `post.view`, for users `user.view`; for the report and the certificates each of their two permissions). A known group of another kind than the
+  `certificate.view` and `user.view` for certificates, `audit.view_scope` for the audit log); a group (any kind) the
+  caller may be told of: inside a subtree where it holds `scope_group.view`, or on one path with a node where the
+  list's permission is held (for posts `post.view`, for users `user.view`, for brigades `scope_group.view`, for the
+  audit log `audit.view_scope`; for the report and the certificates each of their two permissions). A known group of another kind than the
   field stays and matches nothing.
 - With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` is
   also within when it is recorded on an observation the list could show: of a post where the list's permissions are
@@ -221,8 +230,8 @@ lists, the report, the media lists, the post lists, the user lists and the certi
   (`search.observations`, `search.media`, `search.posts`, `search.users`) records the request as asked, dropped ids
   included: those rows are system-wide, read only with `audit.view`.
 - Filters on column values (`user_ids` of the author or uploader, `statuses`, codecs, ...) only narrow the rows already
-  in scope: never 403; so do `role_ids` of the user lists, `permissions` of the role lists and `user_ids` of the
-  certificate list. Routes of one record (`GET /posts/{id}`,
+  in scope: never 403; so do `role_ids` of the user lists, `permissions` of the role lists, `user_ids` of the
+  certificate list and `user_ids`, `resource_types`, `resource_ids` of the audit log. Routes of one record (`GET /posts/{id}`,
   `GET /users/{id}`, ...) keep their own answers.
 
 ### Observation report filters (`POST /observations/report`)
@@ -502,8 +511,10 @@ mover's own rights only.
   or another plain group. The kind is fixed at create (`POST /corps/`, `POST /brigades/`; `POST /scope-groups/`
   makes plain groups). Anything else answers 409 `scope_group_parent_not_allowed` on every route.
 - `GET/POST /api/v1/corps/`, `GET/PATCH /api/v1/corps/{corps_id}`, `GET /corps/{corps_id}/brigades`,
-  `GET /corps/{corps_id}/posts` (posts at any depth); the same for `/api/v1/brigades/` with `corps_id` in the body
-  and as a list filter, and `GET /brigades/{brigade_id}/posts`. Answers: `CorpsResponse` (`brigade_count`,
+  `GET /corps/{corps_id}/posts` (posts at any depth); the same for `/api/v1/brigades/` with `corps_id` in the body,
+  `corps_ids` as a list filter (the brigades of any of the corps; the single `corps_id` answers 422
+  `extra_forbidden`; it follows "Filters outside your rights" with `scope_group.view`), and
+  `GET /brigades/{brigade_id}/posts`. The corps list filters by `id` (exact) and `name_contains` only. Answers: `CorpsResponse` (`brigade_count`,
   `post_count`: active ones the caller sees), `BrigadeResponse` (`corps_id`, `post_count`). An id of another kind,
   an archived or invisible one: 404 `scope_group_not_found`. Names are unique within a parent (corps share the root
   with root plain groups). Names compare by the database collation: case, accents and trailing spaces do not make a
@@ -1023,10 +1034,17 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   `audit.view` (the `session_id` filter then matches nothing). The param `ended_session_id` of `session.end` is not
   one of them: it is the id of the session that was ended, which holders of `user.view` already see in the
   sessions of the user (`GET /users/{user_id}/sessions`), so every reader of the entry gets it.
-- Filters: `event`, `category` (lists), `user_id`, `resource_type`, `resource_id`, `success`, `created_from` /
-  `created_to`, `request_id`, `session_id`, `post_id`, `group_id`, `corps_id`, `brigade_id`, `before_id`
-  (`page_size` at most 200). A scoped reader's `post_id` / `group_id` / `corps_id` / `brigade_id` outside its scope
-  answers 403.
+- Filters: `event`, `category`, `user_ids` (who acted), `resource_types` (each exact), `resource_ids`, `post_ids`,
+  `group_ids` (any kind; the node or below it, the tree as it is now), `corps_ids`, `brigade_ids` (their brigades and
+  posts included; an id of another kind matches nothing): lists, any of the values, every field given holding;
+  `success`, `created_from` / `created_to`, `request_id`, `session_id` (exact identifiers, single), `before_id`
+  (`page_size` at most 200). The singles `user_id`, `resource_type`, `resource_id`, `post_id`, `group_id`,
+  `corps_id`, `brigade_id` answer 422 `extra_forbidden`. `user_ids`, `resource_types` and `resource_ids` only
+  narrow, never 403. For a scoped reader (`audit.view_scope` without `audit.view`) `post_ids`, `group_ids`,
+  `corps_ids` and `brigade_ids` follow "Filters outside your rights": a post is within where `audit.view_scope` is in
+  effect, a group inside a subtree where it holds `scope_group.view` or on one path with a node where it holds
+  `audit.view_scope` (a corps above its brigade narrows to the rows of that brigade); the rows stay the ones it may
+  read. `audit.view` filters by any id: nothing is dropped, nothing refused (an unknown id finds nothing).
 
 ## User guides
 

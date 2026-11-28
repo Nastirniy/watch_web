@@ -1125,9 +1125,9 @@ class Sim:
                     params = {"include_deleted": "true"} if include_deleted else {}
                     r = await self.call("GET", V1.path(CorpsRoutes.CORPS_BRIGADES, corps_id=g), headers=headers,
                                         params={**params, "page_size": 200})
-                    r2 = await self.call("GET", BRIGADES, headers=headers, params={**params, "corps_id": g, "page_size": 200})
+                    r2 = await self.call("GET", BRIGADES, headers=headers, params={**params, "corps_ids": [g], "page_size": 200})
                     want = set(m.kids(g, active=not include_deleted))
-                    for label, resp in (("corps-brigades", r), ("brigades-corps_id", r2)):
+                    for label, resp in (("corps-brigades", r), ("brigades-corps_ids", r2)):
                         got = {b["id"] for b in resp.json()} if resp.status_code == 200 else None
                         if got != want:
                             self.fail(("x", label, include_deleted), f"(x) {label} corps {g} {params}: {resp.status_code} api {got and sorted(got)} model {sorted(want)}")

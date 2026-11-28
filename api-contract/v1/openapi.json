@@ -19679,7 +19679,7 @@
           "BRIGADES"
         ],
         "summary": "List Brigades",
-        "description": "List brigades with filters (corps_id: the brigades of one corps): the brigades inside the subtrees where the\ncaller holds scope_group.view. Archived ones only with include_deleted (requires scope_group.archive), and only\nwhere scope_group.archive is in effect.",
+        "description": "List brigades with filters (corps_ids: the brigades of any of the corps): the brigades inside the subtrees where\nthe caller holds scope_group.view. Archived ones only with include_deleted (requires scope_group.archive), and only\nwhere scope_group.archive is in effect. corps_ids follows the filter scope rule with scope_group.view, the records\nthe list reads (node_named: a corps inside a subtree where it is held, or on one path with a node where it is\nheld); the others are dropped, 403 filter_outside_scope when none is inside.",
         "operationId": "list_brigades",
         "security": [
           {
@@ -19800,22 +19800,25 @@
             "description": "Include archived records (requires scope_group.archive)"
           },
           {
-            "name": "corps_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Brigades of this corps",
-              "title": "Corps Id"
+              "description": "Brigades of any of these corps: ?corps_ids=1&corps_ids=2; an id of another kind gives nothing. A corps is within your rights when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold it. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Corps Ids"
             },
-            "description": "Brigades of this corps"
+            "description": "Brigades of any of these corps: ?corps_ids=1&corps_ids=2; an id of another kind gives nothing. A corps is within your rights when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold it. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           }
         ],
         "responses": {
@@ -19908,11 +19911,14 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
@@ -19923,6 +19929,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
@@ -33142,7 +33149,7 @@
           "AUDIT"
         ],
         "summary": "List Audit Entries",
-        "description": "Audit entries, newest first; the next page: before_id = the id of the last entry. params of each entry are\ntyped by its event; legacy.unknown is a row written before the event catalog.\n\naudit.view: every entry. audit.view_scope: the entries of the posts where it is in effect and of the groups\ninside the subtrees where it is held (the root ones only held at the root; system entries never), the device\nfields null; post_id / group_id / corps_id / brigade_id outside them answer 403.",
+        "description": "Audit entries, newest first; the next page: before_id = the id of the last entry. params of each entry are\ntyped by its event; legacy.unknown is a row written before the event catalog.\n\naudit.view: every entry. audit.view_scope: the entries of the posts where it is in effect and of the groups\ninside the subtrees where it is held (the root ones only held at the root; system entries never), the device\nfields null; its post_ids / group_ids / corps_ids / brigade_ids keep the ids within (narrow_scope_filters), 403\nfilter_outside_scope when a field has none inside.",
         "operationId": "list_audit_entries",
         "security": [
           {
@@ -33345,59 +33352,68 @@
             "description": "Any of these categories"
           },
           {
-            "name": "user_id",
+            "name": "user_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Who acted",
-              "title": "User Id"
+              "description": "Any of these users acted: ?user_ids=1&user_ids=2 (only narrows: an id gives nothing outside the rows you may read)",
+              "title": "User Ids"
             },
-            "description": "Who acted"
+            "description": "Any of these users acted: ?user_ids=1&user_ids=2 (only narrows: an id gives nothing outside the rows you may read)"
           },
           {
-            "name": "resource_type",
+            "name": "resource_types",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "maxLength": 50
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 50
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Exact resource type",
-              "title": "Resource Type"
+              "description": "Any of these resource types, each exact",
+              "title": "Resource Types"
             },
-            "description": "Exact resource type"
+            "description": "Any of these resource types, each exact"
           },
           {
-            "name": "resource_id",
+            "name": "resource_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Exact resource id",
-              "title": "Resource Id"
+              "description": "Any of these resource ids (only narrows)",
+              "title": "Resource Ids"
             },
-            "description": "Exact resource id"
+            "description": "Any of these resource ids (only narrows)"
           },
           {
             "name": "success",
@@ -33494,80 +33510,88 @@
             "description": "Login session (needs audit.view: matches nothing without it)"
           },
           {
-            "name": "post_id",
+            "name": "post_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer",
-                  "minimum": 1
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Events at this post",
-              "title": "Post Id"
+              "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "title": "Post Ids"
             },
-            "description": "Events at this post"
+            "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
           },
           {
-            "name": "group_id",
+            "name": "group_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer",
-                  "minimum": 1
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Events at this scope group or anywhere below it (the tree as it is now)",
-              "title": "Group Id"
+              "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "title": "Group Ids"
             },
-            "description": "Events at this scope group or anywhere below it (the tree as it is now)"
+            "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
           },
           {
-            "name": "corps_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer",
-                  "minimum": 1
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Events in this corps (its brigades and posts included); an id of another kind gives nothing",
-              "title": "Corps Id"
+              "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "title": "Corps Ids"
             },
-            "description": "Events in this corps (its brigades and posts included); an id of another kind gives nothing"
+            "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
           },
           {
-            "name": "brigade_id",
+            "name": "brigade_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer",
-                  "minimum": 1
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Events in this brigade (its posts included); an id of another kind gives nothing",
-              "title": "Brigade Id"
+              "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "title": "Brigade Ids"
             },
-            "description": "Events in this brigade (its posts included); an id of another kind gives nothing"
+            "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
           },
           {
             "name": "before_id",
@@ -34053,31 +34077,23 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
-                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem"
                     }
                   }
                 }

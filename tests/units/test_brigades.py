@@ -179,9 +179,9 @@ async def test_list_filters(client, db, headers):
         return [b["id"] for b in r.json()]
 
     assert await ids({"sort_by": "name"}) == [b1.id, b2.id]
-    assert await ids({"corps_id": c2.id}) == [b2.id]
+    assert await ids({"corps_ids": [c2.id]}) == [b2.id]
     assert await ids({"name_contains": "alp"}) == [b1.id]
-    assert await ids({"corps_id": b1.id}) == []
+    assert await ids({"corps_ids": [b1.id]}) == []
 
 
 async def test_posts_of_a_brigade(client, db, headers):

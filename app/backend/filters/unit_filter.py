@@ -3,7 +3,7 @@ UnitFilterService - Filter service for units (corps, brigades: scope groups of o
 """
 
 from dataclasses import dataclass
-from typing import FrozenSet, Optional
+from typing import FrozenSet, List, Optional
 from sqlalchemy.sql.selectable import Select
 
 from app.backend.enums.general import ScopeGroupKind
@@ -16,7 +16,7 @@ class UnitCriteria(ListCriteria):
     """What UnitFilterService filters by; each API version converts its query model into it"""
     id: Optional[int] = None
     name_contains: Optional[str] = None
-    corps_id: Optional[int] = None      # the parent of a brigade
+    corps_ids: Optional[List[int]] = None   # the parent of a brigade, any of
     include_deleted: bool = False
 
 
@@ -63,5 +63,5 @@ class UnitFilterService(SimpleFilterEngine):
         # Archived units only on include_deleted, and only where scope_group.archive is in effect
         query = cls._apply_soft_delete(query, params, ScopeGroup.id, archived_ids)
         query = cls._apply_exact(query, ScopeGroup.id, params.id)
-        query = cls._apply_exact(query, ScopeGroup.parent_id, params.corps_id)
+        query = cls._apply_in_list(query, ScopeGroup.parent_id, params.corps_ids)
         return cls._apply_contains(query, ScopeGroup.name, params.name_contains)

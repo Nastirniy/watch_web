@@ -1,8 +1,8 @@
 """The scoped view of the audit log (part 6, task 6): audit.view_scope (tree level) reads the rows of the posts where
 it is in effect and of the groups inside the subtrees where it is held; rows at the root only with it held at the
 root; rows without a scope (system rows) never. The device fields (ip_address, user_agent, session_id, request_url)
-stay with audit.view. An entry that exists outside the caller's scope is 403 audit_entry_access_denied; a post_id /
-group_id / corps_id / brigade_id filter outside it is 403."""
+stay with audit.view. An entry that exists outside the caller's scope is 403 audit_entry_access_denied; the scope
+filters (post_ids, group_ids, corps_ids, brigade_ids) follow the owner rule of 2026-11-28 (see the filters section)."""
 import pytest
 from sqlmodel import select
 
@@ -15,7 +15,7 @@ from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import BuiltinRole, PermissionLevel, Permissions, RoleKind, UserType
 from app.backend.enums.routes import AuditRoutes
 from app.backend.models.role import Permission
-from tests.helpers import assign, builtin_role, make_admin, make_group, make_post, make_user
+from tests.helpers import assign, builtin_role, make_admin, make_group, make_post, make_role, make_user
 from tests.audit.test_audit_read import add_row
 
 pytestmark = pytest.mark.raw_audit_rows      # rows written by hand (tests/conftest.py events_follow_audit)
@@ -153,38 +153,144 @@ async def test_a_grant_on_an_archived_post_applies_nowhere(client, db, headers):
     assert response.status_code == 403 and response.json()["code"] == "permission_denied"
 
 
-# ---------------------------------------------------------------- filters
+# ---------------------------------------------------------------- filters (owner rule 2026-11-28)
+# post_ids, group_ids, corps_ids, brigade_ids of a scoped reader: the ids within its rights stay (a post where
+# audit.view_scope is in effect; a group node_named with audit.view_scope: inside a subtree where scope_group.view is
+# held, or on one path with a node where audit.view_scope is held), the others are dropped silently; a field with none
+# inside answers 403 filter_outside_scope, one body whatever the ids. The rows stay those visibility_of allows. The
+# system view (audit.view) drops nothing and is never refused. user_ids and resource_ids only narrow.
 
-async def test_post_filter_outside_scope_is_403(client, db, headers):
-    data = await _dataset(db)
-    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
-    assert await _names(client, h, data, post_id=data["p1"].id) == {"p1"}
-    response = await client.get(ENTRIES, params={"post_id": data["p0"].id}, headers=h)
+UNKNOWN = 987654
+
+
+def _refused(response, filter_name: str) -> dict:
     assert response.status_code == 403, response.text
-    assert response.json()["code"] == "post_access_denied"
-    assert response.json()["post_id"] == data["p0"].id
-    assert response.json()["missing"] == ["audit.view_scope"]
+    body = response.json()
+    assert body["code"] == "filter_outside_scope" and body["filter_name"] == filter_name, body
+    assert body["missing"] == ["audit.view_scope"]
+    return body
 
 
-async def test_group_filters_outside_scope_are_403(client, db, headers):
+async def _foreign(db, data):
+    """corps D > brigade E > post p5 with a row at p5, outside the brigade administrator's scope"""
+    corps_d = await make_group(db, name="Corps D", kind="corps")
+    brigade_e = await make_group(db, name="Brigade E", parent_id=corps_d.id, kind="brigade")
+    p5 = await make_post(db, group_id=brigade_e.id)
+    data["rows"]["p5"] = await add_row(db, AuditEvent.POST_UPDATE, {"post_name": p5.name, "post_code": p5.code},
+                                       scope=Node.post(p5.id), resource_id=p5.id)
+    data.update(D=corps_d, E=brigade_e, p5=p5)
+
+
+async def test_post_ids_any_of_and_outside_ones_dropped(client, db, headers):
     data = await _dataset(db)
+    await _foreign(db, data)
     h = headers(await _administrator(db, Node.group(data["brigade"].id)))
-    brigade, corps = data["brigade"].id, data["corps"].id
-    assert await _names(client, h, data, group_id=brigade) == {"p1", "p2", "b"}
-    assert await _names(client, h, data, brigade_id=brigade) == {"p1", "p2", "b"}
-    for params in ({"group_id": corps}, {"corps_id": corps}, {"brigade_id": 987654}):
-        response = await client.get(ENTRIES, params=params, headers=h)
-        assert response.status_code == 403, (params, response.text)
-        assert response.json()["code"] == "permission_required_for_action"
-        assert response.json()["permission"] == "audit.view_scope"
+    assert await _names(client, h, data, post_ids=[data["p1"].id]) == {"p1"}
+    allowed = await _names(client, h, data, post_ids=[data["p1"].id, data["p2"].id])
+    assert allowed == {"p1", "p2"}
+    mixed = await _names(client, h, data, post_ids=[data["p1"].id, data["p2"].id, data["p0"].id, data["p5"].id,
+                                                    UNKNOWN, 0, -3])
+    assert mixed == allowed
+
+
+@pytest.mark.parametrize("field,own,expected", [
+    ("group_ids", ["brigade"], {"p1", "p2", "b"}),
+    ("brigade_ids", ["brigade"], {"p1", "p2", "b"}),
+    # the corps lies on the path of the grant: within, and it narrows to the rows the caller reads (never c or p0)
+    ("group_ids", ["corps"], {"p1", "p2", "b"}),
+    ("corps_ids", ["corps"], {"p1", "p2", "b"}),
+])
+async def test_group_fields_keep_ids_within_and_drop_the_others(client, db, headers, field, own, expected):
+    data = await _dataset(db)
+    await _foreign(db, data)
+    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
+    allowed = await _names(client, h, data, **{field: [data[name].id for name in own]})
+    assert allowed == expected
+    foreign = "E" if field == "brigade_ids" else "D"
+    mixed = await _names(client, h, data, **{field: [*(data[name].id for name in own), data[foreign].id, UNKNOWN,
+                                                     0, -3]})
+    assert mixed == allowed
+
+
+@pytest.mark.parametrize("field,foreign", [("post_ids", ["p5", "p0"]), ("group_ids", ["D"]), ("corps_ids", ["D"]),
+                                           ("brigade_ids", ["E"])])
+async def test_a_field_wholly_outside_is_refused_with_one_body(client, db, headers, field, foreign):
+    data = await _dataset(db)
+    await _foreign(db, data)
+    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
+    asked = [[data[name].id for name in foreign], [UNKNOWN], [0], [-1], [data[foreign[0]].id, UNKNOWN]]
+    bodies = [_refused(await client.get(ENTRIES, params={field: ids}, headers=h), field) for ids in asked]
+    assert all(body == bodies[0] for body in bodies), bodies
+    assert str(data[foreign[0]].id) not in bodies[0]["detail"]
+
+
+async def test_one_field_wholly_outside_refuses_even_when_another_is_inside(client, db, headers):
+    data = await _dataset(db)
+    await _foreign(db, data)
+    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
+    _refused(await client.get(ENTRIES, params={"post_ids": [data["p1"].id], "corps_ids": [data["D"].id]}, headers=h),
+             "corps_ids")
+
+
+async def test_a_group_the_caller_sees_stays_but_shows_only_its_audit_rows(client, db, headers):
+    """scope_group.view at the root names corps D (within), audit.view_scope only at brigade B: D gives nothing, the
+    corps C gives only B's rows. No filter reaches a row outside visibility_of."""
+    data = await _dataset(db)
+    await _foreign(db, data)
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await assign(db, caller, await make_role(db, [Permissions.AUDIT_VIEW_SCOPE]), Node.group(data["brigade"].id))
+    await assign(db, caller, await make_role(db, [Permissions.SCOPE_GROUP_VIEW]), ROOT)
+    h = headers(caller)
+    assert await _names(client, h, data, corps_ids=[data["D"].id]) == set()
+    assert await _names(client, h, data, group_ids=[data["corps"].id, data["D"].id]) == {"p1", "p2", "b"}
+    assert await _names(client, h, data, brigade_ids=[data["E"].id]) == set()
+    # posts follow audit.view_scope alone: p5 is outside
+    _refused(await client.get(ENTRIES, params={"post_ids": [data["p5"].id]}, headers=h), "post_ids")
+
+
+async def test_a_root_grant_drops_only_unknown_ids(client, db, headers):
+    data = await _dataset(db)
+    await _foreign(db, data)
+    h = headers(await _administrator(db, ROOT))
+    assert await _names(client, h, data, corps_ids=[data["corps"].id, UNKNOWN]) == {"p1", "p2", "p0", "b", "c"}
+    assert await _names(client, h, data, post_ids=[data["p5"].id, 0]) == {"p5"}
+    _refused(await client.get(ENTRIES, params={"group_ids": [UNKNOWN]}, headers=h), "group_ids")
+
+
+async def test_user_and_resource_ids_only_narrow(client, db, headers):
+    """Column-value filters: a value outside the caller's rows gives nothing, never 403"""
+    data = await _dataset(db)
+    await _foreign(db, data)
+    actor = await make_user(db)
+    data["rows"]["mine"] = await add_row(db, *_group_row(data["brigade"], "brigade"),
+                                         scope=Node.group(data["brigade"].id), user_id=actor.id, resource_id=4711)
+    data["rows"]["theirs"] = await add_row(db, *_group_row(data["D"], "corps"), scope=Node.group(data["D"].id),
+                                           user_id=actor.id, resource_id=4711)
+    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
+    assert await _names(client, h, data, user_ids=[actor.id, UNKNOWN]) == {"mine"}
+    assert await _names(client, h, data, user_ids=[UNKNOWN]) == set()
+    assert await _names(client, h, data, resource_ids=[4711, data["p5"].id]) == {"mine"}
+    admin = headers(await make_admin(db))
+    assert await _names(client, admin, data, user_ids=[actor.id]) == {"mine", "theirs"}
 
 
 async def test_filters_of_the_system_view_are_never_refused(client, db, headers):
     data = await _dataset(db)
+    await _foreign(db, data)
     h = headers(await make_admin(db))
-    assert await _names(client, h, data, post_id=data["p0"].id) == {"p0"}
-    assert await _names(client, h, data, corps_id=data["corps"].id) == {"p1", "p2", "p0", "b", "c"}
-    assert await _names(client, h, data, group_id=987654) == set()
+    assert await _names(client, h, data, post_ids=[data["p0"].id, data["p5"].id]) == {"p0", "p5"}
+    assert await _names(client, h, data, corps_ids=[data["corps"].id]) == {"p1", "p2", "p0", "b", "c"}
+    assert await _names(client, h, data, group_ids=[UNKNOWN]) == set()
+
+
+@pytest.mark.parametrize("name", ["post_ids", "group_ids", "corps_ids", "brigade_ids"])
+async def test_ids_below_one_name_no_node(client, db, headers, name):
+    """0 and negative ids: the system view finds nothing (no Node of id 0 is ever built: it used to be a 500), a
+    scoped reader is refused as for any id outside"""
+    data = await _dataset(db)
+    assert await _names(client, headers(await make_admin(db)), data, **{name: [0, -1]}) == set()
+    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
+    _refused(await client.get(ENTRIES, params={name: [0, -1]}, headers=h), name)
 
 
 # ---------------------------------------------------------------- the permission
@@ -202,14 +308,3 @@ async def test_new_permission_is_tree_level_and_in_administrator(db):
     # seeding inserted the row with its level
     row = (await db.exec(select(Permission).where(Permission.name == name))).one()
     assert row.level == PermissionLevel.TREE.value and row.display_name
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["post_id", "group_id", "corps_id", "brigade_id"])
-@pytest.mark.parametrize("value", [0, -1])
-async def test_a_node_filter_below_one_is_a_validation_error(client, db, headers, name, value):
-    """An id that names no node answers 422; a scoped reader used to reach Node.group(0): 500"""
-    data = await _dataset(db)
-    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
-    response = await client.get(ENTRIES, params={name: value}, headers=h)
-    assert response.status_code == 422, response.text

@@ -78,16 +78,19 @@ async def _check_corps(session: AsyncSession, brigade_id: Optional[int], corps_i
 @router.get(
     BrigadeRoutes.ROOT.value,
     response_model=List[BrigadeResponse],
-    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
+    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED),
 )
 async def list_brigades(
         filters: Annotated[BrigadeFilterParams, Query()],
         session: AsyncSession = Depends(get_session),
         auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))
 ):
-    """List brigades with filters (corps_id: the brigades of one corps): the brigades inside the subtrees where the
-    caller holds scope_group.view. Archived ones only with include_deleted (requires scope_group.archive), and only
-    where scope_group.archive is in effect."""
+    """List brigades with filters (corps_ids: the brigades of any of the corps): the brigades inside the subtrees where
+    the caller holds scope_group.view. Archived ones only with include_deleted (requires scope_group.archive), and only
+    where scope_group.archive is in effect. corps_ids follows the filter scope rule with scope_group.view, the records
+    the list reads (node_named: a corps inside a subtree where it is held, or on one path with a node where it is
+    held); the others are dropped, 403 filter_outside_scope when none is inside."""
+    filters = AccessControlService.narrow_scope_filters(auth, filters, records=[Permissions.SCOPE_GROUP_VIEW])
     archived = AccessControlService.archived_group_scope(auth, filters, Permissions.SCOPE_GROUP_ARCHIVE)
     query = UnitFilterService.apply_filters(
         select(ScopeGroup), filters, BRIGADE, auth.groups_with(Permissions.SCOPE_GROUP_VIEW), archived_ids=archived,

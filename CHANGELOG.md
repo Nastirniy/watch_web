@@ -5,6 +5,40 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Brigade list and audit log filters
+
+### Added
+
+- `GET /brigades/`: `corps_ids` (the brigades of any of the corps; an id of another kind matches nothing).
+- `GET /audit-logs/`: `user_ids` (who acted), `resource_types` (each exact, at most 50 characters), `resource_ids`,
+  `post_ids`, `group_ids` (rows at any of the groups or below them), `corps_ids`, `brigade_ids` (any of the values,
+  every field given holding). `user_ids`, `resource_types` and `resource_ids` are column-value filters: they only
+  narrow, never 403. `request_id` and `session_id` stay exact single identifiers.
+
+### Changed
+
+- `GET /brigades/`: `corps_ids` follows the filter scope rule (see "Scope filters outside the caller's rights") with
+  `scope_group.view`, the records the list reads: a corps inside a subtree where the caller holds it, or on one path
+  with a node where it holds it, stays; the others are dropped silently; none inside answers 403
+  `filter_outside_scope` (declared on the route).
+- `GET /audit-logs/`: for a scoped reader (`audit.view_scope` without `audit.view`) `post_ids`, `group_ids`,
+  `corps_ids` and `brigade_ids` follow the filter scope rule: a post where `audit.view_scope` is in effect, a group
+  inside a subtree where the caller holds `scope_group.view` or on one path with a node where it holds
+  `audit.view_scope`, stays; the others are dropped silently; a field with none inside answers 403
+  `filter_outside_scope`. The rows stay those the reader may read: a corps above the reader's brigade, refused
+  before (403 `permission_required_for_action`), now narrows to the rows of that brigade. Before, a single id outside
+  answered 403 `post_access_denied`, `no_post_assigned` or `permission_required_for_action`; the route now declares
+  `filter_outside_scope` and none of those three. `audit.view` filters by any id as before (nothing dropped, never
+  refused). An id below 1 is no longer a 422: it counts as outside for a scoped reader and finds nothing for
+  `audit.view`.
+
+### Removed
+
+- `GET /brigades/`: the single `corps_id` (send `?corps_ids=7`).
+- `GET /audit-logs/`: the singles `user_id`, `resource_type`, `resource_id`, `post_id`, `group_id`, `corps_id`,
+  `brigade_id` (the plurals replace them, nothing is deprecated; owner rule 2026-11-28). Each answers 422
+  `validation_error` with item code `extra_forbidden`: send `?post_ids=7` for `?post_id=7`.
+
 ## Role and certificate list filters
 
 ### Added
