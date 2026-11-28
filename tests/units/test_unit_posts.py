@@ -136,7 +136,7 @@ async def test_users_filter_by_home_post_unit(client, db, headers):
         return listed
 
     # the caller (no home post) is not listed by a unit filter
-    assert await ids({"corps_id": corps.id}) == {in_brigade.id, in_corps.id}
-    assert await ids({"brigade_id": brigade.id}) == {in_brigade.id}
-    assert await ids({"brigade_id": corps.id}) == set()
+    assert await ids({"corps_ids": [corps.id]}) == {in_brigade.id, in_corps.id}
+    assert await ids({"brigade_ids": [brigade.id]}) == {in_brigade.id}
+    assert await ids({"brigade_ids": [corps.id]}) == set()
     assert outside.id in await ids({})

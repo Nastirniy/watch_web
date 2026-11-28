@@ -179,12 +179,12 @@ async def test_administrators_see_every_user_record(client, db, headers):
     user_url = V1.path(UserRoutes.USER_BY_ID, user_id=stranger.id)
 
     assert stranger.id in {u["id"] for u in (await client.get(users_url, headers=headers(manager))).json()}
-    filtered = await client.get(users_url, params={"post_id": post_b.id}, headers=headers(manager))
+    filtered = await client.get(users_url, params={"post_ids": [post_b.id]}, headers=headers(manager))
     assert filtered.status_code == 200 and {u["id"] for u in filtered.json()} == {stranger.id}
     assert (await client.get(user_url, headers=headers(manager))).status_code == 200
     searched = await client.get(V1.path(SearchRoutes.USERS), headers=headers(manager))
     assert searched.status_code == 200 and stranger.id in {u["id"] for u in searched.json()["items"]}
 
     assert stranger.id not in {u["id"] for u in (await client.get(users_url, headers=headers(reader))).json()}
-    assert (await client.get(users_url, params={"post_id": post_b.id}, headers=headers(reader))).status_code == 403
+    assert (await client.get(users_url, params={"post_ids": [post_b.id]}, headers=headers(reader))).status_code == 403
     assert (await client.get(user_url, headers=headers(reader))).status_code == 403

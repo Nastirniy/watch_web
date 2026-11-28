@@ -2,7 +2,7 @@
 UserFilterParams - Strongly typed filter parameters for User
 """
 
-from typing import Optional, Literal
+from typing import List, Literal, Optional
 from pydantic import Field
 
 from app.backend.api.v1.models.query.base import BaseFilterParams
@@ -23,10 +23,12 @@ class UserFilterParams(BaseFilterParams):
     username_contains: Optional[str] = Field(default=None, max_length=50, description="Username contains text")
     username_alias: Optional[str] = Field(default=None, description="Exact username alias")
     username_alias_contains: Optional[str] = Field(default=None, max_length=50, description="Alias contains text")
-    post_id: Optional[int] = Field(default=None, description="Users attached to this post: home post, or an assignment at it (see membership). Before, only the home post: pass membership=home for that (what PostResponse.user_count counts)")
-    corps_id: Optional[int] = Field(default=None, description="Users attached to this corps: home node in it (its brigades included), or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too")
-    brigade_id: Optional[int] = Field(default=None, description="Users attached to this brigade: home node in it, or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too")
-    membership: Literal["any", "home", "assigned"] = Field(default="any", description="How post_id, brigade_id and corps_id match: home (the home node is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without a unit field")
+    post_ids: Optional[List[int]] = Field(default=None, description="Users attached to any of these posts: ?post_ids=1&post_ids=2; home post there, or a role assignment at it (see membership; membership=home is what PostResponse.user_count counts). A post where user.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
+    group_ids: Optional[List[int]] = Field(default=None, description="Users attached to any of these groups (any kind: plain, corps, brigade): home post at or below it, or a role assignment at it or below it (see membership). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
+    corps_ids: Optional[List[int]] = Field(default=None, description="Users attached to any of these corps: home post in it (its brigades included), or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
+    brigade_ids: Optional[List[int]] = Field(default=None, description="Users attached to any of these brigades: home post in it, or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
+    membership: Literal["any", "home", "assigned"] = Field(default="any", description="How post_ids, group_ids, corps_ids and brigade_ids match: home (the home post is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without one of these fields")
+    role_ids: Optional[List[int]] = Field(default=None, description="Users holding any of these roles: ?role_ids=1&role_ids=2; a tree role assigned at a node that is not archived, or a system role; an archived or unknown role matches nothing. A condition of its own: with the node fields above a user matches both, not the role at that node")
     user_type: Optional[UserType] = Field(default=None, description="Users of this type (GET /user-types)")
     is_active: Optional[bool] = Field(default=None, description="Filter by active status")
     is_online: Optional[bool] = Field(default=None, description="Online now (session touched within the online threshold)")
@@ -34,6 +36,8 @@ class UserFilterParams(BaseFilterParams):
     created_at_to: Optional[UtcDatetime] = Field(default=None, description="Created before")
     last_login_from: Optional[UtcDatetime] = Field(default=None, description="Last login after")
     last_login_to: Optional[UtcDatetime] = Field(default=None, description="Last login before")
+    last_activity_from: Optional[UtcDatetime] = Field(default=None, description="Last activity (last_activity_at: the latest request of a live session) at or after; users without a live session never match")
+    last_activity_to: Optional[UtcDatetime] = Field(default=None, description="Last activity at or before; users without a live session never match")
 
     # --- Soft Delete ---
     include_deleted: bool = Field(default=False, description="Include archived users (requires user.archive held anywhere; archived users only where user.archive covers them)")

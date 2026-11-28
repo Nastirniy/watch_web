@@ -114,10 +114,7 @@ def _username_taken(username: str, exclude_user_id: Optional[int] = None):
 @router.get(
     UserRoutes.ROOT.value,
     response_model=List[UserResponse],
-    responses=problems(
-        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
-    ),
+    responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_users(
         filters: Annotated[UserFilterParams, Query()],
@@ -131,17 +128,18 @@ async def list_users(
     with user.view at the root. Archived users only with include_deleted (requires user.archive), and only where
     user.archive is in effect.
 
-    post_id, brigade_id and corps_id match the home node or an assignment at the node or below, chosen by
-    membership (any, home, assigned). They name nodes the caller can see, whatever the membership: post_id a post
-    where user.view is in effect (403 post_access_denied), brigade_id and corps_id a group inside a subtree where
-    scope_group.view is held, as GET /brigades/{brigade_id} (403 permission_required_for_action, action list_users,
-    the same for an unknown id).
+    post_ids, group_ids, corps_ids and brigade_ids (any of each; every field given holding) match the home post or
+    an assignment at the node or below, chosen by membership (any, home, assigned). They keep the nodes within the
+    caller's rights, whatever the membership: a post where user.view is in effect, a group the caller may be told of
+    (inside a subtree where scope_group.view is held, or on one path with a node where user.view is held: the user
+    records name those units anyway); the other ids are dropped, and a field with none inside answers 403
+    filter_outside_scope (the same body for an unknown id). role_ids (users holding any of the roles) only narrows.
     """
     current_user = auth.user
     archived = AccessControlService.archived_scope(auth, filters, Permissions.USER_ARCHIVE)
-    AccessControlService.resolve_scope(auth, Permissions.USER_VIEW, filters.post_id)   # 403 for a post the caller cannot see
-    scope = AccessControlService.resolve_scope(auth, Permissions.USER_VIEW, None)      # the post_id filter is a membership
-    AccessControlService.check_group_filters(auth, "list_users", filters.brigade_id, filters.corps_id)
+    filters = AccessControlService.narrow_scope_filters(auth, filters, posts=[Permissions.USER_VIEW],
+                                                        records=[Permissions.USER_VIEW])
+    scope = AccessControlService.scope_for(auth, Permissions.USER_VIEW)     # post_ids is a membership, not the scope
 
     query = select(User)
     query = UserFilterService.apply_filters(query, filters, scope, archived_post_ids=archived, caller_id=current_user.id,

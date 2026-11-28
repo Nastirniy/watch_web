@@ -173,28 +173,28 @@ async def _ids(client, h, **params):
 async def test_brigade_filter_lists_home_and_assigned_users_once(client, db, headers):
     h = headers(await make_admin(db))
     corps, brigade, posts, home, (a1, a2, a3, a4, a5) = await _membership(db)
-    listed = await _ids(client, h, brigade_id=brigade.id)
+    listed = await _ids(client, h, brigade_ids=[brigade.id])
     assert sorted(listed) == sorted([home["p1"].id, home["p2"].id, a1.id, a2.id, a3.id])
 
 
 async def test_membership_home_and_assigned_split_the_set(client, db, headers):
     h = headers(await make_admin(db))
     corps, brigade, posts, home, (a1, a2, a3, a4, a5) = await _membership(db)
-    assert sorted(await _ids(client, h, brigade_id=brigade.id, membership="home")) ==         sorted([home["p1"].id, home["p2"].id])
-    assert sorted(await _ids(client, h, brigade_id=brigade.id, membership="assigned")) == sorted([a1.id, a2.id, a3.id])
+    assert sorted(await _ids(client, h, brigade_ids=[brigade.id], membership="home")) ==         sorted([home["p1"].id, home["p2"].id])
+    assert sorted(await _ids(client, h, brigade_ids=[brigade.id], membership="assigned")) == sorted([a1.id, a2.id, a3.id])
 
 
 async def test_corps_filter_reaches_posts_directly_under_the_corps(client, db, headers):
     h = headers(await make_admin(db))
     corps, brigade, posts, home, (a1, a2, a3, a4, a5) = await _membership(db)
-    assert sorted(await _ids(client, h, corps_id=corps.id)) ==         sorted([home["p0"].id, home["p1"].id, home["p2"].id, a1.id, a2.id, a3.id])
+    assert sorted(await _ids(client, h, corps_ids=[corps.id])) ==         sorted([home["p0"].id, home["p1"].id, home["p2"].id, a1.id, a2.id, a3.id])
 
 
 async def test_post_filter_lists_assigned_users(client, db, headers):
     h = headers(await make_admin(db))
     corps, brigade, (p1, *_), home, (a1, a2, a3, a4, a5) = await _membership(db)
-    assert sorted(await _ids(client, h, post_id=p1.id)) == sorted([home["p1"].id, a1.id, a3.id])
-    assert await _ids(client, h, post_id=p1.id, membership="home") == [home["p1"].id]
+    assert sorted(await _ids(client, h, post_ids=[p1.id])) == sorted([home["p1"].id, a1.id, a3.id])
+    assert await _ids(client, h, post_ids=[p1.id], membership="home") == [home["p1"].id]
 
 
 async def test_unit_filter_never_widens_visibility(client, db, headers):
@@ -202,7 +202,7 @@ async def test_unit_filter_never_widens_visibility(client, db, headers):
     caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
     await assign(db, caller, await builtin_role(db, BuiltinRole.ADMINISTRATOR), Node.post(p1.id))
     await assign(db, caller, await make_role(db, [Permissions.SCOPE_GROUP_VIEW]), Node.group(brigade.id))   # names it
-    listed = await _ids(client, headers(caller), brigade_id=brigade.id)
+    listed = await _ids(client, headers(caller), brigade_ids=[brigade.id])
     assert sorted(listed) == sorted([home["p1"].id, caller.id])
     assert a1.id not in listed
 
@@ -210,15 +210,15 @@ async def test_unit_filter_never_widens_visibility(client, db, headers):
 async def test_caller_outside_the_unit_is_not_listed(client, db, headers):
     caller = await make_admin(db)
     corps, brigade, *_ = await _membership(db)
-    assert caller.id not in await _ids(client, headers(caller), brigade_id=brigade.id)
+    assert caller.id not in await _ids(client, headers(caller), brigade_ids=[brigade.id])
 
 
 async def test_search_users_has_the_same_membership(client, db, headers):
     h = headers(await make_admin(db))
     corps, brigade, *_ = await _membership(db)
-    listed = await _ids(client, h, brigade_id=brigade.id, membership="assigned")
+    listed = await _ids(client, h, brigade_ids=[brigade.id], membership="assigned")
     searched = await client.get(V1.path(SearchRoutes.USERS),
-                                params={"page_size": 100, "brigade_id": brigade.id, "membership": "assigned"}, headers=h)
+                                params={"page_size": 100, "brigade_ids": [brigade.id], "membership": "assigned"}, headers=h)
     assert searched.status_code == 200, searched.text
     assert sorted(u["id"] for u in searched.json()["items"]) == sorted(listed)
     assert searched.json()["total"] == len(listed) == 3
@@ -232,9 +232,9 @@ async def test_a_created_user_is_listed_once_because_its_base_role_sits_at_the_h
     assert created.status_code == 200, created.text
     user_id = created.json()["id"]
     # home P1 and the base role at P1: one row under any, and under both split sets
-    assert (await _ids(client, h, brigade_id=brigade.id)).count(user_id) == 1
-    assert user_id in await _ids(client, h, brigade_id=brigade.id, membership="home")
-    assert user_id in await _ids(client, h, brigade_id=brigade.id, membership="assigned")
+    assert (await _ids(client, h, brigade_ids=[brigade.id])).count(user_id) == 1
+    assert user_id in await _ids(client, h, brigade_ids=[brigade.id], membership="home")
+    assert user_id in await _ids(client, h, brigade_ids=[brigade.id], membership="assigned")
 
 
 async def test_a_moved_user_keeps_its_base_role_at_the_old_post(client, db, headers):
@@ -247,10 +247,10 @@ async def test_a_moved_user_keeps_its_base_role_at_the_old_post(client, db, head
     moved = await client.patch(_user(user_id), headers=h, data={"post_id": p4.id})
     assert moved.status_code == 200, moved.text
     # the base role stays at P1: still a member there by assignment, no longer by home
-    assert user_id in await _ids(client, h, post_id=p1.id)
-    assert user_id in await _ids(client, h, post_id=p1.id, membership="assigned")
-    assert user_id not in await _ids(client, h, post_id=p1.id, membership="home")
-    assert user_id in await _ids(client, h, post_id=p4.id, membership="home")
+    assert user_id in await _ids(client, h, post_ids=[p1.id])
+    assert user_id in await _ids(client, h, post_ids=[p1.id], membership="assigned")
+    assert user_id not in await _ids(client, h, post_ids=[p1.id], membership="home")
+    assert user_id in await _ids(client, h, post_ids=[p4.id], membership="home")
 
 
 async def test_an_assignment_at_an_archived_subgroup_does_not_count(client, db, headers):
@@ -263,5 +263,5 @@ async def test_an_assignment_at_an_archived_subgroup_does_not_count(client, db, 
     role = await make_role(db, [Permissions.OBSERVATION_VIEW])
     a6 = await make_user(db, post_id=p4.id)
     await assign(db, a6, role, Node.group(sub.id))
-    assert a6.id not in await _ids(client, h, brigade_id=brigade.id)
-    assert a6.id not in await _ids(client, h, brigade_id=brigade.id, membership="assigned")
+    assert a6.id not in await _ids(client, h, brigade_ids=[brigade.id])
+    assert a6.id not in await _ids(client, h, brigade_ids=[brigade.id], membership="assigned")

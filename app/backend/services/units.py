@@ -124,27 +124,29 @@ class UnitNodes:
 
 
 def membership_nodes(tree: ScopeTree, params, live_only: bool = False) -> Optional[UnitNodes]:
-    """The nodes of the post_id / brigade_id / corps_id fields of a query model (all given must hold: the
-    intersection), None when none is given. post_id: that post; a unit: the posts and groups under it (an id of
-    another kind: nothing). live_only leaves out archived posts and groups (an assignment on one applies nowhere)."""
-    posts: Optional[FrozenSet[int]] = None
-    groups: Optional[FrozenSet[int]] = None
-    nothing: FrozenSet[int] = frozenset()
-
-    def narrow(current: Optional[FrozenSet[int]], found: FrozenSet[int]) -> FrozenSet[int]:
-        return found if current is None else current & found
-
-    post_id = getattr(params, "post_id", None)
-    if post_id is not None:
-        posts, groups = narrow(posts, frozenset({post_id})), narrow(groups, nothing)
-    for kind in UNIT_KINDS:
-        unit_id = getattr(params, f"{kind.value}_id", None)
-        if unit_id is None:
-            continue
-        posts = narrow(posts, unit_post_ids(tree, kind, unit_id) or nothing)
-        groups = narrow(groups, tree.groups_under(Node.group(unit_id)) if is_unit(tree, kind, unit_id) else nothing)
-    if posts is None or groups is None:
+    """The nodes of the post_ids / group_ids / corps_ids / brigade_ids fields of a user query model (any of the ids
+    of a field; every field given holding: the intersection), None when none is given. post_ids: those posts; a group
+    (any kind): the posts and groups at or below it; a unit: the same for a group of the field's kind (an id of
+    another kind or unknown: nothing). live_only leaves out archived posts and groups (an assignment on one applies
+    nowhere). The routes drop ids outside the caller's rights first (AccessControlService.narrow_scope_filters)."""
+    asked: List[Tuple[FrozenSet[int], FrozenSet[int]]] = []
+    post_ids = getattr(params, "post_ids", None)
+    if post_ids:
+        asked.append((frozenset(post_ids), frozenset()))
+    group_ids = getattr(params, "group_ids", None)
+    if group_ids:
+        nodes = [Node.group(group_id) for group_id in set(group_ids)]
+        asked.append((frozenset().union(*(tree.posts_under(node) for node in nodes)),
+                      frozenset().union(*(tree.groups_under(node) for node in nodes))))
+    for kind, unit_ids in asked_unit_ids(params).items():
+        if unit_ids:
+            units = _units_of_kind(tree, kind, set(unit_ids))
+            asked.append((frozenset().union(*(tree.posts_under(Node.group(unit_id)) for unit_id in units)),
+                          frozenset().union(*(tree.groups_under(Node.group(unit_id)) for unit_id in units))))
+    if not asked:
         return None
+    posts = frozenset.intersection(*(posts for posts, _groups in asked))
+    groups = frozenset.intersection(*(groups for _posts, groups in asked))
     if live_only:
         posts, groups = posts - tree.archived_posts, groups - tree.archived_groups
     return UnitNodes(posts=posts, groups=groups)

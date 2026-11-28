@@ -900,7 +900,7 @@
           "USERS"
         ],
         "summary": "List Users",
-        "description": "List users with filters.\n\nThe users whose home post is where user.view is in effect, and the caller; users without a home post only\nwith user.view at the root. Archived users only with include_deleted (requires user.archive), and only where\nuser.archive is in effect.\n\npost_id, brigade_id and corps_id match the home node or an assignment at the node or below, chosen by\nmembership (any, home, assigned). They name nodes the caller can see, whatever the membership: post_id a post\nwhere user.view is in effect (403 post_access_denied), brigade_id and corps_id a group inside a subtree where\nscope_group.view is held, as GET /brigades/{brigade_id} (403 permission_required_for_action, action list_users,\nthe same for an unknown id).",
+        "description": "List users with filters.\n\nThe users whose home post is where user.view is in effect, and the caller; users without a home post only\nwith user.view at the root. Archived users only with include_deleted (requires user.archive), and only where\nuser.archive is in effect.\n\npost_ids, group_ids, corps_ids and brigade_ids (any of each; every field given holding) match the home post or\nan assignment at the node or below, chosen by membership (any, home, assigned). They keep the nodes within the\ncaller's rights, whatever the membership: a post where user.view is in effect, a group the caller may be told of\n(inside a subtree where scope_group.view is held, or on one path with a node where user.view is held: the user\nrecords name those units anyway); the other ids are dropped, and a field with none inside answers 403\nfilter_outside_scope (the same body for an unknown id). role_ids (users holding any of the roles) only narrows.",
         "operationId": "list_users",
         "security": [
           {
@@ -1068,58 +1068,88 @@
             "description": "Alias contains text"
           },
           {
-            "name": "post_id",
+            "name": "post_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Users attached to this post: home post, or an assignment at it (see membership). Before, only the home post: pass membership=home for that (what PostResponse.user_count counts)",
-              "title": "Post Id"
+              "description": "Users attached to any of these posts: ?post_ids=1&post_ids=2; home post there, or a role assignment at it (see membership; membership=home is what PostResponse.user_count counts). A post where user.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Post Ids"
             },
-            "description": "Users attached to this post: home post, or an assignment at it (see membership). Before, only the home post: pass membership=home for that (what PostResponse.user_count counts)"
+            "description": "Users attached to any of these posts: ?post_ids=1&post_ids=2; home post there, or a role assignment at it (see membership; membership=home is what PostResponse.user_count counts). A post where user.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
-            "name": "corps_id",
+            "name": "group_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Users attached to this corps: home node in it (its brigades included), or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too",
-              "title": "Corps Id"
+              "description": "Users attached to any of these groups (any kind: plain, corps, brigade): home post at or below it, or a role assignment at it or below it (see membership). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Group Ids"
             },
-            "description": "Users attached to this corps: home node in it (its brigades included), or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too"
+            "description": "Users attached to any of these groups (any kind: plain, corps, brigade): home post at or below it, or a role assignment at it or below it (see membership). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
-            "name": "brigade_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Users attached to this brigade: home node in it, or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too",
-              "title": "Brigade Id"
+              "description": "Users attached to any of these corps: home post in it (its brigades included), or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Corps Ids"
             },
-            "description": "Users attached to this brigade: home node in it, or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too"
+            "description": "Users attached to any of these corps: home post in it (its brigades included), or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Users attached to any of these brigades: home post in it, or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Brigade Ids"
+            },
+            "description": "Users attached to any of these brigades: home post in it, or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "membership",
@@ -1132,11 +1162,32 @@
                 "assigned"
               ],
               "type": "string",
-              "description": "How post_id, brigade_id and corps_id match: home (the home node is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without a unit field",
+              "description": "How post_ids, group_ids, corps_ids and brigade_ids match: home (the home post is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without one of these fields",
               "default": "any",
               "title": "Membership"
             },
-            "description": "How post_id, brigade_id and corps_id match: home (the home node is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without a unit field"
+            "description": "How post_ids, group_ids, corps_ids and brigade_ids match: home (the home post is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without one of these fields"
+          },
+          {
+            "name": "role_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Users holding any of these roles: ?role_ids=1&role_ids=2; a tree role assigned at a node that is not archived, or a system role; an archived or unknown role matches nothing. A condition of its own: with the node fields above a user matches both, not the role at that node",
+              "title": "Role Ids"
+            },
+            "description": "Users holding any of these roles: ?role_ids=1&role_ids=2; a tree role assigned at a node that is not archived, or a system role; an archived or unknown role matches nothing. A condition of its own: with the node fields above a user matches both, not the role at that node"
           },
           {
             "name": "user_type",
@@ -1269,6 +1320,44 @@
             "description": "Last login before"
           },
           {
+            "name": "last_activity_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last activity (last_activity_at: the latest request of a live session) at or after; users without a live session never match",
+              "title": "Last Activity From"
+            },
+            "description": "Last activity (last_activity_at: the latest request of a live session) at or after; users without a live session never match"
+          },
+          {
+            "name": "last_activity_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last activity at or before; users without a live session never match",
+              "title": "Last Activity To"
+            },
+            "description": "Last activity at or before; users without a live session never match"
+          },
+          {
             "name": "include_deleted",
             "in": "query",
             "required": false,
@@ -1371,31 +1460,27 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }
@@ -28758,7 +28843,7 @@
           "SEARCH"
         ],
         "summary": "Search users",
-        "description": "Search users with typed filters. post_id, brigade_id and corps_id name nodes the caller can see, as in GET /users: 403 post_access_denied, 403 permission_required_for_action (action search_users).",
+        "description": "Search users with typed filters. post_ids, group_ids, corps_ids and brigade_ids keep the nodes within the caller's rights and drop the others, as on GET /users (403 filter_outside_scope when a field has none inside).",
         "operationId": "search_users",
         "security": [
           {
@@ -28926,58 +29011,88 @@
             "description": "Alias contains text"
           },
           {
-            "name": "post_id",
+            "name": "post_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Users attached to this post: home post, or an assignment at it (see membership). Before, only the home post: pass membership=home for that (what PostResponse.user_count counts)",
-              "title": "Post Id"
+              "description": "Users attached to any of these posts: ?post_ids=1&post_ids=2; home post there, or a role assignment at it (see membership; membership=home is what PostResponse.user_count counts). A post where user.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Post Ids"
             },
-            "description": "Users attached to this post: home post, or an assignment at it (see membership). Before, only the home post: pass membership=home for that (what PostResponse.user_count counts)"
+            "description": "Users attached to any of these posts: ?post_ids=1&post_ids=2; home post there, or a role assignment at it (see membership; membership=home is what PostResponse.user_count counts). A post where user.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
-            "name": "corps_id",
+            "name": "group_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Users attached to this corps: home node in it (its brigades included), or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too",
-              "title": "Corps Id"
+              "description": "Users attached to any of these groups (any kind: plain, corps, brigade): home post at or below it, or a role assignment at it or below it (see membership). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Group Ids"
             },
-            "description": "Users attached to this corps: home node in it (its brigades included), or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too"
+            "description": "Users attached to any of these groups (any kind: plain, corps, brigade): home post at or below it, or a role assignment at it or below it (see membership). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
-            "name": "brigade_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Users attached to this brigade: home node in it, or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too",
-              "title": "Brigade Id"
+              "description": "Users attached to any of these corps: home post in it (its brigades included), or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Corps Ids"
             },
-            "description": "Users attached to this brigade: home node in it, or an assignment at it or below it (see membership); an id of another kind gives nothing. A group neither inside a subtree where the caller holds scope_group.view nor on one path with a node where it holds user.view answers 403 permission_required_for_action, an unknown id too"
+            "description": "Users attached to any of these corps: home post in it (its brigades included), or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Users attached to any of these brigades: home post in it, or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Brigade Ids"
+            },
+            "description": "Users attached to any of these brigades: home post in it, or a role assignment at it or below it (see membership); an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where it holds user.view) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "membership",
@@ -28990,11 +29105,32 @@
                 "assigned"
               ],
               "type": "string",
-              "description": "How post_id, brigade_id and corps_id match: home (the home node is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without a unit field",
+              "description": "How post_ids, group_ids, corps_ids and brigade_ids match: home (the home post is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without one of these fields",
               "default": "any",
               "title": "Membership"
             },
-            "description": "How post_id, brigade_id and corps_id match: home (the home node is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without a unit field"
+            "description": "How post_ids, group_ids, corps_ids and brigade_ids match: home (the home post is there), assigned (a role assignment at the node or below it; archived nodes and roles do not count) or any (either). Base roles sit at the home post, so assigned usually includes the home users too. No effect without one of these fields"
+          },
+          {
+            "name": "role_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Users holding any of these roles: ?role_ids=1&role_ids=2; a tree role assigned at a node that is not archived, or a system role; an archived or unknown role matches nothing. A condition of its own: with the node fields above a user matches both, not the role at that node",
+              "title": "Role Ids"
+            },
+            "description": "Users holding any of these roles: ?role_ids=1&role_ids=2; a tree role assigned at a node that is not archived, or a system role; an archived or unknown role matches nothing. A condition of its own: with the node fields above a user matches both, not the role at that node"
           },
           {
             "name": "user_type",
@@ -29127,6 +29263,44 @@
             "description": "Last login before"
           },
           {
+            "name": "last_activity_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last activity (last_activity_at: the latest request of a live session) at or after; users without a live session never match",
+              "title": "Last Activity From"
+            },
+            "description": "Last activity (last_activity_at: the latest request of a live session) at or after; users without a live session never match"
+          },
+          {
+            "name": "last_activity_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last activity at or before; users without a live session never match",
+              "title": "Last Activity To"
+            },
+            "description": "Last activity at or before; users without a live session never match"
+          },
+          {
             "name": "include_deleted",
             "in": "query",
             "required": false,
@@ -29225,31 +29399,27 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }

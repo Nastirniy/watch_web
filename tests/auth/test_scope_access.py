@@ -297,7 +297,7 @@ async def test_users_without_home_post_need_user_view_at_root(client, db, header
             assert homeless.id not in listed and stranger.id not in listed
     assert (await client.get(_user_url(reader.id), headers=headers(reader))).status_code == 200
     _denied(await client.get(_user_url(homeless.id), headers=headers(viewer)), "user_self_only", [])
-    _denied(await client.get(USERS, params={"post_id": b.id}, headers=headers(viewer)), "post_access_denied", ["user.view"])
+    _denied(await client.get(USERS, params={"post_ids": [b.id]}, headers=headers(viewer)), "filter_outside_scope", ["user.view"])
 
     admin = await make_admin(db)
     assert {colleague.id, stranger.id, homeless.id, viewer.id, reader.id} <= _ids(await client.get(USERS, headers=headers(admin)))

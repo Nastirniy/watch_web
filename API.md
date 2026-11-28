@@ -162,6 +162,13 @@ an observation's `comment`, and a guide's `title` and `description`.
   group and units). They also take
   `user_count_from` / `user_count_to` (inclusive bounds on `user_count`); their `*_contains` filters follow the
   free-text rule (single line).
+- User lists (`/users/`, `/search/users`) take the plurals `post_ids`, `group_ids` (any kind), `corps_ids` and
+  `brigade_ids` (any of the values; `membership` as in "Corps and brigades"), every one given holding; there are no
+  singles (`post_id`, `corps_id`, `brigade_id` answer 422 `extra_forbidden`). The four follow "Filters outside your
+  rights" (rights: `user.view`). `role_ids` lists users holding any of the roles (a tree role at a node that is not archived,
+  or a system role; the role not archived; an archived or unknown role matches nothing, never 403); it is a condition
+  of its own, not "the role at that node" of the node fields. `last_activity_from` / `last_activity_to` are inclusive
+  bounds on `last_activity_at` (a user without a live session is outside any range).
 - The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups; the single
   `parent_id` answers 422 `extra_forbidden`), `description_contains` (the free-text rule, at most 100 characters)
   and `created_at_from` / `created_at_to` (inclusive bounds).
@@ -175,7 +182,7 @@ an observation's `comment`, and a guide's `title` and `description`.
 ### Filters outside your rights
 
 A list filter that names scope entities (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) on the observation
-lists, the report, the media lists and the post lists:
+lists, the report, the media lists, the post lists and the user lists:
 
 - Ids within the caller's rights stay, the others are dropped silently: the answer equals the request with only the
   allowed ids. A client that keeps an old selection after the user's rights shrank gets the part still allowed.
@@ -185,13 +192,14 @@ lists, the report, the media lists and the post lists:
 - Each field stands alone: `corps_ids` inside does not carry a `brigade_ids` wholly outside (dropping every id of a
   field would widen the list).
 - Within the rights means: a post where the list's permission is in effect (`observation.view` for observations,
-  `observation.view` and `export.create` for the report, `media.view` for media); a group (any kind) the caller may be
-  told of: inside a subtree where it holds `scope_group.view`, or on one path with a node where the list's permission
-  is held (for posts `post.view`; for the report both of its permissions). A known group of another kind than the
+  `observation.view` and `export.create` for the report, `media.view` for media, `user.view` for users); a group (any
+  kind) the caller may be told of: inside a subtree where it holds `scope_group.view`, or on one path with a node where
+  the list's permission is held (for posts `post.view`, for users `user.view`; for the report both of its
+  permissions). A known group of another kind than the
   field stays and matches nothing.
 - Filters on column values (`user_ids` of the author or uploader, `statuses`, codecs, ...) only narrow the rows already
-  in scope: never 403. Routes of one record (`GET /posts/{id}`, `GET /users/{id}`, ...) keep their own answers. The
-  user lists (`post_id`, `corps_id`, `brigade_id` of `/users/` and `/search/users`) keep 403 per id for now.
+  in scope: never 403; so does `role_ids` of the user lists. Routes of one record (`GET /posts/{id}`,
+  `GET /users/{id}`, ...) keep their own answers.
 
 ### Observation report filters (`POST /observations/report`)
 
@@ -287,7 +295,7 @@ The body adds `required` (`{all, any, at_root}`) and `missing` (permissions the 
 | `post_access_denied` / `post_write_denied` | The permission is held, but not in effect at this post (`post_id`; `*.view` / any other permission) |
 | `no_post_assigned` | The permission is held, but in effect at no post at all (for example only at a scope group without posts) |
 | `filter_outside_scope` | A list filter naming scope entities (`filter_name`: `post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) has no id within the caller's rights; the same body whatever the ids (see "Filters outside your rights") |
-| `permission_required_for_action` | A permission a part or a target of the request needs (`permission`, `action`): `include_deleted`, the group a post is created in or moved to and the one it leaves (`post.create` / `post.update`, `post.view`), the old and the new parent of a moved scope group or brigade (`post.update`, `post.view`), the parent of a group created, renamed, moved, archived or restored (`scope_group.create` / `.update` / `.archive`), a corps or brigade archived with or without cascade (`post.archive` / `post.update`, `post.view`), the home post of a new or moved user, a media file without an observation (`media.update` at the root), a `brigade_id` / `corps_id` filter of `GET /users/` and `/search/users` on a group the caller cannot see (`scope_group.view`) |
+| `permission_required_for_action` | A permission a part or a target of the request needs (`permission`, `action`): `include_deleted`, the group a post is created in or moved to and the one it leaves (`post.create` / `post.update`, `post.view`), the old and the new parent of a moved scope group or brigade (`post.update`, `post.view`), the parent of a group created, renamed, moved, archived or restored (`scope_group.create` / `.update` / `.archive`), a corps or brigade archived with or without cascade (`post.archive` / `post.update`, `post.view`), the home post of a new or moved user, a media file without an observation (`media.update` at the root) |
 | `user_self_only` | A user record outside the caller's `user.view` |
 | `target_user_more_privileged` | A change to a user the caller's `user.*` does not cover, or who holds an assignment the caller could not grant |
 | `grant_exceeds_own_permissions` | Granting or revoking permissions the caller does not hold (at the node, for an assignment; at every node the role is assigned at, for permissions added to a role and the restore of a role) |
@@ -497,19 +505,18 @@ mover's own rights only.
   filter by `corps_ids` / `brigade_ids` (any of the values) and `group_ids`; `corps_ids` includes the posts of their
   brigades; an id of another kind gives an empty list. A unit filter narrows what the caller sees, never widens it;
   an id the caller may not be told of answers 403 (see "Lists and filters").
-- User records carry `home` (the home post's name and code), `post`, `brigade` and `corps`. `post_id`, `brigade_id`
-  and `corps_id` on `GET /users/` and `/search/users` match users whose home is the node or below it, or who hold an
-  assignment (a tree role, not archived, on a node not archived) at the node or below it; `membership` selects
-  `any` (default), `home` or `assigned`. `post_id` therefore no longer means the home post only: for the home post
-  alone (what `PostResponse.user_count` counts) pass `membership=home`. The base role of a user sits at its home post
-  and stays there when the user is moved, so after a move `post_id=<old post>` still lists the user by default
+- User records carry `home` (the home post's name and code), `post`, `brigade` and `corps`. `post_ids`, `group_ids`,
+  `brigade_ids` and `corps_ids` on `GET /users/` and `/search/users` match users whose home is the node or below it,
+  or who hold an assignment (a tree role, not archived, on a node not archived) at the node or below it; `membership`
+  selects `any` (default), `home` or `assigned`. `post_ids` therefore does not mean the home post only: for the home
+  post alone (what `PostResponse.user_count` counts) pass `membership=home`. The base role of a user sits at its home
+  post and stays there when the user is moved, so after a move `post_ids=<old post>` still lists the user by default
   (assigned), and not with `membership=home`; in production `assigned` usually includes the home users too. These
-  filters name nodes the caller can see, with every `membership`: `post_id` a post where `user.view` is in effect (403
-  `post_access_denied`), `brigade_id` and `corps_id` a group inside a subtree where the caller holds
-  `scope_group.view`, as `GET /brigades/{id}` (403 `permission_required_for_action`, `missing`
-  `["scope_group.view"]`, `action` `list_users` or `search_users`; the same answer for an unknown id, and also for a
-  brigade above a post where the caller only holds `user.view`). Offer a unit filter from `GET /scope-groups/tree`,
-  not from the `brigade` / `corps` of a user record.
+  filters keep, with every `membership`, the nodes within the caller's rights ("Filters outside your rights", rights
+  `user.view`): a post where `user.view` is in effect, a group inside a subtree where the caller holds
+  `scope_group.view` or on one path with a node where it holds `user.view` (the user records name those units); the
+  other ids are dropped, and a field with none inside answers 403 `filter_outside_scope`. Offer a unit filter from
+  `GET /scope-groups/tree` or from the `brigade` / `corps` of the user records the caller reads.
 - `ObservationWithMedia.corps` and `.brigade` are where the post was when the observation was created, recorded at
   create and never changed (a later move of the post or the brigade does not change them); the names are today's.
   An observation created while its post moves may record the place from just before the move.

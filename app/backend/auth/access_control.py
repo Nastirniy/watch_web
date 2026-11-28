@@ -8,7 +8,7 @@ from app.backend.models.user import User
 from app.backend.models.observation import Observation
 from app.backend.models.media import MediaFile
 from app.backend.auth.context import AuthContext, permission_name
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import Node
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.require import Require
 
@@ -23,15 +23,15 @@ class AccessControlService:
 
     Permission at the post (authorization v2, spec section 5): require() on the route checks that the permission is
     held somewhere; the handler checks where it applies with the permission itself:
-    - scope_for / resolve_scope: the posts a list covers (posts_with: None = every post)
+    - scope_for / resolve_scope_many: the posts a list covers (posts_with: None = every post)
     - check_post: one post (403 post_access_denied for *.view, post_write_denied otherwise). A change to the data of
       a post checks X.view there first, then the permission of the change, so a caller who cannot see the post
       learns nothing more than post_access_denied
     - check_covers: where a post is created or moved to (403 permission_required_for_action)
     - node_visible: a node of the scope tree the caller can see (the root, a group, a post), the one rule;
-      check_group_filters: the groups a user list is filtered by may be named (403 otherwise)
-    - narrow_scope_filters (narrow_post_ids, narrow_group_ids): the scope filters of a data or post list (post_ids,
-      group_ids, corps_ids, brigade_ids) keep the ids within the caller's rights and drop the others silently;
+      node_named: a group a list of records may name (node_visible, or on one path with the records' view permission)
+    - narrow_scope_filters (narrow_post_ids, narrow_group_ids): the scope filters of a data, post or user list
+      (post_ids, group_ids, corps_ids, brigade_ids) keep the ids within the caller's rights and drop the others silently;
       403 filter_outside_scope only when a field has none inside (owner rule 2026-11-28)
     - check_user_view: one user record (the caller, or user.view covering the user's home post)
     - check_user_permission: what belongs to a user beyond the record (certificates): the permission covering the
@@ -59,17 +59,6 @@ class AccessControlService:
             if posts is not None:
                 scope = posts if scope is None else scope & posts
         return scope
-
-    @staticmethod
-    def resolve_scope(
-            auth: AuthContext, permission: Union[Permissions, str], requested_post_id: Optional[int],
-    ) -> Optional[FrozenSet[int]]:
-        """Scope of a list that accepts a single post_id filter (the user lists): the whole scope_for when nothing is
-        requested, only the requested post when the permission is in effect there, otherwise 403 (check_post)"""
-        if requested_post_id is None:
-            return auth.posts_with(permission)
-        AccessControlService.check_post(auth, permission, requested_post_id)
-        return frozenset({requested_post_id})
 
     @staticmethod
     def resolve_scope_many(
@@ -208,21 +197,6 @@ class AccessControlService:
         if node.kind == "group" and auth.on_path(records, node):
             return True
         return AccessControlService.node_visible(auth, node)
-
-    @staticmethod
-    def check_group_filters(auth: AuthContext, action: str, *group_ids: Optional[int],
-                            records: Permissions = Permissions.USER_VIEW) -> None:
-        """The groups a list is filtered by may be named to the caller (node_named with the view permission of the
-        listed records: user.view for users, post.view for posts), otherwise 403 permission_required_for_action,
-        whether they exist or not (an id no group can have, 0 or negative, lies under the root like an unknown one);
-        None: not asked for"""
-        for group_id in group_ids:
-            if group_id is None:
-                continue
-            if group_id >= 1 and AccessControlService.node_named(auth, Node.group(group_id), records):
-                continue
-            node = Node.group(group_id) if group_id >= 1 else ROOT
-            AccessControlService.check_covers(auth, Permissions.SCOPE_GROUP_VIEW, node, action)
 
     @staticmethod
     def check_user_view(auth: AuthContext, target: User) -> None:

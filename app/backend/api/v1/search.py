@@ -143,12 +143,10 @@ async def search_observations(
     SearchRoutes.USERS.value,
     response_model=SearchResponse[UserResponse],
     summary="Search users",
-    description="Search users with typed filters. post_id, brigade_id and corps_id name nodes the caller can see, as "
-                "in GET /users: 403 post_access_denied, 403 permission_required_for_action (action search_users).",
-    responses=problems(
-        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
-    ),
+    description="Search users with typed filters. post_ids, group_ids, corps_ids and brigade_ids keep the nodes within "
+                "the caller's rights and drop the others, as on GET /users (403 filter_outside_scope when a field has "
+                "none inside).",
+    responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def search_users(
     request: Request,
@@ -157,21 +155,23 @@ async def search_users(
     session: AsyncSession = Depends(get_session)
 ) -> SearchResponse[UserResponse]:
     # Scope of GET /users: user.view at the home post, the caller always, archived users where user.archive applies
-    AccessControlService.resolve_scope(auth, Permissions.USER_VIEW, params.post_id)   # 403 for a post the caller cannot see
-    access_post_ids = AccessControlService.resolve_scope(auth, Permissions.USER_VIEW, None)   # post_id is a membership filter
-    AccessControlService.check_group_filters(auth, "search_users", params.brigade_id, params.corps_id)
     archived = AccessControlService.archived_scope(auth, params, Permissions.USER_ARCHIVE)
+    # Scope filters outside user.view are dropped (403 filter_outside_scope when a field has none inside); post_ids is a
+    # membership filter, not the scope. The audit row records the request as asked
+    narrowed = AccessControlService.narrow_scope_filters(auth, params, posts=[Permissions.USER_VIEW],
+                                                         records=[Permissions.USER_VIEW])
+    access_post_ids = AccessControlService.scope_for(auth, Permissions.USER_VIEW)
     query = select(User)
-    units = membership_nodes(auth.tree, params)
-    assigned = membership_nodes(auth.tree, params, live_only=True)
-    query = UserFilterService.apply_filters(query, params, access_post_ids, archived_post_ids=archived,
+    units = membership_nodes(auth.tree, narrowed)
+    assigned = membership_nodes(auth.tree, narrowed, live_only=True)
+    query = UserFilterService.apply_filters(query, narrowed, access_post_ids, archived_post_ids=archived,
                                             caller_id=auth.user.id, unit_nodes=units, assigned_nodes=assigned)
     result = await session.exec(query)
     items = result.all()
 
     count_query = select(func.count()).select_from(User)
     count_query = UserFilterService.apply_filters_for_count(
-        count_query, params, access_post_ids, archived_post_ids=archived, caller_id=auth.user.id, unit_nodes=units,
+        count_query, narrowed, access_post_ids, archived_post_ids=archived, caller_id=auth.user.id, unit_nodes=units,
         assigned_nodes=assigned,
     )
     total = (await session.exec(count_query)).one()

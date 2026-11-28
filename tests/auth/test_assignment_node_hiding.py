@@ -3,7 +3,8 @@
 An assignment at a node the caller cannot see stays listed with its role, the node hidden: scope null, node_visible
 false. Can see (AccessControlService.node_named): a group inside a subtree where scope_group.view is held or on one
 path with a node where user.view is held, a post where post.view is in effect, the root always. The caller's own assignments are always in full. A user list filtered
-by a corps or a brigade the caller cannot see answers 403 permission_required_for_action, the same for an unknown id.
+by corps or brigades the caller cannot see drops them, and answers 403 filter_outside_scope when none is left, the same
+for an unknown id (owner rule 2026-11-28).
 
 Tree of every test: East > Kharkiv > post A, East > brigade Bravo > post C; corps West > post B.
 """
@@ -258,14 +259,16 @@ async def test_the_ceiling_refusal_hides_a_node_the_caller_cannot_see(client, db
 # ----------------------------------------------------------------- the foreign filter
 @pytest.mark.parametrize("path", [USERS, SEARCH_USERS])
 @pytest.mark.parametrize("membership", ["any", "home", "assigned"])
-@pytest.mark.parametrize("field,unit", [("brigade_id", "bravo"), ("corps_id", "east")])
+@pytest.mark.parametrize("field,unit", [("brigade_ids", "bravo"), ("corps_ids", "east")])
 async def test_a_filter_naming_a_unit_the_caller_cannot_see_is_refused(client, db, headers, tree, path, membership,
                                                                        field, unit):
+    """The owner rule of scope filters (2026-11-28): a field with no unit the caller may be told of answers 403
+    filter_outside_scope"""
     caller = await caller_with(db, [P.USER_VIEW, P.SCOPE_GROUP_VIEW], Node.group(tree.west.id))
     refused = await client.get(path, headers=headers(caller),
-                               params={field: getattr(tree, unit).id, "membership": membership})
-    body = problem(refused, 403, "permission_required_for_action")
-    assert body["permission"] == "scope_group.view" and body["missing"] == ["scope_group.view"]
+                               params={field: [getattr(tree, unit).id], "membership": membership})
+    body = problem(refused, 403, "filter_outside_scope")
+    assert body["filter_name"] == field and body["missing"] == ["user.view"]
     assert_no_hidden_name(refused)
 
 
@@ -275,44 +278,61 @@ async def test_a_refused_filter_answers_alike_for_an_unknown_id(client, db, head
     caller = await caller_with(db, [P.USER_VIEW, P.SCOPE_GROUP_VIEW], Node.group(tree.west.id))
     answers = []
     for unit_id in (tree.bravo.id, 987654, 0, -1):
-        body = problem(await client.get(path, headers=headers(caller), params={"brigade_id": unit_id}), 403,
-                       "permission_required_for_action")
-        answers.append({key: value for key, value in body.items() if key != "instance"})
+        body = problem(await client.get(path, headers=headers(caller), params={"brigade_ids": [unit_id]}), 403,
+                       "filter_outside_scope")
+        answers.append(body)
     assert all(answer == answers[0] for answer in answers)
+
+
+@pytest.mark.parametrize("path", [USERS, SEARCH_USERS])
+async def test_a_foreign_unit_next_to_a_visible_one_is_dropped(client, db, headers, tree, path):
+    """A unit the caller may not be told of next to one it may: dropped silently, the answer of the visible one"""
+    caller = await caller_with(db, [P.USER_VIEW, P.SCOPE_GROUP_VIEW], Node.group(tree.west.id))
+    alone = await client.get(path, headers=headers(caller), params={"corps_ids": [tree.west.id]})
+    mixed = await client.get(path, headers=headers(caller), params={"corps_ids": [tree.west.id, tree.east.id]})
+    assert alone.status_code == mixed.status_code == 200, mixed.text
+
+    def ids(response):
+        return sorted(user["id"] for user in (response.json()["items"] if path == SEARCH_USERS else response.json()))
+    assert ids(mixed) == ids(alone) and ids(alone)
+    assert_no_hidden_name(mixed)
 
 
 @pytest.mark.parametrize("path", [USERS, SEARCH_USERS])
 async def test_a_user_view_holder_filters_by_the_units_above_its_post(client, db, headers, tree, path):
     """The user records already name them; the rule of GET /brigades/{id} itself does not change"""
     caller = await caller_with(db, [P.USER_VIEW], Node.post(tree.c.id))
-    for field, unit in (("brigade_id", tree.bravo), ("corps_id", tree.east)):
-        response = await client.get(path, headers=headers(caller), params={field: unit.id})
+    for field, unit in (("brigade_ids", tree.bravo), ("corps_ids", tree.east)):
+        response = await client.get(path, headers=headers(caller), params={field: [unit.id]})
         assert response.status_code == 200, response.text
-    problem(await client.get(path, headers=headers(caller), params={"brigade_id": tree.kharkiv.id}), 403,
-            "permission_required_for_action")
+    problem(await client.get(path, headers=headers(caller), params={"group_ids": [tree.kharkiv.id]}), 403,
+            "filter_outside_scope")
 
 
 @pytest.mark.parametrize("path", [USERS, SEARCH_USERS])
 async def test_a_filter_on_a_unit_the_caller_sees_works(client, db, headers, tree, path):
     caller = await caller_with(db, [P.USER_VIEW, P.SCOPE_GROUP_VIEW], Node.group(tree.bravo.id))
     target = await home_user(db, tree.c)
-    response = await client.get(path, headers=headers(caller), params={"brigade_id": tree.bravo.id})
+    response = await client.get(path, headers=headers(caller), params={"brigade_ids": [tree.bravo.id]})
     assert response.status_code == 200, response.text
     found = response.json()["items"] if path == SEARCH_USERS else response.json()
     assert sorted(user["id"] for user in found) == sorted([caller.id, target.id])     # the caller's role sits there
 
 
 @pytest.mark.parametrize("path", [USERS, SEARCH_USERS])
-async def test_at_the_root_every_id_stays_a_filter_that_finds_nothing(client, db, headers, tree, path):
-    """scope_group.view at the root sees every node: an unknown id, an impossible one or an id of another kind is a
-    list without rows, as before"""
+async def test_at_the_root_an_unknown_id_is_outside_and_another_kind_finds_nothing(client, db, headers, tree, path):
+    """scope_group.view at the root sees every node: an id of another kind is a filter without rows; an unknown or
+    impossible id is outside everyone's rights (owner rule 2026-11-28, the same 403 as for any caller)"""
     h = headers(await make_admin(db))
-    for params in ({"brigade_id": 987654}, {"brigade_id": 0}, {"corps_id": -1}, {"brigade_id": tree.east.id}):
-        response = await client.get(path, headers=h, params=params)
-        assert response.status_code == 200, response.text
-        assert (response.json()["items"] if path == SEARCH_USERS else response.json()) == []
+    response = await client.get(path, headers=h, params={"brigade_ids": [tree.east.id]})
+    assert response.status_code == 200, response.text
+    assert (response.json()["items"] if path == SEARCH_USERS else response.json()) == []
+    for params in ({"brigade_ids": [987654]}, {"brigade_ids": [0]}, {"corps_ids": [-1]}, {"post_ids": [987654]}):
+        problem(await client.get(path, headers=h, params=params), 403, "filter_outside_scope")
 
 
 async def test_the_post_filter_keeps_its_answer(client, db, headers, tree):
     caller = await caller_with(db, [P.USER_VIEW, P.SCOPE_GROUP_VIEW], Node.group(tree.west.id))
-    problem(await client.get(USERS, headers=headers(caller), params={"post_id": tree.a.id}), 403, "post_access_denied")
+    body = problem(await client.get(USERS, headers=headers(caller), params={"post_ids": [tree.a.id]}), 403,
+                   "filter_outside_scope")
+    assert body["filter_name"] == "post_ids"

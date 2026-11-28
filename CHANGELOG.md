@@ -5,6 +5,39 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## User list filters
+
+### Added
+
+- `GET /users/`, `GET /search/users`: `post_ids`, `corps_ids`, `brigade_ids` (any of the values) and the new
+  `group_ids` (groups of any kind), each matching as the singles did: the home post there, or a role assignment at
+  the node or below it (a live node, a live role), chosen by `membership`; every field given holding. An id of
+  another kind than the field matches nothing.
+- `role_ids`: users holding any of the roles, through a tree assignment at a node that is not archived (the root, a
+  post or a group) or through a system assignment, the role not archived; an archived or unknown role matches
+  nothing (no 403: the roles of every listed user are readable with `user.view` through
+  `GET /users/{user_id}/assignments`, so the filter needs no `role.view`). A condition of its own: with the node
+  fields a user matches both, never "the role at that node".
+- `last_activity_from` / `last_activity_to` (inclusive) on `last_activity_at`; users without a live session never
+  match.
+
+### Changed
+
+- The scope fields above follow the filter scope rule (see "Scope filters outside the caller's rights"): a post
+  where `user.view` is in effect, a group the caller may be told of (inside a subtree where it holds
+  `scope_group.view`, or on one path with a node where it holds `user.view`) stays, the other ids are dropped
+  silently; a field with none inside answers 403 `filter_outside_scope`. Before, the single `post_id` outside answered
+  403 `post_access_denied` / `no_post_assigned`, a unit outside 403 `permission_required_for_action` (action
+  `list_users` / `search_users`), and an unknown unit id at the root an empty list. Both routes declare
+  `filter_outside_scope` and no longer declare `post_access_denied` and `no_post_assigned`
+  (`permission_required_for_action` stays for `include_deleted`).
+
+### Removed
+
+- `GET /users/`, `GET /search/users`: the singles `post_id`, `corps_id`, `brigade_id` (no web client used them yet;
+  the plurals replace them, nothing is deprecated). Each answers 422 `validation_error` with item code
+  `extra_forbidden`: send `?post_ids=7` for `?post_id=7`.
+
 ## Scope filters outside the caller's rights
 
 ### Changed
@@ -24,7 +57,7 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   kept ids.
 - Declared problems: the routes above declare `filter_outside_scope`; the observation, report and media routes no
   longer declare `post_access_denied`, `no_post_assigned` (and the report `post_write_denied`), which they no longer
-  answer. The user lists (`GET /users/`, `GET /search/users`) are unchanged for now (403 per id).
+  answer. The user lists (`GET /users/`, `GET /search/users`) follow the rule since "User list filters".
 
 ## Post and scope group list filters
 
