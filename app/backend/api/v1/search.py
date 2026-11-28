@@ -53,6 +53,7 @@ from app.backend.api.v1.models.response.observations import ObservationWithMedia
 from app.backend.api.v1.models.response.posts import PostResponse, posts_to_response
 from app.backend.api.v1.models.response.users import UserResponse, users_to_response
 from app.backend.api.shared.helpers.roles_helper import permission_names_by_role
+from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
 from app.backend.api.v1.models.response.roles import RoleResponse, role_to_response
 from app.backend.api.v1.models.response.categories import CategoryResponse
 from app.backend.api.v1.models.response.signal_types import SignalTypeResponse
@@ -113,8 +114,8 @@ async def search_observations(
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
     # Scope filters outside observation.view are dropped (403 filter_outside_scope when a field has none inside); the
     # audit row records the request as asked
-    criteria = ObservationFilterService.criteria(AccessControlService.narrow_scope_filters(
-        auth, params, posts=[Permissions.OBSERVATION_VIEW], records=[Permissions.OBSERVATION_VIEW]))
+    criteria = ObservationFilterService.criteria(await narrow_data_filters(
+        session, auth, params, [Permissions.OBSERVATION_VIEW], archived))
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, criteria.post_ids)
     query = select(Observation)
     units = observation_units_any(auth.tree, asked_unit_ids(criteria), criteria.placement)
@@ -369,8 +370,8 @@ async def search_media(
     # Scope of GET /media/: media.view, the scope filters narrowed to it (403 filter_outside_scope when a field has
     # none inside), archived media where media.archive is in effect; the audit row records the request as asked
     archived = AccessControlService.archived_scope(auth, params, Permissions.MEDIA_ARCHIVE)
-    narrowed = AccessControlService.narrow_scope_filters(auth, params, posts=[Permissions.MEDIA_VIEW],
-                                                         records=[Permissions.MEDIA_VIEW])
+    # Media of archived observations are never listed: their recorded units count only on live observations
+    narrowed = await narrow_data_filters(session, auth, params, [Permissions.MEDIA_VIEW], frozenset())
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, narrowed.post_ids)
 
     query = select(MediaFile)

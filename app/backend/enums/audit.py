@@ -233,10 +233,11 @@ class AuditEvent(Enum):
     SEARCH_MEDIA_FORMATS = ("search.media_formats", event(_R, "Media formats searched", **_SEARCH))
 
     # exports: report_type is the ObservationReportType value; coverage is "all" (every post of the data) or "limited"
-    # (the caller's scope is narrower); file_sha256 is the hash of the file, which carries the request id inside
+    # (the caller's scope is narrower); file_sha256 is the hash of the file, which carries the request id inside;
+    # dropped_count: the ids of the scope filters the owner rule dropped (every field together), absent when none
     OBSERVATION_REPORT_EXPORT = ("observation_report.export", event(
         _E, "Observation report exported", report_type=str, row_count=int, observation_count=int,
-        result_post_count=int, coverage=str, file_sha256=str))
+        result_post_count=int, coverage=str, file_sha256=str, dropped_count=Optional[int]))
 
     # system
     MEDIA_POSTERS_RECONCILE = ("media_posters.reconcile", event(

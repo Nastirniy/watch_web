@@ -29,7 +29,7 @@ class ObservationFilterParams(BaseFilterParams):
     signal_type_ids: Optional[List[int]] = Field(default=None, description="Any of these signal types: ?signal_type_ids=1&signal_type_ids=2")
     corps_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
     brigade_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
-    placement: UnitPlacement = Field(default=UnitPlacement.RECORDED, description="Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter")
+    placement: UnitPlacement = Field(default=UnitPlacement.RECORDED, description="Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation you can read (a unit your post has left)")
 
     # --- Status ---
     statuses: Optional[List[ObservationStatus]] = Field(default=None, description="Any of these statuses: ?statuses=active&statuses=confirmed")

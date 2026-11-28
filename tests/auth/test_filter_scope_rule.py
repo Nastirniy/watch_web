@@ -270,3 +270,96 @@ async def test_narrow_helpers(db):
         [s["brigade_a"].id, s["corps_a"].id]
     with pytest.raises(ApiError):
         AccessControlService.narrow_group_ids(auth, [s["corps_b"].id], P.POST_VIEW, filter_name="group_ids")
+
+
+async def test_resolve_scope_many_never_leaves_the_permissions_posts(db):
+    """Defense in depth: even raw ids that were never narrowed cannot widen the scope past posts_with"""
+    s = await _scene(db)
+    auth = await load_auth_context(db, s["caller"])
+    a, b = s["a"].id, s["b"].id
+    assert AccessControlService.resolve_scope_many(auth, P.OBSERVATION_VIEW, [a, b, UNKNOWN]) == frozenset({a})
+    assert AccessControlService.resolve_scope_many(auth, P.OBSERVATION_VIEW, [b, UNKNOWN]) == frozenset()
+    assert AccessControlService.resolve_scope_many(auth, P.OBSERVATION_VIEW, None) == frozenset({a})
+    root = await load_auth_context(db, s["admin"])
+    assert AccessControlService.resolve_scope_many(root, P.OBSERVATION_VIEW, [a, b]) == frozenset({a, b})
+
+
+async def _archive_post(db, post):
+    post.is_deleted = True
+    db.add(post)
+    await db.commit()
+
+
+async def test_post_ids_of_archived_posts_follow_where_the_grant_applies(client, db, headers):
+    """A grant at a group keeps applying at an archived post below it (the post stays within, with include_deleted
+    its archived observations too); a grant on the archived post itself stops applying (outside: dropped, alone 403)"""
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    group = await make_group(db)
+    under = await make_post(db, name="Archived under group", group_id=group.id)
+    direct = await make_post(db, name="Archived direct")
+    live = await make_post(db, name="Live")
+    observations = {post.id: (await make_observation(db, admin, post, ids["signal_type_id"])).id
+                    for post in (under, direct, live)}
+    archived_one = await make_observation(db, admin, under, ids["signal_type_id"])
+    archived_one.is_deleted = True
+    db.add(archived_one)
+    await db.commit()
+    rights = [P.OBSERVATION_VIEW, P.OBSERVATION_ARCHIVE]
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await assign(db, caller, await make_role(db, rights), Node.group(group.id))
+    await assign(db, caller, await make_role(db, rights), Node.post(direct.id))
+    await assign(db, caller, await make_role(db, rights), Node.post(live.id))
+    await _archive_post(db, under)
+    await _archive_post(db, direct)
+    h = headers(caller)
+    url = V1.path(ObservationRoutes.LIST_ALL)
+    with_archived = {"include_deleted": True}
+    assert _list_ids(await client.get(url, params={**with_archived, "post_ids": [under.id]}, headers=h)) == \
+        sorted([observations[under.id], archived_one.id])
+    assert _list_ids(await client.get(url, params={"post_ids": [under.id]}, headers=h)) == [observations[under.id]]
+    _refused(await client.get(url, params={**with_archived, "post_ids": [direct.id]}, headers=h), "post_ids")
+    own = _list_ids(await client.get(url, params={**with_archived, "post_ids": [live.id]}, headers=h))
+    mixed = await client.get(url, params={**with_archived, "post_ids": [direct.id, live.id]}, headers=h)
+    assert _list_ids(mixed) == own == [observations[live.id]]
+
+
+async def test_unit_post_lists_drop_mixed_unit_ids(client, db, headers):
+    """corps_ids / brigade_ids on the posts of a corps or a brigade: allowed + foreign + unknown equals allowed only"""
+    s = await _scene(db)
+    await assign(db, s["caller"], await make_role(db, [P.SCOPE_GROUP_VIEW]), Node.group(s["corps_a"].id))
+    h = headers(s["caller"])
+    for path in (V1.path(CorpsRoutes.CORPS_POSTS, corps_id=s["corps_a"].id),
+                 V1.path(BrigadeRoutes.BRIGADE_POSTS, brigade_id=s["brigade_a"].id)):
+        for field, own, foreign in (("corps_ids", "corps_a", "corps_b"), ("brigade_ids", "brigade_a", "brigade_b")):
+            allowed = _list_ids(await client.get(path, params={field: [s[own].id]}, headers=h))
+            assert allowed == [s["a"].id], (path, field)
+            mixed = await client.get(path, params={field: [s[foreign].id, s[own].id, UNKNOWN]}, headers=h)
+            assert _list_ids(mixed) == allowed, (path, field)
+
+
+async def test_report_audit_counts_the_dropped_ids(client, db, headers):
+    """dropped_count: the ids the scope rule dropped, every field together; absent when nothing was dropped"""
+    s = await _scene(db)
+    h = headers(s["caller"])
+    body = {"report_type": "all_fields", "placement": "current"}
+    assert (await client.post(REPORT, json={**body, "post_ids": [s["a"].id]}, headers=h)).status_code == 200
+    assert (await client.post(REPORT, json={**body, "post_ids": [s["a"].id, s["b"].id, UNKNOWN, s["b"].id],
+                                            "corps_ids": [s["corps_a"].id, s["corps_b"].id]},
+                              headers=h)).status_code == 200
+    clean, dropped = await _report_rows(db)
+    assert "dropped_count" not in clean.params
+    assert dropped.params["dropped_count"] == 3
+    assert dropped.new_values["filters"]["post_ids"] == [s["a"].id]
+
+
+async def test_search_audit_row_keeps_the_asked_ids(client, db, headers):
+    """A search audit row records the request as asked (system-wide rows, audit.view only), dropped ids included"""
+    s = await _scene(db)
+    h = headers(s["caller"])
+    asked = [s["a"].id, s["b"].id, UNKNOWN]
+    response = await client.get(V1.path(SearchRoutes.OBSERVATIONS), params={"post_ids": asked}, headers=h)
+    assert _list_ids(response) == [s["observations"][s["a"].id]]
+    row = (await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.SEARCH_OBSERVATIONS.code)
+                         .execution_options(populate_existing=True))).one()
+    assert row.new_values["params"]["post_ids"] == asked

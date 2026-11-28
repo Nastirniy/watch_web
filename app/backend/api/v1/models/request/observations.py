@@ -223,7 +223,9 @@ class ObservationReportParams(BaseModel):
         default=UnitPlacement.RECORDED,
         description="Which unit corps_ids / brigade_ids match and the corps and brigade columns show: recorded (where "
                     "the post was when the observation was created) or current (where the post is now, archived posts "
-                    "left out of the unit filters). Not a time filter")
+                    "left out of the unit filters). Not a time filter. With recorded, a unit is also within the "
+                    "report's rights when it is recorded on an observation the report can include (a unit your post "
+                    "has left)")
 
     # --- Signal type filter ---
     signal_type_ids: Optional[List[int]] = Field(

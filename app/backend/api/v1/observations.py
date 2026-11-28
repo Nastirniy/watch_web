@@ -71,6 +71,7 @@ from app.backend.api.v1.models.response.media import FILE_SAFETY_HEADERS, dispos
 from app.backend.errors.problems import ApiError, field_problem
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, FieldErrorCode
 from app.backend.api.shared.openapi_docs import file_response
+from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
 from app.backend.errors.openapi import GUARDED, problems
 
 router = APIRouter(prefix=ObservationRoutes.BASE.value, tags=[ObservationRoutes.tag()])
@@ -140,8 +141,7 @@ async def list_observations(
     403 filter_outside_scope (API.md "Filters outside your rights"). Media files are loaded with selectinload: two
     queries for any number of observations."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.OBSERVATION_ARCHIVE)
-    filters = AccessControlService.narrow_scope_filters(auth, filters, posts=[Permissions.OBSERVATION_VIEW],
-                                                        records=[Permissions.OBSERVATION_VIEW])
+    filters = await narrow_data_filters(session, auth, filters, [Permissions.OBSERVATION_VIEW], archived)
     params = ObservationFilterService.criteria(filters)
     filtered_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, params.post_ids)
     units = observation_units_any(auth.tree, asked_unit_ids(params), params.placement)
@@ -541,7 +541,9 @@ async def generate_observation_report(
     node where both are held, or inside scope_group.view) and drop the others; a field with none inside answers 403
     filter_outside_scope. The filter rows and the audit row name the kept ids only.
     corps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post
-    was when the observation was created, or current, where it is now); access always follows the current tree.
+    was when the observation was created, or current, where it is now); access follows the current tree, and with
+    placement recorded a unit is also within when it is recorded on an observation the report can include.
+    The audit row counts the dropped ids in dropped_count (absent when none was dropped).
     all_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),
     signal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,
     observed date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,
@@ -570,7 +572,9 @@ async def generate_observation_report(
     # The owner rule of scope filters: the ids outside the report's rights (both permissions) are dropped here, so the
     # rows, the filter block and the audit row name only the narrowed ids; none inside: 403 filter_outside_scope
     report_rights = (Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
-    params = AccessControlService.narrow_scope_filters(auth, params, posts=report_rights, records=report_rights)
+    asked = params
+    params = await narrow_data_filters(session, auth, params, report_rights, archived)
+    dropped_count = AccessControlService.dropped_count(asked, params)
     scope = AccessControlService.scope_for_all(auth, Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
     asked_units = asked_unit_ids(params)
     query = ObservationReportFilter.build_query(
@@ -633,7 +637,7 @@ async def generate_observation_report(
         params={"report_type": params.report_type.value, "row_count": len(frequencies),
                 "observation_count": len({band.observation_id for band in frequencies}),
                 "result_post_count": len(post_ids), "coverage": "all" if scope is None else "limited",
-                "file_sha256": hashlib.sha256(excel_bytes).hexdigest()},
+                "file_sha256": hashlib.sha256(excel_bytes).hexdigest(), "dropped_count": dropped_count or None},
         scope=audit_scope, user_id=auth.user.id, new_values={"filters": filters, "post_ids": post_ids},
         **client_info(request, auth),
     )

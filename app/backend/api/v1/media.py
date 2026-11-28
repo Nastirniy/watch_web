@@ -79,6 +79,7 @@ from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.errors.problems import ApiError
 from app.backend.errors.coded import CodedError
 from app.backend.api.shared.openapi_docs import empty_response, file_response, header
+from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
 from app.backend.errors.openapi import GUARDED, problems
 
 router = APIRouter(prefix=MediaRoutes.BASE.value, tags=[MediaRoutes.tag()])
@@ -124,8 +125,8 @@ async def list_media_files(
     the ids within the caller's rights and drop the others; a field with none inside answers 403
     filter_outside_scope (API.md "Filters outside your rights")."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.MEDIA_ARCHIVE)
-    filters = AccessControlService.narrow_scope_filters(auth, filters, posts=[Permissions.MEDIA_VIEW],
-                                                        records=[Permissions.MEDIA_VIEW])
+    # Media of archived observations are never listed: their recorded units count only on live observations
+    filters = await narrow_data_filters(session, auth, filters, [Permissions.MEDIA_VIEW], frozenset())
     query = select(MediaFile)
     query = MediaFilterService.apply_filters(
         query, filters, AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, filters.post_ids),

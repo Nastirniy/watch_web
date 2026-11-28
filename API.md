@@ -187,7 +187,7 @@ lists, the report, the media lists, the post lists and the user lists:
 - Ids within the caller's rights stay, the others are dropped silently: the answer equals the request with only the
   allowed ids. A client that keeps an old selection after the user's rights shrank gets the part still allowed.
 - A field none of whose ids is within answers 403 `filter_outside_scope` (`filter_name`: the field, `required` /
-  `missing`: the permissions the ids lack). Foreign, unknown, 0 and negative ids count alike, and the body is the
+  `missing`: the permissions that decide). Foreign, unknown, 0 and negative ids count alike, and the body is the
   same whatever the ids: it never confirms that a post or a group exists, and it never names the ids.
 - Each field stands alone: `corps_ids` inside does not carry a `brigade_ids` wholly outside (dropping every id of a
   field would widen the list).
@@ -197,6 +197,15 @@ lists, the report, the media lists, the post lists and the user lists:
   the list's permission is held (for posts `post.view`, for users `user.view`; for the report both of its
   permissions). A known group of another kind than the
   field stays and matches nothing.
+- With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` is
+  also within when it is recorded on an observation the list could show: of a post where the list's permissions are
+  in effect (for the report both), not archived, or archived where the list shows archived rows (`include_deleted`;
+  never for media). A post that left a brigade keeps its old observations findable by that brigade, while the
+  brigade itself stays as hidden as before. With `placement` `current` only the current tree counts.
+- What is recorded: the report's audit row names only the kept ids in `new_values.filters` and counts the dropped
+  ones in the param `dropped_count` (every field together; absent when nothing was dropped). A search audit row
+  (`search.observations`, `search.media`, `search.posts`, `search.users`) records the request as asked, dropped ids
+  included: those rows are system-wide, read only with `audit.view`.
 - Filters on column values (`user_ids` of the author or uploader, `statuses`, codecs, ...) only narrow the rows already
   in scope: never 403; so does `role_ids` of the user lists. Routes of one record (`GET /posts/{id}`,
   `GET /users/{id}`, ...) keep their own answers.
@@ -294,7 +303,7 @@ The body adds `required` (`{all, any, at_root}`) and `missing` (permissions the 
 | `permission_denied` | The route's permissions are held nowhere (no assignment gives them; an assignment on an archived post or at an archived group gives nothing), or those of `at_root` are not held at the root |
 | `post_access_denied` / `post_write_denied` | The permission is held, but not in effect at this post (`post_id`; `*.view` / any other permission) |
 | `no_post_assigned` | The permission is held, but in effect at no post at all (for example only at a scope group without posts) |
-| `filter_outside_scope` | A list filter naming scope entities (`filter_name`: `post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) has no id within the caller's rights; the same body whatever the ids (see "Filters outside your rights") |
+| `filter_outside_scope` | A list filter naming scope entities (`filter_name`: `post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) has no id within the caller's rights; `missing`: the permissions that decide; the same body whatever the ids (see "Filters outside your rights") |
 | `permission_required_for_action` | A permission a part or a target of the request needs (`permission`, `action`): `include_deleted`, the group a post is created in or moved to and the one it leaves (`post.create` / `post.update`, `post.view`), the old and the new parent of a moved scope group or brigade (`post.update`, `post.view`), the parent of a group created, renamed, moved, archived or restored (`scope_group.create` / `.update` / `.archive`), a corps or brigade archived with or without cascade (`post.archive` / `post.update`, `post.view`), the home post of a new or moved user, a media file without an observation (`media.update` at the root) |
 | `user_self_only` | A user record outside the caller's `user.view` |
 | `target_user_more_privileged` | A change to a user the caller's `user.*` does not cover, or who holds an assignment the caller could not grant |
@@ -533,7 +542,9 @@ mover's own rights only.
   period is always its own filter (`observed_at_*`, `created_at_*`). Example: a post moved from brigade 10 to
   brigade 20 in June; for March, `brigade_ids=10` finds its March observations with `recorded` and not with
   `current`. Access still follows today's tree: a caller with a role at brigade 10 only does not see that post any
-  more, whatever the placement.
+  more, whatever the placement. The other way round, a caller with a role at the post (now in brigade 20) may still
+  filter by `brigade_ids=10` with `recorded`, because its own observations record that brigade ("Filters outside your
+  rights"); with `current` brigade 10 is outside its rights.
 - `POST /observations/report`: `corps_ids`, `brigade_ids`, `placement`; the `all_fields` report has the columns
   "Корпус" and "Бригада" (as the placement says; a unit archived today is marked " (архівовано)").
 - `GET /corps/{id}/observation-stats`, `GET /brigades/{id}/observation-stats` (`observation.view`): the counters of
@@ -975,6 +986,11 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   | `failure_code` | `move.failed` | a problem code (the codes of the move routes): show it as such an error |
   | `report_type` | `observation_report.export` | `rc_freq_part`, `video_freq_part`, `rc_freq_grouped`, `video_freq_grouped`, `all_fields` |
   | `coverage` | `observation_report.export` | `all` (the caller's scope covers every post), `limited` |
+
+- `dropped_count` of `observation_report.export` is the number of ids of `post_ids`, `corps_ids` and `brigade_ids`
+  the scope rule dropped ("Filters outside your rights"), absent when none was; `new_values.filters` holds only the
+  kept ids. Search entries (`search.*`) keep the parameters as the caller sent them, dropped ids included (they are
+  system-wide entries, read only with `audit.view`).
 
 - Report exports (`observation_report.export`) are the category `exports`, switchable like every category but
   `audit`. The entry's scope is the lowest node holding the posts of the result, the requested `post_ids` and the

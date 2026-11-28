@@ -58,6 +58,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - Declared problems: the routes above declare `filter_outside_scope`; the observation, report and media routes no
   longer declare `post_access_denied`, `no_post_assigned` (and the report `post_write_denied`), which they no longer
   answer. The user lists (`GET /users/`, `GET /search/users`) follow the rule since "User list filters".
+- With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` the
+  current tree keeps from the caller is still within when it is recorded on an observation the list could show (a
+  post where the list's permissions are in effect; archived observations only where the list shows archived rows,
+  never for media): a post that left a brigade keeps its old observations findable by it. `current` is unchanged.
+
+### Added
+
+- Audit event `observation_report.export`: optional param `dropped_count`, the ids of `post_ids`, `corps_ids` and
+  `brigade_ids` the rule dropped (every field together), absent when none was (`ObservationReportExportAuditParams`).
+  Search audit rows keep the parameters as asked, dropped ids included (system-wide rows, `audit.view` only).
 
 ## Post and scope group list filters
 

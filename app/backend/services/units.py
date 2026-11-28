@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from sqlalchemy import and_, delete, false
+from sqlalchemy import and_, delete, false, or_
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -198,6 +198,26 @@ async def recorded_units(session: AsyncSession, observation_ids: Iterable[int]) 
     for observation_id, kind, group_id, name in rows.all():
         units.setdefault(observation_id, {})[kind] = (group_id, name)
     return units
+
+
+async def recorded_units_within(session: AsyncSession, unit_ids: Iterable[int], post_scope: Optional[FrozenSet[int]],
+                                archived_post_ids: Optional[FrozenSet[int]]) -> FrozenSet[int]:
+    """The ids among unit_ids recorded (observation_units) on an observation a list could show: of a post in
+    post_scope (None: every post), live, or archived at a post of archived_post_ids (the archived scope of the list:
+    an empty set without include_deleted, None everywhere). One query over the primary key of observation_units;
+    the owner rule of placement recorded asks it only for the ids the current tree refuses."""
+    ids = sorted(set(unit_ids))
+    if not ids or (post_scope is not None and not post_scope):
+        return frozenset()
+    query = (select(ObservationUnit.group_id).distinct()
+             .join(Observation, Observation.id == ObservationUnit.observation_id)
+             .where(ObservationUnit.group_id.in_(ids)))
+    if post_scope is not None:
+        query = query.where(Observation.post_id.in_(sorted(post_scope)))
+    if archived_post_ids is not None:
+        live = Observation.is_deleted == false()
+        query = query.where(or_(live, Observation.post_id.in_(sorted(archived_post_ids))) if archived_post_ids else live)
+    return frozenset((await session.exec(query)).all())
 
 
 def observation_unit_condition(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int],
