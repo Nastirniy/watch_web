@@ -188,7 +188,9 @@ lists, the report, the media lists, the post lists and the user lists:
   allowed ids. A client that keeps an old selection after the user's rights shrank gets the part still allowed.
 - A field none of whose ids is within answers 403 `filter_outside_scope` (`filter_name`: the field, `required` /
   `missing`: the permissions that decide). Foreign, unknown, 0 and negative ids count alike, and the body is the
-  same whatever the ids: it never confirms that a post or a group exists, and it never names the ids.
+  same whatever the ids: it never confirms that a post or a group exists, and it never names the ids. Only the body
+  is promised identical, not the time: under `placement` `recorded` a known unit of the field's kind may take one
+  database round trip longer (the check below).
 - Each field stands alone: `corps_ids` inside does not carry a `brigade_ids` wholly outside (dropping every id of a
   field would widen the list).
 - Within the rights means: a post where the list's permission is in effect (`observation.view` for observations,
@@ -199,9 +201,12 @@ lists, the report, the media lists, the post lists and the user lists:
   field stays and matches nothing.
 - With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` is
   also within when it is recorded on an observation the list could show: of a post where the list's permissions are
-  in effect (for the report both), not archived, or archived where the list shows archived rows (`include_deleted`;
-  never for media). A post that left a brigade keeps its old observations findable by that brigade, while the
-  brigade itself stays as hidden as before. With `placement` `current` only the current tree counts.
+  in effect (for the report both, at the same post), not archived, or archived where the list shows archived rows
+  (`include_deleted`; never for media). On the media lists the observation must also have a media row the list
+  shows (not archived, or archived where `include_deleted` shows archived media): a caller with `media.view` learns
+  a past unit of its post only from media it could list. A post that left a brigade keeps its old observations
+  findable by that brigade, while the brigade itself stays as hidden as before. With `placement` `current` only the
+  current tree counts.
 - What is recorded: the report's audit row names only the kept ids in `new_values.filters` and counts the dropped
   ones in the param `dropped_count` (every field together; absent when nothing was dropped). A search audit row
   (`search.observations`, `search.media`, `search.posts`, `search.users`) records the request as asked, dropped ids

@@ -21860,10 +21860,10 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/UnitPlacement",
-              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation whose media you can read (a unit your post has left)",
+              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation with a media file this list shows (a unit your post has left)",
               "default": "recorded"
             },
-            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation whose media you can read (a unit your post has left)"
+            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation with a media file this list shows (a unit your post has left)"
           },
           {
             "name": "original_filename_contains",
@@ -31647,10 +31647,10 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/UnitPlacement",
-              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation whose media you can read (a unit your post has left)",
+              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation with a media file this list shows (a unit your post has left)",
               "default": "recorded"
             },
-            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation whose media you can read (a unit your post has left)"
+            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation with a media file this list shows (a unit your post has left)"
           },
           {
             "name": "original_filename_contains",

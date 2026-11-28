@@ -10,8 +10,11 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import Permissions as P, UserType
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes, PostRoutes, SearchRoutes
+from app.backend.models.audit import AuditLog
+from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.services import units as units_service
 from tests.helpers import (assign, make_admin, make_dictionary, make_group, make_media, make_post, make_role, make_user,
@@ -22,10 +25,11 @@ REPORT = V1.path(ObservationRoutes.REPORT)
 COMMENT_HEADER = "Коментар"   # the comment column header of the report
 
 
-async def _scene(client, db, headers):
+async def _scene(client, db, headers, bare=()):
     """corps X > brigade X, corps Y > brigade Y, corps Z > brigade Z. Post p sits in brigade X: o1 is created there,
     then p moves to brigade Y and o2 is created. Post q (brigade Z, foreign to the caller) has o3. Each observation
-    has one image. The caller holds observation.view, media.view and export.create at p only."""
+    has one image, but those named in bare ("o1", ...). The caller holds observation.view, media.view and
+    export.create at p only."""
     admin = await make_admin(db)
     h = headers(admin)
     ids = await make_dictionary(db)
@@ -47,10 +51,11 @@ async def _scene(client, db, headers):
     o2 = await observe(p.id)
     o3 = await observe(q.id)
     rows = {o.id: o for o in (await db.exec(select(Observation).where(Observation.id.in_([o1, o2, o3])))).all()}
-    media = {o: (await make_media(db, rows[o], admin)).id for o in (o1, o2, o3)}
+    named = {"o1": o1, "o2": o2, "o3": o3}
+    media = {o: (await make_media(db, rows[o], admin)).id for key, o in named.items() if key not in bare}
     caller = await make_user(db, user_type=UserType.ANALYST)
     await assign(db, caller, await make_role(db, [P.OBSERVATION_VIEW, P.MEDIA_VIEW, P.EXPORT_CREATE]), Node.post(p.id))
-    return dict(caller=caller, corps=corps, brigade=brigade, o1=o1, o2=o2, o3=o3, media=media)
+    return dict(caller=caller, corps=corps, brigade=brigade, p=p, q=q, o1=o1, o2=o2, o3=o3, media=media)
 
 
 LISTS = [
@@ -156,3 +161,126 @@ async def test_archived_observation_counts_only_where_the_list_shows_it(client, 
     h = headers(s["caller"])
     url = V1.path(ObservationRoutes.LIST_ALL)
     _refused(await client.get(url, params={"brigade_ids": [s["brigade"]["X"].id]}, headers=h), "brigade_ids")
+
+
+async def _archive(db, model, row_id) -> None:
+    row = (await db.exec(select(model).where(model.id == row_id))).one()
+    row.is_deleted = True
+    db.add(row)
+    await db.commit()
+
+
+async def _caller(db, permissions, *nodes, user_type=UserType.ANALYST):
+    """A user holding one role of these permissions at each node"""
+    user = await make_user(db, user_type=user_type)
+    role = await make_role(db, permissions)
+    for node in nodes:
+        await assign(db, user, role, node)
+    return user
+
+
+async def test_report_needs_both_permissions_at_the_same_post(client, db, headers):
+    """observation.view at p and export.create only at q: no post carries both, so brigade X is not within"""
+    s = await _scene(client, db, headers)
+    caller = await _caller(db, [P.OBSERVATION_VIEW], Node.post(s["p"].id))
+    await assign(db, caller, await make_role(db, [P.EXPORT_CREATE]), Node.post(s["q"].id))
+    h = headers(caller)
+    _refused(await client.post(REPORT, json={"report_type": "all_fields", "brigade_ids": [s["brigade"]["X"].id]},
+                               headers=h), "brigade_ids")
+
+
+async def test_archived_observation_counts_where_the_list_shows_archived_rows(client, db, headers):
+    """include_deleted with observation.archive in effect at p: the archived o1 makes brigade X within and is listed;
+    observation.archive only at q shows no archived row of p, so X stays outside"""
+    s = await _scene(client, db, headers)
+    await _archive(db, Observation, s["o1"])
+    url = V1.path(ObservationRoutes.LIST_ALL)
+    asked = {"brigade_ids": [s["brigade"]["X"].id], "include_deleted": True}
+    here = await _caller(db, [P.OBSERVATION_VIEW, P.OBSERVATION_ARCHIVE], Node.post(s["p"].id),
+                         user_type=UserType.ADMINISTRATOR)
+    assert _ids(await client.get(url, params=asked, headers=headers(here))) == {s["o1"]}
+    elsewhere = await _caller(db, [P.OBSERVATION_VIEW], Node.post(s["p"].id), user_type=UserType.ADMINISTRATOR)
+    await assign(db, elsewhere, await make_role(db, [P.OBSERVATION_VIEW, P.OBSERVATION_ARCHIVE]), Node.post(s["q"].id))
+    _refused(await client.get(url, params=asked, headers=headers(elsewhere)), "brigade_ids")
+
+
+MEDIA_LISTS = [
+    pytest.param(V1.path(MediaRoutes.ROOT), id="media"),
+    pytest.param(V1.path(SearchRoutes.MEDIA), id="search-media"),
+]
+
+
+@pytest.mark.parametrize("url", MEDIA_LISTS)
+async def test_media_lists_need_a_media_row_of_the_old_unit(client, db, headers, url):
+    """A media.view caller learns a past unit of its post only from a media row it could list: o1 without media keeps
+    brigade X outside (403, not an empty 200)"""
+    s = await _scene(client, db, headers, bare=("o1",))
+    caller = await _caller(db, [P.MEDIA_VIEW], Node.post(s["p"].id))
+    asked = {"placement": "recorded", "brigade_ids": [s["brigade"]["X"].id]}
+    _refused(await client.get(url, params=asked, headers=headers(caller)), "brigade_ids")
+
+
+@pytest.mark.parametrize("url", MEDIA_LISTS)
+async def test_media_lists_keep_an_old_unit_with_a_media_row(client, db, headers, url):
+    s = await _scene(client, db, headers)
+    caller = await _caller(db, [P.MEDIA_VIEW], Node.post(s["p"].id))
+    asked = {"placement": "recorded", "brigade_ids": [s["brigade"]["X"].id]}
+    assert _ids(await client.get(url, params=asked, headers=headers(caller))) == {s["media"][s["o1"]]}
+
+
+@pytest.mark.parametrize("url", MEDIA_LISTS)
+async def test_media_lists_count_archived_media_where_they_show_it(client, db, headers, url):
+    """o1's only media row archived: brigade X is within with include_deleted and media.archive in effect at p,
+    outside without include_deleted or with media.archive only at q"""
+    s = await _scene(client, db, headers)
+    await _archive(db, MediaFile, s["media"][s["o1"]])
+    asked = {"placement": "recorded", "brigade_ids": [s["brigade"]["X"].id]}
+    here = await _caller(db, [P.MEDIA_VIEW, P.MEDIA_ARCHIVE], Node.post(s["p"].id), user_type=UserType.ADMINISTRATOR)
+    _refused(await client.get(url, params=asked, headers=headers(here)), "brigade_ids")
+    assert _ids(await client.get(url, params={**asked, "include_deleted": True}, headers=headers(here))) ==         {s["media"][s["o1"]]}
+    elsewhere = await _caller(db, [P.MEDIA_VIEW], Node.post(s["p"].id), user_type=UserType.ADMINISTRATOR)
+    await assign(db, elsewhere, await make_role(db, [P.MEDIA_VIEW, P.MEDIA_ARCHIVE]), Node.post(s["q"].id))
+    _refused(await client.get(url, params={**asked, "include_deleted": True}, headers=headers(elsewhere)),
+             "brigade_ids")
+
+
+@pytest.mark.parametrize("url,media", LISTS)
+async def test_a_brigade_in_corps_ids_is_outside_under_recorded(client, db, headers, url, media):
+    """The history accepts a unit only for the field of its kind: brigade X sent as a corps is outside"""
+    s = await _scene(client, db, headers)
+    _refused(await client.get(url, params={"placement": "recorded", "corps_ids": [s["brigade"]["X"].id]},
+                              headers=headers(s["caller"])), "corps_ids")
+
+
+async def test_report_dropped_count_leaves_out_the_ids_the_history_keeps(client, db, headers):
+    """brigade X kept through the history is not dropped; brigade Z (recorded only on a foreign post) is"""
+    s = await _scene(client, db, headers)
+    h = headers(s["caller"])
+    x, z = s["brigade"]["X"].id, s["brigade"]["Z"].id
+    body = {"report_type": "all_fields", "placement": "recorded"}
+    assert len(_data_rows(await client.post(REPORT, json={**body, "brigade_ids": [x]}, headers=h))) == 1
+    assert len(_data_rows(await client.post(REPORT, json={**body, "brigade_ids": [x, z]}, headers=h))) == 1
+    rows = (await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
+                          .order_by(AuditLog.id).execution_options(populate_existing=True))).all()
+    clean, dropped = rows
+    assert "dropped_count" not in clean.params
+    assert clean.new_values["filters"]["brigade_ids"] == [x]
+    assert dropped.params["dropped_count"] == 1
+    assert dropped.new_values["filters"]["brigade_ids"] == [x]
+
+
+def test_history_query_is_one_bounded_exists_per_refused_id():
+    """One round trip, one EXISTS per refused id (each stops at its first qualifying row), never a DISTINCT over every
+    observation_units row of the units; the media lists add the media row inside each EXISTS"""
+    from sqlalchemy.dialects import mysql
+
+    def sql(*args) -> str:
+        return str(units_service.recorded_units_query(*args).compile(dialect=mysql.dialect()))
+
+    plain = sql([5, 3, 5, 9], frozenset({1, 2}), frozenset())
+    assert plain.count("UNION ALL") == 2 and plain.count("EXISTS") == 3
+    assert "DISTINCT" not in plain and "media_files" not in plain
+    media = sql([3, 9], frozenset({1}), frozenset(), units_service.MediaShown(frozenset({1})))
+    assert media.count("UNION ALL") == 1 and media.count("EXISTS") == 4 and media.count("FROM media_files") == 2
+    assert units_service.recorded_units_query([], None, None) is None
+    assert units_service.recorded_units_query([3], frozenset(), None) is None

@@ -25,7 +25,8 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.media import MediaFile
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.services.audit import create_audit_log
-from app.backend.services.units import asked_unit_ids, membership_nodes, observation_units_any, post_filter_of
+from app.backend.services.units import (MediaShown, asked_unit_ids, membership_nodes, observation_units_any,
+                                        post_filter_of)
 from app.backend.utils.row_locks import start_write
 
 # Filter params
@@ -372,8 +373,10 @@ async def search_media(
     # Scope of GET /media/: media.view, the scope filters narrowed to it (403 filter_outside_scope when a field has
     # none inside), archived media where media.archive is in effect; the audit row records the request as asked
     archived = AccessControlService.archived_scope(auth, params, Permissions.MEDIA_ARCHIVE)
-    # Media of archived observations are never listed: their recorded units count only on live observations
-    narrowed = await narrow_data_filters(session, auth, params, [Permissions.MEDIA_VIEW], frozenset())
+    # Media of archived observations are never listed: their recorded units count only on live observations with a
+    # media row this list shows (live, or archived where media.archive is in effect with include_deleted)
+    narrowed = await narrow_data_filters(session, auth, params, [Permissions.MEDIA_VIEW], frozenset(),
+                                         MediaShown(archived))
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, narrowed.post_ids)
 
     query = select(MediaFile)

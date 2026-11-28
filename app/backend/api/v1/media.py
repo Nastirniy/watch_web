@@ -23,7 +23,7 @@ from app.backend.auth.require import require
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.audit import AuditEvent
-from app.backend.services.units import asked_unit_ids, observation_units_any
+from app.backend.services.units import MediaShown, asked_unit_ids, observation_units_any
 from app.backend.services.media.manager import get_media_manager
 from app.backend.services.files import formats
 from app.backend.services.media import jobs, renderer, uploads, urls as thumb_urls
@@ -125,8 +125,10 @@ async def list_media_files(
     the ids within the caller's rights and drop the others; a field with none inside answers 403
     filter_outside_scope (API.md "Filters outside your rights")."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.MEDIA_ARCHIVE)
-    # Media of archived observations are never listed: their recorded units count only on live observations
-    filters = await narrow_data_filters(session, auth, filters, [Permissions.MEDIA_VIEW], frozenset())
+    # Media of archived observations are never listed: their recorded units count only on live observations with a
+    # media row this list shows (live, or archived where media.archive is in effect with include_deleted)
+    filters = await narrow_data_filters(session, auth, filters, [Permissions.MEDIA_VIEW], frozenset(),
+                                        MediaShown(archived))
     query = select(MediaFile)
     query = MediaFilterService.apply_filters(
         query, filters, AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, filters.post_ids),

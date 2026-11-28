@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from sqlalchemy import and_, delete, false, or_
+from sqlalchemy import Integer, and_, delete, exists, false, literal, or_, select as core_select, union_all
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -15,6 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.auth.context import AuthContext
 from app.backend.auth.scope import Node, ScopeTree
 from app.backend.enums.general import Permissions, ScopeGroupKind, UnitPlacement
+from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup
@@ -206,24 +207,67 @@ async def recorded_units(session: AsyncSession, observation_ids: Iterable[int]) 
     return units
 
 
+@dataclass(frozen=True)
+class MediaShown:
+    """The media rows a media list shows (recorded_units_within for media lists): live, or archived at a post of
+    archived_post_ids (the media.archive scope of include_deleted: an empty set without it, None everywhere)"""
+    archived_post_ids: Optional[FrozenSet[int]]
+
+
+def _shown(rows: Optional[FrozenSet[int]], deleted: ColumnElement, post_column) -> Optional[ColumnElement]:
+    """Live, or archived at a post of rows (an empty set: live only; None: no condition)"""
+    if rows is None:
+        return None
+    live = deleted == false()
+    return or_(live, post_column.in_(sorted(rows))) if rows else live
+
+
+def _recorded_on_shown(unit_id: int, post_scope: Optional[FrozenSet[int]], archived_post_ids: Optional[FrozenSet[int]],
+                       media: Optional[MediaShown]):
+    """SELECT unit_id WHERE EXISTS (an observation_units row of the unit on an observation the list could show)"""
+    rows = (select(ObservationUnit.observation_id)
+            .join(Observation, Observation.id == ObservationUnit.observation_id)
+            .where(ObservationUnit.group_id == unit_id))
+    if post_scope is not None:
+        rows = rows.where(Observation.post_id.in_(sorted(post_scope)))
+    observations = _shown(archived_post_ids, Observation.is_deleted, Observation.post_id)
+    if observations is not None:
+        rows = rows.where(observations)
+    if media is not None:
+        files = select(MediaFile.id).where(MediaFile.observation_id == Observation.id)
+        shown = _shown(media.archived_post_ids, MediaFile.is_deleted, Observation.post_id)
+        if shown is not None:
+            files = files.where(shown)
+        rows = rows.where(exists(files))
+    # core select: a Result of rows whether alone or in the UNION ALL (sqlmodel's select would give scalars)
+    return core_select(literal(unit_id, Integer).label("group_id")).where(exists(rows))
+
+
 async def recorded_units_within(session: AsyncSession, unit_ids: Iterable[int], post_scope: Optional[FrozenSet[int]],
-                                archived_post_ids: Optional[FrozenSet[int]]) -> FrozenSet[int]:
+                                archived_post_ids: Optional[FrozenSet[int]],
+                                media: Optional[MediaShown] = None) -> FrozenSet[int]:
     """The ids among unit_ids recorded (observation_units) on an observation a list could show: of a post in
     post_scope (None: every post), live, or archived at a post of archived_post_ids (the archived scope of the list:
-    an empty set without include_deleted, None everywhere). One query over the primary key of observation_units;
-    the owner rule of placement recorded asks it only for the ids the current tree refuses."""
+    an empty set without include_deleted, None everywhere); for a media list (media) only an observation with a media
+    row that list shows. The owner rule of placement recorded asks it only for the ids the current tree refuses, a
+    few. One round trip: per id a SELECT of the id WHERE EXISTS(...), joined by UNION ALL; each EXISTS stops at the
+    first row that qualifies. The rows of a unit are found by the leading column of the primary key of
+    observation_units (group_id, created_at, observation_id), each joined to its observation by primary key (and,
+    for media, its files by the observation_id index of media_files); a unit with many rows none of which qualifies
+    (a large foreign unit) is read in full. Not measured on MariaDB yet."""
+    query = recorded_units_query(unit_ids, post_scope, archived_post_ids, media)
+    return frozenset((await session.exec(query)).scalars().all()) if query is not None else frozenset()
+
+
+def recorded_units_query(unit_ids: Iterable[int], post_scope: Optional[FrozenSet[int]],
+                         archived_post_ids: Optional[FrozenSet[int]], media: Optional[MediaShown] = None):
+    """The statement of recorded_units_within (None when nothing can qualify): per id SELECT id WHERE EXISTS(...),
+    UNION ALL of them"""
     ids = sorted(set(unit_ids))
     if not ids or (post_scope is not None and not post_scope):
-        return frozenset()
-    query = (select(ObservationUnit.group_id).distinct()
-             .join(Observation, Observation.id == ObservationUnit.observation_id)
-             .where(ObservationUnit.group_id.in_(ids)))
-    if post_scope is not None:
-        query = query.where(Observation.post_id.in_(sorted(post_scope)))
-    if archived_post_ids is not None:
-        live = Observation.is_deleted == false()
-        query = query.where(or_(live, Observation.post_id.in_(sorted(archived_post_ids))) if archived_post_ids else live)
-    return frozenset((await session.exec(query)).all())
+        return None
+    selects = [_recorded_on_shown(unit_id, post_scope, archived_post_ids, media) for unit_id in ids]
+    return selects[0] if len(selects) == 1 else union_all(*selects)
 
 
 def observation_unit_condition(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int],

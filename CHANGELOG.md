@@ -65,8 +65,10 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   answer. The user lists (`GET /users/`, `GET /search/users`) follow the rule since "User list filters".
 - With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` the
   current tree keeps from the caller is still within when it is recorded on an observation the list could show (a
-  post where the list's permissions are in effect; archived observations only where the list shows archived rows,
-  never for media): a post that left a brigade keeps its old observations findable by it. `current` is unchanged.
+  post where the list's permissions are in effect, for the report both at the same post; archived observations only
+  where the list shows archived rows, never for media; on the media lists only an observation with a media row the
+  list shows, archived media only with `include_deleted` where `media.archive` is in effect): a post that left a
+  brigade keeps its old observations findable by it. `current` is unchanged.
 
 ### Added
 
