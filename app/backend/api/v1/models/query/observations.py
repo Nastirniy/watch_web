@@ -25,10 +25,10 @@ class ObservationFilterParams(BaseFilterParams):
 
     id: Optional[int] = Field(default=None, description="Exact observation ID")
     user_ids: Optional[List[int]] = Field(default=None, description="Any of these users: ?user_ids=1&user_ids=2")
-    post_ids: Optional[List[int]] = Field(default=None, description="Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)")
+    post_ids: Optional[List[int]] = Field(default=None, description="Any of these posts: ?post_ids=1&post_ids=2. A post where observation.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
     signal_type_ids: Optional[List[int]] = Field(default=None, description="Any of these signal types: ?signal_type_ids=1&signal_type_ids=2")
-    corps_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing")
-    brigade_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these brigades (see placement); an id of another kind gives nothing")
+    corps_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
+    brigade_ids: Optional[List[int]] = Field(default=None, description="Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
     placement: UnitPlacement = Field(default=UnitPlacement.RECORDED, description="Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter")
 
     # --- Status ---

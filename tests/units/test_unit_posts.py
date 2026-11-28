@@ -99,11 +99,15 @@ async def test_posts_filter_by_corps_and_brigade(client, db, headers):
     assert await ids({"corps_ids": [corps.id]}) == {a.id, b.id}
     assert await ids({"brigade_ids": [brigade.id]}) == {a.id}
     assert await ids({"corps_ids": [corps.id], "brigade_ids": [brigade.id]}) == {a.id}
-    # an id of another kind, a plain group, an unknown id: nothing (never an error for a caller at the root)
+    # an id of another kind or a plain group: nothing; an unknown id is outside every caller's rights (dropped next
+    # to a known one, alone 403 filter_outside_scope)
     assert await ids({"brigade_ids": [corps.id]}) == set()
     assert await ids({"corps_ids": [brigade.id]}) == set()
     assert await ids({"corps_ids": [plain.id]}) == set()
-    assert await ids({"corps_ids": [99999]}) == set()
+    assert await ids({"corps_ids": [corps.id, 99999]}) == {a.id, b.id}
+    for url in (POSTS, V1.path(SearchRoutes.POSTS)):
+        r = await client.get(url, params={"corps_ids": [99999]}, headers=h)
+        assert r.status_code == 403 and r.json()["code"] == "filter_outside_scope", r.text
 
 
 async def test_unit_filter_narrows_access_never_widens_it(client, db, headers):

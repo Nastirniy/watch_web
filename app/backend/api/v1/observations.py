@@ -124,8 +124,7 @@ async def _validate_and_get_tags(session: AsyncSession, tag_ids: List[int], keep
     ObservationRoutes.LIST_ALL.value,
     response_model=List[ObservationWithMedia],
     responses=problems(
-        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
+        AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
 )
 async def list_observations(
@@ -136,9 +135,13 @@ async def list_observations(
     """List observations with the ids of their media. Every filter is an optional query parameter.
 
     The observations of the posts where observation.view is in effect; archived ones only with include_deleted
-    (requires observation.archive), and only at the posts where observation.archive is in effect. Media files are
-    loaded with selectinload: two queries for any number of observations."""
+    (requires observation.archive), and only at the posts where observation.archive is in effect. post_ids, corps_ids
+    and brigade_ids keep the ids within the caller's rights and drop the others; a field with none inside answers
+    403 filter_outside_scope (API.md "Filters outside your rights"). Media files are loaded with selectinload: two
+    queries for any number of observations."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.OBSERVATION_ARCHIVE)
+    filters = AccessControlService.narrow_scope_filters(auth, filters, posts=[Permissions.OBSERVATION_VIEW],
+                                                        records=[Permissions.OBSERVATION_VIEW])
     params = ObservationFilterService.criteria(filters)
     filtered_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, params.post_ids)
     units = observation_units_any(auth.tree, asked_unit_ids(params), params.placement)
@@ -513,8 +516,8 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
                             {"Content-Disposition": disposition_header(Disposition.ATTACHMENT.value, "report.xlsx"),
                              **FILE_SAFETY_HEADERS}),
         **problems(
-            AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-            AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED, ErrorCode.REPORT_TOO_LARGE, *GUARDED,
+            AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
+            ErrorCode.REPORT_TOO_LARGE, *GUARDED,
         ),
     },
 )
@@ -534,7 +537,9 @@ async def generate_observation_report(
     the observation columns repeat for each of its bands. Bands of archived observations and archived bands
     appear only with include_deleted (requires observation.archive), and only for the posts where
     observation.archive is in effect. Only the posts where both observation.view and export.create are in effect
-    are included; a post_ids entry outside them answers 403.
+    are included. post_ids, corps_ids and brigade_ids keep the ids within those rights (a unit: on one path with a
+    node where both are held, or inside scope_group.view) and drop the others; a field with none inside answers 403
+    filter_outside_scope. The filter rows and the audit row name the kept ids only.
     corps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post
     was when the observation was created, or current, where it is now); access always follows the current tree.
     all_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),
@@ -562,9 +567,10 @@ async def generate_observation_report(
     (at the posts where observation.archive is in effect); the list matches active bands only.
     """
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
-    for post_id in params.post_ids or []:
-        AccessControlService.check_post(auth, Permissions.OBSERVATION_VIEW, post_id)
-        AccessControlService.check_post(auth, Permissions.EXPORT_CREATE, post_id)
+    # The owner rule of scope filters: the ids outside the report's rights (both permissions) are dropped here, so the
+    # rows, the filter block and the audit row name only the narrowed ids; none inside: 403 filter_outside_scope
+    report_rights = (Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
+    params = AccessControlService.narrow_scope_filters(auth, params, posts=report_rights, records=report_rights)
     scope = AccessControlService.scope_for_all(auth, Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
     asked_units = asked_unit_ids(params)
     query = ObservationReportFilter.build_query(
@@ -585,7 +591,7 @@ async def generate_observation_report(
     # Names only of the units the caller sees (scope_group.view), that the report's own columns show, or that both
     # permissions of the report cover; others as their number
     named = ({label.id for found in units.values() for label in found.values()}
-             | set(visible_unit_ids(auth, asked_units, (Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE))))
+             | set(visible_unit_ids(auth, asked_units, report_rights)))
     unit_filters = await unit_labels(session, (
         unit_id for ids in asked_units.values() for unit_id in ids or () if unit_id in named))
 

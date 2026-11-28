@@ -11163,7 +11163,7 @@
           "OBSERVATIONS"
         ],
         "summary": "List Observations",
-        "description": "List observations with the ids of their media. Every filter is an optional query parameter.\n\nThe observations of the posts where observation.view is in effect; archived ones only with include_deleted\n(requires observation.archive), and only at the posts where observation.archive is in effect. Media files are\nloaded with selectinload: two queries for any number of observations.",
+        "description": "List observations with the ids of their media. Every filter is an optional query parameter.\n\nThe observations of the posts where observation.view is in effect; archived ones only with include_deleted\n(requires observation.archive), and only at the posts where observation.archive is in effect. post_ids, corps_ids\nand brigade_ids keep the ids within the caller's rights and drop the others; a field with none inside answers\n403 filter_outside_scope (API.md \"Filters outside your rights\"). Media files are loaded with selectinload: two\nqueries for any number of observations.",
         "operationId": "list_observations",
         "security": [
           {
@@ -11292,10 +11292,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)",
+              "description": "Any of these posts: ?post_ids=1&post_ids=2. A post where observation.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Post Ids"
             },
-            "description": "Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)"
+            "description": "Any of these posts: ?post_ids=1&post_ids=2. A post where observation.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "signal_type_ids",
@@ -11334,10 +11334,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing",
+              "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
+            "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -11355,10 +11355,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing",
+              "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing"
+            "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "placement",
@@ -11912,31 +11912,27 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }
@@ -12642,7 +12638,7 @@
           "OBSERVATIONS"
         ],
         "summary": "Generate Observation Report",
-        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part, rc_freq_grouped: rc bands; video_freq_part, video_freq_grouped: video\nbands; all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment;\nrc_freq_grouped / video_freq_grouped: the same with the emitter group after frequency max; the presets show\narchived rows in grey italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of\nuser_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or\nmarked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.\nAn empty list filter answers 422 too_short.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
+        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part, rc_freq_grouped: rc bands; video_freq_part, video_freq_grouped: video\nbands; all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included. post_ids, corps_ids and brigade_ids keep the ids within those rights (a unit: on one path with a\nnode where both are held, or inside scope_group.view) and drop the others; a field with none inside answers 403\nfilter_outside_scope. The filter rows and the audit row name the kept ids only.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment;\nrc_freq_grouped / video_freq_grouped: the same with the emitter group after frequency max; the presets show\narchived rows in grey italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of\nuser_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or\nmarked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.\nAn empty list filter answers 422 too_short.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
         "operationId": "generate_observation_report",
         "requestBody": {
           "content": {
@@ -12775,35 +12771,27 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post; `post_write_denied`: Read-only access to this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem",
-                      "post_write_denied": "#/components/schemas/PostWriteDeniedProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }
@@ -14155,7 +14143,7 @@
           "POSTS"
         ],
         "summary": "List Posts",
-        "description": "List posts with filters\n\nNote:\n    - The posts where post.view is in effect (assigned at the root, at a group above the post or at the post)\n    - Archived posts only with include_deleted (requires post.archive), and only where post.archive is in effect\n    - group_ids, corps_ids and brigade_ids name groups the caller may be told of: inside a subtree where it holds\n      scope_group.view, or on one path with a node where post.view is in effect (the posts it reads name their\n      group and units); any other id, an unknown one too, answers 403 permission_required_for_action (action\n      list_posts)",
+        "description": "List posts with filters\n\nNote:\n    - The posts where post.view is in effect (assigned at the root, at a group above the post or at the post)\n    - Archived posts only with include_deleted (requires post.archive), and only where post.archive is in effect\n    - group_ids, corps_ids and brigade_ids keep the groups the caller may be told of (inside a subtree where it\n      holds scope_group.view, or on one path with a node where post.view is in effect: the posts it reads name\n      their group and units) and drop the others; a field with none inside, unknown ids alike, answers 403\n      filter_outside_scope (API.md \"Filters outside your rights\")",
         "operationId": "list_posts",
         "security": [
           {
@@ -14451,10 +14439,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Group Ids"
             },
-            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "corps_ids",
@@ -14472,10 +14460,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -14493,10 +14481,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "has_online_users",
@@ -14733,11 +14721,14 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
@@ -14748,6 +14739,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
@@ -18562,7 +18554,7 @@
           "CORPS"
         ],
         "summary": "List Corps Posts",
-        "description": "The posts of a corps at any depth (its brigades included) where post.view is in effect, with the post\nfilters. Archived posts only with include_deleted (requires post.archive), and only where post.archive is in\neffect. The corps: 404 as on GET /corps/{corps_id}. group_ids, corps_ids and brigade_ids name groups the caller\nmay be told of, as on GET /posts (403 permission_required_for_action).",
+        "description": "The posts of a corps at any depth (its brigades included) where post.view is in effect, with the post\nfilters. Archived posts only with include_deleted (requires post.archive), and only where post.archive is in\neffect. The corps: 404 as on GET /corps/{corps_id}. group_ids, corps_ids and brigade_ids keep the groups the caller\nmay be told of and drop the others, as on GET /posts (403 filter_outside_scope when a field has none inside).",
         "operationId": "list_corps_posts",
         "security": [
           {
@@ -18868,10 +18860,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Group Ids"
             },
-            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "corps_ids",
@@ -18889,10 +18881,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -18910,10 +18902,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "has_online_users",
@@ -19150,11 +19142,14 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
@@ -19165,6 +19160,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
@@ -20568,7 +20564,7 @@
           "BRIGADES"
         ],
         "summary": "List Brigade Posts",
-        "description": "The posts of a brigade where post.view is in effect, with the post filters. Archived posts only with\ninclude_deleted (requires post.archive), and only where post.archive is in effect. The brigade: 404 as on\nGET /brigades/{brigade_id}. group_ids, corps_ids and brigade_ids name groups the caller may be told of, as on\nGET /posts (403 permission_required_for_action).",
+        "description": "The posts of a brigade where post.view is in effect, with the post filters. Archived posts only with\ninclude_deleted (requires post.archive), and only where post.archive is in effect. The brigade: 404 as on\nGET /brigades/{brigade_id}. group_ids, corps_ids and brigade_ids keep the groups the caller may be told of and drop\nthe others, as on GET /posts (403 filter_outside_scope when a field has none inside).",
         "operationId": "list_brigade_posts",
         "security": [
           {
@@ -20874,10 +20870,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Group Ids"
             },
-            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "corps_ids",
@@ -20895,10 +20891,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -20916,10 +20912,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "has_online_users",
@@ -21156,11 +21152,14 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
@@ -21171,6 +21170,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
@@ -21575,7 +21575,7 @@
           "MEDIA"
         ],
         "summary": "List Media Files",
-        "description": "List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.\n\nMedia of the posts where media.view is in effect (post_ids narrows it; a post outside answers 403); archived\nmedia only with include_deleted (requires media.archive), and only at the posts where media.archive is in\neffect.",
+        "description": "List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.\n\nMedia of the posts where media.view is in effect; archived media only with include_deleted (requires\nmedia.archive), and only at the posts where media.archive is in effect. post_ids, corps_ids and brigade_ids keep\nthe ids within the caller's rights and drop the others; a field with none inside answers 403\nfilter_outside_scope (API.md \"Filters outside your rights\").",
         "operationId": "list_media_files",
         "security": [
           {
@@ -21701,10 +21701,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)",
+              "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2. A post where media.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Post Ids"
             },
-            "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)"
+            "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2. A post where media.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "user_ids",
@@ -21743,10 +21743,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing",
+              "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
+            "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -21764,10 +21764,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing",
+              "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing"
+            "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "placement",
@@ -22242,31 +22242,27 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }
@@ -28110,10 +28106,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)",
+              "description": "Any of these posts: ?post_ids=1&post_ids=2. A post where observation.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Post Ids"
             },
-            "description": "Any of these posts: ?post_ids=1&post_ids=2 (403 for a post where observation.view is not in effect)"
+            "description": "Any of these posts: ?post_ids=1&post_ids=2. A post where observation.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "signal_type_ids",
@@ -28152,10 +28148,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing",
+              "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
+            "description": "Observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -28173,10 +28169,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing",
+              "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing"
+            "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "placement",
@@ -28726,31 +28722,27 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }
@@ -29273,7 +29265,7 @@
           "SEARCH"
         ],
         "summary": "Search posts",
-        "description": "Search posts with typed filters. include_deleted needs post.archive held anywhere and shows archived posts only where post.archive is in effect. group_ids, corps_ids and brigade_ids name groups the caller may be told of, as on GET /posts (403 permission_required_for_action, action search_posts).",
+        "description": "Search posts with typed filters. include_deleted needs post.archive held anywhere and shows archived posts only where post.archive is in effect. group_ids, corps_ids and brigade_ids keep the groups the caller may be told of and drop the others, as on GET /posts (403 filter_outside_scope when a field has none inside).",
         "operationId": "search_posts",
         "security": [
           {
@@ -29569,10 +29561,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Group Ids"
             },
-            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "corps_ids",
@@ -29590,10 +29582,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -29611,10 +29603,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "has_online_users",
@@ -29847,11 +29839,14 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
@@ -29862,6 +29857,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
@@ -31407,10 +31403,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)",
+              "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2. A post where media.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Post Ids"
             },
-            "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)"
+            "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2. A post where media.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "user_ids",
@@ -31449,10 +31445,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing",
+              "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Corps Ids"
             },
-            "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
+            "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "brigade_ids",
@@ -31470,10 +31466,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing",
+              "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
               "title": "Brigade Ids"
             },
-            "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing"
+            "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
             "name": "placement",
@@ -31944,31 +31940,27 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }
@@ -43228,6 +43220,85 @@
         "title": "FieldErrorCode",
         "description": "Rules of the API on single values. Built-in checks keep pydantic's codes (missing, string_too_short, ...)."
       },
+      "FilterOutsideScopeProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Nothing this filter names is within your access",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 403,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "None of the ids of {filter_name} is within your access"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "filter_outside_scope",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "filter_name": {
+            "type": "string",
+            "title": "Filter Name"
+          },
+          "required": {
+            "$ref": "#/components/schemas/RequiredPermissions"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "filter_name"
+        ],
+        "title": "FilterOutsideScopeProblem",
+        "description": "Nothing this filter names is within your access (HTTP 403). Problem type filter_outside_scope.",
+        "examples": [
+          {
+            "code": "filter_outside_scope",
+            "detail": "None of the ids of <filter_name> is within your access",
+            "filter_name": "<filter_name>",
+            "instance": "/api/v1/...",
+            "status": 403,
+            "title": "Nothing this filter names is within your access",
+            "type": "https://example.org/problems/filter_outside_scope"
+          }
+        ]
+      },
       "FormContentTypeRequiredProblem": {
         "properties": {
           "type": {
@@ -53818,7 +53889,7 @@
               }
             ],
             "title": "Post Ids",
-            "description": "Include only observations from these post IDs; an empty list answers 422 too_short"
+            "description": "Include only observations from these post IDs (rights: observation.view and export.create in effect at the post). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; an empty list answers 422 too_short"
           },
           "corps_ids": {
             "anyOf": [
@@ -53834,7 +53905,7 @@
               }
             ],
             "title": "Corps Ids",
-            "description": "Include only observations of these corps, their brigades included (see placement); an empty list answers 422 too_short"
+            "description": "Include only observations of these corps, their brigades included (see placement). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; an empty list answers 422 too_short"
           },
           "brigade_ids": {
             "anyOf": [
@@ -53850,7 +53921,7 @@
               }
             ],
             "title": "Brigade Ids",
-            "description": "Include only observations of these brigades (see placement); an empty list answers 422 too_short"
+            "description": "Include only observations of these brigades (see placement). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; an empty list answers 422 too_short"
           },
           "placement": {
             "$ref": "#/components/schemas/UnitPlacement",

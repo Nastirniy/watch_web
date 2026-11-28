@@ -478,9 +478,13 @@ async def test_export_covers_observation_view_and_export_create(client, db, head
 
     texts = _report_texts(await client.post(REPORT, json=ALL_FIELDS, headers=headers(exporter)))
     assert "seen at A" in texts and "seen at B" not in texts
+    # b lacks export.create: outside the report's rights, alone refused, next to a (both) dropped
     body = _denied(await client.post(REPORT, json={**ALL_FIELDS, "post_ids": [b.id]}, headers=headers(exporter)),
-                   "post_write_denied", ["export.create"])
-    assert body["post_id"] == b.id
+                   "filter_outside_scope", ["observation.view", "export.create"])
+    assert body["filter_name"] == "post_ids" and "post_id" not in body
+    texts = _report_texts(await client.post(REPORT, json={**ALL_FIELDS, "post_ids": [b.id, a.id]},
+                                            headers=headers(exporter)))
+    assert "seen at A" in texts and "seen at B" not in texts
 
 
 async def test_export_includes_archived_rows_only_where_observation_archive_is_held(client, db, headers, with_grants):

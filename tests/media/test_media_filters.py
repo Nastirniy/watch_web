@@ -57,13 +57,19 @@ async def test_media_post_ids_any_of(client, db, headers, search):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
-async def test_media_post_ids_outside_scope_is_403(client, db, headers, search):
+async def test_media_post_ids_outside_scope_are_dropped(client, db, headers, search):
+    """A post outside media.view next to an own one is dropped; alone it answers 403 filter_outside_scope"""
     inside, outside = await make_post(db), await make_post(db)
     user = await make_user(db, perms=["media.view"], post_id=inside.id)
+    ids = await make_dictionary(db)
+    admin = await make_admin(db)
+    own = (await make_media(db, await make_observation(db, admin, inside, ids["signal_type_id"]), admin)).id
+    await make_media(db, await make_observation(db, admin, outside, ids["signal_type_id"]), admin)
     response = await client.get(_url(search), params={"post_ids": [inside.id, outside.id]}, headers=headers(user))
+    assert _ids(response, search) == {own}
+    response = await client.get(_url(search), params={"post_ids": [outside.id]}, headers=headers(user))
     assert response.status_code == 403, response.text
-    assert response.json()["code"] == "post_access_denied"
-    assert response.json()["post_id"] == outside.id
+    assert response.json()["code"] == "filter_outside_scope" and "post_id" not in response.json()
 
 
 @pytest.mark.asyncio
@@ -336,8 +342,8 @@ async def test_thumbnail_filters_follow_the_render_limit(client, db, headers, se
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
 async def test_unit_and_uploader_filters_never_widen_the_scope(client, db, headers, search):
-    """A user with media.view at one post naming a foreign corps, brigade or uploader sees nothing outside
-    media.view: the filters narrow, never widen"""
+    """A user with media.view at one post naming a foreign corps or brigade is refused (403 filter_outside_scope:
+    nothing it names is within its rights), a foreign uploader only narrows: never anything outside media.view"""
     admin = await make_admin(db)
     h = headers(admin)
     ids = await make_dictionary(db)
@@ -354,7 +360,7 @@ async def test_unit_and_uploader_filters_never_widen_the_scope(client, db, heade
     for placement in ("recorded", "current"):
         for params in ({"corps_ids": [corps.id]}, {"brigade_ids": [brigade.id]}):
             response = await client.get(_url(search), params={**params, "placement": placement}, headers=uh)
-            assert _ids(response, search) == set(), (params, placement)
+            assert response.status_code == 403 and response.json()["code"] == "filter_outside_scope", (params, placement)
     # the foreign uploader also uploaded at the user's post: only that file
     assert _ids(await client.get(_url(search), params={"user_ids": [admin.id]}, headers=uh), search) == {own.id}
     assert foreign.id in _ids(await client.get(_url(search), params={"user_ids": [admin.id]}, headers=h), search)

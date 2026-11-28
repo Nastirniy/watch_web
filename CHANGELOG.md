@@ -5,6 +5,27 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Scope filters outside the caller's rights
+
+### Changed
+
+- `GET /observations/list-all`, `GET /search/observations`, `POST /observations/report`, `GET /media/`,
+  `GET /search/media`, `GET /posts/`, `GET /search/posts`, `GET /corps/{corps_id}/posts`,
+  `GET /brigades/{brigade_id}/posts`: the filters naming scope entities (`post_ids`, `group_ids`, `corps_ids`,
+  `brigade_ids`) keep the ids within the caller's rights and drop the others silently; the answer equals the request
+  with only the allowed ids. A field with no id inside (foreign, unknown, 0 or negative alike) answers the new 403
+  `filter_outside_scope` (`filter_name`, `required`, `missing`; the same body whatever the ids, never naming them).
+  Before, one `post_ids` entry outside answered 403 `post_access_denied` / `no_post_assigned` (the report:
+  `post_write_denied` for a post without `export.create`), one group id outside on the post lists 403
+  `permission_required_for_action`, and a unit id outside on the observation, report and media lists gave an empty
+  list. An unknown id alone, also for a caller at the root, now answers 403 instead of an empty list.
+  Filters on column values (`user_ids`, `statuses`, codecs, ...) are unchanged and never answer 403.
+- `POST /observations/report`: the filter block and the audit row (`new_values.filters`, its scope) name only the
+  kept ids.
+- Declared problems: the routes above declare `filter_outside_scope`; the observation, report and media routes no
+  longer declare `post_access_denied`, `no_post_assigned` (and the report `post_write_denied`), which they no longer
+  answer. The user lists (`GET /users/`, `GET /search/users`) are unchanged for now (403 per id).
+
 ## Post and scope group list filters
 
 ### Added

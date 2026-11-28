@@ -24,10 +24,10 @@ class MediaFilterParams(BaseFilterParams):
 
     id: Optional[int] = Field(default=None, description="Exact media ID")
     observation_id: Optional[int] = Field(default=None, description="Filter by observation ID")
-    post_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)")
+    post_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these posts: ?post_ids=1&post_ids=2. A post where media.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
     user_ids: Optional[List[int]] = Field(default=None, description="Media uploaded by any of these users: ?user_ids=1&user_ids=2")
-    corps_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing")
-    brigade_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these brigades (see placement); an id of another kind gives nothing")
+    corps_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
+    brigade_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
     placement: UnitPlacement = Field(default=UnitPlacement.RECORDED, description="Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter")
     original_filename_contains: Optional[str] = Field(default=None, max_length=100, description="Filename contains text")
     media_type: Optional[MediaType] = Field(default=None, description="Media type")

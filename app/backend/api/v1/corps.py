@@ -39,7 +39,7 @@ from app.backend.filters.unit_filter import UnitFilterService
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.events import publish_scope_changed
-from app.backend.services.units import post_group_filter_ids, posts_within
+from app.backend.services.units import posts_within
 from app.backend.utils.validators import UtcDatetime
 
 router = APIRouter(prefix=CorpsRoutes.BASE.value, tags=[CorpsRoutes.tag()])
@@ -239,7 +239,8 @@ async def list_corps_brigades(
 @router.get(
     CorpsRoutes.CORPS_POSTS.value,
     response_model=List[PostResponse],
-    responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
+    responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.FILTER_OUTSIDE_SCOPE,
+                       AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_corps_posts(
         corps_id: Annotated[int, Path(ge=1)],
@@ -249,12 +250,11 @@ async def list_corps_posts(
 ):
     """The posts of a corps at any depth (its brigades included) where post.view is in effect, with the post
     filters. Archived posts only with include_deleted (requires post.archive), and only where post.archive is in
-    effect. The corps: 404 as on GET /corps/{corps_id}. group_ids, corps_ids and brigade_ids name groups the caller
-    may be told of, as on GET /posts (403 permission_required_for_action)."""
+    effect. The corps: 404 as on GET /corps/{corps_id}. group_ids, corps_ids and brigade_ids keep the groups the caller
+    may be told of and drop the others, as on GET /posts (403 filter_outside_scope when a field has none inside)."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.POST_ARCHIVE)
     corps = await get_unit(session, auth, CORPS, corps_id)
-    AccessControlService.check_group_filters(auth, "list_corps_posts", *post_group_filter_ids(filters),
-                                             records=Permissions.POST_VIEW)
+    filters = AccessControlService.narrow_scope_filters(auth, filters, records=[Permissions.POST_VIEW])
     query = PostFilterService.apply_filters(
         select(Post), filters, AccessControlService.scope_for(auth, Permissions.POST_VIEW), archived_post_ids=archived,
         unit_post_ids=posts_within(auth.tree, CORPS, corps.id, filters),

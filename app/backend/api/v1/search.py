@@ -24,8 +24,7 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.media import MediaFile
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.services.audit import create_audit_log
-from app.backend.services.units import (asked_unit_ids, membership_nodes, observation_units_any, post_filter_of,
-                                        post_group_filter_ids)
+from app.backend.services.units import asked_unit_ids, membership_nodes, observation_units_any, post_filter_of
 from app.backend.utils.row_locks import start_write
 
 # Filter params
@@ -101,8 +100,7 @@ async def log_search(
     summary="Search observations",
     description="Search observations with typed filters. All params visible in docs.",
     responses=problems(
-        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
+        AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
 )
 async def search_observations(
@@ -113,7 +111,10 @@ async def search_observations(
 ) -> SearchResponse[ObservationWithMedia]:
     # Scope of GET /observations/list-all: observation.view, archived rows where observation.archive is in effect
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
-    criteria = ObservationFilterService.criteria(params)
+    # Scope filters outside observation.view are dropped (403 filter_outside_scope when a field has none inside); the
+    # audit row records the request as asked
+    criteria = ObservationFilterService.criteria(AccessControlService.narrow_scope_filters(
+        auth, params, posts=[Permissions.OBSERVATION_VIEW], records=[Permissions.OBSERVATION_VIEW]))
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, criteria.post_ids)
     query = select(Observation)
     units = observation_units_any(auth.tree, asked_unit_ids(criteria), criteria.placement)
@@ -188,9 +189,10 @@ async def search_users(
     response_model=SearchResponse[PostResponse],
     summary="Search posts",
     description="Search posts with typed filters. include_deleted needs post.archive held anywhere and shows archived "
-                "posts only where post.archive is in effect. group_ids, corps_ids and brigade_ids name groups the "
-                "caller may be told of, as on GET /posts (403 permission_required_for_action, action search_posts).",
-    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
+                "posts only where post.archive is in effect. group_ids, corps_ids and brigade_ids keep the groups the "
+                "caller may be told of and drop the others, as on GET /posts (403 filter_outside_scope when a field "
+                "has none inside).",
+    responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def search_posts(
     request: Request,
@@ -198,22 +200,22 @@ async def search_posts(
     auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW])),
     session: AsyncSession = Depends(get_session)
 ) -> SearchResponse[PostResponse]:
-    # Scope of GET /posts: post.view, archived posts where post.archive is in effect
-    AccessControlService.check_group_filters(auth, "search_posts", *post_group_filter_ids(params),
-                                             records=Permissions.POST_VIEW)
+    # Scope of GET /posts: post.view, archived posts where post.archive is in effect; the group filters narrowed (the
+    # audit row records the request as asked)
     archived = AccessControlService.archived_scope(auth, params, Permissions.POST_ARCHIVE)
+    narrowed = AccessControlService.narrow_scope_filters(auth, params, records=[Permissions.POST_VIEW])
     access_post_ids = AccessControlService.scope_for(auth, Permissions.POST_VIEW)
 
     query = select(Post)
-    units = post_filter_of(auth.tree, params)
-    query = PostFilterService.apply_filters(query, params, access_post_ids, archived_post_ids=archived,
+    units = post_filter_of(auth.tree, narrowed)
+    query = PostFilterService.apply_filters(query, narrowed, access_post_ids, archived_post_ids=archived,
                                             unit_post_ids=units)
     result = await session.exec(query)
     items = result.all()
 
     count_query = select(func.count()).select_from(Post)
-    count_query = PostFilterService.apply_filters_for_count(count_query, params, access_post_ids, archived_post_ids=archived,
-                                                            unit_post_ids=units)
+    count_query = PostFilterService.apply_filters_for_count(count_query, narrowed, access_post_ids,
+                                                            archived_post_ids=archived, unit_post_ids=units)
     total = (await session.exec(count_query)).one()
 
     await log_search(request, session, auth, AuditEvent.SEARCH_POSTS, params.model_dump(exclude_none=True), len(items))
@@ -355,8 +357,7 @@ async def search_tags(
     summary="Search media files",
     description="Search media files with typed filters.",
     responses=problems(
-        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
+        AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
 )
 async def search_media(
@@ -365,21 +366,23 @@ async def search_media(
     auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW])),
     session: AsyncSession = Depends(get_session)
 ) -> SearchResponse[MediaFileInfo]:
-    # Scope of GET /media/: media.view (post_ids narrows it, 403 outside), archived media where media.archive is
-    # in effect
+    # Scope of GET /media/: media.view, the scope filters narrowed to it (403 filter_outside_scope when a field has
+    # none inside), archived media where media.archive is in effect; the audit row records the request as asked
     archived = AccessControlService.archived_scope(auth, params, Permissions.MEDIA_ARCHIVE)
-    access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, params.post_ids)
+    narrowed = AccessControlService.narrow_scope_filters(auth, params, posts=[Permissions.MEDIA_VIEW],
+                                                         records=[Permissions.MEDIA_VIEW])
+    access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, narrowed.post_ids)
 
     query = select(MediaFile)
-    units = observation_units_any(auth.tree, asked_unit_ids(params), params.placement)
-    query = MediaFilterService.apply_filters(query, params, access_post_ids, archived_post_ids=archived,
+    units = observation_units_any(auth.tree, asked_unit_ids(narrowed), narrowed.placement)
+    query = MediaFilterService.apply_filters(query, narrowed, access_post_ids, archived_post_ids=archived,
                                              unit_condition=units)
     result = await session.exec(query)
     items = result.all()
 
     count_query = select(func.count()).select_from(MediaFile)
-    count_query = MediaFilterService.apply_filters_for_count(count_query, params, access_post_ids, archived_post_ids=archived,
-                                                             unit_condition=units)
+    count_query = MediaFilterService.apply_filters_for_count(count_query, narrowed, access_post_ids,
+                                                             archived_post_ids=archived, unit_condition=units)
     total = (await session.exec(count_query)).one()
 
     await log_search(request, session, auth, AuditEvent.SEARCH_MEDIA, params.model_dump(exclude_none=True), len(items))

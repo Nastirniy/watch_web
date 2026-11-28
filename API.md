@@ -144,11 +144,11 @@ an observation's `comment`, and a guide's `title` and `description`.
   are repeated: `?statuses=active&statuses=confirmed`.
 - Observation lists (`/observations/list-all`, `/search/observations`) take the plural filters `user_ids`, `post_ids`,
   `signal_type_ids`, `corps_ids`, `brigade_ids` and `statuses` (any of the values), the names of the report body;
-  there are no singles (`post_id`, `status`, ... answer 422 `extra_forbidden` like any unknown parameter). A
-  `post_ids` entry the caller cannot read answers 403 `post_access_denied`.
+  there are no singles (`post_id`, `status`, ... answer 422 `extra_forbidden` like any unknown parameter).
+  `post_ids`, `corps_ids` and `brigade_ids` follow "Filters outside your rights" (rights: `observation.view`).
 - Media lists (`/media/`, `/search/media`) take the plurals `post_ids`, `user_ids` (the uploader), `corps_ids` and
-  `brigade_ids` (any of the values); there are no singles (`corps_id`, `brigade_id` answer 422 `extra_forbidden`). A
-  `post_ids` entry where `media.view` is not in effect answers 403 `post_access_denied`. They also take
+  `brigade_ids` (any of the values); there are no singles (`corps_id`, `brigade_id` answer 422 `extra_forbidden`).
+  `post_ids`, `corps_ids` and `brigade_ids` follow "Filters outside your rights" (rights: `media.view`). They also take
   `duration_from` / `duration_to` (seconds; a file without a duration is outside any range), `video_codec` /
   `audio_codec` (exact; the ffprobe codec name, `^[a-z0-9_]{1,64}$`, anything else answers 422
   `string_pattern_mismatch`), `thumbnail_status` (the value of the items' `thumbnail_status`; `has_thumbnail` is
@@ -156,10 +156,10 @@ an observation's `comment`, and a guide's `title` and `description`.
   `duration_seconds`.
 - Post lists (`/posts/`, `/search/posts`, `/corps/{id}/posts`, `/brigades/{id}/posts`) take the plurals `group_ids`
   (posts at or below any of these groups, of any kind), `corps_ids` and `brigade_ids` (any of the values), every one
-  given holding; there are no singles (`group_id`, `corps_id`, `brigade_id` answer 422 `extra_forbidden`). Each id
-  must be a group the caller may be told of: inside a subtree where it holds `scope_group.view`, or on one path with
-  a node where `post.view` is in effect (the posts it reads name their group and units); any other id, an unknown
-  one too, answers 403 `permission_required_for_action` (`missing` `["scope_group.view"]`). They also take
+  given holding; there are no singles (`group_id`, `corps_id`, `brigade_id` answer 422 `extra_forbidden`). The three
+  follow "Filters outside your rights": a group is within the caller's rights inside a subtree where it holds
+  `scope_group.view`, or on one path with a node where `post.view` is in effect (the posts it reads name their
+  group and units). They also take
   `user_count_from` / `user_count_to` (inclusive bounds on `user_count`); their `*_contains` filters follow the
   free-text rule (single line).
 - The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups; the single
@@ -171,6 +171,27 @@ an observation's `comment`, and a guide's `title` and `description`.
   422 `date_filters_conflict`.
 - Observation lists also take `updated_at_from` / `updated_at_to` and `disappeared_at_from` / `disappeared_at_to`
   (inclusive bounds); an observation that has not disappeared is outside any disappeared range.
+
+### Filters outside your rights
+
+A list filter that names scope entities (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) on the observation
+lists, the report, the media lists and the post lists:
+
+- Ids within the caller's rights stay, the others are dropped silently: the answer equals the request with only the
+  allowed ids. A client that keeps an old selection after the user's rights shrank gets the part still allowed.
+- A field none of whose ids is within answers 403 `filter_outside_scope` (`filter_name`: the field, `required` /
+  `missing`: the permissions the ids lack). Foreign, unknown, 0 and negative ids count alike, and the body is the
+  same whatever the ids: it never confirms that a post or a group exists, and it never names the ids.
+- Each field stands alone: `corps_ids` inside does not carry a `brigade_ids` wholly outside (dropping every id of a
+  field would widen the list).
+- Within the rights means: a post where the list's permission is in effect (`observation.view` for observations,
+  `observation.view` and `export.create` for the report, `media.view` for media); a group (any kind) the caller may be
+  told of: inside a subtree where it holds `scope_group.view`, or on one path with a node where the list's permission
+  is held (for posts `post.view`; for the report both of its permissions). A known group of another kind than the
+  field stays and matches nothing.
+- Filters on column values (`user_ids` of the author or uploader, `statuses`, codecs, ...) only narrow the rows already
+  in scope: never 403. Routes of one record (`GET /posts/{id}`, `GET /users/{id}`, ...) keep their own answers. The
+  user lists (`post_id`, `corps_id`, `brigade_id` of `/users/` and `/search/users`) keep 403 per id for now.
 
 ### Observation report filters (`POST /observations/report`)
 
@@ -223,7 +244,8 @@ The file is for people (Ukrainian copy, Kyiv time); a client only offers the dow
 - Archived rows (the band or its observation, only with `include_deleted`): "Так" in the `all_fields` column
   "Архів"; grey italics in the presets, whose header then says "Сірим курсивом - архівні записи". An archived tag,
   signal type, category or unit is marked " (архівовано)".
-- The filter block prints names as `name (#id)`: the posts of `post_ids` (each checked against the caller's scope),
+- The filter block prints names as `name (#id)`: the posts of `post_ids` (the kept ids only: an id outside the
+  report's rights was dropped before, "Filters outside your rights", and appears nowhere in the file or the audit row),
   a signal type of `signal_type_ids` where `signal_type.view` is held anywhere or the type is in the rows, a tag of
   `tag_ids` where `tag.view` is held anywhere or the tag is on a row of the report, a user of `user_ids` /
   `disappeared_by` only where the caller is that user, `user.view` covers the user's home, or the user wrote or
@@ -264,6 +286,7 @@ The body adds `required` (`{all, any, at_root}`) and `missing` (permissions the 
 | `permission_denied` | The route's permissions are held nowhere (no assignment gives them; an assignment on an archived post or at an archived group gives nothing), or those of `at_root` are not held at the root |
 | `post_access_denied` / `post_write_denied` | The permission is held, but not in effect at this post (`post_id`; `*.view` / any other permission) |
 | `no_post_assigned` | The permission is held, but in effect at no post at all (for example only at a scope group without posts) |
+| `filter_outside_scope` | A list filter naming scope entities (`filter_name`: `post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) has no id within the caller's rights; the same body whatever the ids (see "Filters outside your rights") |
 | `permission_required_for_action` | A permission a part or a target of the request needs (`permission`, `action`): `include_deleted`, the group a post is created in or moved to and the one it leaves (`post.create` / `post.update`, `post.view`), the old and the new parent of a moved scope group or brigade (`post.update`, `post.view`), the parent of a group created, renamed, moved, archived or restored (`scope_group.create` / `.update` / `.archive`), a corps or brigade archived with or without cascade (`post.archive` / `post.update`, `post.view`), the home post of a new or moved user, a media file without an observation (`media.update` at the root), a `brigade_id` / `corps_id` filter of `GET /users/` and `/search/users` on a group the caller cannot see (`scope_group.view`) |
 | `user_self_only` | A user record outside the caller's `user.view` |
 | `target_user_more_privileged` | A change to a user the caller's `user.*` does not cover, or who holds an assignment the caller could not grant |
@@ -948,7 +971,8 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
 
 - Report exports (`observation_report.export`) are the category `exports`, switchable like every category but
   `audit`. The entry's scope is the lowest node holding the posts of the result, the requested `post_ids` and the
-  requested `corps_ids` / `brigade_ids` that exist (with none of them: the caller's coverage), so a reader of that
+  requested `corps_ids` / `brigade_ids` that exist, all of them as kept by "Filters outside your rights" (with none
+  of them: the caller's coverage), so a reader of that
   node sees no post or unit id outside it in `new_values.filters`. User ids (`user_ids`, `disappeared_by`) have no
   node and do not move the scope.
 - Device fields: `ip_address`, `user_agent`, `session_id` and `request_url` identify a device and are null without

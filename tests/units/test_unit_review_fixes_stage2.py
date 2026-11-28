@@ -41,8 +41,9 @@ async def test_report_names_only_units_the_caller_sees(client, db, headers):
     cells = [str(v) for row in openpyxl.load_workbook(io.BytesIO(r.content)).active.iter_rows(values_only=True)
              for v in row if v is not None]
     corps_row = next(cells[i + 1] for i, v in enumerate(cells) if v == "Корпуси:")
-    assert corps_row == f"Corps Mine (#{mine.id}), #{secret.id}, #{plain.id}"
-    assert not any("Secret" in v for v in cells)
+    # the units outside the caller's rights are dropped (owner rule 2026-11-28): the filter row names the own one only
+    assert corps_row == f"Corps Mine (#{mine.id})"
+    assert not any("Secret" in v or f"#{secret.id}" in v or f"#{plain.id}" in v for v in cells)
 
 
 def test_several_units_of_a_kind_are_one_subquery():

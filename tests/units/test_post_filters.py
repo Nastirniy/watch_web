@@ -1,8 +1,8 @@
 """Filters of the post lists (GET /posts, GET /search/posts and the posts of a unit): group_ids (posts at or below
 any of the groups, any kind), corps_ids / brigade_ids (any of; the singles are not filters: 422 extra_forbidden),
-every field given holding; user_count_from / user_count_to (inclusive). A group a filter names must be one the caller
-may be told of (scope_group.view covering it, or post.view on one path with it), otherwise 403
-permission_required_for_action, an unknown id too."""
+every field given holding; user_count_from / user_count_to (inclusive). The group fields follow the owner rule of scope
+filters (2026-11-28): the groups the caller may be told of (scope_group.view covering it, or post.view on one path with
+it) stay, the others are dropped; a field with none of them, unknown ids alike, answers 403 filter_outside_scope."""
 import pytest
 
 from app.backend.api.v1 import V1
@@ -59,10 +59,14 @@ async def test_group_ids_any_of_at_or_below(client, db, headers, search):
 
 
 @pytest.mark.parametrize("search", [False, True])
-async def test_group_ids_unknown_gives_nothing(client, db, headers, search):
+async def test_group_ids_unknown_is_outside_every_callers_rights(client, db, headers, search):
+    """Alone 403 filter_outside_scope (never confirms whether it exists), next to a known group dropped"""
     h = headers(await make_admin(db))
-    await _structure(db)
-    assert _ids(await client.get(_url(search), params={"group_ids": [987654]}, headers=h), search) == set()
+    s = await _structure(db)
+    response = await client.get(_url(search), params={"group_ids": [987654]}, headers=h)
+    assert response.status_code == 403 and response.json()["code"] == "filter_outside_scope", response.text
+    assert _ids(await client.get(_url(search), params={"group_ids": [987654, s["sector"].id]}, headers=h),
+                search) == {s["c"].id}
 
 
 @pytest.mark.parametrize("search", [False, True])
@@ -81,8 +85,8 @@ async def test_corps_ids_any_of(client, db, headers, search):
     s = await _structure(db)
     params = {"corps_ids": [s["corps"].id, s["corps2"].id]}
     assert _ids(await client.get(_url(search), params=params, headers=h), search) == {s["a"].id, s["b"].id, s["e"].id}
-    # an id of another kind, a plain group, an unknown id: nothing (never an error for a caller who may name it)
-    for wrong in (s["brigade"].id, s["sector"].id, 99999):
+    # a known id of another kind or a plain group: nothing (never an error for a caller who may name it)
+    for wrong in (s["brigade"].id, s["sector"].id):
         assert _ids(await client.get(_url(search), params={"corps_ids": [wrong]}, headers=h), search) == set()
 
 
@@ -99,24 +103,28 @@ async def test_brigade_ids_any_of_and_with_corps(client, db, headers, search):
 
 @pytest.mark.parametrize("search", [False, True])
 @pytest.mark.parametrize("field", ["group_ids", "corps_ids", "brigade_ids"])
-async def test_a_foreign_group_is_403(client, db, headers, search, field):
-    """A viewer of corps 1 names corps 2's brigade, corps 2 itself or an unknown id: refused alike, the visible id
-    next to it does not help"""
+async def test_a_foreign_group_is_dropped_and_alone_refused(client, db, headers, search, field):
+    """A viewer of corps 1 names corps 2's brigade, corps 2 itself or an unknown id: next to its own id dropped (the
+    list equals the own-only one), alone 403 filter_outside_scope with one body for all of them"""
     s = await _structure(db)
     viewer = await make_user(db, user_type=UserType.ANALYST)
     await assign(db, viewer, await make_role(db, [Permissions.POST_VIEW, Permissions.SCOPE_GROUP_VIEW]),
                  Node.group(s["corps"].id))
     foreign = {"group_ids": s["sector"].id, "corps_ids": s["corps2"].id, "brigade_ids": s["brigade2"].id}[field]
     own = {"group_ids": s["brigade"].id, "corps_ids": s["corps"].id, "brigade_ids": s["brigade"].id}[field]
+    alone = _ids(await client.get(_url(search), params={field: [own]}, headers=headers(viewer)), search)
+    assert alone
     answers = []
     for value in (foreign, 987654, 0):
-        response = await client.get(_url(search), params={field: [own, value]}, headers=headers(viewer))
+        mixed = await client.get(_url(search), params={field: [own, value]}, headers=headers(viewer))
+        assert _ids(mixed, search) == alone
+        response = await client.get(_url(search), params={field: [value]}, headers=headers(viewer))
         assert response.status_code == 403, response.text
         body = response.json()
-        assert body["code"] == "permission_required_for_action" and body["permission"] == "scope_group.view"
-        answers.append({key: item for key, item in body.items() if key != "instance"})
+        assert body["code"] == "filter_outside_scope" and body["filter_name"] == field
+        assert body["missing"] == ["post.view"]
+        answers.append(body)
     assert all(answer == answers[0] for answer in answers)
-    assert _ids(await client.get(_url(search), params={field: [own]}, headers=headers(viewer)), search)
 
 
 @pytest.mark.parametrize("search", [False, True])
@@ -129,7 +137,51 @@ async def test_a_post_viewer_filters_by_the_units_above_its_post(client, db, hea
                    {"group_ids": [s["brigade"].id]}):
         assert _ids(await client.get(_url(search), params=params, headers=headers(viewer)), search) == {s["a"].id}
     response = await client.get(_url(search), params={"corps_ids": [s["corps2"].id]}, headers=headers(viewer))
-    assert response.status_code == 403 and response.json()["code"] == "permission_required_for_action"
+    assert response.status_code == 403 and response.json()["code"] == "filter_outside_scope"
+
+
+@pytest.mark.parametrize("search", [False, True])
+async def test_post_view_at_a_group_filters_by_a_subgroup(client, db, headers, search):
+    """post.view at the sector without scope_group.view: its subsector lies on the path, it is named"""
+    s = await _structure(db)
+    viewer = await make_user(db)
+    await assign(db, viewer, await make_role(db, [Permissions.POST_VIEW]), Node.group(s["sector"].id))
+    assert _ids(await client.get(_url(search), params={"group_ids": [s["subsector"].id]}, headers=headers(viewer)),
+                search) == {s["c"].id}
+    assert _ids(await client.get(_url(search), params={"group_ids": [s["subsector"].id, s["brigade"].id]},
+                                 headers=headers(viewer)), search) == {s["c"].id}
+
+
+@pytest.mark.parametrize("search", [False, True])
+async def test_user_view_does_not_name_groups_on_post_lists(client, db, headers, search):
+    """user.view at corps 2 (no post.view there) names corps 2 on user lists, not on post lists: outside, 403"""
+    s = await _structure(db)
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await assign(db, caller, await make_role(db, [Permissions.POST_VIEW]), Node.post(s["a"].id))
+    await assign(db, caller, await make_role(db, [Permissions.USER_VIEW]), Node.group(s["corps2"].id))
+    for field, value in (("group_ids", s["corps2"].id), ("corps_ids", s["corps2"].id),
+                         ("brigade_ids", s["brigade2"].id)):
+        response = await client.get(_url(search), params={field: [value]}, headers=headers(caller))
+        assert response.status_code == 403 and response.json()["code"] == "filter_outside_scope", response.text
+
+
+@pytest.mark.parametrize("search", [False, True])
+async def test_an_archived_group_stays_a_filter(client, db, headers, search):
+    """An archived group is still a known group the caller may be told of: it filters; its archived post shows only
+    with include_deleted"""
+    admin = await make_admin(db)
+    h = headers(admin)
+    s = await _structure(db)
+    for row in (s["c"], s["subsector"]):
+        row.is_deleted = True
+        db.add(row)
+    await db.commit()
+    params = {"group_ids": [s["subsector"].id]}
+    assert _ids(await client.get(_url(search), params=params, headers=h), search) == set()
+    assert _ids(await client.get(_url(search), params={**params, "include_deleted": "true"}, headers=h),
+                search) == {s["c"].id}
+    assert _ids(await client.get(_url(search), params={"group_ids": [s["sector"].id], "include_deleted": "true"},
+                                 headers=h), search) == {s["c"].id}
 
 
 @pytest.mark.parametrize("search", [False, True])
@@ -180,7 +232,28 @@ async def test_unit_posts_take_the_plural_filters_and_the_guard(client, db, head
     for path in (corps_posts, brigade_posts):
         response = await client.get(path, params={"group_ids": [s["sector"].id]}, headers=headers(viewer))
         assert response.status_code == 403, response.text
-        assert response.json()["code"] == "permission_required_for_action"
+        assert response.json()["code"] == "filter_outside_scope"
+        mixed = await client.get(path, params={"group_ids": [s["sector"].id, s["brigade"].id]}, headers=headers(viewer))
+        assert _ids(mixed, False) == {s["a"].id}
+
+
+async def test_brigade_posts_with_its_own_unit_in_the_filters(client, db, headers):
+    """The brigade's own unit in corps_ids / group_ids keeps its posts; a corps elsewhere (named, inside the
+    caller's rights) gives nothing; a foreign one next to the own one is dropped"""
+    s = await _structure(db)
+    viewer = await make_user(db, user_type=UserType.ANALYST)
+    await assign(db, viewer, await make_role(db, [Permissions.POST_VIEW, Permissions.SCOPE_GROUP_VIEW]),
+                 Node.group(s["corps"].id))
+    h = headers(viewer)
+    brigade_posts = V1.path(BrigadeRoutes.BRIGADE_POSTS, brigade_id=s["brigade"].id)
+    for params in ({"corps_ids": [s["corps"].id]}, {"group_ids": [s["brigade"].id]}, {"group_ids": [s["corps"].id]},
+                   {"brigade_ids": [s["brigade"].id], "corps_ids": [s["corps"].id]},
+                   {"corps_ids": [s["corps"].id, s["corps2"].id]}):
+        assert _ids(await client.get(brigade_posts, params=params, headers=h), False) == {s["a"].id}, params
+    admin = headers(await make_admin(db))
+    assert _ids(await client.get(brigade_posts, params={"corps_ids": [s["corps2"].id]}, headers=admin), False) == set()
+    refused = await client.get(brigade_posts, params={"corps_ids": [s["corps2"].id]}, headers=h)
+    assert refused.status_code == 403 and refused.json()["code"] == "filter_outside_scope", refused.text
 
 
 @pytest.mark.parametrize("search", [False, True])

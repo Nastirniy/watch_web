@@ -198,6 +198,13 @@ class AccessErrorCode(ProblemType):
         403, "Observation is no longer active",
         "Cannot archive or restore media of an observation that is no longer active (status: {observation_status})",
         observation_status=str, **_ACCESS))
+    # A list filter naming scope entities (post_ids, group_ids, corps_ids, brigade_ids) none of whose ids lies within
+    # the caller's rights (foreign, unknown, 0 or negative alike: the body never names the ids, so it confirms no
+    # existence). With one id inside, the others are dropped silently and the list answers
+    # (AccessControlService.narrow_post_ids / narrow_group_ids).
+    FILTER_OUTSIDE_SCOPE = ("filter_outside_scope", problem(
+        403, "Nothing this filter names is within your access",
+        "None of the ids of {filter_name} is within your access", filter_name=str, **_ACCESS))
     HEALTH_HOST_NOT_ALLOWED = ("health_host_not_allowed", problem(403, "This host is not allowed to access the health endpoint", **_ACCESS))
     # An audit entry that exists outside the nodes where the caller's audit.view_scope is in effect (a system row, a
     # row at the root without the permission held there, a row of another post or group); a missing one is 404

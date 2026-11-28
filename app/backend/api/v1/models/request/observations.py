@@ -206,17 +206,19 @@ class ObservationReportParams(BaseModel):
     # --- Post filter ---
     post_ids: Optional[List[int]] = Field(
         default=None, min_length=1,
-        description="Include only observations from these post IDs; an empty list answers 422 too_short"
+        description="Include only observations from these post IDs (rights: observation.view and export.create in "
+                    "effect at the post). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; an empty list answers 422 too_short"
     )
 
     # --- Corps and brigades (placement: which unit an observation belongs to) ---
     corps_ids: Optional[List[int]] = Field(
         default=None, min_length=1,
-        description="Include only observations of these corps, their brigades included (see placement); an empty "
-                    "list answers 422 too_short")
+        description="Include only observations of these corps, their brigades included (see placement). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; "
+                    "an empty list answers 422 too_short")
     brigade_ids: Optional[List[int]] = Field(
         default=None, min_length=1,
-        description="Include only observations of these brigades (see placement); an empty list answers 422 too_short")
+        description="Include only observations of these brigades (see placement). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; an empty list answers "
+                    "422 too_short")
     placement: UnitPlacement = Field(
         default=UnitPlacement.RECORDED,
         description="Which unit corps_ids / brigade_ids match and the corps and brigade columns show: recorded (where "

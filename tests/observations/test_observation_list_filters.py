@@ -41,13 +41,19 @@ async def test_post_ids_lists_both_posts(client, db, headers, search):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
-async def test_post_ids_outside_scope_is_403(client, db, headers, search):
+async def test_post_ids_outside_scope_are_dropped(client, db, headers, search):
+    """A post outside observation.view next to an own one is dropped; alone it answers 403 filter_outside_scope"""
     inside, outside = await make_post(db), await make_post(db)
     user = await make_user(db, perms=["observation.view"], post_id=inside.id)
+    ids = await make_dictionary(db)
+    admin = await make_admin(db)
+    own = (await make_observation(db, admin, inside, ids["signal_type_id"])).id
+    await make_observation(db, admin, outside, ids["signal_type_id"])
     response = await client.get(_url(search), params={"post_ids": [inside.id, outside.id]}, headers=headers(user))
+    assert _ids(response, search) == {own}
+    response = await client.get(_url(search), params={"post_ids": [outside.id]}, headers=headers(user))
     assert response.status_code == 403, response.text
-    assert response.json()["code"] == "post_access_denied"
-    assert response.json()["post_id"] == outside.id
+    assert response.json()["code"] == "filter_outside_scope" and "post_id" not in response.json()
 
 
 @pytest.mark.asyncio

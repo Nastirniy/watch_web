@@ -98,25 +98,19 @@ def unit_post_ids(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int])
     return tree.posts_under(Node.group(unit_id))
 
 
-def post_group_filter_ids(params) -> List[int]:
-    """Every group id the group_ids / corps_ids / brigade_ids fields of a posts query model name, for the guard
-    (AccessControlService.check_group_filters): each one must be a group the caller may be told of"""
-    fields = ("group_ids", *(f"{kind.value}_ids" for kind in UNIT_KINDS))
-    return [group_id for field in fields for group_id in (getattr(params, field, None) or ())]
-
-
 def post_filter_of(tree: ScopeTree, params) -> Optional[FrozenSet[int]]:
     """The posts of the group_ids / corps_ids / brigade_ids fields of a posts query model, None when none is given:
     at or below any of the groups (any kind), in any of the corps, in any of the brigades, every field given holding
-    (the intersection). An unknown id, or a unit id of another kind, matches no post. A restriction of its own next
-    to the caller's access: it narrows, never widens."""
+    (the intersection). An unknown id, or a unit id of another kind, matches no post (the routes drop ids outside the
+    caller's rights first: AccessControlService.narrow_scope_filters). A restriction of its own next to the caller's
+    access: it narrows, never widens."""
     asked: List[FrozenSet[int]] = []
     group_ids = getattr(params, "group_ids", None)
     if group_ids:
-        asked.append(frozenset().union(*(tree.posts_under(Node.group(group_id)) for group_id in group_ids)))
+        asked.append(frozenset().union(*(tree.posts_under(Node.group(group_id)) for group_id in set(group_ids))))
     for kind, unit_ids in asked_unit_ids(params).items():
         if unit_ids:
-            asked.append(frozenset().union(*(unit_post_ids(tree, kind, unit_id) for unit_id in unit_ids)))
+            asked.append(frozenset().union(*(unit_post_ids(tree, kind, unit_id) for unit_id in set(unit_ids))))
     if not asked:
         return None
     return frozenset.intersection(*asked)

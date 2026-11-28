@@ -1,7 +1,8 @@
-from typing import Optional, FrozenSet, Sequence, Union
+from typing import Dict, FrozenSet, List, Optional, Sequence, TypeVar, Union
 from loguru import logger
+from pydantic import BaseModel
 
-from app.backend.enums.general import Permissions, ObservationStatus
+from app.backend.enums.general import Permissions, ObservationStatus, ScopeGroupKind
 from app.backend.enums.errors import AccessErrorCode
 from app.backend.models.user import User
 from app.backend.models.observation import Observation
@@ -10,6 +11,11 @@ from app.backend.auth.context import AuthContext, permission_name
 from app.backend.auth.scope import Node, ROOT
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.require import Require
+
+
+M = TypeVar("M", bound=BaseModel)
+# The filters of a list that name scope groups: any group (group_ids) and one per unit kind (corps_ids, brigade_ids)
+SCOPE_GROUP_FILTERS = ("group_ids", *(f"{kind.value}_ids" for kind in ScopeGroupKind if kind is not ScopeGroupKind.GROUP))
 
 
 class AccessControlService:
@@ -23,7 +29,10 @@ class AccessControlService:
       learns nothing more than post_access_denied
     - check_covers: where a post is created or moved to (403 permission_required_for_action)
     - node_visible: a node of the scope tree the caller can see (the root, a group, a post), the one rule;
-      check_group_filters: the groups a list is filtered by are visible
+      check_group_filters: the groups a user list is filtered by may be named (403 otherwise)
+    - narrow_scope_filters (narrow_post_ids, narrow_group_ids): the scope filters of a data or post list (post_ids,
+      group_ids, corps_ids, brigade_ids) keep the ids within the caller's rights and drop the others silently;
+      403 filter_outside_scope only when a field has none inside (owner rule 2026-11-28)
     - check_user_view: one user record (the caller, or user.view covering the user's home post)
     - check_user_permission: what belongs to a user beyond the record (certificates): the permission covering the
       user's home post, for the user themselves too
@@ -55,23 +64,90 @@ class AccessControlService:
     def resolve_scope(
             auth: AuthContext, permission: Union[Permissions, str], requested_post_id: Optional[int],
     ) -> Optional[FrozenSet[int]]:
-        """Scope of a list that accepts a post_id filter: the whole scope_for when nothing is requested, only the
-        requested post when the permission is in effect there, otherwise 403 (check_post)"""
-        return AccessControlService.resolve_scope_many(
-            auth, permission, None if requested_post_id is None else [requested_post_id])
+        """Scope of a list that accepts a single post_id filter (the user lists): the whole scope_for when nothing is
+        requested, only the requested post when the permission is in effect there, otherwise 403 (check_post)"""
+        if requested_post_id is None:
+            return auth.posts_with(permission)
+        AccessControlService.check_post(auth, permission, requested_post_id)
+        return frozenset({requested_post_id})
 
     @staticmethod
     def resolve_scope_many(
-            auth: AuthContext, permission: Union[Permissions, str], requested_post_ids: Optional[Sequence[int]],
+            auth: AuthContext, permission: Union[Permissions, str], post_ids: Optional[Sequence[int]],
     ) -> Optional[FrozenSet[int]]:
-        """resolve_scope for a list of requested posts: the whole scope_for when none is requested (None or empty),
-        otherwise every requested post must have the permission in effect (403 from check_post for the first one
-        that has not) and the scope is exactly those posts"""
-        if not requested_post_ids:
+        """Scope of a list whose post_ids were narrowed already (narrow_scope_filters): exactly those posts, or the
+        whole scope_for when none is asked for"""
+        if not post_ids:
             return auth.posts_with(permission)
-        for post_id in requested_post_ids:
-            AccessControlService.check_post(auth, permission, post_id)
-        return frozenset(requested_post_ids)
+        return frozenset(post_ids)
+
+    # ------------------------------------------------------- scope filters of lists
+    @staticmethod
+    def narrow_post_ids(
+            auth: AuthContext, post_ids: Optional[Sequence[int]], *permissions: Union[Permissions, str],
+            filter_name: str = "post_ids",
+    ) -> Optional[List[int]]:
+        """The owner rule of a post_ids filter (2026-11-28): the ids of known posts where every one of the permissions
+        is in effect stay (in their order, once each), the others are dropped silently; none inside: 403
+        filter_outside_scope, the same body whatever the ids (a foreign, unknown, 0 or negative id alike). None when
+        nothing is asked for (None or empty)."""
+        if not post_ids:
+            return None
+        allowed = [post_id for post_id in dict.fromkeys(post_ids)
+                   if post_id in auth.tree.post_group
+                   and all(auth.has_at_post(permission, post_id) for permission in permissions)]
+        return AccessControlService._narrowed(auth, filter_name, post_ids, allowed, permissions)
+
+    @staticmethod
+    def narrow_group_ids(
+            auth: AuthContext, group_ids: Optional[Sequence[int]], *records: Permissions, filter_name: str,
+    ) -> Optional[List[int]]:
+        """The owner rule of a group_ids / corps_ids / brigade_ids filter: the ids of known groups the caller may be
+        told of stay (node_named with each of records, the view permissions of the listed rows: node_visible, or a
+        group on one path with a node where they are held), the others are dropped silently; none inside: 403
+        filter_outside_scope, the same body whatever the ids. A group of another kind than the field says stays (it
+        matches nothing). None when nothing is asked for."""
+        if not group_ids:
+            return None
+        allowed = [group_id for group_id in dict.fromkeys(group_ids)
+                   if group_id in auth.tree.group_parent
+                   and all(AccessControlService.node_named(auth, Node.group(group_id), record) for record in records)]
+        return AccessControlService._narrowed(auth, filter_name, group_ids, allowed, records)
+
+    @staticmethod
+    def _narrowed(auth: AuthContext, filter_name: str, asked: Sequence[int], allowed: List[int],
+                  permissions: Sequence[Union[Permissions, str]]) -> List[int]:
+        names = [permission_name(permission) for permission in permissions]
+        if not allowed:
+            logger.warning(f"User {auth.user.username} filtered by {filter_name} {list(asked)}, none within {names}")
+            raise access_denied(AccessErrorCode.FILTER_OUTSIDE_SCOPE, required=Require.of(all=names), missing=names,
+                                filter_name=filter_name)
+        if len(allowed) < len(set(asked)):
+            logger.info(f"User {auth.user.username}: {filter_name} narrowed from {list(asked)} to {allowed}")
+        return allowed
+
+    @staticmethod
+    def narrow_scope_filters(auth: AuthContext, params: M, *, posts: Sequence[Union[Permissions, str]] = (),
+                             records: Sequence[Permissions] = ()) -> M:
+        """Every scope filter of a list's query model or report body through the owner rule: post_ids with
+        narrow_post_ids (posts: the permissions of the rows, all in effect at the post), group_ids, corps_ids and
+        brigade_ids with narrow_group_ids (records). Each field stands alone (one wholly outside answers 403 even when
+        another is inside: dropping it would widen the list). Returns a copy with the narrowed lists (the same object
+        when nothing was dropped), so the dropped ids reach neither the query nor anything that names the filters.
+        Column-value filters (author user_ids, statuses) are no scope filters and never come here."""
+        update: Dict[str, List[int]] = {}
+        if posts:
+            asked = getattr(params, "post_ids", None)
+            allowed = AccessControlService.narrow_post_ids(auth, asked, *posts)
+            if allowed is not None and allowed != list(asked):
+                update["post_ids"] = allowed
+        if records:
+            for field in SCOPE_GROUP_FILTERS:
+                asked = getattr(params, field, None)
+                allowed = AccessControlService.narrow_group_ids(auth, asked, *records, filter_name=field)
+                if allowed is not None and allowed != list(asked):
+                    update[field] = allowed
+        return params.model_copy(update=update) if update else params
 
     @staticmethod
     def check_post(

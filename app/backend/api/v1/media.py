@@ -109,8 +109,7 @@ async def get_media_formats(
 @router.get(
     MediaRoutes.ROOT.value, response_model=List[MediaFileInfo],
     responses=problems(
-        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
+        AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
 )
 async def list_media_files(
@@ -120,10 +119,13 @@ async def list_media_files(
 ):
     """List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.
 
-    Media of the posts where media.view is in effect (post_ids narrows it; a post outside answers 403); archived
-    media only with include_deleted (requires media.archive), and only at the posts where media.archive is in
-    effect."""
+    Media of the posts where media.view is in effect; archived media only with include_deleted (requires
+    media.archive), and only at the posts where media.archive is in effect. post_ids, corps_ids and brigade_ids keep
+    the ids within the caller's rights and drop the others; a field with none inside answers 403
+    filter_outside_scope (API.md "Filters outside your rights")."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.MEDIA_ARCHIVE)
+    filters = AccessControlService.narrow_scope_filters(auth, filters, posts=[Permissions.MEDIA_VIEW],
+                                                        records=[Permissions.MEDIA_VIEW])
     query = select(MediaFile)
     query = MediaFilterService.apply_filters(
         query, filters, AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, filters.post_ids),

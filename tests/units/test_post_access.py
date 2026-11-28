@@ -37,7 +37,9 @@ async def test_home_post_scope(client, db, headers):
 
     foreign = await client.get(LIST, params={"post_ids": [post_b.id]}, headers=headers(user))
     assert foreign.status_code == 403
-    assert foreign.json()["code"] == "post_access_denied"
+    assert foreign.json()["code"] == "filter_outside_scope"
+    mixed = await client.get(LIST, params={"post_ids": [post_b.id, post_a.id]}, headers=headers(user))
+    assert {o["id"] for o in mixed.json()} == {obs_a.id}, "the foreign post is dropped next to an own one"
 
     own_filter = await client.get(LIST, params={"post_ids": [post_a.id]}, headers=headers(user))
     assert own_filter.status_code == 200

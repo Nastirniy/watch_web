@@ -122,7 +122,11 @@ async def test_report_names_a_filter_unit_only_where_export_create_is_held_too(c
         top, _ = _rows(response, "Користувач")
         return next(row[1] for row in top if row[0] == "Корпуси:")
 
-    assert await unit_row(split) == f"#{corps_a.id}"
+    # export.create held off the corps' path: the corps lies outside the report's rights, the filter is refused
+    # (owner rule 2026-11-28: none of the ids inside, 403 filter_outside_scope)
+    refused = await client.post(REPORT, json={"report_type": "all_fields", "corps_ids": [corps_a.id]},
+                                headers=headers(split))
+    assert refused.status_code == 403 and refused.json()["code"] == "filter_outside_scope", refused.text
     assert await unit_row(whole) == f"Corps A (#{corps_a.id})"
 
 

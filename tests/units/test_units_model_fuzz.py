@@ -1211,10 +1211,18 @@ class Sim:
             self.fail(("v", "obs-all"), f"(v) viewer all observations {sorted(got)} model {sorted(base)}")
         for g in m.unit_ids():
             kind = m.groups[g]["kind"]
+            # the owner rule of scope filters: a unit off the viewer's path is outside its rights, alone 403
+            named = node in m.chain(g) or g in m.chain(node)
             for placement in ("recorded", "current"):
                 want = {o for o in m.obs_expected({kind: g}, placement, False) if m.obs[o]["post"] in accessible}
-                got = await self.list_ids({f"{kind}_ids": [g], "placement": placement}, headers=vh)
-                if got != want:
+                if not named:
+                    for path in (OBS_LIST, OBS_SEARCH):
+                        r = await self.call("GET", path, headers=vh, params={f"{kind}_ids": [g], "placement": placement})
+                        if r.status_code != 403:
+                            self.fail(("v", "obs-foreign-unit"), f"(v) viewer {path} {kind}_ids=[{g}] -> {r.status_code}, model: 403")
+                else:
+                    got = await self.list_ids({f"{kind}_ids": [g], "placement": placement}, headers=vh)
+                if named and got != want:
                     self.fail(("v", "obs-filter", kind, placement),
                               f"(v) viewer at {m.groups[node]['kind']} {node}: {kind}_id={g} {placement}: api {sorted(got)} model {sorted(want)}")
                 if node_active:
@@ -1236,6 +1244,10 @@ class Sim:
                     want = len({o for o in m.obs_expected({kind: g}, placement, False) if m.obs[o]["post"] in accessible})
                     r = await self.call("POST", OBS_REPORT, headers=vh,
                                         json={"report_type": "all_fields", f"{kind}_ids": [g], "placement": placement})
+                    if not (node in m.chain(g) or g in m.chain(node)):
+                        if r.status_code != 403:
+                            self.fail(("v", "report-foreign-unit"), f"(v) viewer report {kind}_ids=[{g}] -> {r.status_code}, model: 403")
+                        continue
                     if r.status_code != 200:
                         self.fail(("v", "report-status"), f"(v) viewer report {kind}_ids=[{g}] -> {r.status_code} {r.text[:150]}")
                         continue

@@ -61,12 +61,17 @@ async def test_recorded_and_current_after_a_move(client, db, headers):
 
 
 async def test_wrong_kind_or_unknown_unit_gives_nothing(client, db, headers):
+    """A known group of another kind matches nothing; an unknown id counts as outside the caller's rights (owner
+    rule 2026-11-28): alone 403 filter_outside_scope, next to a known one dropped"""
     h = headers(await make_admin(db))
-    corps, b10, _, _, _ = await _scenario(client, db, h)
+    corps, b10, _, _, (o1, o2, _) = await _scenario(client, db, h)
     for placement in ("recorded", "current"):
         assert await _observations(client, h, {"brigade_ids": [corps.id], "placement": placement}) == set()
         assert await _observations(client, h, {"corps_ids": [b10.id], "placement": placement}) == set()
-        assert await _observations(client, h, {"corps_ids": [99999], "placement": placement}) == set()
+        assert await _observations(client, h, {"corps_ids": [corps.id, 99999], "placement": placement}) == {o1, o2}
+        for url in (OBSERVATIONS, V1.path(SearchRoutes.OBSERVATIONS)):
+            r = await client.get(url, params={"corps_ids": [99999], "placement": placement}, headers=h)
+            assert r.status_code == 403 and r.json()["code"] == "filter_outside_scope", r.text
     r = await client.get(OBSERVATIONS, params={"placement": "then"}, headers=h)
     assert r.status_code == 422
 
