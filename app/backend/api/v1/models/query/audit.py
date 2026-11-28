@@ -18,8 +18,8 @@ _NEWEST_FIRST = (SortOrder.DESCENDING, SortOrder.DESCENDING_NULLS_FIRST, SortOrd
 AuditSortField = Literal["id"]
 
 ResourceType = Annotated[str, Field(max_length=50)]
-_SCOPED = (" With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none "
-           "inside answers 403 filter_outside_scope. audit.view filters by any id")
+_SCOPED = (" Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every "
+           "known post and group is within; an unknown, 0 or negative id is outside for every reader")
 _GROUP_RIGHTS = (" A group is within the rights of audit.view_scope when it lies inside a subtree where you hold "
                  "scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those "
                  "you may read.")

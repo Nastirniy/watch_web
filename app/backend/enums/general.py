@@ -3,12 +3,10 @@ from typing import Optional
 
 
 class Permissions(Enum):
-    """Permission names as stored in the permissions table.
-
-    X.archive hides a record (is_deleted=true) and restores it; nothing is ever removed.
-    role.delete is the single permanent delete: it removes an archived role row and
-    its assignments for good. Human-readable names live in PERMISSION_META (bootstrap/permissions.py).
+    """A permission name. X.archive archives a record and restores it (nothing is removed); role.delete is the one
+    permanent delete: an archived role with its assignments. Display names and levels: GET /roles/list-all-permissions.
     """
+    # The names stored in the permissions table; display names live in PERMISSION_META (bootstrap/permissions.py)
     # User permissions
     USER_VIEW = "user.view"
     USER_CREATE = "user.create"

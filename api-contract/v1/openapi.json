@@ -5444,7 +5444,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 50
+                  "maxLength": 64
                 },
                 {
                   "type": "null"
@@ -9375,22 +9375,25 @@
             "description": "Description contains text"
           },
           {
-            "name": "category_id",
+            "name": "category_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Filter by category ID",
-              "title": "Category Id"
+              "description": "Signal types of any of these categories: ?category_ids=1&category_ids=2 (only narrows: an unknown id gives nothing)",
+              "title": "Category Ids"
             },
-            "description": "Filter by category ID"
+            "description": "Signal types of any of these categories: ?category_ids=1&category_ids=2 (only narrows: an unknown id gives nothing)"
           },
           {
             "name": "is_active",
@@ -12863,7 +12866,7 @@
           "OBSERVATIONS"
         ],
         "summary": "Generate Observation Report",
-        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part, rc_freq_grouped: rc bands; video_freq_part, video_freq_grouped: video\nbands; all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included. post_ids, corps_ids and brigade_ids keep the ids within those rights (a unit: on one path with a\nnode where both are held, or inside scope_group.view) and drop the others; a field with none inside answers 403\nfilter_outside_scope. The filter rows and the audit row name the kept ids only.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access follows the current tree, and with\nplacement recorded a unit is also within when it is recorded on an observation the report can include.\nThe audit row counts the dropped ids in dropped_count (absent when none was dropped).\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment;\nrc_freq_grouped / video_freq_grouped: the same with the emitter group after frequency max; the presets show\narchived rows in grey italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of\nuser_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or\nmarked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.\nAn empty list filter answers 422 too_short.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
+        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part, rc_freq_grouped: rc bands; video_freq_part, video_freq_grouped: video\nbands; all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included. post_ids, corps_ids and brigade_ids keep the ids within those rights (a unit: on one path with a\nnode where both are held, or inside scope_group.view) and drop the others; a field with none inside answers 403\nfilter_outside_scope. The filter rows and the audit row name the kept ids only.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access follows the current tree, and with\nplacement recorded a unit is also within when it is recorded on an observation the report can include.\nThe audit row counts the dropped ids in dropped_count (absent when none was dropped).\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment;\nrc_freq_grouped / video_freq_grouped: the same with the emitter group after frequency max; the presets show\narchived rows in grey italics. A disappeared time on a later Kyiv day than the observed one carries the number\nof days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of\nuser_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or\nmarked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.\nAn empty list filter answers 422 too_short.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
         "operationId": "generate_observation_report",
         "requestBody": {
           "content": {
@@ -21900,22 +21903,25 @@
             "description": "Exact media ID"
           },
           {
-            "name": "observation_id",
+            "name": "observation_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Filter by observation ID",
-              "title": "Observation Id"
+              "description": "Media of any of these observations: ?observation_ids=1&observation_ids=2 (only narrows: an id outside your rights gives nothing)",
+              "title": "Observation Ids"
             },
-            "description": "Filter by observation ID"
+            "description": "Media of any of these observations: ?observation_ids=1&observation_ids=2 (only narrows: an id outside your rights gives nothing)"
           },
           {
             "name": "post_ids",
@@ -31081,22 +31087,25 @@
             "description": "Description contains text"
           },
           {
-            "name": "category_id",
+            "name": "category_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Filter by category ID",
-              "title": "Category Id"
+              "description": "Signal types of any of these categories: ?category_ids=1&category_ids=2 (only narrows: an unknown id gives nothing)",
+              "title": "Category Ids"
             },
-            "description": "Filter by category ID"
+            "description": "Signal types of any of these categories: ?category_ids=1&category_ids=2 (only narrows: an unknown id gives nothing)"
           },
           {
             "name": "is_active",
@@ -31708,22 +31717,25 @@
             "description": "Exact media ID"
           },
           {
-            "name": "observation_id",
+            "name": "observation_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Filter by observation ID",
-              "title": "Observation Id"
+              "description": "Media of any of these observations: ?observation_ids=1&observation_ids=2 (only narrows: an id outside your rights gives nothing)",
+              "title": "Observation Ids"
             },
-            "description": "Filter by observation ID"
+            "description": "Media of any of these observations: ?observation_ids=1&observation_ids=2 (only narrows: an id outside your rights gives nothing)"
           },
           {
             "name": "post_ids",
@@ -33149,7 +33161,7 @@
           "AUDIT"
         ],
         "summary": "List Audit Entries",
-        "description": "Audit entries, newest first; the next page: before_id = the id of the last entry. params of each entry are\ntyped by its event; legacy.unknown is a row written before the event catalog.\n\naudit.view: every entry. audit.view_scope: the entries of the posts where it is in effect and of the groups\ninside the subtrees where it is held (the root ones only held at the root; system entries never), the device\nfields null; its post_ids / group_ids / corps_ids / brigade_ids keep the ids within (narrow_scope_filters), 403\nfilter_outside_scope when a field has none inside.",
+        "description": "Audit entries, newest first; the next page: before_id = the id of the last entry. params of each entry are\ntyped by its event; legacy.unknown is a row written before the event catalog.\n\naudit.view: every entry. audit.view_scope: the entries of the posts where it is in effect and of the groups\ninside the subtrees where it is held (the root ones only held at the root; system entries never), the device\nfields null. post_ids / group_ids / corps_ids / brigade_ids keep the ids within the caller's rights (audit.view:\nevery known post and group) and drop the others; 403 filter_outside_scope when a field has none inside (an unknown,\n0 or negative id alone, for every reader).",
         "operationId": "list_audit_entries",
         "security": [
           {
@@ -33525,10 +33537,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
               "title": "Post Ids"
             },
-            "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
+            "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
           },
           {
             "name": "group_ids",
@@ -33546,10 +33558,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
               "title": "Group Ids"
             },
-            "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
+            "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
           },
           {
             "name": "corps_ids",
@@ -33567,10 +33579,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
               "title": "Corps Ids"
             },
-            "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
+            "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
           },
           {
             "name": "brigade_ids",
@@ -33588,10 +33600,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id",
+              "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
               "title": "Brigade Ids"
             },
-            "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. With audit.view_scope (without audit.view) ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope. audit.view filters by any id"
+            "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
           },
           {
             "name": "before_id",
@@ -56325,7 +56337,7 @@
           "guide.archive"
         ],
         "title": "Permissions",
-        "description": "Permission names as stored in the permissions table.\n\nX.archive hides a record (is_deleted=true) and restores it; nothing is ever removed.\nrole.delete is the single permanent delete: it removes an archived role row and\nits assignments for good. Human-readable names live in PERMISSION_META (bootstrap/permissions.py)."
+        "description": "A permission name. X.archive archives a record and restores it (nothing is removed); role.delete is the one\npermanent delete: an archived role with its assignments. Display names and levels: GET /roles/list-all-permissions."
       },
       "PkiHealthModel": {
         "properties": {

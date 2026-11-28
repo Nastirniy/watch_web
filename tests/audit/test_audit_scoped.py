@@ -158,16 +158,17 @@ async def test_a_grant_on_an_archived_post_applies_nowhere(client, db, headers):
 # audit.view_scope is in effect; a group node_named with audit.view_scope: inside a subtree where scope_group.view is
 # held, or on one path with a node where audit.view_scope is held), the others are dropped silently; a field with none
 # inside answers 403 filter_outside_scope, one body whatever the ids. The rows stay those visibility_of allows. The
-# system view (audit.view) drops nothing and is never refused. user_ids and resource_ids only narrow.
+# system view (audit.view) follows the same rule: every known post and group is within, an unknown, 0 or negative id
+# is outside (dropped beside a known one, 403 alone). user_ids and resource_ids only narrow.
 
 UNKNOWN = 987654
 
 
-def _refused(response, filter_name: str) -> dict:
+def _refused(response, filter_name: str, permission: str = "audit.view_scope") -> dict:
     assert response.status_code == 403, response.text
     body = response.json()
     assert body["code"] == "filter_outside_scope" and body["filter_name"] == filter_name, body
-    assert body["missing"] == ["audit.view_scope"]
+    assert body["missing"] == [permission]
     return body
 
 
@@ -274,22 +275,47 @@ async def test_user_and_resource_ids_only_narrow(client, db, headers):
     assert await _names(client, admin, data, user_ids=[actor.id]) == {"mine", "theirs"}
 
 
-async def test_filters_of_the_system_view_are_never_refused(client, db, headers):
+async def _auditor(db):
+    """A user holding audit.view alone, through a system role (no tree grant)"""
+    user = await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR)
+    await assign(db, user, await make_role(db, [Permissions.AUDIT_VIEW]), ROOT)
+    return user
+
+
+@pytest.mark.parametrize("caller", ["system_administrator", "audit_view_alone"])
+async def test_the_system_view_keeps_every_known_id_and_drops_unknown_ones(client, db, headers, caller):
     data = await _dataset(db)
     await _foreign(db, data)
-    h = headers(await make_admin(db))
+    h = headers(await (make_admin(db) if caller == "system_administrator" else _auditor(db)))
     assert await _names(client, h, data, post_ids=[data["p0"].id, data["p5"].id]) == {"p0", "p5"}
     assert await _names(client, h, data, corps_ids=[data["corps"].id]) == {"p1", "p2", "p0", "b", "c"}
-    assert await _names(client, h, data, group_ids=[UNKNOWN]) == set()
+    assert await _names(client, h, data, post_ids=[data["p5"].id, UNKNOWN, 0, -3]) == {"p5"}
+    assert await _names(client, h, data, group_ids=[data["D"].id, UNKNOWN, 0, -3]) == {"p5"}
+    assert await _names(client, h, data, brigade_ids=[data["E"].id, UNKNOWN]) == {"p5"}
+    # a known group of another kind than the field says stays and matches nothing
+    assert await _names(client, h, data, corps_ids=[data["E"].id]) == set()
+
+
+@pytest.mark.parametrize("caller", ["system_administrator", "audit_view_alone"])
+@pytest.mark.parametrize("name", ["post_ids", "group_ids", "corps_ids", "brigade_ids"])
+async def test_the_system_view_is_refused_when_no_id_names_a_node(client, db, headers, caller, name):
+    """An unknown, 0 or negative id alone is outside for the system view too: one body, as for a scoped reader"""
+    data = await _dataset(db)
+    h = headers(await (make_admin(db) if caller == "system_administrator" else _auditor(db)))
+    bodies = [_refused(await client.get(ENTRIES, params={name: ids}, headers=h), name, "audit.view")
+              for ids in ([UNKNOWN], [0], [-1], [0, -1, UNKNOWN])]
+    assert all(body == bodies[0] for body in bodies), bodies
+    assert data["rows"]
 
 
 @pytest.mark.parametrize("name", ["post_ids", "group_ids", "corps_ids", "brigade_ids"])
 async def test_ids_below_one_name_no_node(client, db, headers, name):
-    """0 and negative ids: the system view finds nothing (no Node of id 0 is ever built: it used to be a 500), a
-    scoped reader is refused as for any id outside"""
-    data = await _dataset(db)
-    assert await _names(client, headers(await make_admin(db)), data, **{name: [0, -1]}) == set()
-    h = headers(await _administrator(db, Node.group(data["brigade"].id)))
+    """0 and negative ids name no node (no Node of id 0 is ever built: it used to be a 500): refused for the system
+    view and a scoped reader alike"""
+    await _dataset(db)
+    _refused(await client.get(ENTRIES, params={name: [0, -1]}, headers=headers(await make_admin(db))), name,
+             "audit.view")
+    h = headers(await _administrator(db, Node.group((await make_group(db, kind="brigade")).id)))
     _refused(await client.get(ENTRIES, params={name: [0, -1]}, headers=h), name)
 
 

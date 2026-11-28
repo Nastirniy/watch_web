@@ -2,7 +2,7 @@
 SignalTypeFilterParams - Strongly typed filter parameters for SignalType
 """
 
-from typing import Optional, Literal
+from typing import List, Optional, Literal
 from pydantic import Field
 
 from app.backend.api.v1.models.query.base import BaseFilterParams
@@ -23,7 +23,7 @@ class SignalTypeFilterParams(BaseFilterParams):
     name: Optional[str] = Field(default=None, description="Exact name")
     name_contains: Optional[str] = Field(default=None, max_length=50, description="Name contains text")
     description_contains: Optional[str] = Field(default=None, max_length=100, description="Description contains text")
-    category_id: Optional[int] = Field(default=None, description="Filter by category ID")
+    category_ids: Optional[List[int]] = Field(default=None, description="Signal types of any of these categories: ?category_ids=1&category_ids=2 (only narrows: an unknown id gives nothing)")
     is_active: Optional[bool] = Field(default=None, description="Filter by active status")
     sort_order_from: Optional[int] = Field(default=None, description="Sort order min")
     sort_order_to: Optional[int] = Field(default=None, description="Sort order max")

@@ -12,7 +12,8 @@ from app.backend.enums.routes import ScopeGroupRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.services.scope_groups import ALLOWED_PARENT, UNIT_KINDS, check_placement
-from app.backend.services.units import delete_observation_units
+from app.backend.auth.scope import ScopeTree
+from app.backend.services.units import coverage_units, delete_observation_units
 from tests.helpers import make_admin, make_group
 
 PARENT_KINDS = [None, *ScopeGroupKind]
@@ -134,3 +135,22 @@ async def test_kind_is_not_accepted_in_a_scope_group_body(client, db, headers):
     plain = await make_group(db)
     r = await client.patch(V1.path(ScopeGroupRoutes.GROUP_BY_ID, group_id=plain.id), json={"kind": "corps"}, headers=h)
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "extra_forbidden"
+
+
+def test_coverage_units_names_the_lowest_unit_of_each_post():
+    """The coverage line of a report: the brigade of a post, else its corps; a post under a plain group inside a
+    brigade counts for the brigade; a post outside any unit (plain group, the root) and an unknown id add nothing;
+    distinct, by id"""
+    tree = ScopeTree(
+        group_parent={1: None, 2: 1, 3: 2, 4: None, 5: None, 6: 5},
+        archived_groups=frozenset(),
+        post_group={10: 2, 11: 2, 12: 1, 13: 3, 14: 4, 15: None, 16: 6},
+        archived_posts=frozenset(),
+        group_kind={1: "corps", 2: "brigade", 5: "corps", 6: "brigade"},
+    )
+    assert coverage_units(tree, frozenset({10, 11})) == [2]
+    assert coverage_units(tree, frozenset({12})) == [1]
+    assert coverage_units(tree, frozenset({13})) == [2]
+    assert coverage_units(tree, frozenset({14, 15, 987654})) == []
+    assert coverage_units(tree, frozenset({16, 12, 10, 14})) == [1, 2, 6]
+    assert coverage_units(tree, frozenset()) == []

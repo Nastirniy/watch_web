@@ -142,52 +142,53 @@ an observation's `comment`, and a guide's `title` and `description`.
   confidence levels and media types accept only the values of their enum in the OpenAPI document (item code `enum`).
 - Send a parameter that takes one value once: a repeated one keeps its last value. Lists (`statuses`, `tag_ids`)
   are repeated: `?statuses=active&statuses=confirmed`.
-- Observation lists (`/observations/list-all`, `/search/observations`) take the plural filters `user_ids`, `post_ids`,
-  `signal_type_ids`, `corps_ids`, `brigade_ids` and `statuses` (any of the values), the names of the report body;
-  there are no singles (`post_id`, `status`, ... answer 422 `extra_forbidden` like any unknown parameter).
+- Filters by the ids of related records take several values and are plurals (`post_ids`, `observation_ids`, ...;
+  `statuses` on the observation lists); the singles they replaced (`post_id`, `observation_id`, `status`, ...) answer
+  422 `extra_forbidden` like any unknown parameter. `id` stays an exact single on every list, and so do exact
+  identifiers such as `request_id` and `session_id` of the audit log (the upload session list of UPLOADS.md keeps
+  its `observation_id` too).
+- Observation lists (`/observations/list-all`, `/search/observations`) take `user_ids`, `post_ids`,
+  `signal_type_ids`, `corps_ids`, `brigade_ids` and `statuses` (any of the values), the names of the report body.
   `post_ids`, `corps_ids` and `brigade_ids` follow "Filters outside your rights" (rights: `observation.view`).
-- Media lists (`/media/`, `/search/media`) take the plurals `post_ids`, `user_ids` (the uploader), `corps_ids` and
-  `brigade_ids` (any of the values); there are no singles (`corps_id`, `brigade_id` answer 422 `extra_forbidden`).
-  `post_ids`, `corps_ids` and `brigade_ids` follow "Filters outside your rights" (rights: `media.view`). They also take
-  `duration_from` / `duration_to` (seconds; a file without a duration is outside any range), `video_codec` /
-  `audio_codec` (exact; the ffprobe codec name, `^[a-z0-9_]{1,64}$`, anything else answers 422
-  `string_pattern_mismatch`), `thumbnail_status` (the value of the items' `thumbnail_status`; `has_thumbnail` is
-  `thumbnail_status` = `ready` or not) and `file_hash` (SHA-256, 64 hex digits in either case), and sort by
-  `duration_seconds`.
-- Post lists (`/posts/`, `/search/posts`, `/corps/{id}/posts`, `/brigades/{id}/posts`) take the plurals `group_ids`
-  (posts at or below any of these groups, of any kind), `corps_ids` and `brigade_ids` (any of the values), every one
-  given holding; there are no singles (`group_id`, `corps_id`, `brigade_id` answer 422 `extra_forbidden`). The three
-  follow "Filters outside your rights": a group is within the caller's rights inside a subtree where it holds
-  `scope_group.view`, or on one path with a node where `post.view` is in effect (the posts it reads name their
-  group and units). They also take
-  `user_count_from` / `user_count_to` (inclusive bounds on `user_count`); their `*_contains` filters follow the
-  free-text rule (single line).
-- User lists (`/users/`, `/search/users`) take the plurals `post_ids`, `group_ids` (any kind), `corps_ids` and
-  `brigade_ids` (any of the values; `membership` as in "Corps and brigades"), every one given holding; there are no
-  singles (`post_id`, `corps_id`, `brigade_id` answer 422 `extra_forbidden`). The four follow "Filters outside your
-  rights" (rights: `user.view`). `role_ids` lists users holding any of the roles (a tree role at a node that is not archived,
-  or a system role; the role not archived; an archived or unknown role matches nothing, never 403); it is a condition
-  of its own, not "the role at that node" of the node fields. `last_activity_from` / `last_activity_to` are inclusive
-  bounds on `last_activity_at` (a user without a live session is outside any range).
+- Media lists (`/media/`, `/search/media`) take `observation_ids`, `post_ids`, `user_ids` (the uploader), `corps_ids`
+  and `brigade_ids` (any of the values). `post_ids`, `corps_ids` and `brigade_ids` follow "Filters outside your
+  rights" (rights: `media.view`); `observation_ids` only narrows. They also take `duration_from` / `duration_to`
+  (seconds; a file without a duration is outside any range), `video_codec` / `audio_codec` (exact; the ffprobe codec
+  name, `^[a-z0-9_]{1,64}$`, anything else answers 422 `string_pattern_mismatch`), `thumbnail_status` (the value of
+  the items' `thumbnail_status`; `has_thumbnail` is `thumbnail_status` = `ready` or not) and `file_hash` (SHA-256, 64
+  hex digits in either case), and sort by `duration_seconds`.
+- Post lists (`/posts/`, `/search/posts`, `/corps/{id}/posts`, `/brigades/{id}/posts`) take `group_ids` (posts at or
+  below any of these groups, of any kind), `corps_ids` and `brigade_ids` (any of the values), every one given
+  holding. The three follow "Filters outside your rights": a group is within the caller's rights inside a subtree
+  where it holds `scope_group.view`, or on one path with a node where `post.view` is in effect (the posts it reads
+  name their group and units). They also take `user_count_from` / `user_count_to` (inclusive bounds on
+  `user_count`); their `*_contains` filters follow the free-text rule (single line).
+- User lists (`/users/`, `/search/users`) take `post_ids`, `group_ids` (any kind), `corps_ids` and `brigade_ids` (any
+  of the values; `membership` as in "Corps and brigades"), every one given holding. The four follow "Filters outside
+  your rights" (rights: `user.view`). `role_ids` lists users holding any of the roles (a tree role at a node that is
+  not archived, or a system role; the role not archived; an archived or unknown role matches nothing, never 403); it
+  is a condition of its own, not "the role at that node" of the node fields. `last_activity_from` /
+  `last_activity_to` are inclusive bounds on `last_activity_at` (a user without a live session is outside any range).
 - The role lists (`/roles/`, `/search/roles`) take `permissions` (roles holding any of them; the values of
-  `Permissions`, never 403); `id` stays an exact single.
-- The certificate list (`/certificates/`) takes the plurals `user_ids` (owners), `post_ids`, `corps_ids` and
-  `brigade_ids` (the owner's home post now; any of the values, every one given holding); there are no singles
-  (`user_id`, `post_id` answer 422 `extra_forbidden`). The three scope fields follow "Filters outside your rights"
-  (rights: `certificate.view` and `user.view`, the rights the list reads its rows by). It also takes
+  `Permissions`, never 403).
+- The signal type lists (`/signal-types/list-all`, `/search/signal-types`) take `category_ids` (any of the
+  categories; only narrows).
+- The certificate list (`/certificates/`) takes `user_ids` (owners), `post_ids`, `corps_ids` and `brigade_ids` (the
+  owner's home post now; any of the values, every one given holding). The three scope fields follow "Filters outside
+  your rights" (rights: `certificate.view` and `user.view`, the rights the list reads its rows by). It also takes
   `label_contains` (the label grammar: trimmed, no control or format characters, `certificate_label_invalid`
-  otherwise; at most 50 characters), `serial` (hex in either form: as nginx writes it, `0A1B` or `0a:1b`, or as
-  stored, `a1b`; leading zeros ignored) and `revoked_from` / `revoked_to` (inclusive bounds on `revoked_at`).
-- The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups; the single
-  `parent_id` answers 422 `extra_forbidden`), `description_contains` (the free-text rule, at most 100 characters)
-  and `created_at_from` / `created_at_to` (inclusive bounds).
-- The brigade list (`/brigades/`) takes `corps_ids` (the brigades of any of the corps); the single `corps_id` answers
-  422 `extra_forbidden`. It follows "Filters outside your rights" (rights: `scope_group.view`, the records the list
-  reads). The corps list keeps `id` (exact) and `name_contains`.
-- The audit log (`/audit-logs/`) takes the plurals `user_ids`, `resource_types`, `resource_ids`, `post_ids`,
-  `group_ids`, `corps_ids` and `brigade_ids` (any of the values, every one given holding); the singles answer 422
-  `extra_forbidden`; `request_id` and `session_id` stay exact single identifiers. The four scope fields follow
-  "Filters outside your rights" for `audit.view_scope` (see "Audit log").
+  otherwise; at most 64 characters, the length of a label), `serial` (hex in either form: as nginx writes it, `0A1B`
+  or `0a:1b`, or as stored, `a1b`; leading zeros ignored) and `revoked_from` / `revoked_to` (inclusive bounds on
+  `revoked_at`).
+- The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups),
+  `description_contains` (the free-text rule, at most 100 characters) and `created_at_from` / `created_at_to`
+  (inclusive bounds).
+- The brigade list (`/brigades/`) takes `corps_ids` (the brigades of any of the corps). It follows "Filters outside
+  your rights" (rights: `scope_group.view`, the records the list reads). The corps list keeps `id` (exact) and
+  `name_contains`.
+- The audit log (`/audit-logs/`) takes `user_ids`, `resource_types`, `resource_ids`, `post_ids`, `group_ids`,
+  `corps_ids` and `brigade_ids` (any of the values, every one given holding). The four scope fields follow "Filters
+  outside your rights" for every reader (see "Audit log").
 - Exact text filters (`name`, `code`, `username`, ...) and `*_contains` ignore case (the database collation):
   `name=tag_b` finds `Tag_B`. `*_contains` matches `%`, `_` and `\` literally.
 - `last_n_days` (observations) is a period of its own: together with `observed_at_from` / `observed_at_to` it answers
@@ -199,24 +200,26 @@ an observation's `comment`, and a guide's `title` and `description`.
 
 A list filter that names scope entities (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) on the observation
 lists, the report, the media lists, the post lists, the user lists, the certificate list, the brigade list and the
-audit log (for `audit.view_scope`; `audit.view` filters by any id):
+audit log:
 
 - Ids within the caller's rights stay, the others are dropped silently: the answer equals the request with only the
   allowed ids. A client that keeps an old selection after the user's rights shrank gets the part still allowed.
 - A field none of whose ids is within answers 403 `filter_outside_scope` (`filter_name`: the field, `required` /
-  `missing`: the permissions that decide). Foreign, unknown, 0 and negative ids count alike, and the body is the
-  same whatever the ids: it never confirms that a post or a group exists, and it never names the ids. Only the body
-  is promised identical, not the time: under `placement` `recorded` a known unit of the field's kind may take one
-  database round trip longer (the check below).
+  `missing`: the permissions that decide). Foreign, unknown, 0 and negative ids count alike, for every caller (an
+  administrator at the root and an `audit.view` reader too), and the body is the same whatever the ids: it never
+  confirms that a post or a group exists, and it never names the ids. Only the body is promised identical, not the
+  time: under `placement` `recorded` a known unit of the field's kind may take one database round trip longer (the
+  check below).
 - Each field stands alone: `corps_ids` inside does not carry a `brigade_ids` wholly outside (dropping every id of a
   field would widen the list).
 - Within the rights means: a post where the list's permission is in effect (`observation.view` for observations,
   `observation.view` and `export.create` for the report, `media.view` for media, `user.view` for users,
-  `certificate.view` and `user.view` for certificates, `audit.view_scope` for the audit log); a group (any kind) the
-  caller may be told of: inside a subtree where it holds `scope_group.view`, or on one path with a node where the
-  list's permission is held (for posts `post.view`, for users `user.view`, for brigades `scope_group.view`, for the
-  audit log `audit.view_scope`; for the report and the certificates each of their two permissions). A known group of another kind than the
-  field stays and matches nothing.
+  `certificate.view` and `user.view` for certificates; for the audit log `audit.view`, which is in effect at every
+  post, or else `audit.view_scope`); a group (any kind) the caller may be told of: inside a subtree where it holds
+  `scope_group.view`, or on one path with a node where the list's permission is held (for posts `post.view`, for
+  users `user.view`, for brigades `scope_group.view`, for the audit log `audit.view`, held at the root, so every
+  group, or else `audit.view_scope`; for the report and the certificates each of their two permissions). A known
+  group of another kind than the field stays and matches nothing.
 - With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` is
   also within when it is recorded on an observation the list could show: of a post where the list's permissions are
   in effect (for the report both, at the same post), not archived, or archived where the list shows archived rows
@@ -229,28 +232,29 @@ audit log (for `audit.view_scope`; `audit.view` filters by any id):
   ones in the param `dropped_count` (every field together; absent when nothing was dropped). A search audit row
   (`search.observations`, `search.media`, `search.posts`, `search.users`) records the request as asked, dropped ids
   included: those rows are system-wide, read only with `audit.view`.
-- Filters on column values (`user_ids` of the author or uploader, `statuses`, codecs, ...) only narrow the rows already
-  in scope: never 403; so do `role_ids` of the user lists, `permissions` of the role lists, `user_ids` of the
-  certificate list and `user_ids`, `resource_types`, `resource_ids` of the audit log. Routes of one record (`GET /posts/{id}`,
-  `GET /users/{id}`, ...) keep their own answers.
+- Filters on column values only narrow the rows already in scope, never 403: `user_ids` of the author or uploader,
+  `statuses`, codecs and the like, `observation_ids` of the media lists, `role_ids` of the user lists, `permissions`
+  of the role lists, `category_ids` of the signal type lists, `user_ids` of the certificate list (and its `serial`
+  and `label_contains`), and `user_ids`, `resource_types`, `resource_ids` of the audit log. Routes of one record
+  (`GET /posts/{id}`, `GET /users/{id}`, ...) keep their own answers.
 
 ### Observation report filters (`POST /observations/report`)
 
-- The body takes every filter of the observation list (the same plurals; no `id`, no paging or
-  sort), plus `observation_ids`, `report_type` and `band_rows`; a field the body does not know answers 422
-  `extra_forbidden`. The same values select the same observations as the list (one condition builder), with the
+- The body takes every filter of the observation list (the same plurals; no `id`, no paging or sort), plus
+  `observation_ids`, `report_type` and `band_rows`; a field the body does not know answers 422 `extra_forbidden`. The same values select the same observations as the list (one condition builder), with the
   exceptions below. `last_n_days` with `observed_at_from` / `observed_at_to` answers 422 `date_filters_conflict` on
   `#/last_n_days`.
 - Report types (`GET /observations/report/types` lists them with label and description): the presets
   `rc_freq_part`, `video_freq_part`, `rc_freq_grouped`, `video_freq_grouped` and the composed `all_fields`.
 - Band conditions: the kind (the report type's: `rc` for `rc_freq_part` and `rc_freq_grouped`, `video` for
-  `video_freq_part` and `video_freq_grouped`; else `frequency_kind`) and the center and bandwidth ranges, all on the same band. `frequency_kind` other than the
-  report type's kind answers 422 `report_kind_conflict` on `#/frequency_kind`; the same kind is accepted.
+  `video_freq_part` and `video_freq_grouped`; else `frequency_kind`) and the center and bandwidth ranges, all on the
+  same band. `frequency_kind` other than the report type's kind answers 422 `report_kind_conflict` on
+  `#/frequency_kind`; the same kind is accepted.
 - `band_rows`: `matching` (the default) makes the rows the bands meeting every band condition; `all` lets an
   observation in when one band it may show meets them all, and makes every band it may show a row (of the report
-  type's kind for a preset, of every kind for `all_fields`). Without a band condition
-  beyond the report type's kind both give the same file. Example: bands rc 100-110 and rc 400-410,
-  `frequency_center_from=300`: `matching` gives the 400-410 row, `all` both rows.
+  type's kind for a preset, of every kind for `all_fields`). Without a band condition beyond the report type's kind
+  both give the same file. Example: bands rc 100-110 and rc 400-410, `frequency_center_from=300`: `matching` gives
+  the 400-410 row, `all` both rows.
 - `include_deleted` (requires `observation.archive`): archived observations and archived bands appear at the posts
   where `observation.archive` is in effect, and there archived bands match the band conditions too (and are rows
   under `all`). The list matches active bands only, with or without `include_deleted`: an observation found in the
@@ -514,9 +518,9 @@ mover's own rights only.
   `GET /corps/{corps_id}/posts` (posts at any depth); the same for `/api/v1/brigades/` with `corps_id` in the body,
   `corps_ids` as a list filter (the brigades of any of the corps; the single `corps_id` answers 422
   `extra_forbidden`; it follows "Filters outside your rights" with `scope_group.view`), and
-  `GET /brigades/{brigade_id}/posts`. The corps list filters by `id` (exact) and `name_contains` only. Answers: `CorpsResponse` (`brigade_count`,
-  `post_count`: active ones the caller sees), `BrigadeResponse` (`corps_id`, `post_count`). An id of another kind,
-  an archived or invisible one: 404 `scope_group_not_found`. Names are unique within a parent (corps share the root
+  `GET /brigades/{brigade_id}/posts`. The corps list filters by `id` (exact) and `name_contains` only. Answers:
+  `CorpsResponse` (`brigade_count`, `post_count`: active ones the caller sees), `BrigadeResponse` (`corps_id`,
+  `post_count`). An id of another kind, an archived or invisible one: 404 `scope_group_not_found`. Names are unique within a parent (corps share the root
   with root plain groups). Names compare by the database collation: case, accents and trailing spaces do not make a
   different name (409 `scope_group_name_taken`).
 - Moving a brigade (`PATCH /brigades/{id}` with `corps_id`) takes its posts along and needs `scope_group.update`,
@@ -669,7 +673,7 @@ counts).
 | Type | When | Who receives it | Refetch |
 |---|---|---|---|
 | `observation.changed` | `created`: `POST /observations/create`. `updated`: `PUT /observations/{id}` (any field, its tags), `POST /observations/{id}/disappeared`, and every band change (`/observations/{id}/frequencies`: add, update, archive, restore). `archived` / `restored`: those routes | Holders of `observation.view` in effect at the post | The observation: `GET /observations/{observation_id}`. A list: refetch the page it shows (an `archived` one leaves a list without `include_deleted`) |
-| `media.changed` | `created`: a file stored by any upload (`POST /media/upload`, `/media/nginx-upload`, the `complete` of a resumable upload), once, at the end. `archived` / `restored`: those routes. `processed`: the media worker ended a video's poster or storyboard ready, failed or unsupported (`thumbnail_status` / `storyboard_status` changed) | Holders of `media.view` in effect at the post of the media's observation; media of old data without an observation (listed nowhere) sends none | The media: `GET /media/{media_id}/info`. On `created`, `archived`, `restored` also the media list of `observation_id` (and `media_ids` of `GET /observations/{observation_id}`, if shown) |
+| `media.changed` | `created`: a file stored by any upload (`POST /media/upload`, `/media/nginx-upload`, the `complete` of a resumable upload), once, at the end. `archived` / `restored`: those routes. `processed`: the media worker ended a video's poster or storyboard ready, failed or unsupported (`thumbnail_status` / `storyboard_status` changed) | Holders of `media.view` in effect at the post of the media's observation; media of old data without an observation (listed nowhere) sends none | The media: `GET /media/{media_id}/info`. On `created`, `archived`, `restored` also the media list of that observation (`?observation_ids=<observation_id>`) (and `media_ids` of `GET /observations/{observation_id}`, if shown) |
 
 - **Conflated per observation and per media.** While a stream is behind only the latest event of one observation or
   one media waits in its queue, so a `created` may arrive as the `updated` (or `processed`) that followed it. A list
@@ -1027,9 +1031,8 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
 - Report exports (`observation_report.export`) are the category `exports`, switchable like every category but
   `audit`. The entry's scope is the lowest node holding the posts of the result, the requested `post_ids` and the
   requested `corps_ids` / `brigade_ids` that exist, all of them as kept by "Filters outside your rights" (with none
-  of them: the caller's coverage), so a reader of that
-  node sees no post or unit id outside it in `new_values.filters`. User ids (`user_ids`, `disappeared_by`) have no
-  node and do not move the scope.
+  of them: the caller's coverage), so a reader of that node sees no post or unit id outside it in
+  `new_values.filters`. User ids (`user_ids`, `disappeared_by`) have no node and do not move the scope.
 - Device fields: `ip_address`, `user_agent`, `session_id` and `request_url` identify a device and are null without
   `audit.view` (the `session_id` filter then matches nothing). The param `ended_session_id` of `session.end` is not
   one of them: it is the id of the session that was ended, which holders of `user.view` already see in the
@@ -1040,11 +1043,12 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   `success`, `created_from` / `created_to`, `request_id`, `session_id` (exact identifiers, single), `before_id`
   (`page_size` at most 200). The singles `user_id`, `resource_type`, `resource_id`, `post_id`, `group_id`,
   `corps_id`, `brigade_id` answer 422 `extra_forbidden`. `user_ids`, `resource_types` and `resource_ids` only
-  narrow, never 403. For a scoped reader (`audit.view_scope` without `audit.view`) `post_ids`, `group_ids`,
-  `corps_ids` and `brigade_ids` follow "Filters outside your rights": a post is within where `audit.view_scope` is in
-  effect, a group inside a subtree where it holds `scope_group.view` or on one path with a node where it holds
-  `audit.view_scope` (a corps above its brigade narrows to the rows of that brigade); the rows stay the ones it may
-  read. `audit.view` filters by any id: nothing is dropped, nothing refused (an unknown id finds nothing).
+  narrow, never 403. `post_ids`, `group_ids`, `corps_ids` and `brigade_ids` follow "Filters outside your rights" for
+  every reader. With `audit.view` every known post and group is within. For a scoped reader (`audit.view_scope`
+  without `audit.view`) a post is within where `audit.view_scope` is in effect, a group inside a subtree where it
+  holds `scope_group.view` or on one path with a node where it holds `audit.view_scope` (a corps above its brigade
+  narrows to the rows of that brigade); the rows stay the ones it may read. An unknown, 0 or negative id is outside
+  for every reader: dropped next to a known one, 403 `filter_outside_scope` alone.
 
 ## User guides
 

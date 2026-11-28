@@ -22,7 +22,7 @@ from app.backend.services.files.formats import canonical_content_type, normalise
 class MediaCriteria(ListCriteria):
     """What MediaFilterService filters by; each API version converts its query model into it"""
     id: Optional[int] = None
-    observation_id: Optional[int] = None
+    observation_ids: Optional[List[int]] = None
     post_ids: Optional[List[int]] = None    # the route turns them into access_post_ids (resolve_scope_many)
     user_ids: Optional[List[int]] = None
     corps_ids: Optional[List[int]] = None   # the route turns units into unit_condition (services/units.py)
@@ -132,7 +132,7 @@ class MediaFilterService(SimpleFilterEngine):
     def _apply_fields(cls, query: Select, params: MediaCriteria) -> Select:
         """The conditions on the media row itself, the same for the list and the count"""
         query = cls._apply_exact(query, MediaFile.id, params.id)
-        query = cls._apply_exact(query, MediaFile.observation_id, params.observation_id)
+        query = cls._apply_in_list(query, MediaFile.observation_id, params.observation_ids)
         query = cls._apply_in_list(query, MediaFile.user_id, params.user_ids)
         query = cls._apply_contains(query, MediaFile.original_filename, params.original_filename_contains)
         query = cls._apply_exact(query, MediaFile.media_type, params.media_type)

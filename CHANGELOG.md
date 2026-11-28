@@ -5,362 +5,213 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
-## Brigade list and audit log filters
+## Observation report: export audit, coverage, columns, grouped presets, file writer
 
 ### Added
 
-- `GET /brigades/`: `corps_ids` (the brigades of any of the corps; an id of another kind matches nothing).
-- `GET /audit-logs/`: `user_ids` (who acted), `resource_types` (each exact, at most 50 characters), `resource_ids`,
-  `post_ids`, `group_ids` (rows at any of the groups or below them), `corps_ids`, `brigade_ids` (any of the values,
-  every field given holding). `user_ids`, `resource_types` and `resource_ids` are column-value filters: they only
-  narrow, never 403. `request_id` and `session_id` stay exact single identifiers.
+- Audit: every `POST /observations/report` writes one `observation_report.export` row (category `exports`,
+  switchable): params `report_type`, `row_count`, `observation_count`, `result_post_count`, `coverage` (`all`,
+  `limited`), `file_sha256` and the optional `dropped_count` (the ids of `post_ids`, `corps_ids` and `brigade_ids` the
+  filter scope rule dropped, every field together; absent when none was); `new_values` hold the filters (the kept ids
+  only) and `post_ids`. The row is scoped to the lowest node (a group, a post or the root) that holds every post of
+  the rows, every kept `post_ids` entry and every kept `corps_ids` / `brigade_ids` unit that exists; with none of
+  them, the lowest node holding the caller's report scope. User ids have no node. A failed audit insert answers 500
+  and sends no file. API.md "Audit log".
+- The file names its export: a meta row "Ідентифікатор вивантаження: <id>" (after the generation date) and the custom
+  document property `export_id` hold the request id of the response, the `request_id` of its audit row.
+- The filter block states its coverage first: "Охоплення:" (every post of the system, or the number of posts in the
+  caller's rights, archived posts left out also under `include_deleted`, with their lowest units), then
+  "Додаткові фільтри:" when no other filter is given; the line "Фільтри: Всі записи" is gone.
+- The body takes every filter of the observation list: besides the plurals it had, `frequency_kind`,
+  `is_disappeared`, `disappeared_by`, `comment_contains` (at most 100 characters, the free-text rule), `last_n_days`
+  (1 to 365; with `observed_at_from` / `observed_at_to` 422 `date_filters_conflict` on `#/last_n_days`, as in the
+  list), `updated_at_from` / `updated_at_to`, `disappeared_at_from` / `disappeared_at_to`; plus `observation_ids`
+  (a test keeps the body and the list in step).
+- `band_rows`: `matching` (the default and the earlier behaviour: the rows are the bands meeting every band
+  condition) or `all` (an observation qualifies when one band it may show meets them all, and every band it may show
+  is a row: of the report type's kind for a preset, of every kind for `all_fields`). The filter block names which
+  bands are shown ("Смуги:") when a band condition beyond the report type's kind is given.
+- Field code `report_kind_conflict` (422 item, no params, on `#/frequency_kind`): `frequency_kind` differs from the
+  kind of the preset (`rc` for `rc_freq_part` / `rc_freq_grouped`, `video` for `video_freq_part` /
+  `video_freq_grouped`); the same kind is accepted.
+- Report types `rc_freq_grouped` and `video_freq_grouped` (the `ObservationReportType` enum, listed by
+  `GET /observations/report/types` as "RC частоти з групами" / "Відео частоти з групами"; audit `report_type` takes
+  them): the columns of `rc_freq_part` / `video_freq_part` with the emitter group ("Група", the band's `link_group`,
+  empty without one) after frequency max, titled "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ (З ГРУПАМИ)" /
+  "... - ВІДЕО ЧАСТОТИ (З ГРУПАМИ)", with the kind and every rule of their preset.
 
 ### Changed
 
-- `GET /brigades/`: `corps_ids` follows the filter scope rule (see "Scope filters outside the caller's rights") with
-  `scope_group.view`, the records the list reads: a corps inside a subtree where the caller holds it, or on one path
-  with a node where it holds it, stays; the others are dropped silently; none inside answers 403
-  `filter_outside_scope` (declared on the route).
-- `GET /audit-logs/`: for a scoped reader (`audit.view_scope` without `audit.view`) `post_ids`, `group_ids`,
-  `corps_ids` and `brigade_ids` follow the filter scope rule: a post where `audit.view_scope` is in effect, a group
-  inside a subtree where the caller holds `scope_group.view` or on one path with a node where it holds
-  `audit.view_scope`, stays; the others are dropped silently; a field with none inside answers 403
-  `filter_outside_scope`. The rows stay those the reader may read: a corps above the reader's brigade, refused
-  before (403 `permission_required_for_action`), now narrows to the rows of that brigade. Before, a single id outside
-  answered 403 `post_access_denied`, `no_post_assigned` or `permission_required_for_action`; the route now declares
-  `filter_outside_scope` and none of those three. `audit.view` filters by any id as before (nothing dropped, never
-  refused). An id below 1 is no longer a 422: it counts as outside for a scoped reader and finds nothing for
-  `audit.view`.
+- Every list filter of the body (`observation_ids`, `user_ids`, `post_ids`, `corps_ids`, `brigade_ids`,
+  `signal_type_ids`, `tag_ids`, `statuses`) answers `[]` with 422 `validation_error` (item code `too_short`,
+  `min_length` 1, on its pointer); `[]` was taken as no filter. Leave the field out for no filter (contract:
+  `minItems` 1).
+- `all_fields` has 24 columns: user, post, post code, corps, brigade, signal type, category, status, confidence
+  level, band kind, emitter group, frequency min / max / center, bandwidth, observed date, observed time, disappear
+  time, duration (minutes), disappearance marked by, comment, creation date, tags, archived (new: post code,
+  category, status, confidence level, observed date, disappearance marked by, archived). Status and confidence are
+  words ("Активне", "Зникло"; "Низький", "Середній", "Високий"), in the rows and in the filter block; another
+  stored value is shown as stored.
+- `rc_freq_part` / `video_freq_part`: the first column is the observed date (from `observed_at`; it was the creation
+  date); the disappear time column is wider.
+- Every layout: rows are ordered by observed time, then observation, then band; a disappear time on a later Kyiv day
+  than the observed one carries "(+N д)"; the row fill alternates per observation, not per band.
+- Archived rows (the band or its observation, with `include_deleted`): "Так" in the `all_fields` column "Архів",
+  grey italics in the presets with the header line "Сірим курсивом - архівні записи". Archived tags, signal types,
+  categories and units are marked " (архівовано)" in the rows (tags read " (видалено)" before), archived posts,
+  signal types and tags in the filter block; the filter row "Включати видалені:" reads "Включати архівні:".
+- The filter block names every filter given, and posts, signal types, tags and users as `name (#id)`: the posts of
+  `post_ids`; a signal type where `signal_type.view` is held anywhere or it is in the rows; a tag where `tag.view` is
+  held anywhere or it is on a row (every tag was named); a user (also `disappeared_by`) only when the caller is that
+  user, `user.view` covers the user's home, or the user wrote or marked a row; any other id as `#id`. The labels
+  "ID постів:", "ID типів сигналів:", "ID користувачів:" read "Пости:", "Типи сигналів:", "Користувачі:". A row whose
+  post, signal type or user is not loaded shows `#id` too.
+- The report copy and `GET /observations/report/types` (labels and descriptions of `ObservationReportType`, which
+  name the columns of each type) are written with the Cyrillic letters і / І where Latin i / I stood ("ЗВІТ ...
+  ВІДЕО ЧАСТОТИ", "Критерії відбору даних:", "Відео частоти", "Повний звіт (всі поля)"): a search or a comparison of
+  these texts finds them now.
+- The workbook is written by XlsxWriter (3.3.1, `requirements.txt`) through its public API, as a stream through a
+  temporary file in a directory of the report under `TMPDIR` (removed when the report is done or fails), in a worker
+  thread off the event loop; only the zipped file is held in memory. The workbook build of 20000 `all_fields` rows
+  takes about 3.85 s in-process (0.19 ms per row; the 17-column openpyxl build was about 0.3 ms per row),
+  `rc_freq_part` about 1.5 s; a 20000-row `all_fields` export needs about 50 MB of `TMPDIR`. DEPLOYMENT.md.
+- Text in the file: a CR LF or CR is one LF in the cell; text shaped like XlsxWriter rich-string markup (starting
+  with `<r>`, ending with `</r>`) is written escaped, as the exact text; a cell over 32767 characters fails the report
+  with 500 instead of a cut text.
+- `comment_contains` (report body, `GET /observations/list-all`, `GET /search/observations`) follows the free-text
+  rule: a control character answers 422 `text_control_character`, a script pattern `text_script_pattern`.
 
-### Removed
+### Fixed
 
-- `GET /brigades/`: the single `corps_id` (send `?corps_ids=7`).
-- `GET /audit-logs/`: the singles `user_id`, `resource_type`, `resource_id`, `post_id`, `group_id`, `corps_id`,
-  `brigade_id` (the plurals replace them, nothing is deprecated; owner rule 2026-11-28). Each answers 422
-  `validation_error` with item code `extra_forbidden`: send `?post_ids=7` for `?post_id=7`.
+- A control character in stored text no longer fails the report with 500: it is written with the standard's
+  `_xHHHH_` escape.
 
-## Role and certificate list filters
+### Notes
 
-### Added
+- Unchanged and now documented (API.md "Observation report filters"): with `include_deleted` the report matches
+  its band conditions against archived bands as well (at the posts where `observation.archive` is in effect); the
+  list matches active bands only.
 
-- `GET /roles/`, `GET /search/roles`: `permissions` (any of; values of the new `Permissions` schema, an unknown name
-  answers 422 item code `enum`): roles holding any of the permissions. A column-value filter: it only narrows, never
-  403. `id` stays an exact single, as on every list.
-- `GET /certificates/`: `user_ids` (owners, any of; a column-value filter, a user outside the list gives nothing),
-  `post_ids`, `corps_ids`, `brigade_ids` (the owner's home post now: any of the posts, in any of the corps, their
-  brigades included, in any of the brigades; every field given holding; an id of another kind matches nothing),
-  `label_contains` (max 50, any case, the certificate label grammar: trimmed, no control or format characters, item
-  code `certificate_label_invalid`), `serial` (hex in either form, as nginx writes it, `0A1B` or `0a:1b`, or as
-  stored, `a1b`; leading zeros ignored; pattern `^[0-9A-Fa-f]+([:-][0-9A-Fa-f]+)*$`, max 64; legacy and configured
-  rows hold no serial and never match), `revoked_from` / `revoked_to` (inclusive, on `revoked_at`).
+## List filters: plurals
 
-### Changed
-
-- `GET /certificates/`: `post_ids`, `corps_ids` and `brigade_ids` follow the filter scope rule (see "Scope filters
-  outside the caller's rights") with the rights the list reads its rows by, `certificate.view` and `user.view`: a
-  post where both are in effect, a group inside a subtree where the caller holds `scope_group.view` or on one path
-  with nodes where it holds each of them, stays; the other ids are dropped silently; a field with none inside answers
-  403 `filter_outside_scope`. Before, the single `post_id` outside answered 403 `post_access_denied` /
-  `no_post_assigned`. The route declares `filter_outside_scope` and no longer declares `post_access_denied` and
-  `no_post_assigned`.
-
-### Removed
-
-- `GET /certificates/`: the singles `user_id` and `post_id` (no web client used them yet; the plurals replace them,
-  nothing is deprecated). Each answers 422 `validation_error` with item code `extra_forbidden`: send
-  `?post_ids=7` for `?post_id=7`.
-
-## User list filters
-
-### Added
-
-- `GET /users/`, `GET /search/users`: `post_ids`, `corps_ids`, `brigade_ids` (any of the values) and the new
-  `group_ids` (groups of any kind), each matching as the singles did: the home post there, or a role assignment at
-  the node or below it (a live node, a live role), chosen by `membership`; every field given holding. An id of
-  another kind than the field matches nothing.
-- `role_ids`: users holding any of the roles, through a tree assignment at a node that is not archived (the root, a
-  post or a group) or through a system assignment, the role not archived; an archived or unknown role matches
-  nothing (no 403: the roles of every listed user are readable with `user.view` through
-  `GET /users/{user_id}/assignments`, so the filter needs no `role.view`). A condition of its own: with the node
-  fields a user matches both, never "the role at that node".
-- `last_activity_from` / `last_activity_to` (inclusive) on `last_activity_at`; users without a live session never
-  match.
-
-### Changed
-
-- The scope fields above follow the filter scope rule (see "Scope filters outside the caller's rights"): a post
-  where `user.view` is in effect, a group the caller may be told of (inside a subtree where it holds
-  `scope_group.view`, or on one path with a node where it holds `user.view`) stays, the other ids are dropped
-  silently; a field with none inside answers 403 `filter_outside_scope`. Before, the single `post_id` outside answered
-  403 `post_access_denied` / `no_post_assigned`, a unit outside 403 `permission_required_for_action` (action
-  `list_users` / `search_users`), and an unknown unit id at the root an empty list. Both routes declare
-  `filter_outside_scope` and no longer declare `post_access_denied` and `no_post_assigned`
-  (`permission_required_for_action` stays for `include_deleted`).
-- `membership=assigned` (and the assigned side of `any`) looks only at assignments at nodes the caller may name,
-  the rule of `GET /users/{user_id}/assignments`: a post where `post.view` is in effect, a group inside a subtree
-  where `scope_group.view` is held or on one path with a node where `user.view` is held. A filter by a unit above
-  such a node no longer lists a user through an assignment those answers hide (`scope` null), so successive
-  ancestors cannot locate it; an administrator at the root sees every assignment as before.
-
-### Removed
-
-- `GET /users/`, `GET /search/users`: the singles `post_id`, `corps_id`, `brigade_id` (no web client used them yet;
-  the plurals replace them, nothing is deprecated). Each answers 422 `validation_error` with item code
-  `extra_forbidden`: send `?post_ids=7` for `?post_id=7`.
-
-## Scope filters outside the caller's rights
-
-### Changed
-
-- `GET /observations/list-all`, `GET /search/observations`, `POST /observations/report`, `GET /media/`,
-  `GET /search/media`, `GET /posts/`, `GET /search/posts`, `GET /corps/{corps_id}/posts`,
-  `GET /brigades/{brigade_id}/posts`: the filters naming scope entities (`post_ids`, `group_ids`, `corps_ids`,
-  `brigade_ids`) keep the ids within the caller's rights and drop the others silently; the answer equals the request
-  with only the allowed ids. A field with no id inside (foreign, unknown, 0 or negative alike) answers the new 403
-  `filter_outside_scope` (`filter_name`, `required`, `missing`; the same body whatever the ids, never naming them).
-  Before, one `post_ids` entry outside answered 403 `post_access_denied` / `no_post_assigned` (the report:
-  `post_write_denied` for a post without `export.create`), one group id outside on the post lists 403
-  `permission_required_for_action`, and a unit id outside on the observation, report and media lists gave an empty
-  list. An unknown id alone, also for a caller at the root, now answers 403 instead of an empty list.
-  Filters on column values (`user_ids`, `statuses`, codecs, ...) are unchanged and never answer 403.
-- `POST /observations/report`: the filter block and the audit row (`new_values.filters`, its scope) name only the
-  kept ids.
-- Declared problems: the routes above declare `filter_outside_scope`; the observation, report and media routes no
-  longer declare `post_access_denied`, `no_post_assigned` (and the report `post_write_denied`), which they no longer
-  answer. The user lists (`GET /users/`, `GET /search/users`) follow the rule since "User list filters".
-- With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` the
-  current tree keeps from the caller is still within when it is recorded on an observation the list could show (a
-  post where the list's permissions are in effect, for the report both at the same post; archived observations only
-  where the list shows archived rows, never for media; on the media lists only an observation with a media row the
-  list shows, archived media only with `include_deleted` where `media.archive` is in effect): a post that left a
-  brigade keeps its old observations findable by it. `current` is unchanged.
+Filters by the ids of related records are plurals (repeated parameters, any of the values; every field given
+holding). The singles they replace are removed, never deprecated (no web client used them yet): like any parameter a
+list does not know, each answers 422 `validation_error` with item code `extra_forbidden` (send `?post_ids=7` for
+`?post_id=7`). `id` stays an exact single on every list. Scope fields (`post_ids`, `group_ids`, `corps_ids`,
+`brigade_ids`) follow the filter scope rule (next section); every other filter only narrows and never answers 403.
 
 ### Added
 
-- Audit event `observation_report.export`: optional param `dropped_count`, the ids of `post_ids`, `corps_ids` and
-  `brigade_ids` the rule dropped (every field together), absent when none was (`ObservationReportExportAuditParams`).
-  Search audit rows keep the parameters as asked, dropped ids included (system-wide rows, `audit.view` only).
-
-## Post and scope group list filters
-
-### Added
-
+- `GET /observations/list-all`, `GET /search/observations`: `user_ids`, `post_ids`, `signal_type_ids`, `corps_ids`,
+  `brigade_ids`, `statuses` (the names of the report body); `updated_at_from` / `updated_at_to`,
+  `disappeared_at_from` / `disappeared_at_to` (inclusive; an observation that has not disappeared is outside any
+  disappeared range).
+- `GET /media/`, `GET /search/media`: `observation_ids`, `post_ids`, `user_ids` (the uploader), `corps_ids`,
+  `brigade_ids` (with `placement` as before); `duration_from` / `duration_to` (seconds, at least 0; media without a
+  duration are outside any range); `video_codec` / `audio_codec` (exact; the ffprobe codec name,
+  `^[a-z0-9_]{1,64}$`, another value 422 `string_pattern_mismatch`); `thumbnail_status` (the `ThumbnailStatus`
+  enum, now a schema of the document: exactly the items with that `thumbnail_status`); `file_hash` (64 hex digits in
+  either case, exact; another value 422 `string_pattern_mismatch`); `sort_by` takes `duration_seconds`.
 - `GET /posts/`, `GET /search/posts`, `GET /corps/{corps_id}/posts`, `GET /brigades/{brigade_id}/posts`:
-  `group_ids` (posts at or below any of these groups, of any kind; an unknown id matches nothing), `corps_ids` /
-  `brigade_ids` (any of the values; an id of another kind matches nothing), every field given holding;
-  `user_count_from` / `user_count_to` (inclusive, at least 0). Every id of the three must be a group the caller may
-  be told of (inside a subtree where it holds `scope_group.view`, or on one path with a node where `post.view` is in
-  effect), otherwise 403 `permission_required_for_action` (action `list_posts`, `search_posts`, `list_corps_posts`
-  or `list_brigade_posts`), an unknown id too. The single unit filters had no such check; the routes already
-  declared the code.
-- `GET /scope-groups/`: `parent_ids` (direct children of any of these groups), `description_contains` (at most 100
+  `group_ids` (posts at or below any of the groups, of any kind), `corps_ids`, `brigade_ids` (an id of another kind
+  matches nothing); `user_count_from` / `user_count_to` (inclusive, at least 0).
+- `GET /scope-groups/`: `parent_ids` (direct children of any of the groups), `description_contains` (at most 100
   characters, the free-text rule), `created_at_from` / `created_at_to` (inclusive).
+- `GET /users/`, `GET /search/users`: `post_ids`, `corps_ids`, `brigade_ids` and the new `group_ids` (any kind), each
+  matching as the singles did (the home post at the node or below it, or a role assignment there, chosen by
+  `membership`); `role_ids` (users holding any of the roles through a tree assignment at a node that is not archived
+  or through a system assignment, the role not archived; an archived or unknown role matches nothing; no `role.view`
+  needed: the roles of a listed user are readable through `GET /users/{user_id}/assignments`; a condition of its
+  own, never "the role at that node"); `last_activity_from` / `last_activity_to` (inclusive; users without a live
+  session never match).
+- `GET /roles/`, `GET /search/roles`: `permissions` (roles holding any of them; the values of the new `Permissions`
+  schema, an unknown name answers 422 item code `enum`).
+- `GET /signal-types/list-all`, `GET /search/signal-types`: `category_ids`.
+- `GET /certificates/`: `user_ids` (owners), `post_ids`, `corps_ids`, `brigade_ids` (the owner's home post now: any
+  of the posts, in any of the corps with their brigades, in any of the brigades); `label_contains` (at most 64
+  characters, the length of a label; any case; the certificate label grammar: trimmed, no control or format
+  characters, item code `certificate_label_invalid`); `serial` (hex in either form, as nginx writes it, `0A1B` or
+  `0a:1b`, or as stored, `a1b`; leading zeros ignored; pattern `^[0-9A-Fa-f]+([:-][0-9A-Fa-f]+)*$`, at most 64;
+  legacy and configured rows hold no serial and never match); `revoked_from` / `revoked_to` (inclusive).
+- `GET /brigades/`: `corps_ids`.
+- `GET /audit-logs/`: `user_ids` (who acted), `resource_types` (each exact, at most 50 characters), `resource_ids`,
+  `post_ids`, `group_ids` (rows at any of the groups or below them), `corps_ids`, `brigade_ids`. `request_id` and
+  `session_id` stay exact single identifiers.
 
 ### Changed
 
 - The post lists above: `name_contains`, `code_contains`, `region_contains`, `city_contains` and
   `description_contains` follow the free-text rule (single line, their length limits as before): a control
   character answers 422 item code `text_control_character`, a script pattern `text_script_pattern`.
+- `GET /users/`, `GET /search/users`: `membership=assigned` (and the assigned side of `any`) looks only at
+  assignments at nodes the caller may name, the rule of `GET /users/{user_id}/assignments` (a post where `post.view`
+  is in effect, a group inside a subtree where `scope_group.view` is held or on one path with a node where
+  `user.view` is held): a filter by a unit above a hidden assignment no longer lists the user through it, so
+  successive ancestors cannot locate it; an administrator at the root sees every assignment as before.
+- `GET /audit-logs/`: an id below 1 in a scope field is no longer a 422: it counts as outside (the filter scope
+  rule).
 
 ### Removed
 
-- The post lists above: the singles `corps_id` and `brigade_id`; `GET /scope-groups/`: the single `parent_id` (no
-  web client used them yet; the plurals replace them, nothing is deprecated). Like any parameter a list does not
-  know, each answers 422 `validation_error` with item code `extra_forbidden`: send `?corps_ids=7` for
-  `?corps_id=7`.
-
-## Media list and search filters
-
-### Added
-
-- `GET /media/` and `GET /search/media`: `post_ids` (media of observations of any of these posts; an entry where
-  `media.view` is not in effect answers 403 `post_access_denied`, or `no_post_assigned`; both routes declare the
-  two codes now), `user_ids` (uploaded by any of these users), `corps_ids` / `brigade_ids` (any of the values, with
-  `placement` as before), `duration_from` / `duration_to` (seconds, at least 0; media without a duration are
-  outside any range), `video_codec` / `audio_codec` (exact; the ffprobe codec name, `^[a-z0-9_]{1,64}$`: an empty
-  or other value answers 422 item code `string_pattern_mismatch`), `thumbnail_status` (the `ThumbnailStatus` enum,
-  now a schema of the document: exactly the items whose `thumbnail_status` is that value), `file_hash` (64 hex
-  digits in either case, exact; another value answers 422 item code `string_pattern_mismatch`). `sort_by` takes
-  `duration_seconds`.
+- Observation lists: `user_id`, `post_id`, `signal_type_id`, `corps_id`, `brigade_id`, `status`, `status_in` (send
+  `?statuses=active&statuses=confirmed` for `status_in`; the rule that `status` with `status_in` meant their
+  intersection is gone with them).
+- Media lists: `observation_id`, `corps_id`, `brigade_id`.
+- Post lists: `corps_id`, `brigade_id`; `GET /scope-groups/`: `parent_id`.
+- User lists: `post_id`, `corps_id`, `brigade_id`.
+- Signal type lists: `category_id`.
+- `GET /certificates/`: `user_id`, `post_id`.
+- `GET /brigades/`: `corps_id`.
+- `GET /audit-logs/`: `user_id`, `resource_type`, `resource_id`, `post_id`, `group_id`, `corps_id`, `brigade_id`.
 
 ### Fixed
 
-- `GET /media/` and `GET /search/media`: `has_thumbnail` is now exactly `thumbnail_status` = `ready` (images within
-  imgproxy's render limit, videos once the poster is ready); `has_thumbnail=false` now lists videos whose
-  `poster_status` is NULL (pending), which it silently left out before.
+- Media lists: `has_thumbnail` is exactly `thumbnail_status` = `ready` (images within imgproxy's render limit,
+  videos once the poster is ready); `has_thumbnail=false` now lists videos whose `poster_status` is NULL (pending),
+  which it silently left out before.
 
-### Removed
-
-- `GET /media/` and `GET /search/media`: the singles `corps_id` and `brigade_id` (no web client used them yet; the
-  plurals replace them, nothing is deprecated). Like any parameter a list does not know, each answers 422
-  `validation_error` with item code `extra_forbidden`: send `?brigade_ids=7` for `?brigade_id=7`.
-
-## The observation report: grouped presets
+## The filter scope rule
 
 ### Added
 
-- `POST /observations/report`: report types `rc_freq_grouped` and `video_freq_grouped` (contract: the
-  `ObservationReportType` enum and the descriptions naming the presets): the columns of `rc_freq_part` /
-  `video_freq_part` with the emitter group ("Група", the band's `link_group`, empty without one) after frequency
-  max, titled "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ (З ГРУПАМИ)" / "... - ВІДЕО ЧАСТОТИ (З ГРУПАМИ)". They have
-  the kind of their preset (`report_kind_conflict` for another `frequency_kind`, `band_rows` of that kind) and its
-  rules (grey italics for archived rows, observed date, "(+N д)", fill per observation). `GET
-  /observations/report/types` lists them ("RC частоти з групами", "Відео частоти з групами"); the audit param
-  `report_type` of `observation_report.export` takes the two values too.
-
-## The observation report: XlsxWriter
+- 403 `filter_outside_scope` (`filter_name`, `required`, `missing`): a list filter naming scope entities
+  (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) has no id within the caller's rights. The same body whatever
+  the ids (foreign, unknown, 0 or negative alike); it never names them.
 
 ### Changed
 
-- `POST /observations/report`: the workbook is written by XlsxWriter (3.3.1, `requirements.txt`) through its public
-  API only, instead of openpyxl write-only with private parts (the temporary-file cleanup and the shared styles);
-  lxml, which only sped up openpyxl's writer, is no longer a dependency, and openpyxl stays for the tests that read
-  the files. The file looks the same (values, types, fonts, fills, borders, alignment, quote prefix, merges,
-  widths, frozen header, sheet title compared cell by cell for every report type with and without
-  `include_deleted`). The request id moves from the core identifier property (`dc:identifier`, which XlsxWriter
-  does not write) to the custom document property `export_id`; the meta row "Ідентифікатор вивантаження:" is
-  unchanged (API.md "Observation report file"). In the file itself: colours carry an opaque alpha byte, borders
-  and the solid fills' background an automatic colour, the title and criteria rows 26.25 / 20.25 pt (the 35 / 27 px
-  Excel drew 26 / 20 pt with), equal neighbouring columns one `<col>` range, a `<dimension>` element, empty text
-  cells are blank cells of the same format, and the cells inside a merged range are written as formatted blanks.
-  A CR LF or CR in a comment is one LF in the cell, as readers saw it before (the earlier file held it raw, which
-  XML readers take as LF). Any other control character in stored text (refused at input by the free-text rule) is
-  written with the standard's `_xHHHH_` escape; the report failed with 500 before.
-- Text that looks like XlsxWriter rich-string markup (starts with `<r>`, ends with `</r>`: a comment, a name, a
-  filter value) is written escaped, as the exact text (XlsxWriter writes such a str unescaped: it could add live
-  formulas or make the file unopenable); a cell XlsxWriter refuses or cuts (over 32767 characters) fails the report
-  with 500 instead of a cut text.
-- Build time in-process about half: 20000 `all_fields` rows 3.85 s (7.17 s before, the same machine the same run),
-  `rc_freq_part` 1.52 s (2.80 s); peak traced memory unchanged (3 MB / 1 MB). The rows stream through a temporary
-  file in a directory of the report under `TMPDIR`, removed when the report is done or fails; DEPLOYMENT.md.
-
-## The observation report: lxml, built off the event loop, review fixes
-
-### Changed
-
-- `POST /observations/report`: every list filter of the body (`observation_ids`, `user_ids`, `post_ids`,
-  `corps_ids`, `brigade_ids`, `signal_type_ids`, `tag_ids`) answers `[]` with 422 `validation_error` (item code
-  `too_short`, `min_length` 1, on its pointer), as `statuses` does; `[]` was taken as no filter. Leave the field
-  out for no filter (contract: `minItems` 1 and the descriptions).
-- The filter block names a tag of `tag_ids` only where `tag.view` is held anywhere or the tag is on a row of the
-  report, else `#id` (every tag was named); archived tags and archived posts of `post_ids` are marked
-  " (архівовано)" there, like signal types. A row whose post or signal type is not loaded prints `#id` (it printed
-  the bare id).
-- The export audit entry's scope also holds the requested `corps_ids` / `brigade_ids` that exist, so a reader of
-  that node sees no unit id outside it in the entry's filters; user ids have no node (API.md "Audit log").
-- The workbook is serialised by lxml (pinned in `requirements.txt`, 6.2.0) instead of a private openpyxl hook, and
-  built in a worker thread, so the event loop serves other requests meanwhile. The file is unchanged (cell values,
-  types, styles, merges, widths, heights, frozen header and identifier compared report by report). Build time
-  in-process about the same as before on the same machine: 20000 `all_fields` rows 7.2 s (7.4 s before),
-  `rc_freq_part` 2.8 s (2.7 s); DEPLOYMENT.md, which also says the rows stream through a temporary file in
-  `TMPDIR`.
-
-## The observation report: written as a stream, Cyrillic copy, filter labels
-
-### Changed
-
-- `POST /observations/report`: the filter block labels "ID постів:", "ID користувачів:", "ID типів сигналів:" read
-  "Пости:", "Користувачі:", "Типи сигналів:" (the values stay `name (#id)`).
-- The report copy and `GET /observations/report/types` (labels and descriptions of `ObservationReportType`) are
-  written with the Cyrillic letters і / І where Latin i / I stood ("ЗВІТ ... ВІДЕО ЧАСТОТИ", "Критерії відбору
-  даних:", "Загальна кількість записів:", "Відео частоти", "Повний звіт (всі поля)"): a search or a comparison of
-  these texts finds them now.
-- `all_fields`: an archived category is marked " (архівовано)" in the "Категорія" column, like signal types and
-  tags; an author or disappearance marker that is not loaded prints `#id` (it printed the bare id).
-- The workbook is written as a stream (openpyxl write-only): the file looks the same, a report holds a few MB of
-  memory instead of about 200 MB for 20000 `all_fields` rows, and builds faster (20000 `all_fields` rows 6.9 s
-  in-process, was 7.9; `rc_freq_part` 2.75 s, was 2.9); DEPLOYMENT.md. The route documentation states the row
-  order: observed time, then observation, then band (contract: the route description).
-
-## The observation report: status, confidence, category, post code, observed date, archive marks
-
-### Changed
-
-- `POST /observations/report`, `all_fields`: new columns post code, category, status, confidence level, observed
-  date, disappearance marked by and archived (24 columns, one width each); status and confidence as words, here and
-  in the filter block (a value without a word is shown as stored).
-- `rc_freq_part` / `video_freq_part`: the first column is the observed date (from `observed_at`; it was the
-  creation date); the disappear time column is wider.
-- Every layout: a disappear time on a later Kyiv day than the observed one carries "(+N д)"; the row fill
-  alternates per observation, not per band.
-- Archived rows (the band or its observation, with `include_deleted`): "Так" in the `all_fields` archive column,
-  grey italics in the presets with a header line saying so. Archived tags and signal types are marked
-  " (архівовано)" (tags read " (видалено)" before); the filter row "Включати видалені:" reads "Включати архівні:".
-- The filter block names posts, signal types and users as `name (#id)`: posts of `post_ids`; a signal type where
-  `signal_type.view` is held or it is in the rows; a user (also `disappeared_by`, which printed `#id` only) only
-  when the caller is that user, `user.view` covers them, or they wrote or marked a row; otherwise `#id`.
-- `GET /observations/report/types`: the descriptions name the new columns (texts only; contract: the route and the
-  `ObservationReportType` descriptions).
-- The workbook build of 20000 `all_fields` rows takes about 8 s in-process (0.4 ms per row, was 0.3 with 17
-  columns); DEPLOYMENT.md.
-
-## The observation report takes every filter of the list; band_rows
-
-### Added
-
-- `POST /observations/report`: `frequency_kind`, `is_disappeared`, `disappeared_by`, `comment_contains` (at most 100
-  characters), `last_n_days` (1 to 365; with `observed_at_from` / `observed_at_to` 422 `date_filters_conflict` on
-  `#/last_n_days`, as in the list), `updated_at_from` / `updated_at_to`, `disappeared_at_from` /
-  `disappeared_at_to`: the report body now has every filter of the observation list (plurals), plus
-  `observation_ids` (a test keeps the two in step).
-- `POST /observations/report`: `band_rows` (`matching`, the default and the behaviour so far: the rows are the
-  bands meeting every band filter; `all`: an observation qualifies when one band it may show meets them all, and
-  every band it may show is a row, of the report type's kind for `rc_freq_part` / `video_freq_part`, of every kind
-  for `all_fields`). The filter block of the file names the new filters and, when a band filter of its own is
-  given, which bands are shown.
-- Field code `report_kind_conflict` (422 item, no params, on `#/frequency_kind`): `frequency_kind` differs from the
-  kind of `rc_freq_part` (rc) or `video_freq_part` (video).
-- `GET /observations/list-all` and `GET /search/observations`: `updated_at_from` / `updated_at_to`,
-  `disappeared_at_from` / `disappeared_at_to` (inclusive bounds; an observation that has not disappeared is outside
-  any disappeared range).
-
-### Changed
-
-- `comment_contains` (report body, `GET /observations/list-all`, `GET /search/observations`) follows the free-text
-  rule: a control character answers 422 `text_control_character`, a script pattern `text_script_pattern` (the
-  report printed the text in its filter block, where a control character answered 500).
-- `POST /observations/report`: `statuses: []` answers 422 `validation_error` (item code `too_short`, `min_length` 1,
-  on `#/statuses`); it was taken as no status filter, while an empty status list matches nothing in the list's
-  condition builder. Leave the field out for every status.
-
-### Notes
-
-- Unchanged and now documented (API.md "Observation report filters"): with `include_deleted` the report matches
-  its band filters against archived bands as well (at the posts where `observation.archive` is in effect); the list
-  matches active bands only.
-
-## Plural filters on the observation list and search
-
-### Added
-
-- `GET /observations/list-all` and `GET /search/observations`: `user_ids`, `post_ids`, `signal_type_ids`,
-  `corps_ids`, `brigade_ids` and `statuses` (repeated parameters, any of the values), the names of the report body.
-  A `post_ids` entry where `observation.view` is not in effect answers 403 `post_access_denied` (or
-  `no_post_assigned`).
-
-### Removed
-
-- `GET /observations/list-all` and `GET /search/observations`: the singles `user_id`, `post_id`, `signal_type_id`,
-  `corps_id`, `brigade_id`, `status` and `status_in` (no web client used them yet; the plurals replace them, nothing
-  is deprecated). Like any parameter a list does not know, each answers 422 `validation_error` with item code
-  `extra_forbidden`: send `?post_ids=7` for `?post_id=7`, `?statuses=active&statuses=confirmed` for `status_in`.
-  The rule that `status` with `status_in` meant their intersection is gone with them. Other lists (media, users,
-  posts, audit) keep their filters.
-
-## Audit of report exports
-
-### Added
-
-- Audit: observation report exports (category `exports`, switchable): `POST /observations/report` writes one
-  `observation_report.export` row per file (params `report_type`, `row_count`, `observation_count`,
-  `result_post_count`, `coverage`, `file_sha256`; `new_values` hold the filters and `post_ids`), scoped to the
-  lowest node (a group, a post or the root) that holds every post of the rows and every requested `post_ids`
-  entry; with neither, the lowest node holding the caller's report scope. The file shows the request id in a meta
-  row (after the generation date) and carries it in the workbook identifier, the same id as the audit row's
-  `request_id`. API.md "Audit log".
-- The report's filter block states its coverage first: "Охоплення:" (every post of the system, or the number of
-  posts in the caller's rights, archived posts left out, with their lowest units), then "Додаткові фільтри:" when
-  no other filter is given; the line "Фільтри: Всі записи" is gone.
+- `GET /observations/list-all`, `GET /search/observations`, `POST /observations/report`, `GET /media/`,
+  `GET /search/media`, `GET /posts/`, `GET /search/posts`, `GET /corps/{corps_id}/posts`,
+  `GET /brigades/{brigade_id}/posts`, `GET /users/`, `GET /search/users`, `GET /certificates/`, `GET /brigades/`,
+  `GET /audit-logs/`: the scope fields keep the ids within the caller's rights and drop the others silently; the
+  answer equals the request with only the allowed ids. A field with no id inside answers 403
+  `filter_outside_scope`; each field stands alone. An unknown id alone answers 403 for every caller, an
+  administrator at the root and an `audit.view` reader too (it gave an empty list). Within the rights: a post where
+  the list's permissions are in effect, a known group the caller may be told of (inside a subtree where it holds
+  `scope_group.view`, or on one path with a node where the list's permissions are held); the permissions are
+  `observation.view` (observation lists), `observation.view` and `export.create` (the report), `media.view` (media
+  lists), `post.view` (post lists, groups only), `user.view` (user lists), `certificate.view` and `user.view` (the
+  certificate list, the rights it reads its rows by), `scope_group.view` (the brigade list), `audit.view` (in effect
+  everywhere: every known post and group) or else `audit.view_scope` (the audit log). API.md "Filters outside your
+  rights".
+- What the routes answered before for an id outside: observation lists 403 `post_access_denied` /
+  `no_post_assigned` for a post, observation and media lists an empty list for a unit; the report `post_access_denied` /
+  `post_write_denied` / `no_post_assigned`; the post lists no check (the singles) or 403
+  `permission_required_for_action`; the user lists `post_access_denied` / `no_post_assigned`, a unit 403
+  `permission_required_for_action` (action `list_users` / `search_users`); the certificate list
+  `post_access_denied` / `no_post_assigned`; the audit log, for a scoped reader, `post_access_denied`,
+  `no_post_assigned` or `permission_required_for_action` (a corps above the reader's brigade now narrows to the rows
+  of that brigade), for `audit.view` an empty list. Every route above declares `filter_outside_scope` and no longer
+  declares the codes it stopped answering (`permission_required_for_action` stays where `include_deleted` needs it).
+- With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` the
+  current tree keeps from the caller is still within when it is recorded on an observation the list could show (a
+  post where the list's permissions are in effect, for the report both at the same post; archived observations only
+  where the list shows archived rows, never for media; on the media lists only an observation with a media row the
+  list shows): a post that left a brigade keeps its old observations findable by it. `current` reads the current
+  tree only.
+- The report's filter block and audit row name only the kept ids (`dropped_count` counts the others); search audit
+  rows keep the parameters as asked, dropped ids included (system-wide rows, `audit.view` only).
+- The `Permissions` schema description is written for clients (texts only).
 
 ## Release images and schema compatibility
 

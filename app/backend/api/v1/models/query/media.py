@@ -23,7 +23,7 @@ class MediaFilterParams(BaseFilterParams):
     sort_by: Optional[MediaSortField] = Field(default=None, description="Field to sort by")
 
     id: Optional[int] = Field(default=None, description="Exact media ID")
-    observation_id: Optional[int] = Field(default=None, description="Filter by observation ID")
+    observation_ids: Optional[List[int]] = Field(default=None, description="Media of any of these observations: ?observation_ids=1&observation_ids=2 (only narrows: an id outside your rights gives nothing)")
     post_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these posts: ?post_ids=1&post_ids=2. A post where media.view is not in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
     user_ids: Optional[List[int]] = Field(default=None, description="Media uploaded by any of these users: ?user_ids=1&user_ids=2")
     corps_ids: Optional[List[int]] = Field(default=None, description="Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")

@@ -136,6 +136,15 @@ async def test_zero_row_export_of_a_limited_caller_is_scoped_to_its_coverage(cli
     assert row.scope_key == Node.group(brigade_a.id).key, "the lowest node holding every post of the scope"
 
 
+async def test_zero_row_export_of_a_root_caller_is_scoped_to_the_root(client, db, headers):
+    await _units(db)
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=headers(await make_admin(db)))
+    assert response.status_code == 200, response.text
+    [row] = await _rows(db)
+    assert row.params["row_count"] == 0 and row.params["coverage"] == "all"
+    assert row.scope_key == ROOT.key
+
+
 async def test_export_with_an_empty_scope(client, db, headers):
     """observation.view at one brigade, export.create at another: no post has both; 0 rows, the row at the root"""
     _, brigade_a, brigade_b, post_a1, _, _ = await _units(db)

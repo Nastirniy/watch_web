@@ -1,5 +1,5 @@
-"""Filters of the media list and the media search (GET /media, GET /search/media): the plurals post_ids, user_ids,
-corps_ids, brigade_ids (any of; the singles are not filters: 422 extra_forbidden), duration_from / duration_to,
+"""Filters of the media list and the media search (GET /media, GET /search/media): the plurals observation_ids,
+post_ids, user_ids, corps_ids, brigade_ids (any of; the singles are not filters: 422 extra_forbidden), duration_from / duration_to,
 video_codec, audio_codec, thumbnail_status (the SQL rule agrees with MediaFile.thumbnail_status), file_hash and the
 duration_seconds sort."""
 import pytest
@@ -85,6 +85,43 @@ async def test_media_post_ids_inside_scope_lists_that_post(client, db, headers, 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
+async def test_media_observation_ids_any_of(client, db, headers, search):
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    post = await make_post(db)
+    made = {}
+    for _ in range(3):
+        observation = await make_observation(db, admin, post, ids["signal_type_id"])
+        made[observation.id] = (await make_media(db, observation, admin)).id
+    first, second, _ = made
+    h = headers(admin)
+    response = await client.get(_url(search), params={"observation_ids": [first, second]}, headers=h)
+    assert _ids(response, search) == {made[first], made[second]}
+    response = await client.get(_url(search), params={"observation_ids": [first, 987654, 0, -1]}, headers=h)
+    assert _ids(response, search) == {made[first]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_observation_ids_only_narrow(client, db, headers, search):
+    """A column-value filter: an observation outside media.view (or unknown) gives nothing, never 403"""
+    inside, outside = await make_post(db), await make_post(db)
+    user = await make_user(db, perms=["media.view"], post_id=inside.id)
+    ids = await make_dictionary(db)
+    admin = await make_admin(db)
+    own_observation = await make_observation(db, admin, inside, ids["signal_type_id"])
+    own = (await make_media(db, own_observation, admin)).id
+    foreign_observation = await make_observation(db, admin, outside, ids["signal_type_id"])
+    await make_media(db, foreign_observation, admin)
+    uh = headers(user)
+    for asked, expected in (([foreign_observation.id], set()), ([987654], set()),
+                            ([own_observation.id, foreign_observation.id], {own})):
+        response = await client.get(_url(search), params={"observation_ids": asked}, headers=uh)
+        assert _ids(response, search) == expected, asked
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
 async def test_media_user_ids_any_of(client, db, headers, search):
     admin, _, observation = await _admin_scene(db)
     first, second, third = await make_user(db), await make_user(db), await make_user(db)
@@ -137,7 +174,8 @@ async def test_media_brigade_ids_any_of(client, db, headers, search):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
-@pytest.mark.parametrize("name, value", [("corps_id", 1), ("brigade_id", 1), ("post_id", 1), ("user_id", 1)])
+@pytest.mark.parametrize("name, value", [("corps_id", 1), ("brigade_id", 1), ("post_id", 1), ("user_id", 1),
+                                         ("observation_id", 1)])
 async def test_media_single_is_not_a_filter(client, db, headers, search, name, value):
     """The singles were replaced by the plurals: like any parameter the list does not know, 422 extra_forbidden"""
     admin = await make_admin(db)

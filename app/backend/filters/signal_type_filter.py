@@ -4,7 +4,7 @@ SignalTypeFilterService - Filter service for SignalType entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional, Iterable
+from typing import Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
 
 from app.backend.models.observation import SignalType
@@ -20,7 +20,7 @@ class SignalTypeCriteria(ListCriteria):
     name: Optional[str] = None
     name_contains: Optional[str] = None
     description_contains: Optional[str] = None
-    category_id: Optional[int] = None
+    category_ids: Optional[List[int]] = None
     is_active: Optional[bool] = None
     sort_order_from: Optional[int] = None
     sort_order_to: Optional[int] = None
@@ -54,7 +54,7 @@ class SignalTypeFilterService(SimpleFilterEngine):
         query = cls._apply_exact(query, SignalType.name, params.name)
         query = cls._apply_contains(query, SignalType.name, params.name_contains)
         query = cls._apply_contains(query, SignalType.description, params.description_contains)
-        query = cls._apply_exact(query, SignalType.category_id, params.category_id)
+        query = cls._apply_in_list(query, SignalType.category_id, params.category_ids)
         query = cls._apply_exact(query, SignalType.is_active, params.is_active)
         query = cls._apply_range(query, SignalType.sort_order, params.sort_order_from, params.sort_order_to)
         query = cls._apply_range(query, SignalType.created_at, params.created_at_from, params.created_at_to)
@@ -80,7 +80,7 @@ class SignalTypeFilterService(SimpleFilterEngine):
         query = cls._apply_exact(query, SignalType.name, params.name)
         query = cls._apply_contains(query, SignalType.name, params.name_contains)
         query = cls._apply_contains(query, SignalType.description, params.description_contains)
-        query = cls._apply_exact(query, SignalType.category_id, params.category_id)
+        query = cls._apply_in_list(query, SignalType.category_id, params.category_ids)
         query = cls._apply_exact(query, SignalType.is_active, params.is_active)
         query = cls._apply_range(query, SignalType.sort_order, params.sort_order_from, params.sort_order_to)
         query = cls._apply_range(query, SignalType.created_at, params.created_at_from, params.created_at_to)

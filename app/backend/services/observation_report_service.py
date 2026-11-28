@@ -69,6 +69,9 @@ _HEADERS_VIDEO_FREQ = [
     "Коментар",
 ]
 
+# The emitter group's header: an all_fields column, and in a grouped preset the column before the spacer
+_GROUP_HEADER = "Група"
+
 _HEADERS_ALL_FIELDS = [
     "Користувач",
     "Пост",
@@ -80,7 +83,7 @@ _HEADERS_ALL_FIELDS = [
     "Статус",
     "Рівень впевненості",
     "Тип частоти",
-    "Група",
+    _GROUP_HEADER,
     "Частота мін (МГц)",
     "Частота макс (МГц)",
     "Частота центр (МГц)",
@@ -100,20 +103,20 @@ _HEADERS_ALL_FIELDS = [
 _COLUMN_WIDTHS_PARTIAL = [16, 12, 16, 28, 22, 22, 4, 40]
 _COLUMN_WIDTHS_ALL     = [20, 20, 12, 20, 20, 28, 20, 12, 14, 12, 8, 20, 20, 20, 14, 16, 18, 18, 16, 20, 40, 16, 30, 8]
 
-# The emitter group of a grouped preset: after "Частота макс", before the spacer
-_GROUP_HEADER = "Група"
-_GROUP_WIDTH = 8
+# The emitter group of a grouped preset (the all_fields column of the same name and width), inserted at the spacer
+# column the presets share: after "Частота макс", before the spacer
+_GROUP_WIDTH = _COLUMN_WIDTHS_ALL[_HEADERS_ALL_FIELDS.index(_GROUP_HEADER)]
+_PRESET_SPACER = _HEADERS_RC_FREQ.index("")
 
 
-def _with_group(items: list, headers: List[str], item) -> list:
-    """items (a preset's headers or widths) with item inserted at the spacer of headers"""
-    at = headers.index("")
-    return [*items[:at], item, *items[at:]]
+def _with_group(items: list, item) -> list:
+    """items (a preset's headers or widths) with item inserted at the presets' spacer column"""
+    return [*items[:_PRESET_SPACER], item, *items[_PRESET_SPACER:]]
 
 
-_HEADERS_RC_FREQ_GROUPED = _with_group(_HEADERS_RC_FREQ, _HEADERS_RC_FREQ, _GROUP_HEADER)
-_HEADERS_VIDEO_FREQ_GROUPED = _with_group(_HEADERS_VIDEO_FREQ, _HEADERS_VIDEO_FREQ, _GROUP_HEADER)
-_COLUMN_WIDTHS_GROUPED = _with_group(_COLUMN_WIDTHS_PARTIAL, _HEADERS_RC_FREQ, _GROUP_WIDTH)
+_HEADERS_RC_FREQ_GROUPED = _with_group(_HEADERS_RC_FREQ, _GROUP_HEADER)
+_HEADERS_VIDEO_FREQ_GROUPED = _with_group(_HEADERS_VIDEO_FREQ, _GROUP_HEADER)
+_COLUMN_WIDTHS_GROUPED = _with_group(_COLUMN_WIDTHS_PARTIAL, _GROUP_WIDTH)
 
 
 @dataclass(frozen=True)

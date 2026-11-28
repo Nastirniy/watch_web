@@ -11,9 +11,15 @@ import pytest
 
 from app.backend.api.v1 import V1
 from app.backend.auth.certificates import serial_forms, serial_hashes, hash_data
-from app.backend.auth.scope import Node
+from sqlalchemy import select
+from sqlalchemy.dialects import mysql
+
+from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.general import Permissions as P, UserType
 from app.backend.enums.routes import CertificateRoutes
+from app.backend.filters.certificate_filter import CertificateCriteria, CertificateFilterService
+from app.backend.models.user_certificate import UserCertificate
+from app.backend.pki.profile import LABEL_MAX_LENGTH
 from tests.helpers import assign, make_admin, make_certificate_row, make_group, make_post, make_role, make_user
 
 ALL_CERTIFICATES = V1.path(CertificateRoutes.ROOT)
@@ -177,12 +183,81 @@ async def test_label_contains(client, db, headers):
     assert await _listed(client, h, label_contains="%") == {laptop}
 
 
-@pytest.mark.parametrize("value,code", [("x" * 51, "string_too_long"), ("lap\ttop", "certificate_label_invalid"),
+@pytest.mark.parametrize("value,code", [("x" * (LABEL_MAX_LENGTH + 1), "string_too_long"), ("lap\ttop", "certificate_label_invalid"),
                                         ("a\u202eb", "certificate_label_invalid"), ("   ", "certificate_label_invalid")])
 async def test_label_contains_follows_the_label_grammar(client, db, headers, value, code):
     h = headers(await make_admin(db))
     response = await client.get(ALL_CERTIFICATES, params={"label_contains": value}, headers=h)
     assert _field_error(response, "label_contains") == code
+
+
+async def test_label_contains_takes_a_whole_label(client, db, headers):
+    """label_contains is as long as a label may be (LABEL_MAX_LENGTH)"""
+    user = await make_user(db)
+    label = "L" * LABEL_MAX_LENGTH
+    row = (await make_certificate_row(db, user, label=label)).id
+    assert await _listed(client, headers(await make_admin(db)), label_contains=label) == {row}
+
+
+async def test_label_and_serial_never_reach_a_foreign_certificate(client, db, headers):
+    """Column-value filters only narrow: a limited caller naming the label or serial of a certificate outside its
+    rights gets nothing, never 403 and never that row"""
+    s = await _scene(db)
+    foreign = (await make_certificate_row(db, s["users"]["p5"], label="Shared name", serial="abc123")).id
+    own = (await make_certificate_row(db, s["users"]["p1"], label="Shared name")).id
+    h = headers(await _limited(db, s))
+    assert await _listed(client, h, serial="ABC123") == set()
+    assert await _listed(client, h, label_contains="Shared") == {own}
+    admin = headers(await make_admin(db))
+    assert await _listed(client, admin, serial="ABC123") == {foreign}
+
+
+async def test_a_group_named_only_through_scope_group_view_gives_nothing(client, db, headers):
+    """scope_group.view at the root makes a foreign brigade nameable (within: no 403), but the rows stay those of
+    certificate.view and user.view: 200 and empty"""
+    s = await _scene(db)
+    caller = await _limited(db, s)
+    await assign(db, caller, await make_role(db, [P.SCOPE_GROUP_VIEW]), ROOT)
+    h = headers(caller)
+    assert await _listed(client, h, brigade_ids=[s["E"].id]) == set()
+    assert await _listed(client, h, corps_ids=[s["D"].id]) == set()
+    assert await _listed(client, h, brigade_ids=[s["E"].id, s["B"].id]) == _c(s, "p1", "p2")
+
+
+def _sql(query) -> str:
+    return str(query.compile(dialect=mysql.dialect(), compile_kwargs={"literal_binds": True}))
+
+
+def test_the_filter_service_applies_post_ids_itself():
+    """Defense in depth: post_ids narrow the query even without the home posts the route resolves"""
+    query = CertificateFilterService.apply_filters(select(UserCertificate), CertificateCriteria(post_ids=[7, 8]))
+    assert "users.post_id IN (7, 8)" in _sql(query)
+
+
+@pytest.mark.parametrize("field", ["corps_ids", "brigade_ids"])
+def test_the_filter_service_refuses_units_without_home_posts(field):
+    """corps_ids / brigade_ids need the scope tree: the route resolves them into home_post_ids; without them the
+    service refuses rather than ignore the filter (a list wider than asked)"""
+    with pytest.raises(ValueError):
+        CertificateFilterService.apply_filters(select(UserCertificate), CertificateCriteria(**{field: [3]}))
+    query = CertificateFilterService.apply_filters(select(UserCertificate), CertificateCriteria(**{field: [3]}),
+                                                   home_post_ids=[9])
+    assert "users.post_id IN (9)" in _sql(query)
+
+
+@pytest.mark.parametrize("value,forms", [
+    (" 0A:1B ", {"0a1b", "a1b"}),
+    ("00:00", {"0000", "0"}),
+    ("0", {"0"}),
+    ("000", {"000", "0"}),
+    ("0A1B", {"0a1b", "a1b"}),
+    ("a1b", {"a1b"}),
+])
+async def test_login_serial_hashes_are_pinned(value, forms):
+    """The login matches a serial by these hashes (auth/certificates.serial_hashes): exact sets, so a change of
+    serial_forms cannot quietly change which stored rows a login finds"""
+    assert serial_forms(value) == forms
+    assert await serial_hashes(value) == {await hash_data(form) for form in forms}
 
 
 async def test_serial_matches_both_forms(client, db, headers):

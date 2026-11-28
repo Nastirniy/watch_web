@@ -28,21 +28,23 @@ from app.backend.services.audit.query import (
 router = APIRouter(prefix=AuditRoutes.BASE.value, tags=[AuditRoutes.tag()])
 
 READERS = (Permissions.AUDIT_VIEW, Permissions.AUDIT_VIEW_SCOPE)
-# The rights a scoped reader reads its rows by (visibility_of): a post where it is in effect, a group node_named with it
+# The rights a reader reads its rows by (visibility_of): the system view audit.view (held at the root, so every known
+# post and group is within), a scoped reader audit.view_scope (a post where it is in effect, a group node_named with it)
+SYSTEM_RIGHTS = (Permissions.AUDIT_VIEW,)
 SCOPED_RIGHTS = (Permissions.AUDIT_VIEW_SCOPE,)
 
 
 def narrow_scope_filters(auth: AuthContext, visibility: AuditVisibility,
                          filters: AuditFilterParams) -> AuditFilterParams:
-    """The owner rule of the scope filters (post_ids, group_ids, corps_ids, brigade_ids) for a scoped reader: a post is
-    within where audit.view_scope is in effect (the posts visibility_of reads), a group when node_named holds with
-    audit.view_scope (inside a subtree where scope_group.view is held, or on one path with a node where audit.view_scope
-    is held: a corps above the caller's brigade narrows to the rows of that brigade); the others are dropped, a field
-    with none inside answers 403 filter_outside_scope. The rows stay those of visibility_of whatever is kept. The
-    system view (audit.view) reads every row: nothing is dropped, nothing refused."""
-    if visibility.everything:
-        return filters
-    return AccessControlService.narrow_scope_filters(auth, filters, posts=SCOPED_RIGHTS, records=SCOPED_RIGHTS)
+    """The owner rule of the scope filters (post_ids, group_ids, corps_ids, brigade_ids), the same for every reader:
+    the ids within stay, the others are dropped, a field with none inside answers 403 filter_outside_scope (an unknown,
+    0 or negative id is outside for everyone). The system view (audit.view, held at the root through a system role):
+    every known post and group is within. A scoped reader: a post where audit.view_scope is in effect (the posts
+    visibility_of reads), a group when node_named holds with audit.view_scope (inside a subtree where scope_group.view
+    is held, or on one path with a node where audit.view_scope is held: a corps above the caller's brigade narrows to
+    the rows of that brigade). The rows stay those of visibility_of whatever is kept."""
+    rights = SYSTEM_RIGHTS if visibility.everything else SCOPED_RIGHTS
+    return AccessControlService.narrow_scope_filters(auth, filters, posts=rights, records=rights)
 
 
 @router.get(AuditRoutes.ROOT.value, response_model=List[AuditEntryResponse],
@@ -57,8 +59,9 @@ async def list_audit_entries(
 
     audit.view: every entry. audit.view_scope: the entries of the posts where it is in effect and of the groups
     inside the subtrees where it is held (the root ones only held at the root; system entries never), the device
-    fields null; its post_ids / group_ids / corps_ids / brigade_ids keep the ids within (narrow_scope_filters), 403
-    filter_outside_scope when a field has none inside."""
+    fields null. post_ids / group_ids / corps_ids / brigade_ids keep the ids within the caller's rights (audit.view:
+    every known post and group) and drop the others; 403 filter_outside_scope when a field has none inside (an unknown,
+    0 or negative id alone, for every reader)."""
     visibility = visibility_of(auth)
     filters = narrow_scope_filters(auth, visibility, filters)
     entries = await list_entries(session, AuditFilterService.criteria(filters), visibility, auth.tree)

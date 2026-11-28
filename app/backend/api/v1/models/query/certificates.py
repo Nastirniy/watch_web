@@ -10,7 +10,7 @@ from app.backend.api.v1.models.query.base import BaseFilterParams
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.enums.general import CertificateSource, CertificateState
 from app.backend.errors.coded import invalid
-from app.backend.pki.profile import normalize_label
+from app.backend.pki.profile import LABEL_MAX_LENGTH, normalize_label
 from app.backend.utils.validators import UtcDatetime
 
 # A serial as nginx writes it (0A1B, 0A:1B) or as it is stored (a1b): hex digits, optionally grouped by ':' or '-'
@@ -47,7 +47,7 @@ class CertificateFilterParams(BaseFilterParams):
         default=None, description="The certificates of the users whose home post is in any of these brigades now; an "
                                   "id of another kind gives nothing. " + _UNIT_RIGHTS + _OUTSIDE)
     label_contains: Optional[str] = Field(
-        default=None, max_length=50, description="Label contains text, any case (trimmed; the label grammar: no "
+        default=None, max_length=LABEL_MAX_LENGTH, description="Label contains text, any case (trimmed; the label grammar: no "
                                                  "control characters, certificate_label_invalid otherwise)")
     serial: Optional[str] = Field(
         default=None, max_length=64, pattern=SERIAL_FORM,

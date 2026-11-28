@@ -268,7 +268,8 @@ FILTERS = [
      {"login", "post", "brigade"}),
     ("brigade_ids_of_a_plain_group", lambda d: {"brigade_ids": [d["plain"].id]}, set()),
     ("corps_and_post", lambda d: {"corps_ids": [d["corps"].id], "post_ids": [d["p0"].id]}, {"post"}),
-    ("unknown_ids_of_the_system_view", lambda d: {"group_ids": [987654, 0, -1], "post_ids": [987654]}, set()),
+    ("unknown_ids_beside_known_ones", lambda d: {"group_ids": [d["brigade"].id, 987654, 0, -1],
+                                                 "post_ids": [d["p1"].id, 987654]}, {"login"}),
 ]
 
 

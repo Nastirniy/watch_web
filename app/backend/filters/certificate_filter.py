@@ -23,7 +23,8 @@ class CertificateCriteria(ListCriteria):
     source: Optional[CertificateSource] = None
     user_ids: Optional[List[int]] = None
     # The home post of the certificate's user: any of the posts, in any of the corps, in any of the brigades now. The
-    # route narrows them to the caller's rights and turns them into home_post_ids; apply_filters does not read them.
+    # route narrows them to the caller's rights and turns them into home_post_ids; apply_filters applies post_ids
+    # again and refuses corps_ids / brigade_ids without home_post_ids (it has no scope tree to resolve them).
     post_ids: Optional[List[int]] = None
     corps_ids: Optional[List[int]] = None
     brigade_ids: Optional[List[int]] = None
@@ -50,12 +51,17 @@ class CertificateFilterService(SimpleFilterEngine):
     ) -> Select:
         """query selects UserCertificate. home_post_ids: the posts whose users' certificates may be listed (None:
         every user, users without a home post included; otherwise only users whose home post is in it): the caller's
-        scope and the post_ids / corps_ids / brigade_ids filters, which the route resolves against the scope tree."""
+        scope and the post_ids / corps_ids / brigade_ids filters, which the route resolves against the scope tree.
+        post_ids narrow here too (defense in depth); corps_ids / brigade_ids without home_post_ids are a ValueError:
+        ignoring them would list more than asked."""
         params = cls.criteria(params)
+        if home_post_ids is None and (params.corps_ids or params.brigade_ids):
+            raise ValueError("corps_ids / brigade_ids need home_post_ids: the route resolves them against the tree")
 
         query = query.join(User, User.id == UserCertificate.user_id).where(User.is_deleted == False)
         if home_post_ids is not None:
             query = query.where(User.post_id.in_(sorted(home_post_ids)))
+        query = cls._apply_in_list(query, User.post_id, params.post_ids)
 
         if params.state is not None:
             query = query.where(state_clause(CertificateState(params.state)))

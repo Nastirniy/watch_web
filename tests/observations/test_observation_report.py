@@ -23,6 +23,9 @@ from app.backend.services.observation_report_service import (
     _COLUMN_WIDTHS_PARTIAL,
     _HEADERS_ALL_FIELDS,
     _HEADERS_RC_FREQ,
+    _HEADERS_VIDEO_FREQ,
+    _LAYOUTS,
+    _PRESET_SPACER,
     _build_filter_rows,
     _fmt_minutes,
 )
@@ -667,6 +670,19 @@ GROUPED = {
 }
 GROUP_COLUMN = 6
 GROUPED_SPACER_COLUMN = 7
+
+
+def test_every_report_type_has_a_layout():
+    """One sheet layout per report type, one width per header; the presets share the spacer column the grouped ones
+    insert the group at"""
+    assert set(_LAYOUTS) == set(ObservationReportType)
+    for report_type, layout in _LAYOUTS.items():
+        assert len(layout.widths) == len(layout.headers), report_type
+        assert layout.grouped == report_type.value.endswith("_grouped"), report_type
+        if layout.grouped:
+            assert layout.headers.index("") == _PRESET_SPACER + 1, report_type
+            assert layout.headers[_PRESET_SPACER] == "Група", report_type
+    assert _HEADERS_RC_FREQ.index("") == _HEADERS_VIDEO_FREQ.index("") == _PRESET_SPACER
 
 
 def test_grouped_preset_headers():
