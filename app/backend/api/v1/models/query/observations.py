@@ -32,7 +32,7 @@ class ObservationFilterParams(BaseFilterParams):
     placement: UnitPlacement = Field(default=UnitPlacement.RECORDED, description="Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter. With recorded, a unit is also within your rights when it is recorded on an observation you can read (a unit your post has left)")
 
     # --- Status ---
-    statuses: Optional[List[ObservationStatus]] = Field(default=None, description="Any of these statuses: ?statuses=active&statuses=confirmed")
+    statuses: Optional[List[ObservationStatus]] = Field(default=None, description="Any of these statuses: ?statuses=active&statuses=disappeared")
     confidence_level: Optional[ConfidenceLevel] = Field(default=None, description="Confidence level")
 
     # --- Frequency bands (all conditions must hold for the same active band) ---

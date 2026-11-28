@@ -137,15 +137,17 @@ async def test_statuses_any_of(client, db, headers, search):
     ids = await make_dictionary(db)
     post = await make_post(db)
     active = (await make_observation(db, admin, post, ids["signal_type_id"])).id
-    confirmed = (await make_observation(db, admin, post, ids["signal_type_id"])).id
-    review = (await make_observation(db, admin, post, ids["signal_type_id"])).id
-    for observation_id, status in ((confirmed, "confirmed"), (review, "under_review")):
+    disappeared = (await make_observation(db, admin, post, ids["signal_type_id"])).id
+    odd = (await make_observation(db, admin, post, ids["signal_type_id"])).id
+    for observation_id, status in ((disappeared, "disappeared"), (odd, "odd_stored")):
         row = await db.get(Observation, observation_id)
         row.status = status
         db.add(row)
     await db.commit()
-    response = await client.get(_url(search), params={"statuses": ["active", "confirmed"]}, headers=h)
-    assert _ids(response, search) == {active, confirmed}
+    response = await client.get(_url(search), params={"statuses": ["disappeared"]}, headers=h)
+    assert _ids(response, search) == {disappeared}
+    response = await client.get(_url(search), params={"statuses": ["active", "disappeared"]}, headers=h)
+    assert _ids(response, search) == {active, disappeared}, "a stored value outside the set matches no filter"
 
 
 @pytest.mark.asyncio

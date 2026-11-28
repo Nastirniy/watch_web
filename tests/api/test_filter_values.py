@@ -63,6 +63,25 @@ async def test_observation_values_outside_their_set_are_422(client, db, headers,
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["list", "search", "report"])
+@pytest.mark.parametrize("value", ["confirmed", "false_positive", "under_review"])
+async def test_removed_statuses_are_422(client, db, headers, route, value):
+    """D8 (owner, 2026-11-27): the statuses are active and disappeared only; the three scaffold values nothing ever
+    wrote are outside the set"""
+    admin = await make_admin(db)
+    if route == "report":
+        response = await client.post(V1.path(ObservationRoutes.REPORT),
+                                     json={"report_type": "all_fields", "statuses": ["active", value]},
+                                     headers=headers(admin))
+        items = [item for item in _problem_items(response) if item.get("pointer") == "#/statuses/1"]
+        assert items and items[0]["code"] == "enum", response.json()["errors"]
+        return
+    url = V1.path(SearchRoutes.OBSERVATIONS if route == "search" else ObservationRoutes.LIST_ALL)
+    response = await client.get(url, params={"statuses": ["active", value]}, headers=headers(admin))
+    assert _item_for(response, "statuses.1")["code"] == "enum"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("url, parameter", [
     (V1.path(MediaRoutes.ROOT), "media_type"),
     (V1.path(SearchRoutes.MEDIA), "media_type"),
@@ -84,8 +103,8 @@ async def test_known_statuses_and_levels_still_filter(client, db, headers, searc
     observation = await make_observation(db, admin, post, ids["signal_type_id"])
     url = V1.path(SearchRoutes.OBSERVATIONS if search else ObservationRoutes.LIST_ALL)
     for params, found in (
-        ({"statuses": "active"}, True), ({"statuses": "confirmed"}, False),
-        ({"statuses": ["confirmed", "active"]}, True), ({"confidence_level": "medium"}, True),
+        ({"statuses": "active"}, True), ({"statuses": "disappeared"}, False),
+        ({"statuses": ["disappeared", "active"]}, True), ({"confidence_level": "medium"}, True),
         ({"confidence_level": "high"}, False),
     ):
         response = await client.get(url, params=params, headers=headers(admin))
@@ -150,7 +169,7 @@ async def test_report_statuses_and_level_still_filter(client, db, headers):
     signal_name = (await db.get(SignalType, ids["signal_type_id"])).name
     url = V1.path(ObservationRoutes.REPORT)
     for body, rows in (
-        ({"statuses": ["active"]}, 1), ({"statuses": ["confirmed"]}, 0),
+        ({"statuses": ["active"]}, 1), ({"statuses": ["disappeared"]}, 0),
         ({"confidence_level": "medium"}, 1), ({"confidence_level": "low"}, 0),
     ):
         response = await client.post(url, json={"report_type": "all_fields", **body}, headers=headers(admin))

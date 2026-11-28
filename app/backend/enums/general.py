@@ -141,9 +141,6 @@ class UserType(str, Enum):
 class ObservationStatus(Enum):
     ACTIVE = "active"
     DISAPPEARED = "disappeared"
-    CONFIRMED = "confirmed"
-    FALSE_POSITIVE = "false_positive"
-    UNDER_REVIEW = "under_review"
 
 
 class ConfidenceLevel(Enum):

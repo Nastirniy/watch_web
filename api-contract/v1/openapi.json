@@ -11615,10 +11615,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Any of these statuses: ?statuses=active&statuses=confirmed",
+              "description": "Any of these statuses: ?statuses=active&statuses=disappeared",
               "title": "Statuses"
             },
-            "description": "Any of these statuses: ?statuses=active&statuses=confirmed"
+            "description": "Any of these statuses: ?statuses=active&statuses=disappeared"
           },
           {
             "name": "confidence_level",
@@ -28446,10 +28446,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Any of these statuses: ?statuses=active&statuses=confirmed",
+              "description": "Any of these statuses: ?statuses=active&statuses=disappeared",
               "title": "Statuses"
             },
-            "description": "Any of these statuses: ?statuses=active&statuses=confirmed"
+            "description": "Any of these statuses: ?statuses=active&statuses=disappeared"
           },
           {
             "name": "confidence_level",
@@ -55054,10 +55054,7 @@
         "type": "string",
         "enum": [
           "active",
-          "disappeared",
-          "confirmed",
-          "false_positive",
-          "under_review"
+          "disappeared"
         ],
         "title": "ObservationStatus"
       },

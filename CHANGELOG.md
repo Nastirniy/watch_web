@@ -5,6 +5,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Observations: two statuses
+
+### Removed
+
+- Observations: statuses `confirmed`, `false_positive`, `under_review` removed (never written: leftovers of the
+  first scaffold); `ObservationStatus` is `active` and `disappeared` only. `statuses` with a removed value answers
+  422 `validation_error` with item code `enum` on `GET /observations/list-all`, `GET /search/observations` and
+  `POST /observations/report` instead of an empty result. No schema change: the column is a plain string; a stored
+  value outside the set is still shown as stored.
+
 ## Observation report: export audit, coverage, columns, grouped presets, file writer
 
 ### Added

@@ -27,9 +27,9 @@ async def scene(db):
     bob = await make_user(db, perms=["observation.view"], post_id=post.id)
     rows = [
         (alice, first, ObservationStatus.ACTIVE, 60, 1, [("rc", "100", "200")]),
-        (alice, second, ObservationStatus.CONFIRMED, 300, 5, [("video", "5700", "5800")]),
-        (bob, first, ObservationStatus.CONFIRMED, 900, 9, [("rc", "400", "500"), ("video", "900", "1000")]),
-        (bob, second, ObservationStatus.UNDER_REVIEW, None, 12, [("rc", "100", "200")]),
+        (alice, second, ObservationStatus.DISAPPEARED, 300, 5, [("video", "5700", "5800")]),
+        (bob, first, ObservationStatus.DISAPPEARED, 900, 9, [("rc", "400", "500"), ("video", "900", "1000")]),
+        (bob, second, ObservationStatus.ACTIVE, None, 12, [("rc", "100", "200")]),
     ]
     made = []
     for user, ids, status, duration, day, bands in rows:
@@ -52,9 +52,8 @@ async def scene(db):
 def combos(s):
     day = lambda n: NOW.replace(day=n)
     return {
-        "status_and_all_tags": dict(statuses=[ObservationStatus.ACTIVE, ObservationStatus.CONFIRMED],
-                                    tag_ids=s["tags"], tag_match=TagMatch.ALL),
-        "status_and_any_tags": dict(statuses=[ObservationStatus.CONFIRMED], tag_ids=s["tags"]),
+        "status_and_all_tags": dict(statuses=[ObservationStatus.ACTIVE], tag_ids=s["tags"], tag_match=TagMatch.ALL),
+        "status_and_any_tags": dict(statuses=[ObservationStatus.DISAPPEARED], tag_ids=s["tags"]),
         "duration_and_created": dict(duration_from=100, duration_to=1000, created_at_from=day(4), created_at_to=day(10)),
         "user_and_signal_type": dict(user_ids=[s["bob"].id], signal_type_ids=[s["signal"][1]]),
         "center_range_without_kind": dict(frequency_center_from=Decimal("100"), frequency_center_to=Decimal("200")),
@@ -106,7 +105,8 @@ async def test_empty_statuses_matches_nothing(db):
 
     assert await ids(statuses=[]) == set(), "an empty list matches nothing"
     assert await ids(statuses=None) == set(s["ids"]), "None is no filter"
-    assert await ids(statuses=[ObservationStatus.CONFIRMED]) == {s["ids"][1], s["ids"][2]}
+    assert await ids(statuses=[ObservationStatus.DISAPPEARED]) == {s["ids"][1], s["ids"][2]}
+    assert await ids(statuses=[ObservationStatus.ACTIVE, ObservationStatus.DISAPPEARED]) == set(s["ids"])
 
 
 def test_shown_band_subquery_without_include_deleted_has_only_the_band_rule():

@@ -141,7 +141,7 @@ an observation's `comment`, and a guide's `title` and `description`.
   `extra_forbidden`, `parameter` = its name), so a misspelt filter never widens the result unnoticed. Statuses,
   confidence levels and media types accept only the values of their enum in the OpenAPI document (item code `enum`).
 - Send a parameter that takes one value once: a repeated one keeps its last value. Lists (`statuses`, `tag_ids`)
-  are repeated: `?statuses=active&statuses=confirmed`.
+  are repeated: `?statuses=active&statuses=disappeared`.
 - Filters by the ids of related records take several values and are plurals (`post_ids`, `observation_ids`, ...;
   `statuses` on the observation lists, `events` / `categories` on the audit log); the singles they replaced
   (`post_id`, `observation_id`, `status`, `disappeared_by`, `event`, ...) answer 422 `extra_forbidden` like any
