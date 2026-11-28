@@ -15,8 +15,9 @@ import httpx
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 from sqlmodel import SQLModel
 
 import app.backend.models  # noqa: F401  registers every table on the metadata
@@ -50,13 +51,45 @@ def _chosen_types_are_per_test(request):
     factories.FIT_TYPES["allowed"] = False
 
 
+SEPARATE_CONNECTIONS_DB = "test.db"
+
+
+def _file_engine(path: Path, immediate: bool = False):
+    """A file database where every session has a connection of its own (NullPool), for tests whose requests run at
+    once (pytest.mark.separate_connections). The in-memory engine shares ONE connection between every session, so
+    one request's commit or rollback ends the transaction of another in flight: its flushed rows vanish.
+
+    WAL: a reader (the test's own db session, which may keep a read transaction open) never blocks a writer. The
+    request sessions (immediate=True, the client fixture) begin every transaction with BEGIN IMMEDIATE and a busy
+    connection waits (timeout): two requests write in turn, as rows locked FOR UPDATE make them on MariaDB, and
+    SQLite never refuses a lock upgrade of a request with "database is locked"."""
+    engine = create_async_engine(f"sqlite+aiosqlite:///{path.as_posix()}", poolclass=NullPool,
+                                 connect_args={"check_same_thread": False, "timeout": 30})
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _connect(dbapi_connection, _record):
+        dbapi_connection.isolation_level = None      # the driver begins nothing itself: "begin" below does
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+    @event.listens_for(engine.sync_engine, "begin")
+    def _begin(connection):
+        connection.exec_driver_sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
+
+    return engine
+
+
 @pytest_asyncio.fixture
-async def engine():
-    engine = create_async_engine(
-        "sqlite+aiosqlite://",
-        poolclass=StaticPool,
-        connect_args={"check_same_thread": False},
-    )
+async def engine(request, tmp_path):
+    if request.node.get_closest_marker("separate_connections") is not None:
+        engine = _file_engine(tmp_path / SEPARATE_CONNECTIONS_DB)
+    else:
+        engine = create_async_engine(
+            "sqlite+aiosqlite://",
+            poolclass=StaticPool,
+            connect_args={"check_same_thread": False},
+        )
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
     yield engine
@@ -101,9 +134,17 @@ async def db(session_maker):
 
 
 @pytest_asyncio.fixture
-async def client(session_maker, db, request):
+async def client(session_maker, db, request, tmp_path, issued_sessions):
+    request_engine = None
+    request_sessions = session_maker
+    if request.node.get_closest_marker("separate_connections") is not None:
+        # the requests write through an engine of their own on the same file (BEGIN IMMEDIATE, see _file_engine)
+        request_engine = _file_engine(tmp_path / SEPARATE_CONNECTIONS_DB, immediate=True)
+        request_sessions = async_sessionmaker(request_engine, class_=_TestSession, expire_on_commit=False,
+                                              info={"issued_sessions": issued_sessions})
+
     async def _override_get_session():
-        async with session_maker() as session:
+        async with request_sessions() as session:
             yield session
 
     fastapi_app.dependency_overrides[get_session] = _override_get_session
@@ -113,6 +154,8 @@ async def client(session_maker, db, request):
     async with (AsyncClient(**settings_of_client) if raw else FormClient(session_maker, **settings_of_client)) as async_client:
         yield async_client
     fastapi_app.dependency_overrides.clear()
+    if request_engine is not None:
+        await request_engine.dispose()
 
 
 @pytest.fixture(scope="session", autouse=True)

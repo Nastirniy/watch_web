@@ -1148,11 +1148,14 @@ async def test_the_file_is_checked_and_hashed_before_the_guide_is_locked(client,
     assert body["sha256"] == hashlib.sha256(PDF).hexdigest()
 
 
+@pytest.mark.separate_connections
 async def test_two_uploads_to_one_guide_at_once_both_land(client, db, headers, storage):
     """Both requests run at once on the event loop; each locks the guide row first (lock_first), then inserts its
-    row and writes its own folder. SQLite has no row locks (FOR UPDATE is left out) and the test engine has one
-    connection, so this proves only that two uploads in flight share nothing: distinct rows, folders and stored
-    names, both files whole and listed. The lock order itself is checked against MariaDB in the live run."""
+    row and writes its own folder. Each request has a connection and a transaction of its own
+    (separate_connections: with the shared in-memory connection one request's rollback removed the other's
+    flushed row, about one run in four); SQLite has no row locks (FOR UPDATE is left out), BEGIN IMMEDIATE makes the
+    writers take turns. It proves two uploads in flight share nothing: distinct rows, folders and stored names, both
+    files whole and listed. The lock order itself is checked against MariaDB in the live run."""
     admin = await make_admin(db)
     guide = await _create(client, headers, admin)
     other = PDF + b"\n% a second file\n"
@@ -1161,6 +1164,7 @@ async def test_two_uploads_to_one_guide_at_once_both_land(client, db, headers, s
         _upload(client, headers, admin, guide["id"], name="two.pdf", data=other),
     )
     assert (first.status_code, second.status_code) == (201, 201), (first.text, second.text)
+    await db.commit()       # its own connection: end the read transaction (an older snapshot) to see the commits
     rows = (await db.exec(select(UserGuideFile).order_by(UserGuideFile.id))).all()
     assert sorted(row.file_name for row in rows) == ["one.pdf", "two.pdf"]
     assert len({row.file_path for row in rows}) == 2
