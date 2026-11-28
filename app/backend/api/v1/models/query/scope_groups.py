@@ -19,7 +19,7 @@ class ScopeGroupFilterParams(BaseFilterParams):
     sort_by: Optional[ScopeGroupSortField] = Field(default=None, description="Field to sort by")
 
     id: Optional[int] = Field(default=None, description="Exact group ID")
-    parent_ids: Optional[List[int]] = Field(default=None, description="Direct children of any of these groups; an unknown id gives nothing")
+    parent_ids: Optional[List[int]] = Field(default=None, description="Direct children of any of these groups. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope")
     kind: Optional[ScopeGroupKind] = Field(default=None, description="Only groups of this kind")
     name_contains: Optional[str] = Field(default=None, max_length=255, description="Name contains text")
     description_contains: Optional[str] = Field(default=None, max_length=100, description="Description contains text")

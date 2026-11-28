@@ -99,7 +99,7 @@ async def test_a_written_row_reads_back(client, db, headers):
     h = headers(admin)
     created = await client.post(V1.path(TagRoutes.CREATE), json={"name": "Blue"}, headers=h)
     assert created.status_code == 200, created.text
-    (entry,) = (await client.get(ENTRIES, params={"event": "tag.create"}, headers=h)).json()
+    (entry,) = (await client.get(ENTRIES, params={"events": "tag.create"}, headers=h)).json()
     assert entry["params"] == {"tag_name": created.json()["name"]}
     assert entry["actor"] == {"id": admin.id, "username": admin.username}
     assert entry["resource_id"] == created.json()["id"]
@@ -169,7 +169,7 @@ async def _legacy_rows(db) -> dict:
 async def test_the_event_filter_matches_the_stored_event(client, db, headers):
     h = headers(await make_admin(db))
     rows = await _legacy_rows(db)
-    response = await client.get(ENTRIES, params={"event": "user.login"}, headers=h)
+    response = await client.get(ENTRIES, params={"events": "user.login"}, headers=h)
     entries = {e["id"]: e for e in response.json()}
     assert set(entries) == {rows["backfilled"].id, rows["current"].id}
     assert entries[rows["backfilled"].id]["event"] == "legacy.unknown"
@@ -180,7 +180,7 @@ async def test_the_event_filter_matches_the_stored_event(client, db, headers):
 async def test_the_legacy_filter_finds_null_mapped_and_gone_rows(client, db, headers):
     h = headers(await make_admin(db))
     rows = await _legacy_rows(db)
-    response = await client.get(ENTRIES, params={"event": "legacy.unknown"}, headers=h)
+    response = await client.get(ENTRIES, params={"events": "legacy.unknown"}, headers=h)
     entries = {e["id"]: e for e in response.json()}
     assert set(entries) == {rows["null"].id, rows["mapped"].id, rows["gone"].id}
     assert entries[rows["null"].id]["params"] == {"action": "frobnicate", "resource_type": "widget"}
@@ -238,11 +238,11 @@ async def _dataset(db):
 
 
 FILTERS = [
-    ("event", lambda d: {"event": ["user.login"]}, {"login"}),
-    ("event_several", lambda d: {"event": ["post.update", "tag.create"]}, {"post", "tag"}),
-    ("event_legacy", lambda d: {"event": ["legacy.unknown"]}, {"old"}),
-    ("category", lambda d: {"category": ["structure"]}, {"post", "brigade", "plain"}),
-    ("category_several", lambda d: {"category": ["authentication", "dictionaries"]}, {"login", "refused", "tag"}),
+    ("events", lambda d: {"events": ["user.login"]}, {"login"}),
+    ("events_several", lambda d: {"events": ["post.update", "tag.create"]}, {"post", "tag"}),
+    ("events_legacy", lambda d: {"events": ["legacy.unknown"]}, {"old"}),
+    ("categories", lambda d: {"categories": ["structure"]}, {"post", "brigade", "plain"}),
+    ("categories_several", lambda d: {"categories": ["authentication", "dictionaries"]}, {"login", "refused", "tag"}),
     ("user_ids", lambda d: {"user_ids": [d["actor"].id]}, {"login"}),
     ("user_ids_several", lambda d: {"user_ids": [d["actor"].id, d["other"].id, 987654]}, {"login", "p3"}),
     ("resource_types", lambda d: {"resource_types": ["scope_group"]}, {"brigade", "plain"}),
@@ -283,12 +283,13 @@ async def test_each_filter_narrows_the_list(client, db, headers, params, expecte
     assert found == sorted(found, reverse=True)
 
 
-@pytest.mark.parametrize("name", ["user_id", "resource_type", "resource_id", "post_id", "group_id", "corps_id",
-                                  "brigade_id"])
-async def test_a_single_is_not_a_filter(client, db, headers, name):
+@pytest.mark.parametrize("name, value", [("user_id", 1), ("resource_type", "tag"), ("resource_id", 1), ("post_id", 1),
+                                         ("group_id", 1), ("corps_id", 1), ("brigade_id", 1),
+                                         ("event", "user.login"), ("category", "structure")])
+async def test_a_single_is_not_a_filter(client, db, headers, name, value):
     """The singles were replaced by the plurals: like any parameter the list does not know, 422 extra_forbidden"""
     h = headers(await make_admin(db))
-    response = await client.get(ENTRIES, params={name: 1}, headers=h)
+    response = await client.get(ENTRIES, params={name: value}, headers=h)
     assert response.status_code == 422, response.text
     (error,) = response.json()["errors"]
     assert error["parameter"] == name and error["code"] == "extra_forbidden"
@@ -311,9 +312,9 @@ async def test_before_id_with_another_filter(client, db, headers):
     h = headers(await make_admin(db))
     tags = [await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"t{n}"}) for n in range(3)]
     await add_row(db, AuditEvent.USER_UPDATE, {"username": "u"})
-    first = await _ids(client, h, page_size=2, event="tag.create")
+    first = await _ids(client, h, page_size=2, events="tag.create")
     assert first == [tags[2].id, tags[1].id]
-    assert await _ids(client, h, page_size=2, event="tag.create", before_id=first[-1]) == [tags[0].id]
+    assert await _ids(client, h, page_size=2, events="tag.create", before_id=first[-1]) == [tags[0].id]
 
 
 @pytest.mark.parametrize("params", [{"page": 2}, {"sort_order": "ascending"}], ids=["page_2", "ascending"])
@@ -335,7 +336,7 @@ async def test_page_size_is_at_most_200(client, db, headers):
 
 async def test_an_unknown_event_code_is_refused(client, db, headers):
     h = headers(await make_admin(db))
-    response = await client.get(ENTRIES, params={"event": "no.such_event"}, headers=h)
+    response = await client.get(ENTRIES, params={"events": "no.such_event"}, headers=h)
     assert response.status_code == 422
 
 

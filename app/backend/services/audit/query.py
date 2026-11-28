@@ -84,16 +84,16 @@ def visible_clause(visibility: AuditVisibility) -> ColumnElement:
 class AuditCriteria(ListCriteria):
     """What the audit log is filtered by; each API version converts its query model into it (the same names).
 
-    event / category: any of these stored values (legacy.unknown also matches rows without an event or with a code
+    events / categories: any of these stored values (legacy.unknown also matches rows without an event or with a code
     the catalog does not have). user_ids, resource_types, resource_ids: any of these values. post_ids: rows at any of
     these posts. group_ids, corps_ids, brigade_ids: rows at any of the nodes or below them in the scope tree as it is
     now (in corps_ids / brigade_ids a group of another kind matches nothing). Several fields given: all must hold.
-    The route narrows the scope fields of a scoped reader first (narrow_scope_filters). session_id needs the device
+    The route narrows the scope fields of every reader first (narrow_scope_filters). session_id needs the device
     fields (without them it matches nothing). before_id: rows with a smaller id (the keyset of the default order, id
     descending)."""
     sort_order: SortOrder = SortOrder.DESCENDING
-    event: Optional[List[str]] = None
-    category: Optional[List[AuditCategory]] = None
+    events: Optional[List[str]] = None
+    categories: Optional[List[AuditCategory]] = None
     user_ids: Optional[List[int]] = None
     resource_types: Optional[List[str]] = None
     resource_ids: Optional[List[int]] = None
@@ -134,13 +134,13 @@ class AuditFilterService(SimpleFilterEngine):
     def apply_filters(cls, query, params: AuditCriteria, visibility: AuditVisibility, tree: ScopeTree):
         params = cls.criteria(params)
         query = query.where(visible_clause(visibility))
-        if params.event:
-            codes = [stored_value(code) for code in params.event]
+        if params.events:
+            codes = [stored_value(code) for code in params.events]
             matches = AuditLog.event.in_(codes)
             if AuditEvent.LEGACY_UNKNOWN.code in codes:
                 matches = or_(matches, AuditLog.event.is_(None), AuditLog.event.not_in(CATALOG_CODES))
             query = query.where(matches)
-        query = cls._apply_in_list(query, AuditLog.category, params.category)
+        query = cls._apply_in_list(query, AuditLog.category, params.categories)
         query = cls._apply_in_list(query, AuditLog.user_id, params.user_ids)
         query = cls._apply_in_list(query, AuditLog.resource_type, params.resource_types)
         query = cls._apply_in_list(query, AuditLog.resource_id, params.resource_ids)

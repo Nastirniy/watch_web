@@ -27,6 +27,7 @@ from app.backend.filters.observation_frequency_filter import ObservationFrequenc
 from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
 from app.backend.filters.simple_engine import as_criteria
 
+
 @dataclass(frozen=True, kw_only=True)
 class ObservationReportCriteria(ObservationMatch):
     """What the report filters by; each API version converts its request body into it"""

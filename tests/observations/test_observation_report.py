@@ -231,7 +231,7 @@ async def test_empty_statuses_is_422(client, db, headers):
 
 
 @pytest.mark.parametrize("field", ["observation_ids", "user_ids", "post_ids", "corps_ids", "brigade_ids",
-                                   "signal_type_ids", "tag_ids"])
+                                   "signal_type_ids", "tag_ids", "disappeared_by_ids"])
 async def test_every_empty_list_filter_is_422(client, db, headers, field):
     """Every list filter of the report refuses [] as statuses does: never a silent no-filter"""
     admin = await make_admin(db)
@@ -239,6 +239,15 @@ async def test_every_empty_list_filter_is_422(client, db, headers, field):
     item = _error_item(response)
     assert item["code"] == "too_short" and item["pointer"] == f"#/{field}", item
     assert item["min_length"] == 1, item
+
+
+async def test_the_single_disappeared_by_is_not_a_filter(client, db, headers):
+    """Replaced by disappeared_by_ids: like any field the body does not know, 422 extra_forbidden"""
+    admin = await make_admin(db)
+    response = await client.post(REPORT, json={"report_type": "all_fields", "disappeared_by": admin.id},
+                                 headers=headers(admin))
+    item = _error_item(response)
+    assert item["code"] == "extra_forbidden" and item["pointer"] == "#/disappeared_by", item
 
 
 async def test_last_n_days_narrows(client, db, headers):
@@ -269,16 +278,18 @@ async def test_comment_contains_narrows(client, db, headers):
 async def test_disappeared_filters_narrow(client, db, headers):
     admin, (gone, other, stays) = await _observations(
         db, [("rc", "100", "110")], [("rc", "200", "210")], [("rc", "300", "310")])
-    marker = await make_user(db)
+    marker, second = await make_user(db), await make_user(db)
     await _set(db, gone, disappeared_at=datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc), disappeared_by=marker.id)
-    await _set(db, other, disappeared_at=datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc), disappeared_by=admin.id)
+    await _set(db, other, disappeared_at=datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc), disappeared_by=second.id)
 
     async def mins(**filters):
         return _mins(await client.post(REPORT, json={"report_type": "all_fields", **filters}, headers=headers(admin)))
 
     assert await mins(is_disappeared=True) == [100.0, 200.0]
     assert await mins(is_disappeared=False) == [300.0]
-    assert await mins(disappeared_by=marker.id) == [100.0]
+    assert await mins(disappeared_by_ids=[marker.id]) == [100.0]
+    assert await mins(disappeared_by_ids=[marker.id, second.id]) == [100.0, 200.0]
+    assert await mins(disappeared_by_ids=[admin.id]) == []
     assert await mins(disappeared_at_from="2026-11-15T00:00:00Z") == [200.0]
     assert await mins(disappeared_at_to="2026-11-15T00:00:00Z") == [100.0]
 
@@ -299,7 +310,7 @@ async def test_updated_at_range_narrows(client, db, headers):
 def test_filter_rows_new_labels():
     rows = dict(_build_filter_rows(ObservationReportCriteria(
         report_type=ObservationReportType.ALL_FIELDS, frequency_kind=FrequencyKind.VIDEO, band_rows=BandRows.ALL,
-        is_disappeared=True, disappeared_by=12, comment_contains="alpha", last_n_days=7,
+        is_disappeared=True, disappeared_by_ids=[12, 13], comment_contains="alpha", last_n_days=7,
         updated_at_from=datetime(2026, 11, 1, 10, 0, tzinfo=timezone.utc),
         updated_at_to=datetime(2026, 11, 2, 10, 0, tzinfo=timezone.utc),
         disappeared_at_from=datetime(2026, 11, 3, 10, 0, tzinfo=timezone.utc),
@@ -308,7 +319,7 @@ def test_filter_rows_new_labels():
     assert rows["Тип частоти:"] == "Відео"
     assert rows["Смуги:"] == "усі смуги спостереження"
     assert rows["Зникнення:"] == "зникли"
-    assert rows["Зникнення зафіксував:"] == "#12"
+    assert rows["Зникнення зафіксував:"] == "#12, #13"
     assert rows["Коментар містить:"] == "alpha"
     assert rows["За останні днів:"] == "7"
     assert rows["Змінено від:"] == "01.11.2026 12:00:00"
@@ -515,12 +526,12 @@ async def test_presets_load_only_what_they_print(db):
 def test_filter_rows_use_the_given_names():
     rows = dict(_build_filter_rows(
         ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS, post_ids=[3, 4], user_ids=[5, 6],
-                                  signal_type_ids=[7, 8], disappeared_by=5),
+                                  signal_type_ids=[7, 8], disappeared_by_ids=[5, 9]),
         names={"posts": {3: "Alpha"}, "users": {5: "User 5"}, "signal_types": {8: "Beta"}}))
     assert rows["Пости:"] == "Alpha (#3), #4"
     assert rows["Користувачі:"] == "User 5 (#5), #6"
     assert rows["Типи сигналів:"] == "#7, Beta (#8)"
-    assert rows["Зникнення зафіксував:"] == "User 5 (#5)"
+    assert rows["Зникнення зафіксував:"] == "User 5 (#5), #9"
 
 
 async def test_two_bands_of_one_kind_are_two_rows(client, db, headers):
@@ -556,7 +567,7 @@ async def test_filter_rows_name_posts_users_signal_types(client, db, headers):
     await _set(db, observation, disappeared_at=datetime.now(timezone.utc), disappeared_by=marker.id)
     response = await client.post(REPORT, json={
         "report_type": "all_fields", "post_ids": [post.id], "user_ids": [author.id],
-        "signal_type_ids": [signal_type.id], "disappeared_by": marker.id}, headers=headers(admin))
+        "signal_type_ids": [signal_type.id], "disappeared_by_ids": [marker.id]}, headers=headers(admin))
     block = _filter_rows_of(response)
     assert block["Пости:"] == f"Alpha post (#{post.id})"
     assert block["Користувачі:"] == f"{author.username_alias} (#{author.id})"
@@ -591,7 +602,7 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
     await make_observation(db, author, mine, ids["signal_type_id"])
 
     response = await client.post(REPORT, json={
-        "report_type": "all_fields", "user_ids": [foreign.id, reader.id], "disappeared_by": foreign.id,
+        "report_type": "all_fields", "user_ids": [foreign.id, reader.id], "disappeared_by_ids": [foreign.id],
         "signal_type_ids": [other_type]}, headers=headers(reader))
     block = _filter_rows_of(response)
     assert block["Користувачі:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
@@ -609,7 +620,7 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
 
     viewer = await _reader(db, Node.post(mine.id), (Permissions.USER_VIEW, Node.post(other.id)),
                            user_type=UserType.ADMINISTRATOR)
-    covered = await client.post(REPORT, json={"report_type": "all_fields", "disappeared_by": foreign.id},
+    covered = await client.post(REPORT, json={"report_type": "all_fields", "disappeared_by_ids": [foreign.id]},
                                 headers=headers(viewer))
     assert _filter_rows_of(covered)["Зникнення зафіксував:"] == f"{foreign.username_alias} (#{foreign.id})"
 

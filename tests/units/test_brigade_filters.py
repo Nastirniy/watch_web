@@ -96,3 +96,12 @@ async def test_scope_group_view_over_the_corps_keeps_it(client, db, headers):
     h = headers(caller)
     assert await _listed(client, h, corps_ids=[s["C2"].id, s["C1"].id]) == _ids(s, "B3")
     _refused(await client.get(BRIGADES, params={"corps_ids": [s["C1"].id]}, headers=h))
+
+
+async def test_include_deleted_is_checked_before_the_corps_ids(client, db, headers):
+    """As on the other lists: without scope_group.archive, include_deleted answers first, whatever corps_ids holds"""
+    s = await _scene(db)
+    response = await client.get(BRIGADES, params={"include_deleted": "true", "corps_ids": [UNKNOWN]},
+                                headers=headers(await _limited(db, s)))
+    assert response.status_code == 403, response.text
+    assert response.json()["code"] == "permission_required_for_action", response.json()

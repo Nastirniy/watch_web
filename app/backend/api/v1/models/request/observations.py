@@ -291,7 +291,10 @@ class ObservationReportParams(BaseModel):
 
     # --- Disappeared ---
     is_disappeared: Optional[bool] = Field(default=None, description="True: disappeared, False: not disappeared")
-    disappeared_by: Optional[int] = Field(default=None, description="User ID who marked the observation disappeared")
+    disappeared_by_ids: Optional[List[int]] = Field(
+        default=None, min_length=1,
+        description="Include only observations marked disappeared by any of these user IDs; an empty list answers 422 "
+                    "too_short")
     disappeared_at_from: Optional[UtcDatetime] = Field(
         default=None, description="Include observations that disappeared at or after this value (ISO datetime, UTC)")
     disappeared_at_to: Optional[UtcDatetime] = Field(

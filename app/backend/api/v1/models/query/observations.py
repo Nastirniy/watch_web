@@ -63,7 +63,8 @@ class ObservationFilterParams(BaseFilterParams):
     disappeared_at_to: Optional[UtcDatetime] = Field(
         default=None, description="Disappeared at or before (ISO datetime); observations that have not disappeared are left out")
     is_disappeared: Optional[bool] = Field(default=None, description="True=disappeared, False=not disappeared")
-    disappeared_by: Optional[int] = Field(default=None, description="User ID who marked disappeared")
+    disappeared_by_ids: Optional[List[int]] = Field(
+        default=None, description="Marked disappeared by any of these users: ?disappeared_by_ids=1&disappeared_by_ids=2")
 
     # --- Duration ---
     duration_from: Optional[int] = Field(default=None, ge=0, description="Duration min (seconds)")

@@ -90,8 +90,8 @@ async def list_brigades(
     where scope_group.archive is in effect. corps_ids follows the filter scope rule with scope_group.view, the records
     the list reads (node_named: a corps inside a subtree where it is held, or on one path with a node where it is
     held); the others are dropped, 403 filter_outside_scope when none is inside."""
-    filters = AccessControlService.narrow_scope_filters(auth, filters, records=[Permissions.SCOPE_GROUP_VIEW])
     archived = AccessControlService.archived_group_scope(auth, filters, Permissions.SCOPE_GROUP_ARCHIVE)
+    filters = AccessControlService.narrow_scope_filters(auth, filters, records=[Permissions.SCOPE_GROUP_VIEW])
     query = UnitFilterService.apply_filters(
         select(ScopeGroup), filters, BRIGADE, auth.groups_with(Permissions.SCOPE_GROUP_VIEW), archived_ids=archived,
     )

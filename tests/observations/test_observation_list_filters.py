@@ -1,6 +1,6 @@
 """The plural filters of the observation list and the search (user_ids, post_ids, signal_type_ids, corps_ids,
-brigade_ids, statuses; the singles are not filters: an unknown parameter answers 422 extra_forbidden), and the
-updated_at / disappeared_at ranges."""
+brigade_ids, statuses, disappeared_by_ids; the singles are not filters: an unknown parameter answers 422
+extra_forbidden), and the updated_at / disappeared_at ranges."""
 from datetime import datetime, timezone
 
 import pytest
@@ -105,6 +105,32 @@ async def test_user_ids_and_signal_type_ids_any_of(client, db, headers, search):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
+async def test_disappeared_by_ids_any_of(client, db, headers, search):
+    """A column value like user_ids: only narrows, never 403 (a user the caller cannot view matches as well)"""
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    post, elsewhere = await make_post(db), await make_post(db)
+    first, second, third = [await make_user(db, post_id=elsewhere.id) for _ in range(3)]
+    made = {}
+    for marker in (first, second, third):
+        observation = await make_observation(db, admin, post, ids["signal_type_id"])
+        await _set_times(db, observation.id, disappeared_at=datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc),
+                         disappeared_by=marker.id)
+        made[marker.id] = observation.id
+    await make_observation(db, admin, post, ids["signal_type_id"])   # never disappeared
+    response = await client.get(_url(search), params={"disappeared_by_ids": [first.id, second.id]},
+                                headers=headers(admin))
+    assert _ids(response, search) == {made[first.id], made[second.id]}
+    reader = await make_user(db, perms=["observation.view"], post_id=post.id)
+    response = await client.get(_url(search), params={"disappeared_by_ids": [third.id, 10 ** 9]},
+                                headers=headers(reader))
+    assert _ids(response, search) == {made[third.id]}
+    response = await client.get(_url(search), params={"disappeared_by_ids": [10 ** 9]}, headers=headers(reader))
+    assert _ids(response, search) == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
 async def test_statuses_any_of(client, db, headers, search):
     admin = await make_admin(db)
     h = headers(admin)
@@ -126,7 +152,7 @@ async def test_statuses_any_of(client, db, headers, search):
 @pytest.mark.parametrize("search", [False, True])
 @pytest.mark.parametrize("name, value", [
     ("user_id", 1), ("post_id", 1), ("signal_type_id", 1), ("corps_id", 1), ("brigade_id", 1),
-    ("status", "active"), ("status_in", "active"),
+    ("status", "active"), ("status_in", "active"), ("disappeared_by", 1),
 ])
 async def test_a_single_is_not_a_filter(client, db, headers, search, name, value):
     """The singles were removed for the plurals: like any parameter the list does not know, 422 extra_forbidden"""

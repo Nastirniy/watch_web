@@ -15,7 +15,7 @@ from app.backend.api.v1 import V1
 from app.backend.api.v1 import observations as observations_routes
 from app.backend.auth.scope import Node
 from app.backend.config import settings
-from app.backend.enums.general import ObservationReportType, Permissions
+from app.backend.enums.general import ObservationReportType, Permissions, UserType
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
 from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
@@ -128,6 +128,28 @@ async def test_report_names_a_filter_unit_only_where_export_create_is_held_too(c
                                 headers=headers(split))
     assert refused.status_code == 403 and refused.json()["code"] == "filter_outside_scope", refused.text
     assert await unit_row(whole) == f"Corps A (#{corps_a.id})"
+
+
+async def test_report_names_a_filter_unit_by_the_rule_that_kept_it(client, db, headers):
+    """The filter rows name a unit kept by the narrowing (node_named with each right of the report, or recorded in
+    the caller's history), as the coverage line names the units of the caller's posts: rights at a post inside the
+    brigade name the brigade and its corps; a foreign unit is dropped and never named"""
+    corps = await make_group(db, name="Corps K", kind="corps")
+    brigade_a = await make_group(db, name="Brigade A", parent_id=corps.id, kind="brigade")
+    foreign = await make_group(db, name="Brigade Foreign", parent_id=corps.id, kind="brigade")
+    post_a = await make_post(db, group_id=brigade_a.id)
+    await make_post(db, group_id=foreign.id)
+    analyst = await make_user(db, user_type=UserType.ANALYST)
+    await assign(db, analyst, await make_role(db, [Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE]),
+                 Node.post(post_a.id))
+    response = await client.post(REPORT, json={"report_type": "rc_freq_part", "brigade_ids": [brigade_a.id, foreign.id],
+                                               "corps_ids": [corps.id]}, headers=headers(analyst))
+    top, _ = _rows(response, "Дата спостереження")
+    block = {row[0]: row[1] for row in top if row[0]}
+    assert block["Бригади:"] == f"Brigade A (#{brigade_a.id})"
+    assert block["Корпуси:"] == f"Corps K (#{corps.id})"
+    assert "Brigade A" in block["Охоплення:"]
+    assert not any("Brigade Foreign" in str(value) or f"#{foreign.id}" in str(value) for row in top for value in row)
 
 
 def _band(i, archived=False):

@@ -32,11 +32,13 @@ class AccessControlService:
     - check_covers: where a post is created or moved to (403 permission_required_for_action)
     - node_visible: a node of the scope tree the caller can see (the root, a group, a post), the one rule;
       node_named: a group a list of records may name (node_visible, or on one path with the records' view permission)
-    - narrow_scope_filters (narrow_post_ids, narrow_group_ids): the scope filters of a data, post or user list
-      (post_ids, group_ids, corps_ids, brigade_ids) keep the ids within the caller's rights and drop the others silently;
-      403 filter_outside_scope only when a field has none inside (owner rule 2026-11-28). With placement recorded a
-      unit is also within when the caller's history records it (recorded_units, read by the route:
-      api/shared/helpers/scope_filter_helper.py, the only part of the rule that reads the database)
+    - narrow_scope_filters (narrow_post_ids, narrow_group_ids): the scope filters of a list (post_ids, group_ids,
+      corps_ids, brigade_ids; parent_ids of the scope group list) keep the ids within the caller's rights and drop the
+      others silently; 403 filter_outside_scope only when a field has none inside (owner rule 2026-11-28). The lists
+      using it: the data lists (observations, the report, media), posts, users, certificates, brigades, scope groups
+      and the audit log. With placement recorded a unit is also within when the caller's history records it
+      (recorded_units, read by the route: api/shared/helpers/scope_filter_helper.py, the only part of the rule that
+      reads the database)
     - check_user_view: one user record (the caller, or user.view covering the user's home post)
     - check_user_permission: what belongs to a user beyond the record (certificates): the permission covering the
       user's home post, for the user themselves too

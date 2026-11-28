@@ -223,8 +223,9 @@ async def test_tree_limited_to_scope(client, db, headers):
     for group_id in (west.id, 999999):
         r = await client.get(_group(group_id), headers=h)
         assert r.status_code == 404 and r.json()["code"] == "scope_group_not_found", r.text
+    # parent_ids follows the filter scope rule: a group wholly outside answers 403 filter_outside_scope
     r = await client.get(ROOT, params={"parent_ids": [west.id]}, headers=h)
-    assert r.status_code == 200 and r.json() == []
+    assert r.status_code == 403 and r.json()["code"] == "filter_outside_scope", r.text
 
 
 async def test_group_writes_need_scope_group_view_at_the_group(client, db, headers):

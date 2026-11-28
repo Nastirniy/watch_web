@@ -45,7 +45,7 @@ class ObservationMatch:
     disappeared_at_from: Optional[datetime] = None
     disappeared_at_to: Optional[datetime] = None
     is_disappeared: Optional[bool] = None
-    disappeared_by: Optional[int] = None
+    disappeared_by_ids: Optional[List[int]] = None
     duration_from: Optional[int] = None
     duration_to: Optional[int] = None
     comment_contains: Optional[str] = None
@@ -128,8 +128,8 @@ class ObservationFilterService(SimpleFilterEngine):
             conditions.append(Observation.disappeared_at.isnot(None))
         elif params.is_disappeared is False:
             conditions.append(Observation.disappeared_at.is_(None))
-        if params.disappeared_by is not None:
-            conditions.append(Observation.disappeared_by == params.disappeared_by)
+        if params.disappeared_by_ids:
+            conditions.append(Observation.disappeared_by.in_(params.disappeared_by_ids))
 
         conditions += cls._range_conditions(Observation.duration_seconds, params.duration_from, params.duration_to)
         if params.comment_contains:

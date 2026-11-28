@@ -31,12 +31,13 @@ class AuditFilterParams(BaseFilterParams):
     sort_by: Optional[AuditSortField] = Field(default=None, description="Field to sort by (id)")
     sort_order: SortOrder = Field(default=SortOrder.DESCENDING, description="Sort order; newest first by default")
 
-    event: Optional[List[AuditEventCode]] = Field(
-        default=None, description="Any of these events: ?event=user.login&event=session.logout. Matches the stored "
+    events: Optional[List[AuditEventCode]] = Field(
+        default=None, description="Any of these events: ?events=user.login&events=session.logout. Matches the stored "
                                   "event; a row served as legacy.unknown carries it in params.stored_event. "
                                   "legacy.unknown also matches rows without an event or with a code the catalog "
                                   "no longer has")
-    category: Optional[List[AuditCategory]] = Field(default=None, description="Any of these categories")
+    categories: Optional[List[AuditCategory]] = Field(default=None, description="Any of these categories: "
+                                                                            "?categories=structure&categories=exports")
     user_ids: Optional[List[int]] = Field(default=None, description="Any of these users acted: ?user_ids=1&user_ids=2 "
                                                                     "(only narrows: an id gives nothing outside the "
                                                                     "rows you may read)")

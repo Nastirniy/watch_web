@@ -22,11 +22,11 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - The filter block states its coverage first: "Охоплення:" (every post of the system, or the number of posts in the
   caller's rights, archived posts left out also under `include_deleted`, with their lowest units), then
   "Додаткові фільтри:" when no other filter is given; the line "Фільтри: Всі записи" is gone.
-- The body takes every filter of the observation list: besides the plurals it had, `frequency_kind`,
-  `is_disappeared`, `disappeared_by`, `comment_contains` (at most 100 characters, the free-text rule), `last_n_days`
-  (1 to 365; with `observed_at_from` / `observed_at_to` 422 `date_filters_conflict` on `#/last_n_days`, as in the
-  list), `updated_at_from` / `updated_at_to`, `disappeared_at_from` / `disappeared_at_to`; plus `observation_ids`
-  (a test keeps the body and the list in step).
+- The body takes every filter of the observation list: besides the plurals it had, `frequency_kind`, `is_disappeared`,
+  `disappeared_by_ids`, `comment_contains` (at most 100 characters, the free-text rule), `last_n_days` (1 to 365; with
+  `observed_at_from` / `observed_at_to` 422 `date_filters_conflict` on `#/last_n_days`, as in the list),
+  `updated_at_from` / `updated_at_to`, `disappeared_at_from` / `disappeared_at_to`; plus `observation_ids` (a test
+  keeps the body and the list in step).
 - `band_rows`: `matching` (the default and the earlier behaviour: the rows are the bands meeting every band
   condition) or `all` (an observation qualifies when one band it may show meets them all, and every band it may show
   is a row: of the report type's kind for a preset, of every kind for `all_fields`). The filter block names which
@@ -43,9 +43,9 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 ### Changed
 
 - Every list filter of the body (`observation_ids`, `user_ids`, `post_ids`, `corps_ids`, `brigade_ids`,
-  `signal_type_ids`, `tag_ids`, `statuses`) answers `[]` with 422 `validation_error` (item code `too_short`,
-  `min_length` 1, on its pointer); `[]` was taken as no filter. Leave the field out for no filter (contract:
-  `minItems` 1).
+  `signal_type_ids`, `tag_ids`, `statuses`, `disappeared_by_ids`) answers `[]` with 422 `validation_error` (item code
+  `too_short`, `min_length` 1, on its pointer); `[]` was taken as no filter. Leave the field out for no filter
+  (contract: `minItems` 1).
 - `all_fields` has 24 columns: user, post, post code, corps, brigade, signal type, category, status, confidence
   level, band kind, emitter group, frequency min / max / center, bandwidth, observed date, observed time, disappear
   time, duration (minutes), disappearance marked by, comment, creation date, tags, archived (new: post code,
@@ -62,8 +62,12 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   signal types and tags in the filter block; the filter row "Включати видалені:" reads "Включати архівні:".
 - The filter block names every filter given, and posts, signal types, tags and users as `name (#id)`: the posts of
   `post_ids`; a signal type where `signal_type.view` is held anywhere or it is in the rows; a tag where `tag.view` is
-  held anywhere or it is on a row (every tag was named); a user (also `disappeared_by`) only when the caller is that
-  user, `user.view` covers the user's home, or the user wrote or marked a row; any other id as `#id`. The labels
+  held anywhere or it is on a row (every tag was named); a user (also of `disappeared_by_ids`) only when the caller is
+  that user, `user.view` covers the user's home, or the user wrote or marked a row; any other id as `#id`. The units
+  of `corps_ids` / `brigade_ids` are named by the rule that kept them (the filter scope rule: a unit on one path with
+  a node where each of the report's two permissions is held, such as the brigade and corps of the caller's post, as
+  the coverage row names it, or recorded on an observation the report can include; a unit was named only where both
+  permissions were held at or above it); a group of another kind than its field as `#id`. The labels
   "ID постів:", "ID типів сигналів:", "ID користувачів:" read "Пости:", "Типи сигналів:", "Користувачі:". A row whose
   post, signal type or user is not loaded shows `#id` too.
 - The report copy and `GET /observations/report/types` (labels and descriptions of `ObservationReportType`, which
@@ -103,9 +107,9 @@ list does not know, each answers 422 `validation_error` with item code `extra_fo
 ### Added
 
 - `GET /observations/list-all`, `GET /search/observations`: `user_ids`, `post_ids`, `signal_type_ids`, `corps_ids`,
-  `brigade_ids`, `statuses` (the names of the report body); `updated_at_from` / `updated_at_to`,
-  `disappeared_at_from` / `disappeared_at_to` (inclusive; an observation that has not disappeared is outside any
-  disappeared range).
+  `brigade_ids`, `statuses` and `disappeared_by_ids` (who marked the disappearance; the names of the report body);
+  `updated_at_from` / `updated_at_to`, `disappeared_at_from` / `disappeared_at_to` (inclusive; an observation that has
+  not disappeared is outside any disappeared range).
 - `GET /media/`, `GET /search/media`: `observation_ids`, `post_ids`, `user_ids` (the uploader), `corps_ids`,
   `brigade_ids` (with `placement` as before); `duration_from` / `duration_to` (seconds, at least 0; media without a
   duration are outside any range); `video_codec` / `audio_codec` (exact; the ffprobe codec name,
@@ -134,9 +138,9 @@ list does not know, each answers 422 `validation_error` with item code `extra_fo
   `0a:1b`, or as stored, `a1b`; leading zeros ignored; pattern `^[0-9A-Fa-f]+([:-][0-9A-Fa-f]+)*$`, at most 64;
   legacy and configured rows hold no serial and never match); `revoked_from` / `revoked_to` (inclusive).
 - `GET /brigades/`: `corps_ids`.
-- `GET /audit-logs/`: `user_ids` (who acted), `resource_types` (each exact, at most 50 characters), `resource_ids`,
-  `post_ids`, `group_ids` (rows at any of the groups or below them), `corps_ids`, `brigade_ids`. `request_id` and
-  `session_id` stay exact single identifiers.
+- `GET /audit-logs/`: `events`, `categories`, `user_ids` (who acted), `resource_types` (each exact, at most 50
+  characters), `resource_ids`, `post_ids`, `group_ids` (rows at any of the groups or below them), `corps_ids`,
+  `brigade_ids`. `request_id` and `session_id` stay exact single identifiers.
 
 ### Changed
 
@@ -153,16 +157,18 @@ list does not know, each answers 422 `validation_error` with item code `extra_fo
 
 ### Removed
 
-- Observation lists: `user_id`, `post_id`, `signal_type_id`, `corps_id`, `brigade_id`, `status`, `status_in` (send
-  `?statuses=active&statuses=confirmed` for `status_in`; the rule that `status` with `status_in` meant their
-  intersection is gone with them).
+- Observation lists: `user_id`, `post_id`, `signal_type_id`, `corps_id`, `brigade_id`, `status`, `status_in`,
+  `disappeared_by` (send `?statuses=active&statuses=confirmed` for `status_in`; the rule that `status` with
+  `status_in` meant their intersection is gone with them).
 - Media lists: `observation_id`, `corps_id`, `brigade_id`.
 - Post lists: `corps_id`, `brigade_id`; `GET /scope-groups/`: `parent_id`.
 - User lists: `post_id`, `corps_id`, `brigade_id`.
 - Signal type lists: `category_id`.
 - `GET /certificates/`: `user_id`, `post_id`.
 - `GET /brigades/`: `corps_id`.
-- `GET /audit-logs/`: `user_id`, `resource_type`, `resource_id`, `post_id`, `group_id`, `corps_id`, `brigade_id`.
+- `GET /audit-logs/`: `event`, `category` (lists already: renamed to the plurals `events`, `categories`), `user_id`,
+  `resource_type`, `resource_id`, `post_id`, `group_id`, `corps_id`, `brigade_id`.
+- `POST /observations/report`: `disappeared_by` (send `disappeared_by_ids`).
 
 ### Fixed
 
@@ -175,34 +181,38 @@ list does not know, each answers 422 `validation_error` with item code `extra_fo
 ### Added
 
 - 403 `filter_outside_scope` (`filter_name`, `required`, `missing`): a list filter naming scope entities
-  (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) has no id within the caller's rights. The same body whatever
-  the ids (foreign, unknown, 0 or negative alike); it never names them.
+  (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`, `parent_ids` of the scope group list) has no id within the
+  caller's rights. The same body whatever the ids (foreign, unknown, 0 or negative alike); it never names them.
+  `missing` lists the permissions that decide, the same for every caller: a client does not present it as
+  "you lack X" for this code.
 
 ### Changed
 
 - `GET /observations/list-all`, `GET /search/observations`, `POST /observations/report`, `GET /media/`,
   `GET /search/media`, `GET /posts/`, `GET /search/posts`, `GET /corps/{corps_id}/posts`,
   `GET /brigades/{brigade_id}/posts`, `GET /users/`, `GET /search/users`, `GET /certificates/`, `GET /brigades/`,
-  `GET /audit-logs/`: the scope fields keep the ids within the caller's rights and drop the others silently; the
-  answer equals the request with only the allowed ids. A field with no id inside answers 403
-  `filter_outside_scope`; each field stands alone. An unknown id alone answers 403 for every caller, an
+  `GET /scope-groups/` (`parent_ids`), `GET /audit-logs/`: the scope fields keep the ids within the caller's rights
+  and drop the others silently; the answer equals the request with only the allowed ids. A field with no id inside
+  answers 403 `filter_outside_scope`; each field stands alone. An unknown id alone answers 403 for every caller, an
   administrator at the root and an `audit.view` reader too (it gave an empty list). Within the rights: a post where
   the list's permissions are in effect, a known group the caller may be told of (inside a subtree where it holds
   `scope_group.view`, or on one path with a node where the list's permissions are held); the permissions are
   `observation.view` (observation lists), `observation.view` and `export.create` (the report), `media.view` (media
   lists), `post.view` (post lists, groups only), `user.view` (user lists), `certificate.view` and `user.view` (the
-  certificate list, the rights it reads its rows by), `scope_group.view` (the brigade list), `audit.view` (in effect
-  everywhere: every known post and group) or else `audit.view_scope` (the audit log). API.md "Filters outside your
-  rights".
-- What the routes answered before for an id outside: observation lists 403 `post_access_denied` /
-  `no_post_assigned` for a post, observation and media lists an empty list for a unit; the report `post_access_denied` /
+  certificate list, the rights it reads its rows by), `scope_group.view` (the brigade list, the scope group list),
+  `audit.view` (in effect everywhere: every known post and group) or else `audit.view_scope` (the audit log). API.md
+  "Filters outside your rights". `include_deleted` without its permission answers first (403
+  `permission_required_for_action`), before the scope fields, on every list.
+- What the routes answered before for an id outside: observation lists 403 `post_access_denied` / `no_post_assigned`
+  for a post, observation and media lists an empty list for a unit; the report `post_access_denied` /
   `post_write_denied` / `no_post_assigned`; the post lists no check (the singles) or 403
-  `permission_required_for_action`; the user lists `post_access_denied` / `no_post_assigned`, a unit 403
-  `permission_required_for_action` (action `list_users` / `search_users`); the certificate list
-  `post_access_denied` / `no_post_assigned`; the audit log, for a scoped reader, `post_access_denied`,
-  `no_post_assigned` or `permission_required_for_action` (a corps above the reader's brigade now narrows to the rows
-  of that brigade), for `audit.view` an empty list. Every route above declares `filter_outside_scope` and no longer
-  declares the codes it stopped answering (`permission_required_for_action` stays where `include_deleted` needs it).
+  `permission_required_for_action`; the scope group list an empty list for `parent_ids` outside; the user lists
+  `post_access_denied` / `no_post_assigned`, a unit 403 `permission_required_for_action` (action `list_users` /
+  `search_users`); the certificate list `post_access_denied` / `no_post_assigned`; the audit log, for a scoped reader,
+  `post_access_denied`, `no_post_assigned` or `permission_required_for_action` (a corps above the reader's brigade now
+  narrows to the rows of that brigade), for `audit.view` an empty list. Every route above declares
+  `filter_outside_scope` and no longer declares the codes it stopped answering (`permission_required_for_action` stays
+  where `include_deleted` needs it).
 - With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` the
   current tree keeps from the caller is still within when it is recorded on an observation the list could show (a
   post where the list's permissions are in effect, for the report both at the same post; archived observations only

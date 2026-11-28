@@ -28,7 +28,7 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_write_conflict
 from app.backend.services.units import (asked_unit_ids, coverage_units, current_units_of_group,
                                         observation_unit_labels, observation_unit_rows, observation_units_any,
-                                        unit_labels, visible_unit_ids)
+                                        unit_ids_of_kind, unit_labels)
 from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
@@ -471,7 +471,7 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
     """The names the report's filter rows may print, one read per kind, archived posts, signal types and tags
     marked: every post of post_ids (each was checked against the caller's scope); a signal type of signal_type_ids
     where signal_type.view is held anywhere or the type is in the rows; a tag of tag_ids where tag.view is held
-    anywhere or the tag is on a row; a user of user_ids / disappeared_by who is the caller, whose home user.view
+    anywhere or the tag is on a row; a user of user_ids / disappeared_by_ids who is the caller, whose home user.view
     covers (covers_home), or who is the author or disappeared_by of a row. Any other id stays #id."""
     observations = {band.observation_id: band.observation for band in frequencies}.values()
     names: Dict[str, Dict[int, str]] = {}
@@ -493,9 +493,7 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
         if named_tags:
             rows = await session.exec(select(Tag.id, Tag.name, Tag.is_deleted).where(Tag.id.in_(named_tags)))
             names["tags"] = {tag_id: archived_name(name, archived) for tag_id, name, archived in rows.all()}
-    asked_users = set(params.user_ids or ())
-    if params.disappeared_by is not None:
-        asked_users.add(params.disappeared_by)
+    asked_users = set(params.user_ids or ()) | set(params.disappeared_by_ids or ())
     if asked_users:
         in_rows = ({observation.user_id for observation in observations}
                    | {observation.disappeared_by for observation in observations})
@@ -537,9 +535,10 @@ async def generate_observation_report(
     the observation columns repeat for each of its bands. Bands of archived observations and archived bands
     appear only with include_deleted (requires observation.archive), and only for the posts where
     observation.archive is in effect. Only the posts where both observation.view and export.create are in effect
-    are included. post_ids, corps_ids and brigade_ids keep the ids within those rights (a unit: on one path with a
-    node where both are held, or inside scope_group.view) and drop the others; a field with none inside answers 403
-    filter_outside_scope. The filter rows and the audit row name the kept ids only.
+    are included. post_ids, corps_ids and brigade_ids keep the ids within those rights (a unit: inside a subtree
+    where scope_group.view is held, or for each of the two permissions on one path with a node where it is held, each
+    permission separately) and drop the others; a field with none inside answers 403 filter_outside_scope. The
+    filter rows and the audit row name the kept ids only (the filter rows name every kept unit).
     corps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post
     was when the observation was created, or current, where it is now); access follows the current tree, and with
     placement recorded a unit is also within when it is recorded on an observation the report can include.
@@ -556,7 +555,7 @@ async def generate_observation_report(
     Archived tags, signal types and categories are marked.
     The filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held
     or the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of
-    user_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or
+    user_ids / disappeared_by_ids only where the caller is the user, user.view covers the user, or the user wrote or
     marked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.
     An empty list filter answers 422 too_short.
     All datetimes are displayed in Kyiv local time (EET/EEST).
@@ -593,12 +592,11 @@ async def generate_observation_report(
         units = await observation_unit_labels(
             session, auth.tree, {band.observation.id: band.observation for band in frequencies}.values(),
             params.placement)
-    # Names only of the units the caller sees (scope_group.view), that the report's own columns show, or that both
-    # permissions of the report cover; others as their number
-    named = ({label.id for found in units.values() for label in found.values()}
-             | set(visible_unit_ids(auth, asked_units, report_rights)))
-    unit_filters = await unit_labels(session, (
-        unit_id for ids in asked_units.values() for unit_id in ids or () if unit_id in named))
+    # The filter rows name the units the narrowing kept, by the rule that kept them: node_named with each right of the
+    # report (scope_group.view over the unit, or on one path with a node where the right is held: the units of the
+    # caller's posts the coverage line names) or recorded on an observation the report can include. An id of another
+    # kind than its field is shown as its number.
+    unit_filters = await unit_labels(session, unit_ids_of_kind(auth.tree, asked_units))
 
     # The units of the posts the caller reads observations of: named as the unit columns of post responses name them
     if scope is None:
@@ -621,7 +619,7 @@ async def generate_observation_report(
     post_ids = sorted({band.observation.post_id for band in frequencies})
     # The row's filters name the requested posts and units: its scope holds them as well as the posts of the result,
     # so an audit reader of that node never sees the id of a post or unit outside it. User ids (user_ids,
-    # disappeared_by) have no node and do not move the scope; a unit id that is no group is left out as well.
+    # disappeared_by_ids) have no node and do not move the scope; a unit id that is no group is left out as well.
     named_posts = set(post_ids) | set(params.post_ids or ())
     named_units = {unit_id for ids in asked_units.values() for unit_id in ids or ()
                    if unit_id in auth.tree.group_parent}

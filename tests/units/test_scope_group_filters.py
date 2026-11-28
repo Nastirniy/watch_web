@@ -1,13 +1,16 @@
 """Filters of the scope group list (GET /scope-groups): parent_ids (direct children of any of the groups; the single
-parent_id is not a filter: 422 extra_forbidden), description_contains (the free-text rule, at most 100 characters),
+parent_id is not a filter: 422 extra_forbidden; it names scope entities: the filter scope rule with scope_group.view,
+as corps_ids of the brigade list), description_contains (the free-text rule, at most 100 characters),
 created_at_from / created_at_to (inclusive)."""
 from datetime import datetime
 
 import pytest
 
 from app.backend.api.v1 import V1
+from app.backend.auth.scope import Node
+from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import ScopeGroupRoutes
-from tests.helpers import make_admin, make_group
+from tests.helpers import assign, make_admin, make_group, make_role, make_user
 
 ROOT = V1.path(ScopeGroupRoutes.ROOT)
 
@@ -26,7 +29,33 @@ async def test_parent_ids_any_of(client, db, headers):
     await make_group(db, "Odesa", parent_id=south.id)
     assert _ids(await client.get(ROOT, params={"parent_ids": [east.id, west.id]}, headers=h)) == {kharkiv.id, lviv.id}
     assert _ids(await client.get(ROOT, params={"parent_ids": [kharkiv.id]}, headers=h)) == {deep.id}
-    assert _ids(await client.get(ROOT, params={"parent_ids": [987654]}, headers=h)) == set()
+    # the root view keeps every known group; an unknown id is dropped next to a known one
+    assert _ids(await client.get(ROOT, params={"parent_ids": [kharkiv.id, 987654]}, headers=h)) == {deep.id}
+
+
+async def test_parent_ids_follow_the_filter_scope_rule(client, db, headers):
+    """scope_group.view at Kharkiv: East lies on its path and stays; West, an unknown, 0 or a negative id is dropped
+    next to it, and alone answers 403 filter_outside_scope with one body whatever the ids (an administrator at the
+    root too, for an unknown id)"""
+    east, west = await make_group(db, "East"), await make_group(db, "West")
+    kharkiv = await make_group(db, "Kharkiv", parent_id=east.id)
+    await make_group(db, "Lviv", parent_id=west.id)
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await assign(db, caller, await make_role(db, [Permissions.SCOPE_GROUP_VIEW]), Node.group(kharkiv.id))
+    h = headers(caller)
+    assert _ids(await client.get(ROOT, params={"parent_ids": [east.id]}, headers=h)) == {kharkiv.id}
+    mixed = await client.get(ROOT, params={"parent_ids": [east.id, west.id, 987654, 0, -3]}, headers=h)
+    assert _ids(mixed) == {kharkiv.id}
+    bodies = []
+    for asked in ([west.id], [987654], [0], [-1], [west.id, 987654]):
+        response = await client.get(ROOT, params={"parent_ids": asked}, headers=h)
+        assert response.status_code == 403, response.text
+        bodies.append(response.json())
+    assert all(body == bodies[0] for body in bodies), bodies
+    assert bodies[0]["code"] == "filter_outside_scope" and bodies[0]["filter_name"] == "parent_ids"
+    assert bodies[0]["missing"] == ["scope_group.view"] and str(west.id) not in bodies[0]["detail"]
+    root = await client.get(ROOT, params={"parent_ids": [987654]}, headers=headers(await make_admin(db)))
+    assert root.status_code == 403 and root.json()["code"] == "filter_outside_scope", root.text
 
 
 async def test_a_single_parent_is_not_a_filter(client, db, headers):

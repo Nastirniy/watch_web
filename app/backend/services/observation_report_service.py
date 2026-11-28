@@ -381,8 +381,8 @@ def _build_filter_rows(params: ObservationReportCriteria,
                        names: Optional[Dict[str, Dict[int, str]]] = None) -> List[tuple]:
     """units: the labels of the corps_ids / brigade_ids (unit_labels); coverage: the first row; names: kind ("posts",
     "users", "signal_types", "tags") -> id -> name (archived ones marked) of the post_ids, of the user_ids and
-    disappeared_by, of the signal_type_ids, of the tag_ids the caller may see named (the route decides); every other
-    id is shown as #id"""
+    disappeared_by_ids, of the signal_type_ids, of the tag_ids the caller may see named (the route decides); every
+    other id is shown as #id"""
     names = names or {}
     rows = []
     if coverage is not None:
@@ -408,8 +408,8 @@ def _build_filter_rows(params: ObservationReportCriteria,
         rows.append(("Рівень впевненості:", _confidence_label(stored_value(params.confidence_level))))
     if params.is_disappeared is not None:
         rows.append(("Зникнення:", "зникли" if params.is_disappeared else "не зникли"))
-    if params.disappeared_by is not None:
-        rows.append(("Зникнення зафіксував:", _named_ids([params.disappeared_by], names.get("users"))))
+    if params.disappeared_by_ids:
+        rows.append(("Зникнення зафіксував:", _named_ids(params.disappeared_by_ids, names.get("users"))))
     if params.tag_ids:
         label = "Теги (усі):" if params.tag_match == TagMatch.ALL else "Теги (будь-який):"
         rows.append((label, _named_ids(params.tag_ids, names.get("tags"))))

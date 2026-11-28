@@ -93,7 +93,7 @@ def _check_parent_rights(auth: AuthContext, group_id: Optional[int], parent_id: 
 @router.get(
     ScopeGroupRoutes.ROOT.value,
     response_model=List[ScopeGroupResponse],
-    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
+    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED),
 )
 async def list_scope_groups(
         filters: Annotated[ScopeGroupFilterParams, Query()],
@@ -102,8 +102,14 @@ async def list_scope_groups(
 ):
     """List scope groups with filters: the groups inside the subtrees where the caller holds scope_group.view (every
     group with it at the root). Archived ones only with include_deleted (requires scope_group.archive), and only
-    where scope_group.archive is in effect."""
+    where scope_group.archive is in effect. parent_ids follows the filter scope rule with scope_group.view, the records
+    the list reads (node_named: a group inside a subtree where it is held, or on one path with a node where it is
+    held); the others are dropped, 403 filter_outside_scope when none is inside."""
     archived = AccessControlService.archived_group_scope(auth, filters, Permissions.SCOPE_GROUP_ARCHIVE)
+    parents = AccessControlService.narrow_group_ids(auth, filters.parent_ids, Permissions.SCOPE_GROUP_VIEW,
+                                                    filter_name="parent_ids")
+    if parents is not None:
+        filters = filters.model_copy(update={"parent_ids": parents})
     query = ScopeGroupFilterService.apply_filters(
         select(ScopeGroup), filters, auth.groups_with(Permissions.SCOPE_GROUP_VIEW), archived_ids=archived,
     )

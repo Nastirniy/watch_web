@@ -114,9 +114,9 @@ class UserFilterService(SimpleFilterEngine):
         nothing."""
         if not params.role_ids:
             return query
-        live_roles = select(Role.id).where(Role.id.in_(sorted(set(params.role_ids))), Role.is_deleted == False)  # noqa: E712
-        live_posts = select(Post.id).where(Post.is_deleted == False)                # noqa: E712
-        live_groups = select(ScopeGroup.id).where(ScopeGroup.is_deleted == False)   # noqa: E712
+        live_roles = select(Role.id).where(Role.id.in_(sorted(set(params.role_ids))), Role.is_deleted == false())
+        live_posts = select(Post.id).where(Post.is_deleted == false())
+        live_groups = select(ScopeGroup.id).where(ScopeGroup.is_deleted == false())
         tree_holders = select(RoleAssignment.user_id).where(
             RoleAssignment.role_id.in_(live_roles),
             or_(RoleAssignment.scope_post_id.is_(None), RoleAssignment.scope_post_id.in_(live_posts)),
