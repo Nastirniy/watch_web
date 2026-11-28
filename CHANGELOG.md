@@ -102,7 +102,8 @@ Filters by the ids of related records are plurals (repeated parameters, any of t
 holding). The singles they replace are removed, never deprecated (no web client used them yet): like any parameter a
 list does not know, each answers 422 `validation_error` with item code `extra_forbidden` (send `?post_ids=7` for
 `?post_id=7`). `id` stays an exact single on every list. Scope fields (`post_ids`, `group_ids`, `corps_ids`,
-`brigade_ids`) follow the filter scope rule (next section); every other filter only narrows and never answers 403.
+`brigade_ids`, and `parent_ids` of the scope group list) follow the filter scope rule (next section); every other
+filter only narrows and never answers 403.
 
 ### Added
 
@@ -168,7 +169,6 @@ list does not know, each answers 422 `validation_error` with item code `extra_fo
 - `GET /brigades/`: `corps_id`.
 - `GET /audit-logs/`: `event`, `category` (lists already: renamed to the plurals `events`, `categories`), `user_id`,
   `resource_type`, `resource_id`, `post_id`, `group_id`, `corps_id`, `brigade_id`.
-- `POST /observations/report`: `disappeared_by` (send `disappeared_by_ids`).
 
 ### Fixed
 
@@ -183,8 +183,9 @@ list does not know, each answers 422 `validation_error` with item code `extra_fo
 - 403 `filter_outside_scope` (`filter_name`, `required`, `missing`): a list filter naming scope entities
   (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`, `parent_ids` of the scope group list) has no id within the
   caller's rights. The same body whatever the ids (foreign, unknown, 0 or negative alike); it never names them.
-  `missing` lists the permissions that decide, the same for every caller: a client does not present it as
-  "you lack X" for this code.
+  `missing` lists the permissions that decide: fixed per list (on the audit log per reader class: `audit.view` for
+  the system view, `audit.view_scope` for a scoped reader), the same whatever the ids; a client does not present it
+  as "you lack X" for this code.
 
 ### Changed
 

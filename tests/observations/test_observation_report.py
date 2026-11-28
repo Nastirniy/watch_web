@@ -602,11 +602,11 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
     await make_observation(db, author, mine, ids["signal_type_id"])
 
     response = await client.post(REPORT, json={
-        "report_type": "all_fields", "user_ids": [foreign.id, reader.id], "disappeared_by_ids": [foreign.id],
+        "report_type": "all_fields", "user_ids": [foreign.id, reader.id], "disappeared_by_ids": [foreign.id, reader.id],
         "signal_type_ids": [other_type]}, headers=headers(reader))
     block = _filter_rows_of(response)
     assert block["Користувачі:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
-    assert block["Зникнення зафіксував:"] == f"#{foreign.id}"
+    assert block["Зникнення зафіксував:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
     assert block["Типи сигналів:"] == f"#{other_type}", "no signal_type.view and not in the rows"
     text = _file_text(response)
     assert foreign.username not in text and foreign.username_alias not in text

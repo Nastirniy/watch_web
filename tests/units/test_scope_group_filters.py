@@ -34,11 +34,13 @@ async def test_parent_ids_any_of(client, db, headers):
 
 
 async def test_parent_ids_follow_the_filter_scope_rule(client, db, headers):
-    """scope_group.view at Kharkiv: East lies on its path and stays; West, an unknown, 0 or a negative id is dropped
+    """scope_group.view at Kharkiv: East lies on its path and stays, but lists only the children the caller may read
+    (Poltava, a sibling outside its scope_group.view, is not listed); West, an unknown, 0 or a negative id is dropped
     next to it, and alone answers 403 filter_outside_scope with one body whatever the ids (an administrator at the
     root too, for an unknown id)"""
     east, west = await make_group(db, "East"), await make_group(db, "West")
     kharkiv = await make_group(db, "Kharkiv", parent_id=east.id)
+    await make_group(db, "Poltava", parent_id=east.id)
     await make_group(db, "Lviv", parent_id=west.id)
     caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
     await assign(db, caller, await make_role(db, [Permissions.SCOPE_GROUP_VIEW]), Node.group(kharkiv.id))

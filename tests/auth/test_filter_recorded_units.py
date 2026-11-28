@@ -151,6 +151,21 @@ async def test_report_recorded_unit_of_the_callers_history(client, db, headers):
     _refused(await client.post(REPORT, json={**body, "brigade_ids": [z]}, headers=h), "brigade_ids")
 
 
+async def test_report_names_a_recorded_unit_of_the_callers_history(client, db, headers):
+    """A brigade kept through the caller's history (placement=recorded) is named in the filter rows of a preset as
+    any kept unit is, "name (#id)"; with placement=current the same filter is refused"""
+    s = await _scene(client, db, headers)
+    h = headers(s["caller"])
+    x = s["brigade"]["X"]
+    body = {"report_type": "rc_freq_part", "brigade_ids": [x.id]}
+    response = await client.post(REPORT, json={**body, "placement": "recorded"}, headers=h)
+    assert response.status_code == 200, response.text
+    rows = list(openpyxl.load_workbook(io.BytesIO(response.content)).active.iter_rows(values_only=True))
+    block = {row[0]: row[1] for row in rows if row and row[0]}
+    assert block["Бригади:"] == f"Brigade X (#{x.id})"
+    _refused(await client.post(REPORT, json={**body, "placement": "current"}, headers=h), "brigade_ids")
+
+
 async def test_archived_observation_counts_only_where_the_list_shows_it(client, db, headers):
     """An observation the list cannot show (archived, without include_deleted) does not make its unit within"""
     s = await _scene(client, db, headers)
