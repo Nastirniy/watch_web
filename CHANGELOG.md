@@ -23,6 +23,10 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   A CR LF or CR in a comment is one LF in the cell, as readers saw it before (the earlier file held it raw, which
   XML readers take as LF). Any other control character in stored text (refused at input by the free-text rule) is
   written with the standard's `_xHHHH_` escape; the report failed with 500 before.
+- Text that looks like XlsxWriter rich-string markup (starts with `<r>`, ends with `</r>`: a comment, a name, a
+  filter value) is written escaped, as the exact text (XlsxWriter writes such a str unescaped: it could add live
+  formulas or make the file unopenable); a cell XlsxWriter refuses or cuts (over 32767 characters) fails the report
+  with 500 instead of a cut text.
 - Build time in-process about half: 20000 `all_fields` rows 3.85 s (7.17 s before, the same machine the same run),
   `rc_freq_part` 1.52 s (2.80 s); peak traced memory unchanged (3 MB / 1 MB). The rows stream through a temporary
   file in a directory of the report under `TMPDIR`, removed when the report is done or fails; DEPLOYMENT.md.

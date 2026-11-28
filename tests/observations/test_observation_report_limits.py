@@ -18,8 +18,12 @@ from app.backend.config import settings
 from app.backend.enums.general import ObservationReportType, Permissions
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
-from app.backend.models.observation import Observation, ObservationFrequency
+from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
+from app.backend.models.post import Post
+from app.backend.models.user import User
 from app.backend.services import observation_report_service as report_service
+from app.backend.services.scope_groups import UNIT_KINDS
+from app.backend.services.units import UnitLabel
 from tests.helpers import (assign, column_width, make_admin, make_dictionary, make_group, make_post, make_role,
                            make_user, observation_payload)
 
@@ -295,6 +299,83 @@ def test_a_report_leaves_no_temporary_file(monkeypatch, tmp_path):
     out = report_service.ObservationReportService.generate_excel(
         [_band(1), _band(2)], ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS))
     assert out[:2] == b"PK" and not list(tmp_path.iterdir())
+
+
+# ---------------------------------------------------------------- text shaped like XlsxWriter's rich-string markup
+# XlsxWriter takes a str that starts with <r> and ends with </r> for a pre-built rich string and writes it without
+# XML escaping: stored free text of that shape could put live formulas into the report, or make it unopenable
+RICH_INJECTION = ('<r><t>x</t></r></is></c><c t="str"><f>HYPERLINK("http://example.invalid","click")</f></c>'
+                  '<c t="inlineStr"><is><r><t>y</t></r>')
+RICH_PLAIN = "<r>hello</r>"
+
+
+def _markup_band(text):
+    """A band whose every free-text field (comment, names, usernames, unit) is `text`"""
+    band = _band(1)
+    observation = band.observation
+    observation.comment = text
+    observation.user = User(id=1, username="u1", username_alias=text)
+    observation.post = Post(id=1, name=text, code="P1")
+    observation.signal_type = SignalType(id=1, code="ST", name=text)
+    observation.signal_type.category = Category(id=1, name=text, alias="cat")
+    observation.tags = [Tag(id=1, name=text)]
+    return band
+
+
+@pytest.mark.parametrize("report_type", [ObservationReportType.RC_FREQ_PART, ObservationReportType.ALL_FIELDS])
+@pytest.mark.parametrize("text", [RICH_INJECTION, RICH_PLAIN], ids=["injection", "plain"])
+def test_text_shaped_like_rich_string_markup_is_written_as_text(report_type, text):
+    """Every text cell of the report (data, filter values) holds exactly the stored text: no formula, no broken file"""
+    out = report_service.ObservationReportService.generate_excel(
+        [_markup_band(text)],
+        ObservationReportCriteria(report_type=report_type, comment_contains=text, corps_ids=[5]),
+        units={1: {kind.value: UnitLabel(id=5, name=text, archived=False) for kind in UNIT_KINDS}},
+        unit_filters={5: UnitLabel(id=5, name=text, archived=False)})
+    with zipfile.ZipFile(io.BytesIO(out)) as book:
+        sheet_xml = book.read("xl/worksheets/sheet1.xml").decode()
+    assert "<f>" not in sheet_xml
+    sheet = openpyxl.load_workbook(io.BytesIO(out)).active
+    cells = [cell for row in sheet.iter_rows() for cell in row if cell.value is not None]
+    assert all(cell.data_type != "f" for cell in cells)
+    headers = (report_service._HEADERS_ALL_FIELDS if report_type == ObservationReportType.ALL_FIELDS
+               else report_service._HEADERS_RC_FREQ)
+    header_row = next(c.row for c in cells if c.column == 1 and c.value == headers[0])
+    data = {header: sheet.cell(header_row + 1, col).value for col, header in enumerate(headers, start=1)}
+    expected = (["Коментар", "Тип сигналу"] if report_type != ObservationReportType.ALL_FIELDS
+                else ["Коментар", "Тип сигналу", "Категорія", "Теги", "Користувач", "Пост", "Корпус", "Бригада"])
+    for header in expected:
+        assert data[header] == text, header
+        cell = sheet.cell(header_row + 1, headers.index(header) + 1)
+        assert cell.data_type == "s" and cell.quotePrefix, header
+    filter_row = next(c.row for c in cells if c.column == 1 and c.value == "Коментар містить:")
+    value = sheet.cell(filter_row, 2)
+    assert value.value == text and value.data_type == "s" and value.quotePrefix
+    assert sum(1 for c in cells if c.value == text) == len(expected) + 1
+
+
+@pytest.mark.filterwarnings("ignore:String length must be less than or equal to Excel's limit:UserWarning")
+def test_a_text_longer_than_a_cell_holds_fails_the_report():
+    """XlsxWriter truncates a str over 32767 characters and says so only by its return code: the report fails (the
+    global 500) rather than hand out a cut comment, on the plain and on the rich-string path"""
+    for text in ("x" * 40000, "<r>" + "x" * 40000 + "</r>"):
+        band = _band(1)
+        band.observation.comment = text
+        with pytest.raises(ValueError, match="refused a report cell"):
+            report_service.ObservationReportService.generate_excel(
+                [band], ObservationReportCriteria(report_type=ObservationReportType.RC_FREQ_PART))
+
+
+def test_a_cell_past_the_sheet_fails():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        workbook = report_service.Workbook(io.BytesIO(), {"constant_memory": True, "tmpdir": tmpdir})
+        ws = workbook.add_worksheet()
+        look = workbook.add_format({"bold": True})
+        try:
+            for value in ("x", RICH_PLAIN, 1, None):
+                with pytest.raises(ValueError, match="refused a report cell"):
+                    report_service._put(ws, 1_048_576, 0, value, look)
+        finally:
+            workbook.close()
 
 
 # ---------------------------------------------------------------- the coverage line

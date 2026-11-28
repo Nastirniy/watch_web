@@ -144,17 +144,30 @@ def _put(ws: Worksheet, row: int, col: int, value, look: Optional[Format]) -> No
     None is a blank cell that keeps its look; a number is a number. The format of a text look carries `quote_prefix`,
     which keeps it text when the cell is edited in a spreadsheet; nothing visible is added. A line break is one LF,
     as Excel keeps it in a cell (a comment may hold CR LF; XlsxWriter would write the CR as `_x000D_`); any other
-    character xlsx cannot hold is escaped by XlsxWriter (`_xHHHH_`, the standard's escape)."""
+    character xlsx cannot hold is escaped by XlsxWriter (`_xHHHH_`, the standard's escape).
+
+    XlsxWriter takes a str that starts with `<r>` and ends with `</r>` for rich-string markup it built itself and
+    writes it unescaped (any writer, shared or inline strings): stored text of that shape could add cells and live
+    formulas to the sheet, or make the file unopenable. Such a str is written with write_rich_string in two
+    fragments of the cell's own look, each escaped: the cell shows the exact text, no format changes.
+
+    A write XlsxWriter refuses or cuts says so only by its return code (-1 past the sheet, -2 a str over 32767
+    characters, cut): the report fails (ValueError, the global 500) rather than hand out a wrong cell."""
     if value is None or value == "":
-        ws.write_blank(row, col, None, look)
+        code = ws.write_blank(row, col, None, look)
     elif isinstance(value, str):
         if "\r" in value:
             value = value.replace("\r\n", "\n").replace("\r", "\n")
-        ws.write_string(row, col, value, look)
+        if value.startswith("<r>") and value.endswith("</r>"):
+            code = ws.write_rich_string(row, col, look, value[:1], look, value[1:], look)
+        else:
+            code = ws.write_string(row, col, value, look)
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
-        ws.write_number(row, col, value, look)
+        code = ws.write_number(row, col, value, look)
     else:
         raise TypeError(f"a report cell takes text or a number, not {type(value).__name__}")
+    if code < 0:
+        raise ValueError(f"XlsxWriter refused a report cell (row {row}, column {col}, code {code})")
 
 
 class _Looks:
