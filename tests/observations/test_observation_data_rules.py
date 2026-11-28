@@ -189,7 +189,7 @@ def test_report_never_writes_user_text_as_a_formula():
     band = _report_band("=cmd|' /C calc'!A0")
     for report_type in (ObservationReportType.ALL_FIELDS, ObservationReportType.RC_FREQ_PART):
         params = ObservationReportCriteria(report_type=report_type, statuses=["=bad"], confidence_level="@x", tag_ids=[1])
-        cells = _cells(ObservationReportService.generate_excel([band], params, tag_names={1: "=tag"}))
+        cells = _cells(ObservationReportService.generate_excel([band], params, names={"tags": {1: "=tag"}}))
         assert [c.coordinate for c in cells if c.data_type == "f"] == []
         texts = {c.value: c for c in cells if isinstance(c.value, str)}
         for value in ("=cmd|' /C calc'!A0", "=sig", "=bad", "@x"):

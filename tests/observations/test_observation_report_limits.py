@@ -2,6 +2,7 @@
 the report that shows them, a filter unit named only where both report permissions cover it."""
 import io
 import os
+import threading
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -9,6 +10,7 @@ import openpyxl
 import pytest
 from openpyxl.utils.exceptions import IllegalCharacterError
 from openpyxl.worksheet import _writer as openpyxl_writer
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1 import observations as observations_routes
@@ -59,6 +61,28 @@ async def test_report_over_the_limit_answers_422(client, db, headers, monkeypatc
     body = response.json()
     assert body["code"] == "report_too_large"
     assert body["max_rows"] == 3
+
+
+async def test_the_workbook_is_built_off_the_event_loop(client, db, headers, monkeypatch):
+    """The build (seconds for a large report) runs in a worker thread, so the loop serves other requests meanwhile;
+    it gets loaded rows only and never the session"""
+    h = headers(await make_admin(db))
+    ids = await make_dictionary(db)
+    await _observe(client, h, await make_post(db), ids["signal_type_id"], 2)
+    stock = observations_routes.ObservationReportService.generate_excel
+    seen = []
+
+    def recording(*args, **kwargs):
+        seen.append(threading.current_thread())
+        assert not any(isinstance(value, AsyncSession) for value in (*args, *kwargs.values()))
+        return stock(*args, **kwargs)
+
+    monkeypatch.setattr(observations_routes.ObservationReportService, "generate_excel", recording)
+    for report_type in ObservationReportType:
+        response = await client.post(REPORT, json={"report_type": report_type.value}, headers=h)
+        assert response.status_code == 200, response.text
+    assert len(seen) == len(ObservationReportType)
+    assert threading.current_thread() not in seen
 
 
 async def test_rc_report_reads_no_unit_labels(client, db, headers, monkeypatch):
@@ -209,8 +233,36 @@ def test_report_layout_survives_the_write_only_workbook():
     assert sheet.cell(header + 1, 5).value == 100.0 and sheet.cell(header + 1, 5).data_type == "n"
 
 
-def test_a_failed_report_leaves_no_temporary_file(monkeypatch):
-    """A write-only sheet streams its rows into a temporary file; a report failing after the first row removes it"""
+def test_the_workbook_is_serialised_by_lxml():
+    """requirements.txt pins lxml: openpyxl then writes the sheet XML through lxml's incremental writer"""
+    from openpyxl.cell import _writer as cell_writer
+
+    assert openpyxl.LXML is True
+    assert cell_writer.write_cell is cell_writer.lxml_write_cell
+
+
+def _control_character(bands, monkeypatch):
+    bands[1].observation.comment = "bell \x07"    # xlsx cannot hold a control character: openpyxl refuses it
+    return IllegalCharacterError
+
+
+def _writer_refusal(bands, monkeypatch):
+    """A value the sheet writer refuses inside a row it has begun (a datetime with a time zone)"""
+    calls = []
+    stock = report_service._fmt_decimal
+
+    def late_refusal(value):
+        calls.append(value)
+        return datetime(2026, 1, 1, tzinfo=timezone.utc) if len(calls) > 4 else stock(value)
+
+    monkeypatch.setattr(report_service, "_fmt_decimal", late_refusal)
+    return TypeError
+
+
+@pytest.mark.parametrize("failure", [_control_character, _writer_refusal], ids=["before_the_row", "inside_the_writer"])
+def test_a_failed_report_leaves_no_temporary_file(monkeypatch, failure):
+    """A write-only sheet streams its rows into a temporary file; a report failing after the first row removes it,
+    whether the row failed before it reached the writer or inside it, and the original error is the one raised"""
     made = []
     stock = openpyxl_writer.create_temporary_file
 
@@ -220,8 +272,8 @@ def test_a_failed_report_leaves_no_temporary_file(monkeypatch):
 
     monkeypatch.setattr(openpyxl_writer, "create_temporary_file", recording)
     bands = [_band(1), _band(2)]
-    bands[1].observation.comment = "bell "      # xlsx cannot hold a control character: openpyxl refuses it
-    with pytest.raises(IllegalCharacterError):
+    error = failure(bands, monkeypatch)
+    with pytest.raises(error):
         report_service.ObservationReportService.generate_excel(
             bands, ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS))
     assert made, "the rows before it were streamed into a temporary file"

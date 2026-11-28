@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import openpyxl
+import pytest
 from sqlalchemy import inspect as sa_inspect
 from sqlmodel import select
 
@@ -16,7 +17,7 @@ from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind,
                                       ObservationStatus, Permissions, UserType)
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
-from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
+from app.backend.models.observation import Category, Observation, ObservationFrequency, ObservationTag, SignalType, Tag
 from app.backend.services.observation_report_service import (
     ObservationReportService,
     _COLUMN_WIDTHS_ALL,
@@ -223,6 +224,17 @@ async def test_empty_statuses_is_422(client, db, headers):
     response = await client.post(REPORT, json={"report_type": "all_fields", "statuses": []}, headers=headers(admin))
     item = _error_item(response)
     assert item["code"] == "too_short" and item["pointer"] == "#/statuses", item
+    assert item["min_length"] == 1, item
+
+
+@pytest.mark.parametrize("field", ["observation_ids", "user_ids", "post_ids", "corps_ids", "brigade_ids",
+                                   "signal_type_ids", "tag_ids"])
+async def test_every_empty_list_filter_is_422(client, db, headers, field):
+    """Every list filter of the report refuses [] as statuses does: never a silent no-filter"""
+    admin = await make_admin(db)
+    response = await client.post(REPORT, json={"report_type": "all_fields", field: []}, headers=headers(admin))
+    item = _error_item(response)
+    assert item["code"] == "too_short" and item["pointer"] == f"#/{field}", item
     assert item["min_length"] == 1, item
 
 
@@ -597,3 +609,47 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
     covered = await client.post(REPORT, json={"report_type": "all_fields", "disappeared_by": foreign.id},
                                 headers=headers(viewer))
     assert _filter_rows_of(covered)["Зникнення зафіксував:"] == f"{foreign.username_alias} (#{foreign.id})"
+
+
+async def test_filter_rows_name_tags_by_the_signal_type_rule(client, db, headers):
+    """W1: a tag of tag_ids is named where tag.view is held anywhere or the tag is on a row of the report (a preset
+    too, which loads no tags), else #id; an archived tag is marked"""
+    ids = await make_dictionary(db)
+    mine = await make_post(db)
+    reader = await _reader(db, Node.post(mine.id))
+    on_row = await db.get(Tag, ids["tag_id"])
+    archived_on_row = await db.get(Tag, (await make_dictionary(db))["tag_id"])
+    foreign = await db.get(Tag, (await make_dictionary(db))["tag_id"])
+    observation = await make_observation(db, reader, mine, ids["signal_type_id"])
+    db.add_all([ObservationTag(observation_id=observation.id, tag_id=on_row.id),
+                ObservationTag(observation_id=observation.id, tag_id=archived_on_row.id)])
+    archived_on_row.is_deleted = True
+    db.add(archived_on_row)
+    await db.commit()
+    body = {"tag_ids": [on_row.id, archived_on_row.id, foreign.id]}
+
+    for report_type, first_header in (("rc_freq_part", RC_FIRST_HEADER), ("all_fields", ALL_FIRST_HEADER)):
+        response = await client.post(REPORT, json={"report_type": report_type, **body}, headers=headers(reader))
+        assert _filter_rows_of(response, first_header)["Теги (будь-який):"] == (
+            f"{on_row.name} (#{on_row.id}), {archived_on_row.name} (архівовано) (#{archived_on_row.id}), "
+            f"#{foreign.id}"), report_type
+        assert foreign.name not in _file_text(response).split()
+
+    viewer = await _reader(db, Node.post(mine.id), (Permissions.TAG_VIEW, Node.post(mine.id)),
+                           user_type=UserType.ADMINISTRATOR)
+    response = await client.post(REPORT, json={"report_type": "rc_freq_part", **body}, headers=headers(viewer))
+    assert _filter_rows_of(response, RC_FIRST_HEADER)["Теги (будь-який):"].endswith(
+        f"{foreign.name} (#{foreign.id})"), "tag.view held: every tag named"
+
+
+async def test_filter_rows_mark_an_archived_post(client, db, headers):
+    """W3: a post of post_ids that is archived is marked as signal types and tags are"""
+    admin = await make_admin(db)
+    live = await make_post(db, name="Live post")
+    gone = await make_post(db, name="Gone post")
+    gone.is_deleted = True
+    db.add(gone)
+    await db.commit()
+    response = await client.post(REPORT, json={"report_type": "all_fields", "post_ids": [live.id, gone.id]},
+                                 headers=headers(admin))
+    assert _filter_rows_of(response)["Пости:"] == f"Live post (#{live.id}), Gone post (архівовано) (#{gone.id})"

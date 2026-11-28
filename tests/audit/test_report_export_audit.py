@@ -109,6 +109,23 @@ async def test_export_scope_covers_the_requested_posts(client, db, headers):
     assert row.scope_key == Node.group(corps.id).key
 
 
+async def test_export_scope_covers_the_requested_units(client, db, headers):
+    """W2: the filters name corps_ids / brigade_ids too, so the row is scoped to a node holding every requested unit
+    that exists; an unknown unit id has no node and moves nothing (nor do user ids)"""
+    corps, brigade_a, brigade_b, post_a1, _, _ = await _units(db)
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    await make_observation(db, admin, post_a1, ids["signal_type_id"])
+    body = {"report_type": "all_fields", "user_ids": [admin.id], "placement": "current"}
+    for units in ([brigade_a.id, brigade_b.id], [brigade_a.id, 999999]):
+        response = await client.post(REPORT, json={**body, "brigade_ids": units}, headers=headers(admin))
+        assert response.status_code == 200, response.text
+    both, unknown = await _rows(db)
+    assert both.new_values["post_ids"] == unknown.new_values["post_ids"] == [post_a1.id]
+    assert both.scope_key == Node.group(corps.id).key, "brigade B is named in the filters"
+    assert unknown.scope_key == Node.group(brigade_a.id).key
+
+
 async def test_zero_row_export_of_a_limited_caller_is_scoped_to_its_coverage(client, db, headers):
     _, brigade_a, _, _, _, _ = await _units(db)
     limited = await _administrator_at(db, Node.group(brigade_a.id))

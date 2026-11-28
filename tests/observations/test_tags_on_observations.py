@@ -5,7 +5,7 @@ from sqlmodel import select
 from app.backend.enums.routes import ObservationRoutes, SearchRoutes, TagRoutes
 from app.backend.api.v1 import V1
 from app.backend.models.observation import Observation, Tag
-from app.backend.services.observation_report_service import _tag_label, _tag_filter_label, _build_filter_rows
+from app.backend.services.observation_report_service import _archived_label, _named_id, _build_filter_rows
 from app.backend.enums.general import ObservationReportType, TagMatch
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
 from tests.helpers import make_post, make_user, make_admin, make_dictionary, make_observation
@@ -72,11 +72,12 @@ def test_report_labels_mark_deleted_tags():
         def __init__(self, name, is_deleted):
             self.name, self.is_deleted = name, is_deleted
 
-    assert _tag_label(T("alpha", False)) == "alpha"
-    assert _tag_label(T("alpha", True)).startswith("alpha (")
-    assert _tag_filter_label(7, {7: "alpha"}) == "alpha (#7)"
-    assert _tag_filter_label(8, {7: "alpha"}) == "#8"
-    rows = _build_filter_rows(ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS, tag_ids=[7, 8]), {7: "alpha"})
+    assert _archived_label(T("alpha", False)) == "alpha"
+    assert _archived_label(T("alpha", True)).startswith("alpha (")
+    assert _named_id(7, {7: "alpha"}) == "alpha (#7)"
+    assert _named_id(8, {7: "alpha"}) == "#8"
+    rows = _build_filter_rows(ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS, tag_ids=[7, 8]),
+                              names={"tags": {7: "alpha"}})
     tag_row = [r for r in rows if "alpha (#7)" in r[1]]
     assert tag_row and "#8" in tag_row[0][1]
 

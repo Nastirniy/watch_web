@@ -136,11 +136,14 @@ class ScopeTree:
         groups = tuple(Node.group(group_id) for group_id in self._groups_above(node))
         return (node, *groups, ROOT)
 
-    def lowest_common_node(self, post_ids: Iterable[int]) -> Node:
-        """The deepest node that holds every post: the post itself for one, ROOT for none or when no group is shared"""
+    def lowest_common_node(self, post_ids: Iterable[int], group_ids: Iterable[int] = ()) -> Node:
+        """The deepest node that holds every post and every group (a group holds itself): the post or group itself
+        for one, ROOT for none or when no group is shared"""
         common: Optional[Tuple[Node, ...]] = None
-        for post_id in set(post_ids):
-            chain = self.ancestors(Node.post(post_id))
+        starts = ([Node.post(post_id) for post_id in set(post_ids)]
+                  + [Node.group(group_id) for group_id in set(group_ids)])
+        for start in starts:
+            chain = self.ancestors(start)
             common = chain if common is None else tuple(node for node in common if node in chain)
         return common[0] if common else ROOT
 

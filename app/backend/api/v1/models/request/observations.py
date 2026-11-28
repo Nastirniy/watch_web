@@ -193,27 +193,30 @@ class ObservationReportParams(BaseModel):
 
     # --- Observation ID filter ---
     observation_ids: Optional[List[int]] = Field(
-        default=None,
-        description="Specific observation IDs to include in report"
+        default=None, min_length=1,
+        description="Specific observation IDs to include in report; an empty list answers 422 too_short"
     )
 
     # --- User filter ---
     user_ids: Optional[List[int]] = Field(
-        default=None,
-        description="Include only observations by these user IDs"
+        default=None, min_length=1,
+        description="Include only observations by these user IDs; an empty list answers 422 too_short"
     )
 
     # --- Post filter ---
     post_ids: Optional[List[int]] = Field(
-        default=None,
-        description="Include only observations from these post IDs"
+        default=None, min_length=1,
+        description="Include only observations from these post IDs; an empty list answers 422 too_short"
     )
 
     # --- Corps and brigades (placement: which unit an observation belongs to) ---
     corps_ids: Optional[List[int]] = Field(
-        default=None, description="Include only observations of these corps, their brigades included (see placement)")
+        default=None, min_length=1,
+        description="Include only observations of these corps, their brigades included (see placement); an empty "
+                    "list answers 422 too_short")
     brigade_ids: Optional[List[int]] = Field(
-        default=None, description="Include only observations of these brigades (see placement)")
+        default=None, min_length=1,
+        description="Include only observations of these brigades (see placement); an empty list answers 422 too_short")
     placement: UnitPlacement = Field(
         default=UnitPlacement.RECORDED,
         description="Which unit corps_ids / brigade_ids match and the corps and brigade columns show: recorded (where "
@@ -222,8 +225,8 @@ class ObservationReportParams(BaseModel):
 
     # --- Signal type filter ---
     signal_type_ids: Optional[List[int]] = Field(
-        default=None,
-        description="Include only observations of these signal type IDs"
+        default=None, min_length=1,
+        description="Include only observations of these signal type IDs; an empty list answers 422 too_short"
     )
 
     # --- Status filter ---
@@ -245,7 +248,10 @@ class ObservationReportParams(BaseModel):
     duration_to: Optional[int] = Field(default=None, ge=0, description="Duration <= (seconds)")
 
     # --- Tag filter ---
-    tag_ids: Optional[List[int]] = Field(default=None, description="Include only observations with these tag IDs; tag_match says whether any or all of them")
+    tag_ids: Optional[List[int]] = Field(
+        default=None, min_length=1,
+        description="Include only observations with these tag IDs; tag_match says whether any or all of them; an "
+                    "empty list answers 422 too_short")
     tag_match: TagMatch = Field(default=TagMatch.ANY, description="any: observations with at least one of tag_ids; all: with every one of them")
 
     # --- Date range (observed_at) ---

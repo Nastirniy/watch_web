@@ -18,7 +18,8 @@ Three report types:
 Rows are ordered by observed time, then observation, then band id; the row fill alternates per
 observation, not per band. A disappear time on a later Kyiv day than the observed one carries " (+N д)". Archived rows
 (the band or its observation) show "Так" in the all_fields archive column and grey italics in the
-presets. Archived tags, signal types and categories carry " (архівовано)".
+presets. Archived tags, signal types, categories and units carry " (архівовано)", in the rows and in the filter
+rows (where an archived post of post_ids is marked too).
 """
 
 import io
@@ -126,8 +127,8 @@ _BAND_ROWS_LABELS = {
     BandRows.MATCHING: "лише ті, що відповідають фільтрам",
     BandRows.ALL: "усі смуги спостереження",
 }
-# Until the report is localised on the web side
-ARCHIVED_UNIT_SUFFIX = " (архівовано)"
+# An archived unit, post, tag, signal type or category; until the report is localised on the web side
+ARCHIVED_SUFFIX = " (архівовано)"
 
 
 def _text(ws, value, style: StyleArray) -> Cell:
@@ -144,17 +145,6 @@ def _text(ws, value, style: StyleArray) -> Cell:
     # Shared, never copied: a write-only cell is written once and dropped, and the writer only reads its style
     cell._style = style
     return cell
-
-
-def _placed(cells: List[Cell], row_idx: int):
-    """The row's cells at their places: a write-only sheet's stock `_values_to_row` takes a value or a cell and, for
-    a cell, first tries it as a value and then builds a spare cell (about a fifth of the build time of a large
-    report). Every row of the report is cells made by _text, so they are only placed. Without this hook (another
-    openpyxl) the stock path writes the same cells, only slower."""
-    for col_idx, cell in enumerate(cells, 1):
-        cell.row = row_idx
-        cell.column = col_idx
-        yield cell
 
 
 class _Looks:
@@ -184,7 +174,13 @@ class _Looks:
 
 def _discard(ws) -> None:
     """Remove the temporary file a write-only sheet streams its rows into, when the report fails after the first
-    row (openpyxl would remove it only at the exit of the process); the error is re-raised by the caller"""
+    row (openpyxl would remove it only at the exit of the process); the error is re-raised by the caller.
+
+    It reaches the sheet's writer through openpyxl's private attributes (`_writer`, `_rows`): the only public path
+    that removes the file is `Workbook.save`, which would first serialise the half-written sheet. Closing the row
+    stream and the writer works on both of openpyxl's writers (lxml's incremental one, which requirements.txt pins,
+    and the stdlib one), whether the row failed before it reached the writer or inside it
+    (test_a_failed_report_leaves_no_temporary_file)."""
     writer = ws._writer
     if writer is None:
         return
@@ -261,28 +257,25 @@ def _fmt_minutes(seconds: Optional[int]) -> Optional[float]:
     return round(seconds / 60, 1)
 
 
-# An archived tag, signal type or category: the archive wording of the units
-DELETED_TAG_SUFFIX = ARCHIVED_UNIT_SUFFIX
+def archived_name(name: str, archived: bool) -> str:
+    """A name marked when its row is archived"""
+    return f"{name}{ARCHIVED_SUFFIX}" if archived else name
 
 
 def _archived_label(row) -> str:
     """The name of a tag, signal type or category, marked when archived"""
-    return f"{row.name}{DELETED_TAG_SUFFIX}" if getattr(row, "is_deleted", False) else row.name
+    return archived_name(row.name, bool(getattr(row, "is_deleted", False)))
 
 
-def _tag_label(tag) -> str:
-    return _archived_label(tag)
-
-
-def _tag_filter_label(tag_id: int, tag_names: Optional[Dict[int, str]]) -> str:
-    if tag_names and tag_id in tag_names:
-        return f"{tag_names[tag_id]} (#{tag_id})"
-    return f"#{tag_id}"
+def _named_id(item_id: int, names: Optional[Dict[int, str]]) -> str:
+    """A filter id as "name (#id)" where the route gave a name, else as "#id" """
+    if names and item_id in names:
+        return f"{names[item_id]} (#{item_id})"
+    return f"#{item_id}"
 
 
 def _named_ids(ids, names: Optional[Dict[int, str]]) -> str:
-    """Filter ids as "name (#id)" where the route gave a name, else as "#id" """
-    return ", ".join(_tag_filter_label(i, names) for i in ids)
+    return ", ".join(_named_id(i, names) for i in ids)
 
 
 def _user_name(user, user_id: Optional[int]) -> str:
@@ -295,7 +288,7 @@ def _user_name(user, user_id: Optional[int]) -> str:
 def _unit_label(unit: Optional[UnitLabel]) -> str:
     if unit is None:
         return ""
-    return f"{unit.name}{ARCHIVED_UNIT_SUFFIX}" if unit.archived else unit.name
+    return archived_name(unit.name, unit.archived)
 
 
 def _unit_filter_label(unit_id: int, units: Optional[Dict[int, UnitLabel]]) -> str:
@@ -305,9 +298,6 @@ def _unit_filter_label(unit_id: int, units: Optional[Dict[int, UnitLabel]]) -> s
 
 
 MAX_COVERAGE_UNITS = 10
-
-# The kinds of names a report's filter rows may carry (generate_excel names)
-REPORT_NAME_KINDS = ("posts", "users", "signal_types")
 
 
 @dataclass(frozen=True)
@@ -331,13 +321,14 @@ def _coverage_value(coverage: ReportCoverage) -> str:
     return value
 
 
-def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Dict[int, str]] = None,
+def _build_filter_rows(params: ObservationReportCriteria,
                        units: Optional[Dict[int, UnitLabel]] = None,
                        coverage: Optional[ReportCoverage] = None,
                        names: Optional[Dict[str, Dict[int, str]]] = None) -> List[tuple]:
-    """units: the labels of the corps_ids / brigade_ids (unit_labels); coverage: the first row; names: kind
-    (REPORT_NAME_KINDS) -> id -> name of the post_ids, of the user_ids and disappeared_by, of the signal_type_ids
-    the caller may see named (the route decides); every other id is shown as #id"""
+    """units: the labels of the corps_ids / brigade_ids (unit_labels); coverage: the first row; names: kind ("posts",
+    "users", "signal_types", "tags") -> id -> name (archived ones marked) of the post_ids, of the user_ids and
+    disappeared_by, of the signal_type_ids, of the tag_ids the caller may see named (the route decides); every other
+    id is shown as #id"""
     names = names or {}
     rows = []
     if coverage is not None:
@@ -367,7 +358,7 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
         rows.append(("Зникнення зафіксував:", _named_ids([params.disappeared_by], names.get("users"))))
     if params.tag_ids:
         label = "Теги (усі):" if params.tag_match == TagMatch.ALL else "Теги (будь-який):"
-        rows.append((label, ", ".join(_tag_filter_label(i, tag_names) for i in params.tag_ids)))
+        rows.append((label, _named_ids(params.tag_ids, names.get("tags"))))
     if params.frequency_kind is not None:
         rows.append(("Тип частоти:", _kind_label(stored_value(params.frequency_kind))))
     if params.frequency_center_from is not None:
@@ -426,7 +417,6 @@ class ObservationReportService:
         cls,
         frequencies: List[ObservationFrequency],
         params: ObservationReportCriteria,
-        tag_names: Optional[Dict[int, str]] = None,
         units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
         unit_filters: Optional[Dict[int, UnitLabel]] = None,
         export_id: Optional[str] = None,
@@ -460,7 +450,6 @@ class ObservationReportService:
 
         wb = openpyxl.Workbook(write_only=True)
         ws = wb.create_sheet("Звіт спостережень")
-        ws._values_to_row = _placed     # every appended row is cells made by _text (_placed)
         if export_id is not None:
             wb.properties.identifier = export_id
 
@@ -511,7 +500,7 @@ class ObservationReportService:
             "criteria", font=_font(bold=True, size=11, color="FFFFFF"), fill=_fill(cls._COLOR_CRITERIA_BG),
             alignment=left))], 1, 20))
         value_look = looks.get("filter_value", font=_font(size=10), alignment=left, quote=True)
-        for label, value in _build_filter_rows(params, tag_names, unit_filters, coverage, names):
+        for label, value in _build_filter_rows(params, unit_filters, coverage, names):
             top.append(([_text(ws, label, meta_look), _text(ws, value, value_look)], 2, None))
         top.append(([], None, None))  # blank
 
@@ -559,17 +548,17 @@ class ObservationReportService:
                 obs = band.observation
                 archived = bool(band.is_deleted or obs.is_deleted)
 
-                signal_name = _archived_label(obs.signal_type) if obs.signal_type else str(obs.signal_type_id)
+                signal_name = _archived_label(obs.signal_type) if obs.signal_type else f"#{obs.signal_type_id}"
                 observed_date, observed_time, disappear_time = _observed_cells(obs.observed_at, obs.disappeared_at)
 
                 if not preset:
                     post = obs.post
                     category = obs.signal_type.category if obs.signal_type is not None else None
-                    tags_str = ", ".join(_tag_label(t) for t in obs.tags) if obs.tags else ""
+                    tags_str = ", ".join(_archived_label(t) for t in obs.tags) if obs.tags else ""
                     observation_units = (units or {}).get(obs.id, {})
                     row_data = [
                         _user_name(obs.user, obs.user_id),
-                        post.name if post else str(obs.post_id),
+                        post.name if post else f"#{obs.post_id}",
                         post.code if post else "",
                         *(_unit_label(observation_units.get(kind.value)) for kind in UNIT_KINDS),
                         signal_name,

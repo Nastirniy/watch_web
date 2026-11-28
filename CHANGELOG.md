@@ -5,6 +5,27 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The observation report: lxml, built off the event loop, review fixes
+
+### Changed
+
+- `POST /observations/report`: every list filter of the body (`observation_ids`, `user_ids`, `post_ids`,
+  `corps_ids`, `brigade_ids`, `signal_type_ids`, `tag_ids`) answers `[]` with 422 `validation_error` (item code
+  `too_short`, `min_length` 1, on its pointer), as `statuses` does; `[]` was taken as no filter. Leave the field
+  out for no filter (contract: `minItems` 1 and the descriptions).
+- The filter block names a tag of `tag_ids` only where `tag.view` is held anywhere or the tag is on a row of the
+  report, else `#id` (every tag was named); archived tags and archived posts of `post_ids` are marked
+  " (архівовано)" there, like signal types. A row whose post or signal type is not loaded prints `#id` (it printed
+  the bare id).
+- The export audit entry's scope also holds the requested `corps_ids` / `brigade_ids` that exist, so a reader of
+  that node sees no unit id outside it in the entry's filters; user ids have no node (API.md "Audit log").
+- The workbook is serialised by lxml (pinned in `requirements.txt`, 6.2.0) instead of a private openpyxl hook, and
+  built in a worker thread, so the event loop serves other requests meanwhile. The file is unchanged (cell values,
+  types, styles, merges, widths, heights, frozen header and identifier compared report by report). Build time
+  in-process about the same as before on the same machine: 20000 `all_fields` rows 7.2 s (7.4 s before),
+  `rc_freq_part` 2.8 s (2.7 s); DEPLOYMENT.md, which also says the rows stream through a temporary file in
+  `TMPDIR`.
+
 ## The observation report: written as a stream, Cyrillic copy, filter labels
 
 ### Changed

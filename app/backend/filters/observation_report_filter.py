@@ -58,9 +58,10 @@ def narrowing_band_conditions(params: ObservationReportCriteria) -> List[ColumnE
 
 class ObservationReportFilter:
     """
-    Filter engine for observation report generation.
-    Supports list-based filters (IDs, users, posts) and date ranges.
-    No pagination - returns all matched bands for the report.
+    The query of an observation report: band rows (the band conditions and band_rows, see the module docstring),
+    observation_ids, the unit condition, and every observation filter of the list (observation_conditions), ordered
+    by observed time, observation and band, with the relations the report type prints loaded (loader_options).
+    No pagination: the route caps the rows (settings.reports.max_rows).
     """
 
     MODEL = ObservationFrequency

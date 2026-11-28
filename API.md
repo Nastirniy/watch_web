@@ -176,7 +176,9 @@ an observation's `comment`, and a guide's `title` and `description`.
   only when a band condition beyond the report type's kind is given. Its first line, `Охоплення:`, is every post of
   the system or the number of posts the caller's rights cover with their units; that count leaves out archived
   posts, also under `include_deleted`.
-- `statuses: []` answers 422 (item code `too_short` on `#/statuses`): leave the field out for every status.
+- An empty list answers 422 (item code `too_short`, `min_length` 1, on its pointer, for example `#/statuses`), for
+  every list filter of the body: `observation_ids`, `user_ids`, `post_ids`, `corps_ids`, `brigade_ids`,
+  `signal_type_ids`, `tag_ids`, `statuses`. Leave the field out for no filter.
 
 ### Observation report file (`POST /observations/report`)
 
@@ -196,11 +198,13 @@ The file is for people (Ukrainian copy, Kyiv time); a client only offers the dow
   for 23:59 to 00:01.
 - Archived rows (the band or its observation, only with `include_deleted`): "Так" in the `all_fields` column
   "Архів"; grey italics in the presets, whose header then says "Сірим курсивом - архівні записи". An archived tag,
-  signal type or unit is marked " (архівовано)".
+  signal type, category or unit is marked " (архівовано)".
 - The filter block prints names as `name (#id)`: the posts of `post_ids` (each checked against the caller's scope),
-  a signal type of `signal_type_ids` where `signal_type.view` is held anywhere or the type is in the rows, a user of
-  `user_ids` / `disappeared_by` only where the caller is that user, `user.view` covers the user's home, or the user
-  wrote or marked the disappearance of a row of the report. Any other id is printed as `#id`, never a name.
+  a signal type of `signal_type_ids` where `signal_type.view` is held anywhere or the type is in the rows, a tag of
+  `tag_ids` where `tag.view` is held anywhere or the tag is on a row of the report, a user of `user_ids` /
+  `disappeared_by` only where the caller is that user, `user.view` covers the user's home, or the user wrote or
+  marked the disappearance of a row of the report. Any other id is printed as `#id`, never a name. An archived post,
+  signal type or tag there is marked " (архівовано)". A row whose post or signal type is not loaded shows `#id` too.
 
 ### Authentication (401)
 
@@ -915,7 +919,10 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   | `coverage` | `observation_report.export` | `all` (the caller's scope covers every post), `limited` |
 
 - Report exports (`observation_report.export`) are the category `exports`, switchable like every category but
-  `audit`.
+  `audit`. The entry's scope is the lowest node holding the posts of the result, the requested `post_ids` and the
+  requested `corps_ids` / `brigade_ids` that exist (with none of them: the caller's coverage), so a reader of that
+  node sees no post or unit id outside it in `new_values.filters`. User ids (`user_ids`, `disappeared_by`) have no
+  node and do not move the scope.
 - Device fields: `ip_address`, `user_agent`, `session_id` and `request_url` identify a device and are null without
   `audit.view` (the `session_id` filter then matches nothing). The param `ended_session_id` of `session.end` is not
   one of them: it is the id of the session that was ended, which holders of `user.view` already see in the

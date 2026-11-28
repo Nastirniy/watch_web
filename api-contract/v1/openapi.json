@@ -12642,7 +12642,7 @@
           "OBSERVATIONS"
         ],
         "summary": "Generate Observation Report",
-        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment; archived rows in grey\nitalics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, and the users of user_ids / disappeared_by only where the caller is the user,\nuser.view covers the user, or the user wrote or marked a row; any other id is printed as #id.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
+        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment; archived rows in grey\nitalics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of\nuser_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or\nmarked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.\nAn empty list filter answers 422 too_short.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
         "operationId": "generate_observation_report",
         "requestBody": {
           "content": {
@@ -53114,14 +53114,15 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "Observation Ids",
-            "description": "Specific observation IDs to include in report"
+            "description": "Specific observation IDs to include in report; an empty list answers 422 too_short"
           },
           "user_ids": {
             "anyOf": [
@@ -53129,14 +53130,15 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "User Ids",
-            "description": "Include only observations by these user IDs"
+            "description": "Include only observations by these user IDs; an empty list answers 422 too_short"
           },
           "post_ids": {
             "anyOf": [
@@ -53144,14 +53146,15 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "Post Ids",
-            "description": "Include only observations from these post IDs"
+            "description": "Include only observations from these post IDs; an empty list answers 422 too_short"
           },
           "corps_ids": {
             "anyOf": [
@@ -53159,14 +53162,15 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "Corps Ids",
-            "description": "Include only observations of these corps, their brigades included (see placement)"
+            "description": "Include only observations of these corps, their brigades included (see placement); an empty list answers 422 too_short"
           },
           "brigade_ids": {
             "anyOf": [
@@ -53174,14 +53178,15 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "Brigade Ids",
-            "description": "Include only observations of these brigades (see placement)"
+            "description": "Include only observations of these brigades (see placement); an empty list answers 422 too_short"
           },
           "placement": {
             "$ref": "#/components/schemas/UnitPlacement",
@@ -53194,14 +53199,15 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "Signal Type Ids",
-            "description": "Include only observations of these signal type IDs"
+            "description": "Include only observations of these signal type IDs; an empty list answers 422 too_short"
           },
           "statuses": {
             "anyOf": [
@@ -53322,14 +53328,15 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
               }
             ],
             "title": "Tag Ids",
-            "description": "Include only observations with these tag IDs; tag_match says whether any or all of them"
+            "description": "Include only observations with these tag IDs; tag_match says whether any or all of them; an empty list answers 422 too_short"
           },
           "tag_match": {
             "$ref": "#/components/schemas/TagMatch",

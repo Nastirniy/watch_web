@@ -9,12 +9,13 @@ from sqlalchemy import or_
 from sqlalchemy.exc import OperationalError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.backend.config import settings
 from app.backend.database import get_session
 from app.backend.utils.row_locks import lock_first, start_write
 from app.backend.utils.logging_config import request_id_context
-from app.backend.models.observation import Observation, ObservationFrequency, SignalType, Tag
+from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.models.user import User
 from app.backend.auth.context import AuthContext
@@ -64,8 +65,7 @@ from app.backend.filters.observation_frequency_filter import ObservationFrequenc
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
 from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_report_filter import ObservationReportFilter
-from app.backend.services.observation_report_service import (ARCHIVED_UNIT_SUFFIX, ObservationReportService,
-                                                             ReportCoverage)
+from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage, archived_name
 from app.backend.services.files.serve import file_headers
 from app.backend.api.v1.models.response.media import FILE_SAFETY_HEADERS, disposition_header
 from app.backend.errors.problems import ApiError, field_problem
@@ -444,17 +444,37 @@ async def get_report_types(
     return ObservationReportType.choices()
 
 
+# Observation ids per read of the tags on the report's rows (an IN list of at most this many)
+_TAG_READ_BATCH = 1000
+
+
+async def _tags_on_rows(session: AsyncSession, tag_ids: List[int], observation_ids: List[int]) -> set:
+    """The tags of tag_ids attached to an observation of the report (a preset loads no tags): read in batches,
+    stopping once every one is found"""
+    found: set = set()
+    for start in range(0, len(observation_ids), _TAG_READ_BATCH):
+        wanted = [tag_id for tag_id in tag_ids if tag_id not in found]
+        if not wanted:
+            break
+        rows = await session.exec(select(ObservationTag.tag_id).distinct().where(
+            ObservationTag.tag_id.in_(wanted),
+            ObservationTag.observation_id.in_(observation_ids[start:start + _TAG_READ_BATCH])))
+        found.update(rows.all())
+    return found
+
+
 async def _report_filter_names(session: AsyncSession, auth: AuthContext, params: ObservationReportParams,
                                frequencies: List[ObservationFrequency]) -> Dict[str, Dict[int, str]]:
-    """The names the report's filter rows may print, one read per kind: every post of post_ids (each was checked
-    against the caller's scope); a signal type of signal_type_ids where signal_type.view is held anywhere or the
-    type is in the rows; a user of user_ids / disappeared_by who is the caller, whose home user.view covers
-    (covers_home), or who is the author or disappeared_by of a row. Any other id stays #id."""
+    """The names the report's filter rows may print, one read per kind, archived posts, signal types and tags
+    marked: every post of post_ids (each was checked against the caller's scope); a signal type of signal_type_ids
+    where signal_type.view is held anywhere or the type is in the rows; a tag of tag_ids where tag.view is held
+    anywhere or the tag is on a row; a user of user_ids / disappeared_by who is the caller, whose home user.view
+    covers (covers_home), or who is the author or disappeared_by of a row. Any other id stays #id."""
     observations = {band.observation_id: band.observation for band in frequencies}.values()
     names: Dict[str, Dict[int, str]] = {}
     if params.post_ids:
-        rows = await session.exec(select(Post.id, Post.name).where(Post.id.in_(params.post_ids)))
-        names["posts"] = {post_id: name for post_id, name in rows.all()}
+        rows = await session.exec(select(Post.id, Post.name, Post.is_deleted).where(Post.id.in_(params.post_ids)))
+        names["posts"] = {post_id: archived_name(name, archived) for post_id, name, archived in rows.all()}
     if params.signal_type_ids:
         in_rows = {observation.signal_type_id for observation in observations}
         named_types = [type_id for type_id in params.signal_type_ids
@@ -462,8 +482,14 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
         if named_types:
             rows = await session.exec(select(SignalType.id, SignalType.name, SignalType.is_deleted)
                                       .where(SignalType.id.in_(named_types)))
-            names["signal_types"] = {type_id: f"{name}{ARCHIVED_UNIT_SUFFIX}" if archived else name
-                                     for type_id, name, archived in rows.all()}
+            names["signal_types"] = {type_id: archived_name(name, archived) for type_id, name, archived in rows.all()}
+    if params.tag_ids:
+        named_tags = list(params.tag_ids)
+        if not auth.has_anywhere(Permissions.TAG_VIEW):
+            named_tags = sorted(await _tags_on_rows(session, named_tags, [o.id for o in observations]))
+        if named_tags:
+            rows = await session.exec(select(Tag.id, Tag.name, Tag.is_deleted).where(Tag.id.in_(named_tags)))
+            names["tags"] = {tag_id: archived_name(name, archived) for tag_id, name, archived in rows.all()}
     asked_users = set(params.user_ids or ())
     if params.disappeared_by is not None:
         asked_users.add(params.disappeared_by)
@@ -519,8 +545,10 @@ async def generate_observation_report(
     Rows are ordered by observed time, then observation, then band; the row fill alternates per observation.
     Archived tags, signal types and categories are marked.
     The filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held
-    or the type is in the rows, and the users of user_ids / disappeared_by only where the caller is the user,
-    user.view covers the user, or the user wrote or marked a row; any other id is printed as #id.
+    or the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of
+    user_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or
+    marked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.
+    An empty list filter answers 422 too_short.
     All datetimes are displayed in Kyiv local time (EET/EEST).
     A report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422
     report_too_large with max_rows: narrow the filters.
@@ -559,10 +587,6 @@ async def generate_observation_report(
     unit_filters = await unit_labels(session, (
         unit_id for ids in asked_units.values() for unit_id in ids or () if unit_id in named))
 
-    tag_names = None
-    if params.tag_ids:
-        tag_rows = await session.exec(select(Tag.id, Tag.name).where(Tag.id.in_(params.tag_ids)))
-        tag_names = {tag_id: name for tag_id, name in tag_rows.all()}
     # The units of the posts the caller reads observations of: named as the unit columns of post responses name them
     if scope is None:
         coverage = ReportCoverage(all_posts=True, post_count=0)
@@ -573,17 +597,23 @@ async def generate_observation_report(
             units=tuple((await unit_labels(session, coverage_units(auth.tree, covered_posts))).values()))
     names = await _report_filter_names(session, auth, params, frequencies)
     export_id = request_id_context.get()
-    excel_bytes = ObservationReportService.generate_excel(frequencies, params, tag_names=tag_names, units=units,
-                                                          unit_filters=unit_filters, export_id=export_id,
-                                                          coverage=coverage, names=names)
+    # The build takes seconds for a large report: a worker thread, so the loop serves other requests meanwhile. It
+    # reads only what is loaded (the rows with the relations of loader_options, the names and labels above) and never
+    # the session, which this request does not touch until the thread is done.
+    excel_bytes = await run_in_threadpool(ObservationReportService.generate_excel, frequencies, params,
+                                          units=units, unit_filters=unit_filters,
+                                          export_id=export_id, coverage=coverage, names=names)
 
     # The audit row: the read of the report ended its transaction first (start_write), the file is made already
     post_ids = sorted({band.observation.post_id for band in frequencies})
-    # The row's filters name the requested posts: its scope holds them as well as the posts of the result, so an
-    # audit reader of that node never sees the id of a post outside it
+    # The row's filters name the requested posts and units: its scope holds them as well as the posts of the result,
+    # so an audit reader of that node never sees the id of a post or unit outside it. User ids (user_ids,
+    # disappeared_by) have no node and do not move the scope; a unit id that is no group is left out as well.
     named_posts = set(post_ids) | set(params.post_ids or ())
-    if named_posts:
-        audit_scope = auth.tree.lowest_common_node(named_posts)
+    named_units = {unit_id for ids in asked_units.values() for unit_id in ids or ()
+                   if unit_id in auth.tree.group_parent}
+    if named_posts or named_units:
+        audit_scope = auth.tree.lowest_common_node(named_posts, named_units)
     else:
         audit_scope = ROOT if scope is None else auth.tree.lowest_common_node(scope)
     filters = params.model_dump(mode="json", exclude_unset=True)

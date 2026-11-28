@@ -57,10 +57,8 @@ class AccessControlService:
     ) -> Optional[FrozenSet[int]]:
         """Scope of a list that accepts a post_id filter: the whole scope_for when nothing is requested, only the
         requested post when the permission is in effect there, otherwise 403 (check_post)"""
-        if requested_post_id is None:
-            return auth.posts_with(permission)
-        AccessControlService.check_post(auth, permission, requested_post_id)
-        return frozenset({requested_post_id})
+        return AccessControlService.resolve_scope_many(
+            auth, permission, None if requested_post_id is None else [requested_post_id])
 
     @staticmethod
     def resolve_scope_many(
