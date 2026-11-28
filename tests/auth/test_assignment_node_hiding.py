@@ -299,6 +299,29 @@ async def test_a_foreign_unit_next_to_a_visible_one_is_dropped(client, db, heade
 
 
 @pytest.mark.parametrize("path", [USERS, SEARCH_USERS])
+async def test_a_dropped_unit_never_matches_an_assignment_below_it(client, db, headers, tree, path):
+    """The target is at home at B (in West, the caller's list) and holds a role only at Kharkiv. The caller may name
+    Kharkiv (scope_group.view there) but not East above it, so East is dropped next to West: membership=assigned
+    never lists the target through Kharkiv. An administrator asking for East does."""
+    caller = await caller_with(db, [P.USER_VIEW, P.SCOPE_GROUP_VIEW], Node.group(tree.west.id))
+    await assign(db, caller, await make_role(db, [P.SCOPE_GROUP_VIEW]), Node.group(tree.kharkiv.id))
+    target = await make_user(db, post_id=tree.b.id, user_type=UserType.VIEWER)      # no base role at B
+    await assign(db, target, await make_role(db, [P.OBSERVATION_VIEW]), Node.group(tree.kharkiv.id))
+
+    def ids(response):
+        assert response.status_code == 200, response.text
+        return {user["id"] for user in (response.json()["items"] if path == SEARCH_USERS else response.json())}
+    params = {"corps_ids": [tree.west.id, tree.east.id], "membership": "assigned"}
+    mixed = ids(await client.get(path, headers=headers(caller), params=params))
+    assert target.id not in mixed
+    assert mixed == ids(await client.get(path, headers=headers(caller),
+                                         params={"corps_ids": [tree.west.id], "membership": "assigned"}))
+    admin = headers(await make_admin(db))
+    assert target.id in ids(await client.get(path, headers=admin,
+                                             params={"corps_ids": [tree.east.id], "membership": "assigned"}))
+
+
+@pytest.mark.parametrize("path", [USERS, SEARCH_USERS])
 async def test_a_user_view_holder_filters_by_the_units_above_its_post(client, db, headers, tree, path):
     """The user records already name them; the rule of GET /brigades/{id} itself does not change"""
     caller = await caller_with(db, [P.USER_VIEW], Node.post(tree.c.id))

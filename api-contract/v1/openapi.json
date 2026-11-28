@@ -900,7 +900,7 @@
           "USERS"
         ],
         "summary": "List Users",
-        "description": "List users with filters.\n\nThe users whose home post is where user.view is in effect, and the caller; users without a home post only\nwith user.view at the root. Archived users only with include_deleted (requires user.archive), and only where\nuser.archive is in effect.\n\npost_ids, group_ids, corps_ids and brigade_ids (any of each; every field given holding) match the home post or\nan assignment at the node or below, chosen by membership (any, home, assigned). They keep the nodes within the\ncaller's rights, whatever the membership: a post where user.view is in effect, a group the caller may be told of\n(inside a subtree where scope_group.view is held, or on one path with a node where user.view is held: the user\nrecords name those units anyway); the other ids are dropped, and a field with none inside answers 403\nfilter_outside_scope (the same body for an unknown id). role_ids (users holding any of the roles) only narrows.",
+        "description": "List users with filters.\n\nThe users whose home post is where user.view is in effect, and the caller; users without a home post only\nwith user.view at the root. Archived users only with include_deleted (requires user.archive), and only where\nuser.archive is in effect.\n\npost_ids, group_ids, corps_ids and brigade_ids (any of each; every field given holding) match the home post or\nan assignment at the node or below, chosen by membership (any, home, assigned). They keep the nodes within the\ncaller's rights, whatever the membership: a post where user.view is in effect, a group the caller may be told of\n(inside a subtree where scope_group.view is held, or on one path with a node where user.view is held: the user\nrecords name those units anyway); the other ids are dropped, and a field with none inside answers 403\nfilter_outside_scope (the same body for an unknown id). An assignment counts only at a node the caller may name\n(the rule of GET /users/{user_id}/assignments: a post where post.view is in effect, a group as above), so a unit\nabove a hidden assignment never matches through it. role_ids (users holding any of the roles) only narrows.",
         "operationId": "list_users",
         "security": [
           {
@@ -28843,7 +28843,7 @@
           "SEARCH"
         ],
         "summary": "Search users",
-        "description": "Search users with typed filters. post_ids, group_ids, corps_ids and brigade_ids keep the nodes within the caller's rights and drop the others, as on GET /users (403 filter_outside_scope when a field has none inside).",
+        "description": "Search users with typed filters. post_ids, group_ids, corps_ids and brigade_ids keep the nodes within the caller's rights and drop the others, as on GET /users (403 filter_outside_scope when a field has none inside); an assignment counts only at a node the caller may name, as on GET /users.",
         "operationId": "search_users",
         "security": [
           {

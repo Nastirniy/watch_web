@@ -513,7 +513,8 @@ mover's own rights only.
 - `PostResponse.corps` and `.brigade` (`{id, name}` or null) are where the post sits now. Posts (lists and search)
   filter by `corps_ids` / `brigade_ids` (any of the values) and `group_ids`; `corps_ids` includes the posts of their
   brigades; an id of another kind gives an empty list. A unit filter narrows what the caller sees, never widens it;
-  an id the caller may not be told of answers 403 (see "Lists and filters").
+  ids outside the caller's rights are dropped, and only a field with none inside answers 403 `filter_outside_scope`
+  (see "Filters outside your rights").
 - User records carry `home` (the home post's name and code), `post`, `brigade` and `corps`. `post_ids`, `group_ids`,
   `brigade_ids` and `corps_ids` on `GET /users/` and `/search/users` match users whose home is the node or below it,
   or who hold an assignment (a tree role, not archived, on a node not archived) at the node or below it; `membership`
@@ -524,8 +525,12 @@ mover's own rights only.
   filters keep, with every `membership`, the nodes within the caller's rights ("Filters outside your rights", rights
   `user.view`): a post where `user.view` is in effect, a group inside a subtree where the caller holds
   `scope_group.view` or on one path with a node where it holds `user.view` (the user records name those units); the
-  other ids are dropped, and a field with none inside answers 403 `filter_outside_scope`. Offer a unit filter from
-  `GET /scope-groups/tree` or from the `brigade` / `corps` of the user records the caller reads.
+  other ids are dropped, and a field with none inside answers 403 `filter_outside_scope`. The assigned side
+  (`assigned`, and `any`) counts only assignments at nodes the caller may name, the rule of
+  `GET /users/{user_id}/assignments`: a post where `post.view` is in effect, a group as above; an assignment those
+  answers hide (`scope` null, `node_visible` false) never matches, also when the filter names a unit above it.
+  Offer a unit filter from `GET /scope-groups/tree` or from the `brigade` / `corps` of the user records the caller
+  reads.
 - `ObservationWithMedia.corps` and `.brigade` are where the post was when the observation was created, recorded at
   create and never changed (a later move of the post or the brigade does not change them); the names are today's.
   An observation created while its post moves may record the place from just before the move.

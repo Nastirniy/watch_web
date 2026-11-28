@@ -3,6 +3,7 @@ Unified Search API - Strongly typed endpoints for each entity
 All params visible in FastAPI /docs
 """
 
+from functools import partial
 from typing import Dict, Annotated
 from fastapi import APIRouter, Depends, Request, Query
 from sqlalchemy import func
@@ -146,7 +147,7 @@ async def search_observations(
     summary="Search users",
     description="Search users with typed filters. post_ids, group_ids, corps_ids and brigade_ids keep the nodes within "
                 "the caller's rights and drop the others, as on GET /users (403 filter_outside_scope when a field has "
-                "none inside).",
+                "none inside); an assignment counts only at a node the caller may name, as on GET /users.",
     responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def search_users(
@@ -164,7 +165,8 @@ async def search_users(
     access_post_ids = AccessControlService.scope_for(auth, Permissions.USER_VIEW)
     query = select(User)
     units = membership_nodes(auth.tree, narrowed)
-    assigned = membership_nodes(auth.tree, narrowed, live_only=True)
+    # The assigned side only at nodes the assignment answers name for this caller (as_seen_by)
+    assigned = membership_nodes(auth.tree, narrowed, live_only=True, named=partial(AccessControlService.node_named, auth))
     query = UserFilterService.apply_filters(query, narrowed, access_post_ids, archived_post_ids=archived,
                                             caller_id=auth.user.id, unit_nodes=units, assigned_nodes=assigned)
     result = await session.exec(query)

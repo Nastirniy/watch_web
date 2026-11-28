@@ -78,7 +78,8 @@ class UserFilterService(SimpleFilterEngine):
     def _apply_membership(cls, query: Select, params: UserCriteria, unit_nodes: Optional[UnitNodes],
                           assigned_nodes: Optional[UnitNodes]) -> Select:
         """post_ids / group_ids / corps_ids / brigade_ids (both nodes None: not asked for). unit_nodes is the home side (the home
-        post is one of its posts), assigned_nodes the assigned side, live nodes only (membership_nodes(live_only=True)):
+        post is one of its posts), assigned_nodes the assigned side, live nodes the caller may name only
+        (membership_nodes(live_only=True, named=...)):
         a user with a role assignment at one of its posts or groups, the role not archived. IN (subquery) lists a user
         once. The caller's access (_apply_scope) is a separate condition: this one narrows, never widens."""
         if unit_nodes is None and assigned_nodes is None:

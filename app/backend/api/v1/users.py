@@ -1,3 +1,4 @@
+from functools import partial
 from typing import List, Optional, Annotated, Tuple
 from fastapi import APIRouter, Depends, Form, Request, Query, Path, status
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -133,7 +134,9 @@ async def list_users(
     caller's rights, whatever the membership: a post where user.view is in effect, a group the caller may be told of
     (inside a subtree where scope_group.view is held, or on one path with a node where user.view is held: the user
     records name those units anyway); the other ids are dropped, and a field with none inside answers 403
-    filter_outside_scope (the same body for an unknown id). role_ids (users holding any of the roles) only narrows.
+    filter_outside_scope (the same body for an unknown id). An assignment counts only at a node the caller may name
+    (the rule of GET /users/{user_id}/assignments: a post where post.view is in effect, a group as above), so a unit
+    above a hidden assignment never matches through it. role_ids (users holding any of the roles) only narrows.
     """
     current_user = auth.user
     archived = AccessControlService.archived_scope(auth, filters, Permissions.USER_ARCHIVE)
@@ -144,7 +147,8 @@ async def list_users(
     query = select(User)
     query = UserFilterService.apply_filters(query, filters, scope, archived_post_ids=archived, caller_id=current_user.id,
                                             unit_nodes=membership_nodes(auth.tree, filters),
-                                            assigned_nodes=membership_nodes(auth.tree, filters, live_only=True))
+                                            assigned_nodes=membership_nodes(auth.tree, filters, live_only=True,
+                                                                            named=partial(AccessControlService.node_named, auth)))
     result = await session.exec(query)
     users = result.all()
 

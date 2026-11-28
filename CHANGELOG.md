@@ -31,6 +31,11 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `list_users` / `search_users`), and an unknown unit id at the root an empty list. Both routes declare
   `filter_outside_scope` and no longer declare `post_access_denied` and `no_post_assigned`
   (`permission_required_for_action` stays for `include_deleted`).
+- `membership=assigned` (and the assigned side of `any`) looks only at assignments at nodes the caller may name,
+  the rule of `GET /users/{user_id}/assignments`: a post where `post.view` is in effect, a group inside a subtree
+  where `scope_group.view` is held or on one path with a node where `user.view` is held. A filter by a unit above
+  such a node no longer lists a user through an assignment those answers hide (`scope` null), so successive
+  ancestors cannot locate it; an administrator at the root sees every assignment as before.
 
 ### Removed
 

@@ -5,7 +5,7 @@ observation are the observation_units rows written at its create, from the datab
 """
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from sqlalchemy import and_, delete, false, or_
 from sqlalchemy.sql.elements import ColumnElement
@@ -123,12 +123,15 @@ class UnitNodes:
     groups: FrozenSet[int]
 
 
-def membership_nodes(tree: ScopeTree, params, live_only: bool = False) -> Optional[UnitNodes]:
+def membership_nodes(tree: ScopeTree, params, live_only: bool = False,
+                     named: Optional[Callable[[Node], bool]] = None) -> Optional[UnitNodes]:
     """The nodes of the post_ids / group_ids / corps_ids / brigade_ids fields of a user query model (any of the ids
     of a field; every field given holding: the intersection), None when none is given. post_ids: those posts; a group
     (any kind): the posts and groups at or below it; a unit: the same for a group of the field's kind (an id of
     another kind or unknown: nothing). live_only leaves out archived posts and groups (an assignment on one applies
-    nowhere). The routes drop ids outside the caller's rights first (AccessControlService.narrow_scope_filters)."""
+    nowhere). named keeps only the nodes it accepts: the assigned side passes the rule of the assignment answers
+    (AccessControlService.node_named, as as_seen_by), so a filter by an ancestor never locates an assignment at a node
+    those answers hide. The routes drop ids outside the caller's rights first (AccessControlService.narrow_scope_filters)."""
     asked: List[Tuple[FrozenSet[int], FrozenSet[int]]] = []
     post_ids = getattr(params, "post_ids", None)
     if post_ids:
@@ -149,6 +152,9 @@ def membership_nodes(tree: ScopeTree, params, live_only: bool = False) -> Option
     groups = frozenset.intersection(*(groups for _posts, groups in asked))
     if live_only:
         posts, groups = posts - tree.archived_posts, groups - tree.archived_groups
+    if named is not None:
+        posts = frozenset(post_id for post_id in posts if named(Node.post(post_id)))
+        groups = frozenset(group_id for group_id in groups if named(Node.group(group_id)))
     return UnitNodes(posts=posts, groups=groups)
 
 

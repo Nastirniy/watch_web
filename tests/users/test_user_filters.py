@@ -184,6 +184,56 @@ async def test_one_field_wholly_outside_refuses_even_when_another_is_inside(clie
 
 
 @pytest.mark.parametrize("path", PATHS)
+@pytest.mark.parametrize("field,own,foreign", [
+    ("post_ids", "p1", "p5"), ("group_ids", "B", "E"), ("corps_ids", "C", "D"), ("brigade_ids", "B", "E"),
+])
+@pytest.mark.parametrize("membership", ["assigned", "any"])
+async def test_a_dropped_id_never_matches_an_assignment(client, db, headers, path, field, own, foreign, membership):
+    """x is at home at p1 (in the caller's list) and holds a role at the foreign p5 only. The caller sees p5 itself
+    (post.view there, so the assignment answers name it) but holds no user.view there, so p5, E and D are dropped
+    from the filter: asking for them next to an id within never lists x through that assignment. An administrator
+    asking for the foreign id alone does list x."""
+    s = await _scene(db)
+    caller = await _limited(db, s)
+    await assign(db, caller, await make_role(db, [P.POST_VIEW]), Node.post(s["p5"].id))
+    x = await _member(db, s["p1"])
+    await assign(db, x, await make_role(db, [P.OBSERVATION_VIEW]), Node.post(s["p5"].id))
+    found = await _get(client, path, headers(caller), **{field: [s[own].id, s[foreign].id]}, membership=membership)
+    assert found == await _get(client, path, headers(caller), **{field: [s[own].id]}, membership=membership)
+    if membership == "assigned":
+        assert x.id not in found
+    admin = headers(await make_admin(db))
+    assert x.id in await _get(client, path, admin, **{field: [s[foreign].id]}, membership="assigned")
+
+
+@pytest.mark.parametrize("path", PATHS)
+async def test_assigned_matches_only_at_nodes_the_caller_may_name(client, db, headers, path):
+    """y and z are at home at p1 (in the caller's list); y holds a role only at p0 (under corps C, outside brigade B),
+    z only at group G (under C, outside B). The caller (user.view at B) may name C (on one path with B) but neither p0
+    nor G: the assignment answers hide both nodes, so filtering by C with membership=assigned must not locate them
+    there. An administrator sees them; w, assigned at B itself, stays for the caller."""
+    s = await _scene(db)
+    caller = await _limited(db, s)
+    sibling = await make_group(db, name="Sector G", parent_id=s["C"].id)
+    role = await make_role(db, [P.OBSERVATION_VIEW])
+    y, z, w = [await _member(db, s["p1"]) for _ in range(3)]
+    await assign(db, y, role, Node.post(s["p0"].id))
+    await assign(db, z, role, Node.group(sibling.id))
+    await assign(db, w, role, Node.group(s["B"].id))
+    h = headers(caller)
+    for field in ("group_ids", "corps_ids"):
+        found = await _get(client, path, h, **{field: [s["C"].id]}, membership="assigned")
+        assert w.id in found and not found & {y.id, z.id}, field
+    admin = headers(await make_admin(db))
+    assert {y.id, z.id, w.id} <= await _get(client, path, admin, corps_ids=[s["C"].id], membership="assigned")
+    # the caller's own reading of their assignments hides the same nodes
+    for user in (y, z):
+        response = await client.get(V1.path(UserRoutes.USER_ASSIGNMENTS, user_id=user.id), headers=h)
+        assert response.status_code == 200, response.text
+        assert [item["node_visible"] for item in response.json()] == [False]
+
+
+@pytest.mark.parametrize("path", PATHS)
 async def test_scope_group_view_names_a_unit_without_user_view_there(client, db, headers, path):
     """A unit inside a subtree where scope_group.view is held stays (node_visible), even off the user.view path"""
     s = await _scene(db)
@@ -252,6 +302,24 @@ async def test_role_ids_ignore_archived_nodes(client, db, headers, path):
     s = await _role_scene(db)
     found = await _get(client, path, h, role_ids=[s["R"].id])
     assert not found & _r(s, "r_dead_post", "r_dead_group")
+
+
+@pytest.mark.parametrize("path", PATHS)
+async def test_role_ids_at_a_live_post_under_an_archived_group_match(client, db, headers, path):
+    """The node's own row decides (as membership=assigned): a live post under an archived group still counts, the
+    archived group itself does not"""
+    h = headers(await make_admin(db))
+    group = await make_group(db, kind="brigade")
+    post = await make_post(db, group_id=group.id)
+    group.is_deleted = True
+    db.add(group)
+    await db.commit()
+    role = await make_role(db, [P.OBSERVATION_VIEW])
+    at_post, at_group = (await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR),
+                         await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR))
+    await assign(db, at_post, role, Node.post(post.id))
+    await assign(db, at_group, role, Node.group(group.id))
+    assert await _get(client, path, h, role_ids=[role.id]) == {at_post.id}
 
 
 @pytest.mark.parametrize("path", PATHS)
