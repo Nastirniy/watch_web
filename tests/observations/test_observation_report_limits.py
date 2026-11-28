@@ -1,15 +1,14 @@
 """Excel report: at most settings.reports.max_rows band rows, styles built once per report, unit labels read only for
 the report that shows them, a filter unit named only where both report permissions cover it."""
 import io
-import os
+import tempfile
 import threading
+import zipfile
 from datetime import datetime, timezone
 from decimal import Decimal
 
 import openpyxl
 import pytest
-from openpyxl.utils.exceptions import IllegalCharacterError
-from openpyxl.worksheet import _writer as openpyxl_writer
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.v1 import V1
@@ -21,8 +20,8 @@ from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
 from app.backend.models.observation import Observation, ObservationFrequency
 from app.backend.services import observation_report_service as report_service
-from tests.helpers import (assign, make_admin, make_dictionary, make_group, make_post, make_role, make_user,
-                           observation_payload)
+from tests.helpers import (assign, column_width, make_admin, make_dictionary, make_group, make_post, make_role,
+                           make_user, observation_payload)
 
 REPORT = V1.path(ObservationRoutes.REPORT)
 
@@ -136,31 +135,36 @@ def _band(i, archived=False):
     return band
 
 
-def test_styles_are_built_once_per_report(monkeypatch):
-    built = {"Font": 0, "PatternFill": 0, "Alignment": 0, "Border": 0}
+class _FormatCount:
+    """The report's workbook seen through its public API: every add_format call is counted and passed on"""
 
-    def counting(name):
-        original = getattr(report_service, name)
+    def __init__(self, workbook, added):
+        self._workbook = workbook
+        self._added = added
 
-        def build(*args, **kwargs):
-            built[name] += 1
-            return original(*args, **kwargs)
+    def add_format(self, properties=None):
+        self._added.append(properties)
+        return self._workbook.add_format(properties)
 
-        return build
+    def __getattr__(self, name):
+        return getattr(self._workbook, name)
 
-    for name in built:
-        monkeypatch.setattr(report_service, name, counting(name))
+
+def test_formats_are_built_once_per_report(monkeypatch):
+    """Every cell of one look shares its Format (_Looks): the formats a report adds do not grow with its rows"""
+    added = []
+    stock = report_service.Workbook
+    monkeypatch.setattr(report_service, "Workbook", lambda *args, **kwargs: _FormatCount(stock(*args, **kwargs), added))
 
     def count_for(bands, report_type):
-        for name in built:
-            built[name] = 0
+        added.clear()
         report_service.ObservationReportService.generate_excel(
             [_band(i, archived=i % 2 == 1) for i in range(bands)],      # half the bands archived
             ObservationReportCriteria(report_type=report_type, include_deleted=True))
-        return dict(built)
+        return len(added)
 
     for report_type in ObservationReportType:
-        assert count_for(50, report_type) == count_for(5, report_type), report_type
+        assert count_for(50, report_type) == count_for(5, report_type) <= 16, report_type
 
 
 def test_rows_keep_their_look_when_cells_share_styles():
@@ -181,6 +185,23 @@ def test_rows_keep_their_look_when_cells_share_styles():
     assert sheet.cell(first + 2, 1).fill.fill_type is None  # parity goes on
 
 
+def test_text_keeps_its_line_breaks_and_escapes_control_characters():
+    """A comment's CR LF or CR is one LF in the cell, as Excel keeps a line break; a control character the input
+    rule refuses but stored data may hold is written with the standard's escape (_xHHHH_), the report does not fail"""
+    bands = [_band(1), _band(2), _band(3)]
+    bands[0].observation.comment = "one\r\ntwo\rthree\nfour"
+    bands[1].observation.comment = "bell \x07"
+    out = report_service.ObservationReportService.generate_excel(
+        bands, ObservationReportCriteria(report_type=ObservationReportType.RC_FREQ_PART))
+    sheet = openpyxl.load_workbook(io.BytesIO(out)).active
+    first = next(row[0].row for row in sheet.iter_rows() if row[0].value == "Дата спостереження") + 1
+    comment = report_service._HEADERS_RC_FREQ.index("Коментар") + 1
+    assert sheet.cell(first, comment).value == "one\ntwo\nthree\nfour"
+    with zipfile.ZipFile(io.BytesIO(out)) as book:
+        sheet_xml = book.read("xl/worksheets/sheet1.xml").decode()
+    assert "bell _x0007_" in sheet_xml and "_x000D_" not in sheet_xml
+
+
 def _rgb(cell, part="fill"):
     color = cell.fill.fgColor if part == "fill" else cell.font.color
     return color.rgb[-6:] if color is not None and color.rgb else None
@@ -188,14 +209,15 @@ def _rgb(cell, part="fill"):
 
 def test_report_layout_survives_the_write_only_workbook():
     """The look of the file: title, meta and criteria rows merged and coloured, row heights, column widths, frozen
-    header, header and spacer cells, the sheet title and the workbook identifier"""
+    header, header and spacer cells, the sheet title and the export id property"""
     bands = [_band(1), _band(2), _band(3, archived=True)]
     out = report_service.ObservationReportService.generate_excel(
         bands, ObservationReportCriteria(report_type=ObservationReportType.RC_FREQ_PART, include_deleted=True,
                                          comment_contains="=x"), export_id="a" * 32)
     book = openpyxl.load_workbook(io.BytesIO(out))
     sheet = book.active
-    assert sheet.title == "Звіт спостережень" and book.properties.identifier == "a" * 32
+    assert sheet.title == "Звіт спостережень"
+    assert {prop.name: prop.value for prop in book.custom_doc_props.props} == {"export_id": "a" * 32}
     rows = list(sheet.iter_rows())
     header = next(row[0].row for row in rows if row[0].value == "Дата спостереження")
     criteria = next(row[0].row for row in rows if row[0].value == "Критерії відбору даних:")
@@ -206,8 +228,9 @@ def test_report_layout_survives_the_write_only_workbook():
         if sheet.cell(row, 1).value is not None:
             assert f"A{row}:H{row}" in merged, row
     assert f"B{filter_row}:H{filter_row}" in merged
-    assert [sheet.row_dimensions[r].height for r in (1, criteria, header)] == [26, 20, 36]
-    assert [sheet.column_dimensions[c].width for c in "ABCDEFGH"] == report_service._COLUMN_WIDTHS_PARTIAL
+    # 26 and 20 pt stored as whole pixels (35 and 27 px), the height Excel draws them with at 96 dpi
+    assert [sheet.row_dimensions[r].height for r in (1, criteria, header)] == [26.25, 20.25, 36]
+    assert [column_width(sheet, c) for c in range(1, 9)] == report_service._COLUMN_WIDTHS_PARTIAL
 
     title = sheet.cell(1, 1)
     assert title.value == "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ"
@@ -233,52 +256,45 @@ def test_report_layout_survives_the_write_only_workbook():
     assert sheet.cell(header + 1, 5).value == 100.0 and sheet.cell(header + 1, 5).data_type == "n"
 
 
-def test_the_workbook_is_serialised_by_lxml():
-    """requirements.txt pins lxml: openpyxl then writes the sheet XML through lxml's incremental writer"""
-    from openpyxl.cell import _writer as cell_writer
-
-    assert openpyxl.LXML is True
-    assert cell_writer.write_cell is cell_writer.lxml_write_cell
-
-
-def _control_character(bands, monkeypatch):
-    bands[1].observation.comment = "bell \x07"    # xlsx cannot hold a control character: openpyxl refuses it
-    return IllegalCharacterError
-
-
-def _writer_refusal(bands, monkeypatch):
-    """A value the sheet writer refuses inside a row it has begun (a datetime with a time zone)"""
+def _refuse_in_the_second_row(monkeypatch, value, tmp_path, seen):
+    """_fmt_decimal answers `value` from its fifth call on, inside the second data row: the rows before it are in the
+    temporary file by then, which `seen` records"""
     calls = []
     stock = report_service._fmt_decimal
 
-    def late_refusal(value):
-        calls.append(value)
-        return datetime(2026, 1, 1, tzinfo=timezone.utc) if len(calls) > 4 else stock(value)
+    def late(original):
+        calls.append(original)
+        if len(calls) <= 4:
+            return stock(original)
+        seen.extend(path for path in tmp_path.rglob("*") if path.is_file())
+        return value
 
-    monkeypatch.setattr(report_service, "_fmt_decimal", late_refusal)
-    return TypeError
+    monkeypatch.setattr(report_service, "_fmt_decimal", late)
 
 
-@pytest.mark.parametrize("failure", [_control_character, _writer_refusal], ids=["before_the_row", "inside_the_writer"])
-def test_a_failed_report_leaves_no_temporary_file(monkeypatch, failure):
-    """A write-only sheet streams its rows into a temporary file; a report failing after the first row removes it,
-    whether the row failed before it reached the writer or inside it, and the original error is the one raised"""
-    made = []
-    stock = openpyxl_writer.create_temporary_file
-
-    def recording(*args, **kwargs):
-        made.append(stock(*args, **kwargs))
-        return made[-1]
-
-    monkeypatch.setattr(openpyxl_writer, "create_temporary_file", recording)
-    bands = [_band(1), _band(2)]
-    error = failure(bands, monkeypatch)
-    with pytest.raises(error):
+@pytest.mark.parametrize("value, message", [
+    (datetime(2026, 1, 1, tzinfo=timezone.utc), "a report cell takes text or a number"),
+    (float("nan"), "NAN/INF not supported"),
+], ids=["refused_by_the_report", "refused_by_xlsxwriter"])
+def test_a_failed_report_leaves_no_temporary_file(monkeypatch, tmp_path, value, message):
+    """XlsxWriter's constant_memory streams the rows into a temporary file in a directory of the report (under
+    TMPDIR); a report failing after the first rows removes both, whether _put or XlsxWriter refused the value, and
+    the original error is the one raised"""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    seen = []
+    _refuse_in_the_second_row(monkeypatch, value, tmp_path, seen)
+    with pytest.raises(TypeError, match=message):
         report_service.ObservationReportService.generate_excel(
-            bands, ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS))
-    assert made, "the rows before it were streamed into a temporary file"
-    assert not [path for path in made if os.path.exists(path)]
-    assert not [path for path in made if path in openpyxl_writer.ALL_TEMP_FILES]
+            [_band(1), _band(2)], ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS))
+    assert seen, "the rows before it were streamed into a temporary file"
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_report_leaves_no_temporary_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    out = report_service.ObservationReportService.generate_excel(
+        [_band(1), _band(2)], ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS))
+    assert out[:2] == b"PK" and not list(tmp_path.iterdir())
 
 
 # ---------------------------------------------------------------- the coverage line

@@ -10,7 +10,6 @@ from sqlalchemy import inspect as sa_inspect
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from openpyxl.utils import get_column_letter
 
 from app.backend.auth.scope import Node
 from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType,
@@ -27,7 +26,8 @@ from app.backend.services.observation_report_service import (
     _build_filter_rows,
     _fmt_minutes,
 )
-from tests.helpers import assign, make_admin, make_dictionary, make_observation, make_post, make_role, make_user
+from tests.helpers import (assign, column_width, make_admin, make_dictionary, make_observation, make_post, make_role,
+                           make_user)
 
 
 def test_fmt_minutes_rounds_to_one_decimal():
@@ -256,7 +256,7 @@ async def test_comment_contains_narrows(client, db, headers):
     too_long = await client.post(REPORT, json={"report_type": "all_fields", "comment_contains": "x" * 101},
                                  headers=headers(admin))
     assert _error_item(too_long)["pointer"] == "#/comment_contains"
-    # The filter text is printed in the file, where openpyxl cannot write a control character
+    # The filter text is printed in the file: it follows the free-text rule, no control character
     bell = await client.post(REPORT, json={"report_type": "all_fields", "comment_contains": "abc"},
                              headers=headers(admin))
     item = _error_item(bell)
@@ -370,12 +370,12 @@ def test_all_fields_headers_and_widths():
     sheet, _, header, _ = _sheet([_freq(1, observation)])
     assert header == _HEADERS_ALL_FIELDS
     for column, width in enumerate(_COLUMN_WIDTHS_ALL, start=1):
-        assert sheet.column_dimensions[get_column_letter(column)].width == width
+        assert column_width(sheet, column) == width
     assert _HEADERS_RC_FREQ[0] == "Дата спостереження"
     assert _COLUMN_WIDTHS_PARTIAL[_HEADERS_RC_FREQ.index("Час зникнення")] == 16
     preset, _, header, _ = _sheet([_freq(1, observation)], ObservationReportType.RC_FREQ_PART)
     assert [value or "" for value in header] == _HEADERS_RC_FREQ    # the spacer header reads back empty
-    assert preset.column_dimensions["C"].width == 16
+    assert column_width(preset, 3) == 16
 
 
 def test_status_and_confidence_labels():

@@ -205,6 +205,9 @@ The file is for people (Ukrainian copy, Kyiv time); a client only offers the dow
   `disappeared_by` only where the caller is that user, `user.view` covers the user's home, or the user wrote or
   marked the disappearance of a row of the report. Any other id is printed as `#id`, never a name. An archived post,
   signal type or tag there is marked " (архівовано)". A row whose post or signal type is not loaded shows `#id` too.
+- The file names its export: the meta row "Ідентифікатор вивантаження: <id>" and the custom document property
+  `export_id` (Excel: File, Info, Properties, Advanced Properties, Custom) hold the request id of the response
+  (`X-Request-ID`), which is the `request_id` of its audit row `observation_report.export`.
 
 ### Authentication (401)
 

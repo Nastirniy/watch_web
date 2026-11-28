@@ -5,6 +5,28 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The observation report: XlsxWriter
+
+### Changed
+
+- `POST /observations/report`: the workbook is written by XlsxWriter (3.3.1, `requirements.txt`) through its public
+  API only, instead of openpyxl write-only with private parts (the temporary-file cleanup and the shared styles);
+  lxml, which only sped up openpyxl's writer, is no longer a dependency, and openpyxl stays for the tests that read
+  the files. The file looks the same (values, types, fonts, fills, borders, alignment, quote prefix, merges,
+  widths, frozen header, sheet title compared cell by cell for every report type with and without
+  `include_deleted`). The request id moves from the core identifier property (`dc:identifier`, which XlsxWriter
+  does not write) to the custom document property `export_id`; the meta row "Ідентифікатор вивантаження:" is
+  unchanged (API.md "Observation report file"). In the file itself: colours carry an opaque alpha byte, borders
+  and the solid fills' background an automatic colour, the title and criteria rows 26.25 / 20.25 pt (the 35 / 27 px
+  Excel drew 26 / 20 pt with), equal neighbouring columns one `<col>` range, a `<dimension>` element, empty text
+  cells are blank cells of the same format, and the cells inside a merged range are written as formatted blanks.
+  A CR LF or CR in a comment is one LF in the cell, as readers saw it before (the earlier file held it raw, which
+  XML readers take as LF). Any other control character in stored text (refused at input by the free-text rule) is
+  written with the standard's `_xHHHH_` escape; the report failed with 500 before.
+- Build time in-process about half: 20000 `all_fields` rows 3.85 s (7.17 s before, the same machine the same run),
+  `rc_freq_part` 1.52 s (2.80 s); peak traced memory unchanged (3 MB / 1 MB). The rows stream through a temporary
+  file in a directory of the report under `TMPDIR`, removed when the report is done or fails; DEPLOYMENT.md.
+
 ## The observation report: lxml, built off the event loop, review fixes
 
 ### Changed

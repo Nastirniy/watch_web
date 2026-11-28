@@ -193,7 +193,7 @@ async def test_file_carries_export_id(client, db, headers):
     book = openpyxl.load_workbook(io.BytesIO(response.content))
     texts = {cell.value for row in book.active.iter_rows() for cell in row}
     assert f"Ідентифікатор вивантаження: {request_id}" in texts
-    assert book.properties.identifier == request_id
+    assert {prop.name: prop.value for prop in book.custom_doc_props.props} == {"export_id": request_id}
 
 
 def test_exports_is_switchable():

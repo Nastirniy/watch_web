@@ -586,3 +586,9 @@ async def open_stream(app, path: str, headers: Dict[str, str], last_event_id: Op
     if last_event_id is not None:
         sent["Last-Event-ID"] = last_event_id
     return await OpenStream(app, path, sent).start()
+
+
+def column_width(sheet, column: int) -> Optional[float]:
+    """The stored width of a column (1-based) of a sheet openpyxl read: a file may hold equal neighbours as one
+    <col min max> range, which openpyxl keys under the first column's letter only"""
+    return next((dim.width for dim in sheet.column_dimensions.values() if dim.min <= column <= dim.max), None)
