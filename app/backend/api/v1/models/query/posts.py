@@ -3,10 +3,10 @@ PostFilterParams - Strongly typed filter parameters for Post
 """
 
 from typing import List, Optional, Literal
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.backend.api.v1.models.query.base import BaseFilterParams
-from app.backend.utils.validators import UtcDatetime
+from app.backend.utils.validators import SecurityValidators, UtcDatetime
 
 # Fields the results can be sorted by; sort_by accepts exactly these (another value answers 422)
 PostSortField = Literal["id", "name", "code", "city", "created_at", "updated_at", "last_user_activity_at", "is_active", "online_user_count", "user_count"]
@@ -40,3 +40,14 @@ class PostFilterParams(BaseFilterParams):
     user_count_to: Optional[int] = Field(default=None, ge=0, description="At most this many active, not archived home users (user_count)")
     include_deleted: bool = Field(default=False, description="Include archived posts (requires post.archive held anywhere; archived posts only where post.archive is in effect)")
 
+    @field_validator("name_contains", "code_contains", "region_contains", "city_contains")
+    @classmethod
+    def short_text(cls, value: Optional[str]) -> Optional[str]:
+        """The free-text rule (single line)"""
+        return SecurityValidators.plain_text(value, max_length=50) if value is not None else value
+
+    @field_validator("description_contains")
+    @classmethod
+    def description_text(cls, value: Optional[str]) -> Optional[str]:
+        """The free-text rule (single line)"""
+        return SecurityValidators.plain_text(value, max_length=100) if value is not None else value

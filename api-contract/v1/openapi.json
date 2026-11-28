@@ -22014,16 +22014,17 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 64
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9_]{1,64}$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)",
+              "description": "Video codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: h264, hevc, vp9)",
               "title": "Video Codec"
             },
-            "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)"
+            "description": "Video codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: h264, hevc, vp9)"
           },
           {
             "name": "audio_codec",
@@ -22033,16 +22034,17 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 64
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9_]{1,64}$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)",
+              "description": "Audio codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: aac, opus, pcm_s16le)",
               "title": "Audio Codec"
             },
-            "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)"
+            "description": "Audio codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: aac, opus, pcm_s16le)"
           },
           {
             "name": "has_thumbnail",
@@ -22057,10 +22059,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Has a thumbnail available (images always, videos once the poster is ready)",
+              "description": "thumbnail_status is ready: images within imgproxy's render limit, videos once the poster is ready",
               "title": "Has Thumbnail"
             },
-            "description": "Has a thumbnail available (images always, videos once the poster is ready)"
+            "description": "thumbnail_status is ready: images within imgproxy's render limit, videos once the poster is ready"
           },
           {
             "name": "thumbnail_status",
@@ -22088,16 +22090,16 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9a-f]{64}$"
+                  "pattern": "^[0-9a-fA-F]{64}$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "SHA-256 of the file, 64 lower-case hex digits, exact",
+              "description": "SHA-256 of the file, 64 hex digits, either case, exact",
               "title": "File Hash"
             },
-            "description": "SHA-256 of the file, 64 lower-case hex digits, exact"
+            "description": "SHA-256 of the file, 64 hex digits, either case, exact"
           },
           {
             "name": "uploaded_at_from",
@@ -31718,16 +31720,17 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 64
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9_]{1,64}$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)",
+              "description": "Video codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: h264, hevc, vp9)",
               "title": "Video Codec"
             },
-            "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)"
+            "description": "Video codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: h264, hevc, vp9)"
           },
           {
             "name": "audio_codec",
@@ -31737,16 +31740,17 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 64
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9_]{1,64}$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)",
+              "description": "Audio codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: aac, opus, pcm_s16le)",
               "title": "Audio Codec"
             },
-            "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)"
+            "description": "Audio codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: aac, opus, pcm_s16le)"
           },
           {
             "name": "has_thumbnail",
@@ -31761,10 +31765,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Has a thumbnail available (images always, videos once the poster is ready)",
+              "description": "thumbnail_status is ready: images within imgproxy's render limit, videos once the poster is ready",
               "title": "Has Thumbnail"
             },
-            "description": "Has a thumbnail available (images always, videos once the poster is ready)"
+            "description": "thumbnail_status is ready: images within imgproxy's render limit, videos once the poster is ready"
           },
           {
             "name": "thumbnail_status",
@@ -31792,16 +31796,16 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9a-f]{64}$"
+                  "pattern": "^[0-9a-fA-F]{64}$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "SHA-256 of the file, 64 lower-case hex digits, exact",
+              "description": "SHA-256 of the file, 64 hex digits, either case, exact",
               "title": "File Hash"
             },
-            "description": "SHA-256 of the file, 64 lower-case hex digits, exact"
+            "description": "SHA-256 of the file, 64 hex digits, either case, exact"
           },
           {
             "name": "uploaded_at_from",

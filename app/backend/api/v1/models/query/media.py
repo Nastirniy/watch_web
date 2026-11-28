@@ -7,11 +7,14 @@ from pydantic import Field, field_validator
 
 from app.backend.api.v1.models.query.base import BaseFilterParams
 from app.backend.enums.general import MediaType, ThumbnailStatus, UnitPlacement
-from app.backend.utils.validators import SecurityValidators, UtcDatetime
+from app.backend.utils.validators import UtcDatetime
 
 # Fields the results can be sorted by; sort_by accepts exactly these (another value answers 422)
 MediaSortField = Literal["id", "original_filename", "file_size", "media_type", "uploaded_at", "observation_id",
                          "duration_seconds"]
+
+# An ffprobe codec name (h264, pcm_s16le): a grammar of its own, not free text
+CODEC_NAME = r"^[a-z0-9_]{1,64}$"
 
 
 class MediaFilterParams(BaseFilterParams):
@@ -38,20 +41,20 @@ class MediaFilterParams(BaseFilterParams):
     height_to: Optional[int] = Field(default=None, ge=0, description="Height max (pixels)")
     duration_from: Optional[float] = Field(default=None, ge=0, description="Duration min (seconds); media without a duration (images, not yet probed) are left out")
     duration_to: Optional[float] = Field(default=None, ge=0, description="Duration max (seconds); media without a duration (images, not yet probed) are left out")
-    video_codec: Optional[str] = Field(default=None, max_length=64, description="Video codec, exact (the ffprobe codec name: h264, hevc, vp9)")
-    audio_codec: Optional[str] = Field(default=None, max_length=64, description="Audio codec, exact (the ffprobe codec name: aac, opus, mp3)")
-    has_thumbnail: Optional[bool] = Field(default=None, description="Has a thumbnail available (images always, videos once the poster is ready)")
+    video_codec: Optional[str] = Field(default=None, max_length=64, pattern=CODEC_NAME, description="Video codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: h264, hevc, vp9)")
+    audio_codec: Optional[str] = Field(default=None, max_length=64, pattern=CODEC_NAME, description="Audio codec, exact (the ffprobe codec name, lower-case letters, digits and underscore: aac, opus, pcm_s16le)")
+    has_thumbnail: Optional[bool] = Field(default=None, description="thumbnail_status is ready: images within imgproxy's render limit, videos once the poster is ready")
     thumbnail_status: Optional[ThumbnailStatus] = Field(default=None, description="The thumbnail_status of the items: ready, pending, processing, failed or unsupported")
-    file_hash: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the file, 64 lower-case hex digits, exact")
+    file_hash: Optional[str] = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$", description="SHA-256 of the file, 64 hex digits, either case, exact")
     uploaded_at_from: Optional[UtcDatetime] = Field(default=None, description="Uploaded after")
     uploaded_at_to: Optional[UtcDatetime] = Field(default=None, description="Uploaded before")
     include_deleted: bool = Field(default=False, description="Include archived media (requires media.archive held anywhere; archived media only at the posts where it is in effect); media of archived observations are never listed")
 
-    @field_validator("video_codec", "audio_codec")
+    @field_validator("file_hash")
     @classmethod
-    def codec_text(cls, value: Optional[str]) -> Optional[str]:
-        """The free-text rule (single line)"""
-        return SecurityValidators.plain_text(value, max_length=64) if value is not None else value
+    def stored_hash(cls, value: Optional[str]) -> Optional[str]:
+        """Hashes are stored in lower case"""
+        return value.lower() if value is not None else value
 
     @field_validator("file_extension")
     @classmethod

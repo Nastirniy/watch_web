@@ -181,3 +181,13 @@ async def test_unit_posts_take_the_plural_filters_and_the_guard(client, db, head
         response = await client.get(path, params={"group_ids": [s["sector"].id]}, headers=headers(viewer))
         assert response.status_code == 403, response.text
         assert response.json()["code"] == "permission_required_for_action"
+
+
+@pytest.mark.parametrize("search", [False, True])
+@pytest.mark.parametrize("name", ["name_contains", "code_contains", "region_contains", "city_contains",
+                                  "description_contains"])
+async def test_contains_filters_follow_the_free_text_rule(client, db, headers, search, name):
+    h = headers(await make_admin(db))
+    response = await client.get(_url(search), params={name: "a\u0007b"}, headers=h)
+    assert response.status_code == 422, response.text
+    assert [(item["code"], item["parameter"]) for item in response.json()["errors"]] == [("text_control_character", name)]

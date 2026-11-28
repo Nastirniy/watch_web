@@ -150,15 +150,18 @@ an observation's `comment`, and a guide's `title` and `description`.
   `brigade_ids` (any of the values); there are no singles (`corps_id`, `brigade_id` answer 422 `extra_forbidden`). A
   `post_ids` entry where `media.view` is not in effect answers 403 `post_access_denied`. They also take
   `duration_from` / `duration_to` (seconds; a file without a duration is outside any range), `video_codec` /
-  `audio_codec` (exact), `thumbnail_status` (the value of the items' `thumbnail_status`) and `file_hash` (SHA-256,
-  64 lower-case hex digits), and sort by `duration_seconds`.
+  `audio_codec` (exact; the ffprobe codec name, `^[a-z0-9_]{1,64}$`, anything else answers 422
+  `string_pattern_mismatch`), `thumbnail_status` (the value of the items' `thumbnail_status`; `has_thumbnail` is
+  `thumbnail_status` = `ready` or not) and `file_hash` (SHA-256, 64 hex digits in either case), and sort by
+  `duration_seconds`.
 - Post lists (`/posts/`, `/search/posts`, `/corps/{id}/posts`, `/brigades/{id}/posts`) take the plurals `group_ids`
   (posts at or below any of these groups, of any kind), `corps_ids` and `brigade_ids` (any of the values), every one
   given holding; there are no singles (`group_id`, `corps_id`, `brigade_id` answer 422 `extra_forbidden`). Each id
   must be a group the caller may be told of: inside a subtree where it holds `scope_group.view`, or on one path with
   a node where `post.view` is in effect (the posts it reads name their group and units); any other id, an unknown
   one too, answers 403 `permission_required_for_action` (`missing` `["scope_group.view"]`). They also take
-  `user_count_from` / `user_count_to` (inclusive bounds on `user_count`).
+  `user_count_from` / `user_count_to` (inclusive bounds on `user_count`); their `*_contains` filters follow the
+  free-text rule (single line).
 - The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups; the single
   `parent_id` answers 422 `extra_forbidden`), `description_contains` (the free-text rule, at most 100 characters)
   and `created_at_from` / `created_at_to` (inclusive bounds).

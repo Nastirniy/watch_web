@@ -20,6 +20,12 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - `GET /scope-groups/`: `parent_ids` (direct children of any of these groups), `description_contains` (at most 100
   characters, the free-text rule), `created_at_from` / `created_at_to` (inclusive).
 
+### Changed
+
+- The post lists above: `name_contains`, `code_contains`, `region_contains`, `city_contains` and
+  `description_contains` follow the free-text rule (single line, their length limits as before): a control
+  character answers 422 item code `text_control_character`, a script pattern `text_script_pattern`.
+
 ### Removed
 
 - The post lists above: the singles `corps_id` and `brigade_id`; `GET /scope-groups/`: the single `parent_id` (no
@@ -35,10 +41,17 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `media.view` is not in effect answers 403 `post_access_denied`, or `no_post_assigned`; both routes declare the
   two codes now), `user_ids` (uploaded by any of these users), `corps_ids` / `brigade_ids` (any of the values, with
   `placement` as before), `duration_from` / `duration_to` (seconds, at least 0; media without a duration are
-  outside any range), `video_codec` / `audio_codec` (exact, at most 64 characters, the free-text rule),
-  `thumbnail_status` (the `ThumbnailStatus` enum, now a schema of the document: exactly the items whose
-  `thumbnail_status` is that value), `file_hash` (64 lower-case hex digits, exact; another value answers 422 item
-  code `string_pattern_mismatch`). `sort_by` takes `duration_seconds`.
+  outside any range), `video_codec` / `audio_codec` (exact; the ffprobe codec name, `^[a-z0-9_]{1,64}$`: an empty
+  or other value answers 422 item code `string_pattern_mismatch`), `thumbnail_status` (the `ThumbnailStatus` enum,
+  now a schema of the document: exactly the items whose `thumbnail_status` is that value), `file_hash` (64 hex
+  digits in either case, exact; another value answers 422 item code `string_pattern_mismatch`). `sort_by` takes
+  `duration_seconds`.
+
+### Fixed
+
+- `GET /media/` and `GET /search/media`: `has_thumbnail` is now exactly `thumbnail_status` = `ready` (images within
+  imgproxy's render limit, videos once the poster is ready); `has_thumbnail=false` now lists videos whose
+  `poster_status` is NULL (pending), which it silently left out before.
 
 ### Removed
 
