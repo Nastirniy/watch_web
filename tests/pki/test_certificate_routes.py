@@ -500,14 +500,14 @@ async def test_list_and_filters(client, db, headers, pki):
     assert await listed(state="expired") == [expired]
     assert await listed(source="issued") == [soon]
     assert await listed(source="legacy") == [floating]
-    assert await listed(user_id=u2.id) == [revoked, expired]
-    assert await listed(post_id=p1.id) == [soon, later]
+    assert await listed(user_ids=[u2.id]) == [revoked, expired]
+    assert await listed(post_ids=[p1.id]) == [soon, later]
     assert await listed(expires_within_days=10) == [soon, revoked]
     assert await listed(expires_within_days=10, state="active") == [soon]
     assert await listed(sort_by="not_after", sort_order="descending", source="uploaded") == [later, revoked, expired]
     assert await listed(page_size=2, page=2) == [revoked, expired]
 
-    records = (await client.get(ALL_CERTIFICATES, params={"user_id": u2.id}, headers=headers(admin))).json()
+    records = (await client.get(ALL_CERTIFICATES, params={"user_ids": [u2.id]}, headers=headers(admin))).json()
     assert [record["state"] for record in records] == ["revoked", "expired"]
 
     # Both certificate.view and user.view where the user's home post is; users without one only from the root
@@ -516,9 +516,10 @@ async def test_list_and_filters(client, db, headers, pki):
                  Node.post(p1.id))
     await assign(db, viewer, await make_role(db, [Permissions.CERTIFICATE_VIEW]), Node.post(p2.id))
     assert await listed(viewer) == [soon, later]
-    assert await listed(viewer, post_id=p1.id) == [soon, later]
-    r = await client.get(ALL_CERTIFICATES, params={"post_id": p2.id}, headers=headers(viewer))
-    assert r.status_code == 403 and problem_code(r) == "post_access_denied"
+    assert await listed(viewer, post_ids=[p1.id]) == [soon, later]
+    assert await listed(viewer, post_ids=[p1.id, p2.id]) == [soon, later]
+    r = await client.get(ALL_CERTIFICATES, params={"post_ids": [p2.id]}, headers=headers(viewer))
+    assert r.status_code == 403 and problem_code(r) == "filter_outside_scope"
 
 
 async def test_list_validation(client, db, headers):

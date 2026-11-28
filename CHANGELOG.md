@@ -5,6 +5,37 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Role and certificate list filters
+
+### Added
+
+- `GET /roles/`, `GET /search/roles`: `permissions` (any of; values of the new `Permissions` schema, an unknown name
+  answers 422 item code `enum`): roles holding any of the permissions. A column-value filter: it only narrows, never
+  403. `id` stays an exact single, as on every list.
+- `GET /certificates/`: `user_ids` (owners, any of; a column-value filter, a user outside the list gives nothing),
+  `post_ids`, `corps_ids`, `brigade_ids` (the owner's home post now: any of the posts, in any of the corps, their
+  brigades included, in any of the brigades; every field given holding; an id of another kind matches nothing),
+  `label_contains` (max 50, any case, the certificate label grammar: trimmed, no control or format characters, item
+  code `certificate_label_invalid`), `serial` (hex in either form, as nginx writes it, `0A1B` or `0a:1b`, or as
+  stored, `a1b`; leading zeros ignored; pattern `^[0-9A-Fa-f]+([:-][0-9A-Fa-f]+)*$`, max 64; legacy and configured
+  rows hold no serial and never match), `revoked_from` / `revoked_to` (inclusive, on `revoked_at`).
+
+### Changed
+
+- `GET /certificates/`: `post_ids`, `corps_ids` and `brigade_ids` follow the filter scope rule (see "Scope filters
+  outside the caller's rights") with the rights the list reads its rows by, `certificate.view` and `user.view`: a
+  post where both are in effect, a group inside a subtree where the caller holds `scope_group.view` or on one path
+  with nodes where it holds each of them, stays; the other ids are dropped silently; a field with none inside answers
+  403 `filter_outside_scope`. Before, the single `post_id` outside answered 403 `post_access_denied` /
+  `no_post_assigned`. The route declares `filter_outside_scope` and no longer declares `post_access_denied` and
+  `no_post_assigned`.
+
+### Removed
+
+- `GET /certificates/`: the singles `user_id` and `post_id` (no web client used them yet; the plurals replace them,
+  nothing is deprecated). Each answers 422 `validation_error` with item code `extra_forbidden`: send
+  `?post_ids=7` for `?post_id=7`.
+
 ## User list filters
 
 ### Added

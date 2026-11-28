@@ -4,11 +4,12 @@ RoleFilterService - Filter service for Role entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional, Iterable
+from typing import Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import select
 
-from app.backend.models.role import Role
-from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.role import Permission, Role, RolePermission
+from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine, stored_value
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -23,6 +24,7 @@ class RoleCriteria(ListCriteria):
     description_contains: Optional[str] = None
     is_builtin: Optional[bool] = None
     kind: Optional[str] = None
+    permissions: Optional[List[str]] = None   # roles holding any of these permissions (names)
     created_at_from: Optional[datetime] = None
     created_at_to: Optional[datetime] = None
 
@@ -43,19 +45,7 @@ class RoleFilterService(SimpleFilterEngine):
     ) -> Select:
         """Apply all filters from RoleCriteria"""
         params = cls.criteria(params)
-
-        query = cls._apply_soft_delete(query, params)
-
-        query = cls._apply_exact(query, Role.id, params.id)
-        query = cls._apply_exact(query, Role.name, params.name)
-        query = cls._apply_contains(query, Role.name, params.name_contains)
-        query = cls._apply_exact(query, Role.display_name, params.display_name)
-        query = cls._apply_contains(query, Role.display_name, params.display_name_contains)
-        query = cls._apply_contains(query, Role.description, params.description_contains)
-        query = cls._apply_range(query, Role.created_at, params.created_at_from, params.created_at_to)
-        query = cls._apply_builtin(query, params.is_builtin)
-        query = cls._apply_exact(query, Role.kind, getattr(params.kind, "value", params.kind))
-
+        query = cls._apply_fields(query, params)
         query = cls._apply_sorting(query, params)
         query = cls._apply_pagination(query, params)
 
@@ -69,7 +59,11 @@ class RoleFilterService(SimpleFilterEngine):
         access_post_ids: Optional[Iterable[int]] = None
     ) -> Select:
         """Apply filters without pagination"""
-        params = cls.criteria(params)
+        return cls._apply_fields(query, cls.criteria(params))
+
+    @classmethod
+    def _apply_fields(cls, query: Select, params: RoleCriteria) -> Select:
+        """The conditions of the list and of its count"""
         query = cls._apply_soft_delete(query, params)
         query = cls._apply_exact(query, Role.id, params.id)
         query = cls._apply_exact(query, Role.name, params.name)
@@ -80,7 +74,18 @@ class RoleFilterService(SimpleFilterEngine):
         query = cls._apply_range(query, Role.created_at, params.created_at_from, params.created_at_to)
         query = cls._apply_builtin(query, params.is_builtin)
         query = cls._apply_exact(query, Role.kind, getattr(params.kind, "value", params.kind))
-        return query
+        return cls._apply_permissions(query, params.permissions)
+
+    @staticmethod
+    def _apply_permissions(query: Select, permissions: Optional[List[str]]) -> Select:
+        """Roles holding any of the permissions (role_permissions); an unknown name matches nothing"""
+        if not permissions:
+            return query
+        names = sorted({stored_value(permission) for permission in permissions})
+        holders = (select(RolePermission.role_id)
+                   .join(Permission, Permission.id == RolePermission.permission_id)
+                   .where(Permission.name.in_(names)))
+        return query.where(Role.id.in_(holders))
 
     @staticmethod
     def _apply_builtin(query: Select, is_builtin: Optional[bool]) -> Select:

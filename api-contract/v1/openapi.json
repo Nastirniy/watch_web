@@ -5245,7 +5245,7 @@
           "CERTIFICATES"
         ],
         "summary": "List Certificates",
-        "description": "The certificates of non-archived users whose home post is where both certificate.view and user.view are in\neffect (users without a home post: with both at the root), revoked and expired ones included. post_id narrows\nthe list to one post, where both must be in effect (403 otherwise).",
+        "description": "The certificates of non-archived users whose home post is where both certificate.view and user.view are in\neffect (users without a home post: with both at the root), revoked and expired ones included. post_ids,\ncorps_ids and brigade_ids narrow the list by the home post now; ids outside these rights are dropped, and a field\nwith none inside answers 403 filter_outside_scope.",
         "operationId": "list_certificates",
         "security": [
           {
@@ -5353,42 +5353,165 @@
             "description": "issued (by this server), uploaded (a file), legacy (from before the upgrade) or configured (the development seed)"
           },
           {
-            "name": "user_id",
+            "name": "user_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer",
-                  "minimum": 1
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "The certificates of this user",
-              "title": "User Id"
+              "description": "The certificates of any of these users: ?user_ids=1&user_ids=2 (a user outside the list gives nothing)",
+              "title": "User Ids"
             },
-            "description": "The certificates of this user"
+            "description": "The certificates of any of these users: ?user_ids=1&user_ids=2 (a user outside the list gives nothing)"
           },
           {
-            "name": "post_id",
+            "name": "post_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer",
-                  "minimum": 1
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "The certificates of the users whose home post this is (certificate.view and user.view must be in effect there, 403 otherwise)",
-              "title": "Post Id"
+              "description": "The certificates of the users whose home post is any of these: ?post_ids=1&post_ids=2. A post where certificate.view and user.view are not both in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Post Ids"
             },
-            "description": "The certificates of the users whose home post this is (certificate.view and user.view must be in effect there, 403 otherwise)"
+            "description": "The certificates of the users whose home post is any of these: ?post_ids=1&post_ids=2. A post where certificate.view and user.view are not both in effect is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "corps_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The certificates of the users whose home post is in any of these corps now (their brigades included); an id of another kind gives nothing. A group is within your rights when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold certificate.view and with one where you hold user.view. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Corps Ids"
+            },
+            "description": "The certificates of the users whose home post is in any of these corps now (their brigades included); an id of another kind gives nothing. A group is within your rights when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold certificate.view and with one where you hold user.view. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The certificates of the users whose home post is in any of these brigades now; an id of another kind gives nothing. A group is within your rights when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold certificate.view and with one where you hold user.view. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope",
+              "title": "Brigade Ids"
+            },
+            "description": "The certificates of the users whose home post is in any of these brigades now; an id of another kind gives nothing. A group is within your rights when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold certificate.view and with one where you hold user.view. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "label_contains",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Label contains text, any case (trimmed; the label grammar: no control characters, certificate_label_invalid otherwise)",
+              "title": "Label Contains"
+            },
+            "description": "Label contains text, any case (trimmed; the label grammar: no control characters, certificate_label_invalid otherwise)"
+          },
+          {
+            "name": "serial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[0-9A-Fa-f]+([:-][0-9A-Fa-f]+)*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serial number in hex, either form: as nginx writes it (0A1B, ':' or '-' between the bytes allowed) or as stored (a1b); any case, leading zeros ignored. Legacy and configured rows hold no serial and never match",
+              "title": "Serial"
+            },
+            "description": "Serial number in hex, either form: as nginx writes it (0A1B, ':' or '-' between the bytes allowed) or as stored (a1b); any case, leading zeros ignored. Legacy and configured rows hold no serial and never match"
+          },
+          {
+            "name": "revoked_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Revoked at or after (revoked_at)",
+              "title": "Revoked From"
+            },
+            "description": "Revoked at or after (revoked_at)"
+          },
+          {
+            "name": "revoked_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Revoked at or before (revoked_at)",
+              "title": "Revoked To"
+            },
+            "description": "Revoked at or before (revoked_at)"
           },
           {
             "name": "expires_within_days",
@@ -5501,27 +5624,23 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `post_access_denied`: No access to the data of this post",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
-                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
-                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem"
                     }
                   }
                 }
@@ -5882,6 +6001,27 @@
               "title": "Kind"
             },
             "description": "Only tree roles or only system roles"
+          },
+          {
+            "name": "permissions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Permissions"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Roles holding any of these permissions: ?permissions=post.view&permissions=user.view",
+              "title": "Permissions"
+            },
+            "description": "Roles holding any of these permissions: ?permissions=post.view&permissions=user.view"
           },
           {
             "name": "created_at_from",
@@ -30275,6 +30415,27 @@
               "title": "Kind"
             },
             "description": "Only tree roles or only system roles"
+          },
+          {
+            "name": "permissions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Permissions"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Roles holding any of these permissions: ?permissions=post.view&permissions=user.view",
+              "title": "Permissions"
+            },
+            "description": "Roles holding any of these permissions: ?permissions=post.view&permissions=user.view"
           },
           {
             "name": "created_at_from",
@@ -56085,6 +56246,70 @@
           "level"
         ],
         "title": "PermissionResponse"
+      },
+      "Permissions": {
+        "type": "string",
+        "enum": [
+          "user.view",
+          "user.create",
+          "user.update",
+          "user.archive",
+          "post.view",
+          "post.create",
+          "post.update",
+          "post.archive",
+          "observation.view",
+          "observation.create",
+          "observation.update",
+          "observation.archive",
+          "role.view",
+          "role.create",
+          "role.update",
+          "role.archive",
+          "role.delete",
+          "audit.view",
+          "audit.view_scope",
+          "export.create",
+          "category.view",
+          "category.create",
+          "category.update",
+          "category.archive",
+          "signal_type.view",
+          "signal_type.create",
+          "signal_type.update",
+          "signal_type.archive",
+          "tag.view",
+          "tag.create",
+          "tag.update",
+          "tag.archive",
+          "scope_group.view",
+          "scope_group.create",
+          "scope_group.update",
+          "scope_group.archive",
+          "media.view",
+          "media.create",
+          "media.update",
+          "media.archive",
+          "observation.manage_any",
+          "media.manage_any",
+          "media_format.view",
+          "media_format.create",
+          "media_format.update",
+          "media_format.archive",
+          "statistics.view",
+          "media.monitor",
+          "certificate.view",
+          "certificate.create",
+          "certificate.revoke",
+          "certificate.export",
+          "database.view",
+          "backup.view",
+          "guide.create",
+          "guide.update",
+          "guide.archive"
+        ],
+        "title": "Permissions",
+        "description": "Permission names as stored in the permissions table.\n\nX.archive hides a record (is_deleted=true) and restores it; nothing is ever removed.\nrole.delete is the single permanent delete: it removes an archived role row and\nits assignments for good. Human-readable names live in PERMISSION_META (bootstrap/permissions.py)."
       },
       "PkiHealthModel": {
         "properties": {

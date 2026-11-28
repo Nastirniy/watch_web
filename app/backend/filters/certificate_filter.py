@@ -4,10 +4,11 @@ CertificateFilterService - Filter service for the client certificates of users (
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, Optional
+from typing import Iterable, List, Optional
 
 from sqlalchemy.sql.selectable import Select
 
+from app.backend.auth.certificates import serial_forms
 from app.backend.enums.general import CertificateSource, CertificateState
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.user import User
@@ -20,9 +21,17 @@ class CertificateCriteria(ListCriteria):
     """What CertificateFilterService filters by; each API version converts its query model into it"""
     state: Optional[CertificateState] = None
     source: Optional[CertificateSource] = None
-    user_id: Optional[int] = None
-    post_id: Optional[int] = None            # the home post of the certificate's user
+    user_ids: Optional[List[int]] = None
+    # The home post of the certificate's user: any of the posts, in any of the corps, in any of the brigades now. The
+    # route narrows them to the caller's rights and turns them into home_post_ids; apply_filters does not read them.
+    post_ids: Optional[List[int]] = None
+    corps_ids: Optional[List[int]] = None
+    brigade_ids: Optional[List[int]] = None
     expires_within_days: Optional[int] = None
+    label_contains: Optional[str] = None
+    serial: Optional[str] = None             # either form (serial_forms): nginx's 0A1B or the stored a1b
+    revoked_from: Optional[datetime] = None
+    revoked_to: Optional[datetime] = None
 
 
 class CertificateFilterService(SimpleFilterEngine):
@@ -40,7 +49,8 @@ class CertificateFilterService(SimpleFilterEngine):
         home_post_ids: Optional[Iterable[int]] = None,
     ) -> Select:
         """query selects UserCertificate. home_post_ids: the posts whose users' certificates may be listed (None:
-        every user, users without a home post included; otherwise only users whose home post is in it)."""
+        every user, users without a home post included; otherwise only users whose home post is in it): the caller's
+        scope and the post_ids / corps_ids / brigade_ids filters, which the route resolves against the scope tree."""
         params = cls.criteria(params)
 
         query = query.join(User, User.id == UserCertificate.user_id).where(User.is_deleted == False)
@@ -51,8 +61,11 @@ class CertificateFilterService(SimpleFilterEngine):
             query = query.where(state_clause(CertificateState(params.state)))
         if params.source is not None:
             query = query.where(UserCertificate.source == CertificateSource(params.source).value)
-        query = cls._apply_exact(query, UserCertificate.user_id, params.user_id)
-        query = cls._apply_exact(query, User.post_id, params.post_id)
+        query = cls._apply_in_list(query, UserCertificate.user_id, params.user_ids)
+        query = cls._apply_contains(query, UserCertificate.label, params.label_contains)
+        if params.serial:
+            query = query.where(UserCertificate.serial.in_(sorted(serial_forms(params.serial))))
+        query = cls._apply_range(query, UserCertificate.revoked_at, params.revoked_from, params.revoked_to)
         if params.expires_within_days is not None:
             # Not yet expired and expiring within the days (combine with state=active to leave out revoked ones)
             now = datetime.now(timezone.utc)

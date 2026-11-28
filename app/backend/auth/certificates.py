@@ -191,15 +191,20 @@ async def hash_cn(common_name: str) -> str:
     return hashlib.sha256(unicodedata.normalize("NFC", common_name).strip().encode("utf-8")).hexdigest()
 
 
-async def serial_hashes(certificate_serial: str) -> set[str]:
-    """The hashes a stored serial may have: as written and without leading zeros.
+def serial_forms(value: str) -> set[str]:
+    """The forms a serial may be stored in: ':' and '-' stripped, lower case, as written and without leading zeros.
 
-    nginx ($ssl_client_serial, OpenSSL i2a_ASN1_INTEGER) writes two hex digits per byte, so serial 0x1 arrives
-    as "01", while CertificateParser stores format(serial, 'x'), "1". A serial typed into the configuration
-    (settings.admin) may have either form, so the login matches both.
+    nginx ($ssl_client_serial, OpenSSL i2a_ASN1_INTEGER) writes two hex digits per byte in upper case, so serial
+    0xa1b arrives as "0A1B", while CertificateParser stores format(serial, 'x'), "a1b". A serial typed into the
+    configuration (settings.admin) or a list filter may have either form, so both are matched.
     """
-    normalized = certificate_serial.replace(":", "").replace("-", "").strip().lower()
-    return {await hash_data(normalized), await hash_data(normalized.lstrip("0") or "0")}
+    normalized = value.replace(":", "").replace("-", "").strip().lower()
+    return {normalized, normalized.lstrip("0") or "0"}
+
+
+async def serial_hashes(certificate_serial: str) -> set[str]:
+    """The hashes a stored serial may have: the hash of each of its serial_forms (the login matches both)"""
+    return {await hash_data(form) for form in serial_forms(certificate_serial)}
 
 
 async def validate_certificate_data(

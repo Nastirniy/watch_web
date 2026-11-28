@@ -23,14 +23,18 @@ from app.backend.filters.certificate_filter import CertificateFilterService
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.pki.authority import load_ca_certificate, sha256_fingerprint
 from app.backend.services.crl_publisher import crl_status
+from app.backend.services.units import post_filter_of
 
 router = APIRouter(prefix=CertificateRoutes.BASE.value, tags=[CertificateRoutes.tag()])
+
+# The rights the list reads its rows by (the home posts where both are in effect); its scope filters follow them
+_LIST_RIGHTS = (Permissions.CERTIFICATE_VIEW, Permissions.USER_VIEW)
 
 
 @router.get(
     CertificateRoutes.ROOT.value,
     response_model=List[CertificateResponse],
-    responses=problems(AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, *GUARDED),
+    responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED),
 )
 async def list_certificates(
         filters: Annotated[CertificateFilterParams, Query()],
@@ -38,13 +42,14 @@ async def list_certificates(
         auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW])),
 ):
     """The certificates of non-archived users whose home post is where both certificate.view and user.view are in
-    effect (users without a home post: with both at the root), revoked and expired ones included. post_id narrows
-    the list to one post, where both must be in effect (403 otherwise)."""
-    scope = AccessControlService.scope_for_all(auth, Permissions.CERTIFICATE_VIEW, Permissions.USER_VIEW)
-    if filters.post_id is not None:
-        for permission in (Permissions.CERTIFICATE_VIEW, Permissions.USER_VIEW):
-            AccessControlService.check_post(auth, permission, filters.post_id, resource_type="certificate")
-        scope = frozenset({filters.post_id})
+    effect (users without a home post: with both at the root), revoked and expired ones included. post_ids,
+    corps_ids and brigade_ids narrow the list by the home post now; ids outside these rights are dropped, and a field
+    with none inside answers 403 filter_outside_scope."""
+    filters = AccessControlService.narrow_scope_filters(auth, filters, posts=_LIST_RIGHTS, records=_LIST_RIGHTS)
+    scope = AccessControlService.scope_for_all(auth, *_LIST_RIGHTS)
+    for asked in (frozenset(filters.post_ids) if filters.post_ids else None, post_filter_of(auth.tree, filters)):
+        if asked is not None:
+            scope = asked if scope is None else scope & asked
     query = CertificateFilterService.apply_filters(select(UserCertificate), filters, home_post_ids=scope)
     return [certificate_to_response(row) for row in (await session.exec(query)).all()]
 

@@ -169,6 +169,15 @@ an observation's `comment`, and a guide's `title` and `description`.
   or a system role; the role not archived; an archived or unknown role matches nothing, never 403); it is a condition
   of its own, not "the role at that node" of the node fields. `last_activity_from` / `last_activity_to` are inclusive
   bounds on `last_activity_at` (a user without a live session is outside any range).
+- The role lists (`/roles/`, `/search/roles`) take `permissions` (roles holding any of them; the values of
+  `Permissions`, never 403); `id` stays an exact single.
+- The certificate list (`/certificates/`) takes the plurals `user_ids` (owners), `post_ids`, `corps_ids` and
+  `brigade_ids` (the owner's home post now; any of the values, every one given holding); there are no singles
+  (`user_id`, `post_id` answer 422 `extra_forbidden`). The three scope fields follow "Filters outside your rights"
+  (rights: `certificate.view` and `user.view`, the rights the list reads its rows by). It also takes
+  `label_contains` (the label grammar: trimmed, no control or format characters, `certificate_label_invalid`
+  otherwise; at most 50 characters), `serial` (hex in either form: as nginx writes it, `0A1B` or `0a:1b`, or as
+  stored, `a1b`; leading zeros ignored) and `revoked_from` / `revoked_to` (inclusive bounds on `revoked_at`).
 - The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups; the single
   `parent_id` answers 422 `extra_forbidden`), `description_contains` (the free-text rule, at most 100 characters)
   and `created_at_from` / `created_at_to` (inclusive bounds).
@@ -182,7 +191,7 @@ an observation's `comment`, and a guide's `title` and `description`.
 ### Filters outside your rights
 
 A list filter that names scope entities (`post_ids`, `group_ids`, `corps_ids`, `brigade_ids`) on the observation
-lists, the report, the media lists, the post lists and the user lists:
+lists, the report, the media lists, the post lists, the user lists and the certificate list:
 
 - Ids within the caller's rights stay, the others are dropped silently: the answer equals the request with only the
   allowed ids. A client that keeps an old selection after the user's rights shrank gets the part still allowed.
@@ -194,10 +203,10 @@ lists, the report, the media lists, the post lists and the user lists:
 - Each field stands alone: `corps_ids` inside does not carry a `brigade_ids` wholly outside (dropping every id of a
   field would widen the list).
 - Within the rights means: a post where the list's permission is in effect (`observation.view` for observations,
-  `observation.view` and `export.create` for the report, `media.view` for media, `user.view` for users); a group (any
-  kind) the caller may be told of: inside a subtree where it holds `scope_group.view`, or on one path with a node where
-  the list's permission is held (for posts `post.view`, for users `user.view`; for the report both of its
-  permissions). A known group of another kind than the
+  `observation.view` and `export.create` for the report, `media.view` for media, `user.view` for users,
+  `certificate.view` and `user.view` for certificates); a group (any kind) the caller may be told of: inside a subtree
+  where it holds `scope_group.view`, or on one path with a node where the list's permission is held (for posts
+  `post.view`, for users `user.view`; for the report and the certificates each of their two permissions). A known group of another kind than the
   field stays and matches nothing.
 - With `placement` `recorded` (observation lists, the report, media lists) a unit of `corps_ids` / `brigade_ids` is
   also within when it is recorded on an observation the list could show: of a post where the list's permissions are
@@ -212,7 +221,8 @@ lists, the report, the media lists, the post lists and the user lists:
   (`search.observations`, `search.media`, `search.posts`, `search.users`) records the request as asked, dropped ids
   included: those rows are system-wide, read only with `audit.view`.
 - Filters on column values (`user_ids` of the author or uploader, `statuses`, codecs, ...) only narrow the rows already
-  in scope: never 403; so does `role_ids` of the user lists. Routes of one record (`GET /posts/{id}`,
+  in scope: never 403; so do `role_ids` of the user lists, `permissions` of the role lists and `user_ids` of the
+  certificate list. Routes of one record (`GET /posts/{id}`,
   `GET /users/{id}`, ...) keep their own answers.
 
 ### Observation report filters (`POST /observations/report`)
@@ -864,7 +874,7 @@ listed and revoked on its own, so a renewal can overlap the old one.
 | `GET /api/v1/users/{user_id}/certificates/{certificate_id}` | `certificate.view` | One certificate |
 | `POST /api/v1/users/{user_id}/certificates/{certificate_id}/revoke` | `certificate.view` + `certificate.revoke` | Revoke for good, body `{reason}` optional |
 | `POST /api/v1/users/{user_id}/certificates/{certificate_id}/export` | `certificate.view` + `certificate.export` | The stored package again (a system permission: only holders at the root); counted and audited |
-| `GET /api/v1/certificates/` | `certificate.view` | Across users (renewals): filters `state`, `source`, `user_id`, `post_id`, `expires_within_days`; sort `id`, `label`, `not_after`, `created_at`; `page`, `page_size` |
+| `GET /api/v1/certificates/` | `certificate.view` | Across users (renewals): filters `state`, `source`, `user_ids`, `post_ids`, `corps_ids`, `brigade_ids`, `label_contains`, `serial`, `expires_within_days`, `revoked_from`, `revoked_to` (see "Lists and filters"); sort `id`, `label`, `not_after`, `created_at`; `page`, `page_size` |
 | `GET /api/v1/certificates/authority` | any logged-in user | The client CA (`subject`, `not_after`, `fingerprint_sha256`, `certificate_pem`) and the published CRL (`crl.this_update`, `next_update`, `revoked_count`). The PEM is for showing or checking the CA: never offer it for installing, only nginx trusts this CA and the login does not need it on the client |
 
 The routes of one user check, in this order: the user exists and is visible as `GET /users/{user_id}` shows it (404
@@ -872,7 +882,8 @@ The routes of one user check, in this order: the user exists and is visible as `
 see their own certificates here without it), a change also needs its permission covering the user and every
 assignment of the user grantable by the caller (403 `target_user_more_privileged`), then the certificate (404
 `certificate_not_found`, also for another user's id) and its state. `GET /certificates/` lists users whose home post
-is where both `certificate.view` and `user.view` are in effect.
+is where both `certificate.view` and `user.view` are in effect; its `post_ids`, `corps_ids`, `brigade_ids` follow
+"Filters outside your rights".
 
 **A record** (`CertificateResponse`): `label` (the readable name: the CN and the name browsers show in the
 certificate picker), `source` (`issued` here, `uploaded` file, `legacy` from before the upgrade, `configured` by the
