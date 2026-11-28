@@ -5,6 +5,23 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The observation report: written as a stream, Cyrillic copy, filter labels
+
+### Changed
+
+- `POST /observations/report`: the filter block labels "ID постів:", "ID користувачів:", "ID типів сигналів:" read
+  "Пости:", "Користувачі:", "Типи сигналів:" (the values stay `name (#id)`).
+- The report copy and `GET /observations/report/types` (labels and descriptions of `ObservationReportType`) are
+  written with the Cyrillic letters і / І where Latin i / I stood ("ЗВІТ ... ВІДЕО ЧАСТОТИ", "Критерії відбору
+  даних:", "Загальна кількість записів:", "Відео частоти", "Повний звіт (всі поля)"): a search or a comparison of
+  these texts finds them now.
+- `all_fields`: an archived category is marked " (архівовано)" in the "Категорія" column, like signal types and
+  tags; an author or disappearance marker that is not loaded prints `#id` (it printed the bare id).
+- The workbook is written as a stream (openpyxl write-only): the file looks the same, a report holds a few MB of
+  memory instead of about 200 MB for 20000 `all_fields` rows, and builds faster (20000 `all_fields` rows 6.9 s
+  in-process, was 7.9; `rc_freq_part` 2.75 s, was 2.9); DEPLOYMENT.md. The route documentation states the row
+  order: observed time, then observation, then band (contract: the route description).
+
 ## The observation report: status, confidence, category, post code, observed date, archive marks
 
 ### Changed

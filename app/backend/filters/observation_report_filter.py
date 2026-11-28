@@ -112,16 +112,22 @@ class ObservationReportFilter:
         # Default sort: by observation time ascending, bands of one observation together
         query = query.order_by(Observation.observed_at.asc(), Observation.id.asc(), ObservationFrequency.id.asc())
 
-        # The joined observation fills ObservationFrequency.observation; its relations load in one query each (the
-        # users and posts with only the columns the report reads: no presence subqueries)
+        return query.options(*cls.loader_options(params.report_type))
+
+    @staticmethod
+    def loader_options(report_type: ObservationReportType) -> list:
+        """The relations the report type prints, each loaded in one query: the joined observation fills
+        ObservationFrequency.observation; a preset (a kind of band, ObservationReportType.band_kind) prints only the
+        signal type of the observation, all_fields also its user, post, category, disappeared_by_user and tags (the
+        users and posts with only the columns the report reads: no presence subqueries)"""
         observation = contains_eager(ObservationFrequency.observation)
-        query = query.options(
+        if ObservationReportType(report_type).band_kind is not None:
+            return [observation.selectinload(Observation.signal_type)]
+        return [
             observation.selectinload(Observation.user).load_only(User.id, User.username, User.username_alias),
             observation.selectinload(Observation.disappeared_by_user).load_only(
                 User.id, User.username, User.username_alias),
             observation.selectinload(Observation.post).load_only(Post.id, Post.name, Post.code, Post.group_id),
             observation.selectinload(Observation.signal_type).selectinload(SignalType.category),
             observation.selectinload(Observation.tags),
-        )
-
-        return query
+        ]

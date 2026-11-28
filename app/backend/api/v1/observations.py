@@ -449,7 +449,7 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
     """The names the report's filter rows may print, one read per kind: every post of post_ids (each was checked
     against the caller's scope); a signal type of signal_type_ids where signal_type.view is held anywhere or the
     type is in the rows; a user of user_ids / disappeared_by who is the caller, whose home user.view covers
-    (covers_user), or who is the author or disappeared_by of a row. Any other id stays #id."""
+    (covers_home), or who is the author or disappeared_by of a row. Any other id stays #id."""
     observations = {band.observation_id: band.observation for band in frequencies}.values()
     names: Dict[str, Dict[int, str]] = {}
     if params.post_ids:
@@ -474,7 +474,7 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
                                   .where(User.id.in_(sorted(asked_users))))
         names["users"] = {
             row.id: row.username_alias or row.username for row in rows.all()
-            if row.id == auth.user.id or row.id in in_rows or auth.covers_user(Permissions.USER_VIEW, row)
+            if row.id == auth.user.id or row.id in in_rows or auth.covers_home(Permissions.USER_VIEW, row.post_id)
         }
     return names
 
@@ -515,8 +515,9 @@ async def generate_observation_report(
     observed date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,
     comment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:
     observed date, start time, disappeared time, signal type, frequency min/max, comment; archived rows in grey
-    italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N). Rows are ordered by
-    observation, then band; the row fill alternates per observation. Archived tags and signal types are marked.
+    italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).
+    Rows are ordered by observed time, then observation, then band; the row fill alternates per observation.
+    Archived tags, signal types and categories are marked.
     The filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held
     or the type is in the rows, and the users of user_ids / disappeared_by only where the caller is the user,
     user.view covers the user, or the user wrote or marked a row; any other id is printed as #id.

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import openpyxl
+from sqlalchemy import inspect as sa_inspect
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
@@ -14,7 +15,7 @@ from app.backend.auth.scope import Node
 from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType,
                                       ObservationStatus, Permissions, UserType)
 from app.backend.enums.routes import ObservationRoutes
-from app.backend.filters.observation_report_filter import ObservationReportCriteria
+from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
 from app.backend.services.observation_report_service import (
     ObservationReportService,
@@ -370,17 +371,19 @@ def test_status_and_confidence_labels():
     bands = [
         _freq(1, _obs(1, at, status="active", confidence_level="low")),
         _freq(2, _obs(2, at, status="disappeared", confidence_level="high")),
-        _freq(3, _obs(3, at, status="under_review", confidence_level="medium")),
-        _freq(4, _obs(4, at, status="odd", confidence_level="unknown")),
+        _freq(3, _obs(3, at, status="active", confidence_level="medium")),
+        # a stored value without a label (data written outside the API) is shown as stored
+        _freq(4, _obs(4, at, status="odd_stored", confidence_level="unknown")),
     ]
     _, _, header, data = _sheet(bands)
     shown = [(_named(header, row)["Статус"], _named(header, row)["Рівень впевненості"]) for row in data]
-    assert shown == [("Активне", "Низький"), ("Зникло", "Високий"), ("under_review", "Середній"), ("odd", "unknown")]
+    assert shown == [("Активне", "Низький"), ("Зникло", "Високий"), ("Активне", "Середній"),
+                     ("odd_stored", "unknown")]
     rows = dict(_build_filter_rows(ObservationReportCriteria(
         report_type=ObservationReportType.ALL_FIELDS,
-        statuses=[ObservationStatus.ACTIVE, ObservationStatus.DISAPPEARED, ObservationStatus.CONFIRMED],
+        statuses=[ObservationStatus.ACTIVE, ObservationStatus.DISAPPEARED, "odd_stored"],
         confidence_level=ConfidenceLevel.HIGH)))
-    assert rows["Статуси:"] == "Активне, Зникло, confirmed"
+    assert rows["Статуси:"] == "Активне, Зникло, odd_stored"
     assert rows["Рівень впевненості:"] == "Високий"
 
 
@@ -463,14 +466,45 @@ def test_archived_tag_and_signal_type_suffix():
     assert "Включати видалені:" not in rows
 
 
+def test_archived_category_suffix_and_unloaded_user():
+    """R7: an archived category is marked like a signal type; R5: a user not loaded prints #id"""
+    observation = _obs(1, datetime(2026, 9, 9, 10, 0, tzinfo=UTC), disappeared_by=9)
+    observation.signal_type = SignalType(id=1, code="ST", name="Type")
+    observation.signal_type.category = Category(id=1, name="Old category", alias="old", is_deleted=True)
+    _, _, header, data = _sheet([_freq(1, observation)])
+    row = _named(header, data[0])
+    assert row["Категорія"] == "Old category" + ARCHIVED
+    assert row["Користувач"] == "#1" and row["Зникнення зафіксував"] == "#9"
+    observation.signal_type.category = Category(id=2, name="Live category", alias="live")
+    _, _, header, data = _sheet([_freq(1, observation)])
+    assert _named(header, data[0])["Категорія"] == "Live category"
+
+
+async def test_presets_load_only_what_they_print(db):
+    """R6: a preset prints the signal type of the observation only; all_fields every relation it prints"""
+    await _observations(db, [("rc", "100", "110"), ("video", "1200", "1210")])
+    printed_by_all = {"user", "disappeared_by_user", "post", "signal_type", "tags"}
+    for report_type in ObservationReportType:
+        db.expunge_all()
+        query = ObservationReportFilter.build_query(ObservationReportCriteria(report_type=report_type), None,
+                                                    unit_condition=None)
+        band = (await db.exec(query)).all()[0]
+        unloaded = sa_inspect(band.observation).unloaded & printed_by_all
+        if report_type.band_kind is None:
+            assert unloaded == set(), report_type
+            assert "category" not in sa_inspect(band.observation.signal_type).unloaded
+        else:
+            assert unloaded == printed_by_all - {"signal_type"}, report_type
+
+
 def test_filter_rows_use_the_given_names():
     rows = dict(_build_filter_rows(
         ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS, post_ids=[3, 4], user_ids=[5, 6],
                                   signal_type_ids=[7, 8], disappeared_by=5),
         names={"posts": {3: "Alpha"}, "users": {5: "User 5"}, "signal_types": {8: "Beta"}}))
-    assert rows["ID постів:"] == "Alpha (#3), #4"
-    assert rows["ID користувачів:"] == "User 5 (#5), #6"
-    assert rows["ID типів сигналів:"] == "#7, Beta (#8)"
+    assert rows["Пости:"] == "Alpha (#3), #4"
+    assert rows["Користувачі:"] == "User 5 (#5), #6"
+    assert rows["Типи сигналів:"] == "#7, Beta (#8)"
     assert rows["Зникнення зафіксував:"] == "User 5 (#5)"
 
 
@@ -509,9 +543,9 @@ async def test_filter_rows_name_posts_users_signal_types(client, db, headers):
         "report_type": "all_fields", "post_ids": [post.id], "user_ids": [author.id],
         "signal_type_ids": [signal_type.id], "disappeared_by": marker.id}, headers=headers(admin))
     block = _filter_rows_of(response)
-    assert block["ID постів:"] == f"Alpha post (#{post.id})"
-    assert block["ID користувачів:"] == f"{author.username_alias} (#{author.id})"
-    assert block["ID типів сигналів:"] == f"{signal_type.name} (#{signal_type.id})"
+    assert block["Пости:"] == f"Alpha post (#{post.id})"
+    assert block["Користувачі:"] == f"{author.username_alias} (#{author.id})"
+    assert block["Типи сигналів:"] == f"{signal_type.name} (#{signal_type.id})"
     assert block["Зникнення зафіксував:"] == f"{marker.username_alias} (#{marker.id})"
     (row,) = _data_rows(response, ALL_FIRST_HEADER)
     row = dict(zip(_HEADERS_ALL_FIELDS, row))
@@ -545,9 +579,9 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
         "report_type": "all_fields", "user_ids": [foreign.id, reader.id], "disappeared_by": foreign.id,
         "signal_type_ids": [other_type]}, headers=headers(reader))
     block = _filter_rows_of(response)
-    assert block["ID користувачів:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
+    assert block["Користувачі:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
     assert block["Зникнення зафіксував:"] == f"#{foreign.id}"
-    assert block["ID типів сигналів:"] == f"#{other_type}", "no signal_type.view and not in the rows"
+    assert block["Типи сигналів:"] == f"#{other_type}", "no signal_type.view and not in the rows"
     text = _file_text(response)
     assert foreign.username not in text and foreign.username_alias not in text
 
@@ -555,8 +589,8 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
         "report_type": "rc_freq_part", "user_ids": [author.id], "signal_type_ids": [ids["signal_type_id"]]},
         headers=headers(reader))
     block = _filter_rows_of(authored, RC_FIRST_HEADER)
-    assert block["ID користувачів:"] == f"{author.username_alias} (#{author.id})", "the author of a row"
-    assert block["ID типів сигналів:"].endswith(f"(#{ids['signal_type_id']})"), "a type of the rows"
+    assert block["Користувачі:"] == f"{author.username_alias} (#{author.id})", "the author of a row"
+    assert block["Типи сигналів:"].endswith(f"(#{ids['signal_type_id']})"), "a type of the rows"
 
     viewer = await _reader(db, Node.post(mine.id), (Permissions.USER_VIEW, Node.post(other.id)),
                            user_type=UserType.ADMINISTRATOR)

@@ -1,10 +1,14 @@
 """Excel report: at most settings.reports.max_rows band rows, styles built once per report, unit labels read only for
 the report that shows them, a filter unit named only where both report permissions cover it."""
 import io
+import os
 from datetime import datetime, timezone
 from decimal import Decimal
 
 import openpyxl
+import pytest
+from openpyxl.utils.exceptions import IllegalCharacterError
+from openpyxl.worksheet import _writer as openpyxl_writer
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1 import observations as observations_routes
@@ -151,6 +155,78 @@ def test_rows_keep_their_look_when_cells_share_styles():
     number = report_service._HEADERS_ALL_FIELDS.index("Частота мін (МГц)") + 1
     assert sheet.cell(first, number).value == 100.0 and not sheet.cell(first, number).quotePrefix
     assert sheet.cell(first + 2, 1).fill.fill_type is None  # parity goes on
+
+
+def _rgb(cell, part="fill"):
+    color = cell.fill.fgColor if part == "fill" else cell.font.color
+    return color.rgb[-6:] if color is not None and color.rgb else None
+
+
+def test_report_layout_survives_the_write_only_workbook():
+    """The look of the file: title, meta and criteria rows merged and coloured, row heights, column widths, frozen
+    header, header and spacer cells, the sheet title and the workbook identifier"""
+    bands = [_band(1), _band(2), _band(3, archived=True)]
+    out = report_service.ObservationReportService.generate_excel(
+        bands, ObservationReportCriteria(report_type=ObservationReportType.RC_FREQ_PART, include_deleted=True,
+                                         comment_contains="=x"), export_id="a" * 32)
+    book = openpyxl.load_workbook(io.BytesIO(out))
+    sheet = book.active
+    assert sheet.title == "Звіт спостережень" and book.properties.identifier == "a" * 32
+    rows = list(sheet.iter_rows())
+    header = next(row[0].row for row in rows if row[0].value == "Дата спостереження")
+    criteria = next(row[0].row for row in rows if row[0].value == "Критерії відбору даних:")
+    filter_row = next(row[0].row for row in rows if row[0].value == "Коментар містить:")
+    assert sheet.freeze_panes == f"A{header + 1}"
+    merged = {str(r) for r in sheet.merged_cells.ranges}
+    for row in range(1, criteria + 1):
+        if sheet.cell(row, 1).value is not None:
+            assert f"A{row}:H{row}" in merged, row
+    assert f"B{filter_row}:H{filter_row}" in merged
+    assert [sheet.row_dimensions[r].height for r in (1, criteria, header)] == [26, 20, 36]
+    assert [sheet.column_dimensions[c].width for c in "ABCDEFGH"] == report_service._COLUMN_WIDTHS_PARTIAL
+
+    title = sheet.cell(1, 1)
+    assert title.value == "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ"
+    assert (title.font.b, title.font.sz, _rgb(title, "font"), _rgb(title)) == (True, 13, "FFFFFF", "1F4E79")
+    assert title.alignment.horizontal == "center"
+    meta = sheet.cell(2, 1)
+    assert meta.font.b and _rgb(meta) == "D6E4F0" and meta.alignment.horizontal == "left"
+    legend = next(row[0] for row in rows if row[0].value == "Сірим курсивом - архівні записи")
+    assert legend.font.i and _rgb(legend, "font") == "808080" and _rgb(legend) == "D6E4F0"
+    assert _rgb(sheet.cell(criteria, 1)) == "2C5F8A" and sheet.cell(criteria, 1).font.sz == 11
+    label, value = sheet.cell(filter_row, 1), sheet.cell(filter_row, 2)
+    assert label.font.b and _rgb(label) == "D6E4F0"
+    assert value.value == "=x" and value.data_type == "s" and value.quotePrefix and value.fill.fill_type is None
+
+    head = sheet.cell(header, 1)
+    assert (head.font.b, _rgb(head, "font"), _rgb(head), head.border.top.style) == (True, "FFFFFF", "2E75B6", "thin")
+    assert head.alignment.wrap_text and head.alignment.horizontal == "center"
+    spacer = report_service._HEADERS_RC_FREQ.index("") + 1
+    assert _rgb(sheet.cell(header, spacer)) == "F2F2F2" and sheet.cell(header, spacer).border.left.style == "thin"
+    # data spacer cells by row fill; the archived row grey italics, the spacer of it too only by its fill
+    assert [_rgb(sheet.cell(header + i, spacer)) for i in (1, 2, 3)] == ["F2F2F2", "E8EFF7", "F2F2F2"]
+    assert sheet.cell(header + 3, 1).font.i and not sheet.cell(header + 1, 1).font.i
+    assert sheet.cell(header + 1, 5).value == 100.0 and sheet.cell(header + 1, 5).data_type == "n"
+
+
+def test_a_failed_report_leaves_no_temporary_file(monkeypatch):
+    """A write-only sheet streams its rows into a temporary file; a report failing after the first row removes it"""
+    made = []
+    stock = openpyxl_writer.create_temporary_file
+
+    def recording(*args, **kwargs):
+        made.append(stock(*args, **kwargs))
+        return made[-1]
+
+    monkeypatch.setattr(openpyxl_writer, "create_temporary_file", recording)
+    bands = [_band(1), _band(2)]
+    bands[1].observation.comment = "bell "      # xlsx cannot hold a control character: openpyxl refuses it
+    with pytest.raises(IllegalCharacterError):
+        report_service.ObservationReportService.generate_excel(
+            bands, ObservationReportCriteria(report_type=ObservationReportType.ALL_FIELDS))
+    assert made, "the rows before it were streamed into a temporary file"
+    assert not [path for path in made if os.path.exists(path)]
+    assert not [path for path in made if path in openpyxl_writer.ALL_TEMP_FILES]
 
 
 # ---------------------------------------------------------------- the coverage line

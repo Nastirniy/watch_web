@@ -15,14 +15,14 @@ Three report types:
                     bandwidth, observed date and time, disappear time, duration,
                     disappearance marked by, comment, creation date, tags, archive
 
-Rows are ordered by observation, then band id; the row fill alternates per observation, not per
-band. A disappear time on a later Kyiv day than the observed one carries " (+N д)". Archived rows
+Rows are ordered by observed time, then observation, then band id; the row fill alternates per
+observation, not per band. A disappear time on a later Kyiv day than the observed one carries " (+N д)". Archived rows
 (the band or its observation) show "Так" in the all_fields archive column and grey italics in the
-presets.
+presets. Archived tags, signal types and categories carry " (архівовано)".
 """
 
 import io
-from copy import copy
+import os
 from datetime import datetime, timezone
 from decimal import Decimal
 from dataclasses import dataclass
@@ -30,7 +30,9 @@ from typing import List, Optional, Dict, Tuple
 from zoneinfo import ZoneInfo
 
 import openpyxl
+from openpyxl.cell import Cell, WriteOnlyCell
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.styles.cell_style import StyleArray
 from openpyxl.utils import get_column_letter
 
 from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType,
@@ -128,17 +130,71 @@ _BAND_ROWS_LABELS = {
 ARCHIVED_UNIT_SUFFIX = " (архівовано)"
 
 
-def _put(ws, row: int, column: int, value):
-    """Write a value; a str is always a string cell, written unchanged.
+def _text(ws, value, style: StyleArray) -> Cell:
+    """A write-only cell with a shared style; a str is always a string cell, written unchanged.
 
     openpyxl would store a str starting with `=` as a formula and `#N/A` and the other error names as an error cell
-    (`Cell._bind_value`); forcing the type keeps user text (comment, names, filter values) text. `quotePrefix` keeps
-    it text when the cell is edited in a spreadsheet; nothing visible is added. Numbers and dates stay typed."""
-    cell = ws.cell(row=row, column=column, value=value)
+    (`Cell._bind_value`, which also refuses characters xlsx cannot hold); forcing the type keeps user text (comment,
+    names, filter values) text, and the writer puts a string cell into the file as an inline string, never as a
+    formula. The style of a text look carries `quotePrefix`, which keeps it text when the cell is edited in a
+    spreadsheet; nothing visible is added. Numbers and dates stay typed."""
+    cell = WriteOnlyCell(ws, value)
     if isinstance(value, str):
         cell.data_type = "s"
-        cell.quotePrefix = True
+    # Shared, never copied: a write-only cell is written once and dropped, and the writer only reads its style
+    cell._style = style
     return cell
+
+
+def _placed(cells: List[Cell], row_idx: int):
+    """The row's cells at their places: a write-only sheet's stock `_values_to_row` takes a value or a cell and, for
+    a cell, first tries it as a value and then builds a spare cell (about a fifth of the build time of a large
+    report). Every row of the report is cells made by _text, so they are only placed. Without this hook (another
+    openpyxl) the stock path writes the same cells, only slower."""
+    for col_idx, cell in enumerate(cells, 1):
+        cell.row = row_idx
+        cell.column = col_idx
+        yield cell
+
+
+class _Looks:
+    """The styles of one report, one per look and built once: every cell of a look shares its StyleArray (an index
+    into the workbook's font, fill, border and alignment tables), so no style object is built per cell"""
+
+    def __init__(self, ws):
+        self._ws = ws
+        self._styles: Dict[object, StyleArray] = {}
+
+    def get(self, key, *, font=None, fill=None, border=None, alignment=None, quote=False) -> StyleArray:
+        if key not in self._styles:
+            cell = WriteOnlyCell(self._ws)
+            if font is not None:
+                cell.font = font
+            if fill is not None:
+                cell.fill = fill
+            if border is not None:
+                cell.border = border
+            if alignment is not None:
+                cell.alignment = alignment
+            if quote:
+                cell.quotePrefix = True
+            self._styles[key] = cell._style
+        return self._styles[key]
+
+
+def _discard(ws) -> None:
+    """Remove the temporary file a write-only sheet streams its rows into, when the report fails after the first
+    row (openpyxl would remove it only at the exit of the process); the error is re-raised by the caller"""
+    writer = ws._writer
+    if writer is None:
+        return
+    try:
+        if ws._rows is not None:
+            ws._rows.close()
+        writer.close()
+    finally:
+        if os.path.exists(writer.out):
+            writer.cleanup()
 
 
 def _kind_label(kind: str) -> str:
@@ -205,12 +261,12 @@ def _fmt_minutes(seconds: Optional[int]) -> Optional[float]:
     return round(seconds / 60, 1)
 
 
-# An archived tag or signal type: the archive wording of the units
+# An archived tag, signal type or category: the archive wording of the units
 DELETED_TAG_SUFFIX = ARCHIVED_UNIT_SUFFIX
 
 
 def _archived_label(row) -> str:
-    """The name of a tag or signal type, marked when archived"""
+    """The name of a tag, signal type or category, marked when archived"""
     return f"{row.name}{DELETED_TAG_SUFFIX}" if getattr(row, "is_deleted", False) else row.name
 
 
@@ -230,9 +286,9 @@ def _named_ids(ids, names: Optional[Dict[int, str]]) -> str:
 
 
 def _user_name(user, user_id: Optional[int]) -> str:
-    """The alias, else the username; a row whose user is not loaded shows the id"""
+    """The alias, else the username; a row whose user is not loaded shows #id"""
     if user is None:
-        return "" if user_id is None else str(user_id)
+        return "" if user_id is None else f"#{user_id}"
     return user.username_alias or user.username
 
 
@@ -290,9 +346,9 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
     if params.observation_ids:
         rows.append(("ID спостережень:", ", ".join(str(i) for i in params.observation_ids)))
     if params.user_ids:
-        rows.append(("ID користувачів:", _named_ids(params.user_ids, names.get("users"))))
+        rows.append(("Користувачі:", _named_ids(params.user_ids, names.get("users"))))
     if params.post_ids:
-        rows.append(("ID постів:", _named_ids(params.post_ids, names.get("posts"))))
+        rows.append(("Пости:", _named_ids(params.post_ids, names.get("posts"))))
     asked = asked_unit_ids(params)
     for kind, ids in asked.items():
         if ids:
@@ -300,7 +356,7 @@ def _build_filter_rows(params: ObservationReportCriteria, tag_names: Optional[Di
     if any(asked.values()):
         rows.append(("Належність:", _PLACEMENT_LABELS[UnitPlacement(params.placement)]))
     if params.signal_type_ids:
-        rows.append(("ID типів сигналів:", _named_ids(params.signal_type_ids, names.get("signal_types"))))
+        rows.append(("Типи сигналів:", _named_ids(params.signal_type_ids, names.get("signal_types"))))
     if params.statuses:
         rows.append(("Статуси:", ", ".join(_status_label(stored_value(status)) for status in params.statuses)))
     if params.confidence_level:
@@ -381,29 +437,34 @@ class ObservationReportService:
         (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
         export_id: the request id, written into the file (a meta row and the workbook identifier) to match the file
         with its audit row; None (no request) writes neither; names: the names of the filter rows
-        (_build_filter_rows). The bands come with their observation, its user, post, signal type with category,
-        disappeared_by_user and tags loaded (ObservationReportFilter.build_query)."""
+        (_build_filter_rows). The bands come with their observation and the relations the report type prints
+        loaded (ObservationReportFilter.loader_options).
+
+        The workbook is written in openpyxl's write-only mode: rows are streamed in order and never kept, so
+        everything about the sheet (column widths, the frozen header, row heights, merged ranges) is set before the
+        rows it concerns."""
         params = as_criteria(ObservationReportCriteria, params)
         rtype = params.report_type
         if rtype == ObservationReportType.VIDEO_FREQ_PART:
             headers = _HEADERS_VIDEO_FREQ
-            report_label = "ЗВIТ ПРО СПОСТЕРЕЖЕННЯ - ВIДЕО ЧАСТОТИ"
+            report_label = "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВІДЕО ЧАСТОТИ"
             col_widths = _COLUMN_WIDTHS_PARTIAL
         elif rtype == ObservationReportType.ALL_FIELDS:
             headers = _HEADERS_ALL_FIELDS
-            report_label = "ЗВIТ ПРО СПОСТЕРЕЖЕННЯ - ВСI ПОЛЯ"
+            report_label = "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВСІ ПОЛЯ"
             col_widths = _COLUMN_WIDTHS_ALL
         else:  # RC_FREQ_PART
             headers = _HEADERS_RC_FREQ
-            report_label = "ЗВIТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ"
+            report_label = "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ"
             col_widths = _COLUMN_WIDTHS_PARTIAL
 
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "Звіт спостережень"
+        wb = openpyxl.Workbook(write_only=True)
+        ws = wb.create_sheet("Звіт спостережень")
+        ws._values_to_row = _placed     # every appended row is cells made by _text (_placed)
+        if export_id is not None:
+            wb.properties.identifier = export_id
 
-        # Style objects are built once per report and shared by the cells: a cell stores an index into the workbook's
-        # style tables, and building (and hashing) new objects for every cell cost most of the time of a large report
+        # Style objects are built once per report and every cell of one look shares its style (_Looks)
         fonts: Dict[tuple, Font] = {}
         fills: Dict[str, PatternFill] = {}
 
@@ -422,192 +483,135 @@ class ObservationReportService:
         thin_border = Border(left=thin, right=thin, top=thin, bottom=thin)
         center = Alignment(horizontal="center", vertical="center", wrap_text=True)
         left   = Alignment(horizontal="left",   vertical="center", wrap_text=True)
+        looks = _Looks(ws)
 
         num_cols = len(headers)
         last_col = get_column_letter(num_cols)
 
-        def _merge(row: int):
-            ws.merge_cells(f"A{row}:{last_col}{row}")
-
-        row = 1
-
-        # --- Title ---
-        _merge(row)
-        c = ws.cell(row=row, column=1, value=report_label)
-        c.font = _font(bold=True, size=13, color="FFFFFF")
-        c.fill = _fill(cls._COLOR_TITLE_BG)
-        c.alignment = center
-        ws.row_dimensions[row].height = 26
-        row += 1
-
-        # --- Generation time ---
-        _merge(row)
-        c = ws.cell(row=row, column=1,
-                    value=f"Дата формування: {_fmt_dt(datetime.now(timezone.utc))} (за київським часом)")
-        c.font = _font(bold=True, size=10)
-        c.fill = _fill(cls._COLOR_META_BG)
-        c.alignment = left
-        row += 1
-
+        # --- The rows above the column headers, built first: the frozen pane below them is set before any row ---
+        meta_look = looks.get("meta", font=_font(bold=True, size=10), fill=_fill(cls._COLOR_META_BG), alignment=left)
+        top: List[tuple] = [   # (cells, merged from this column to the last one, row height)
+            ([_text(ws, report_label, looks.get("title", font=_font(bold=True, size=13, color="FFFFFF"),
+                                                fill=_fill(cls._COLOR_TITLE_BG), alignment=center))], 1, 26),
+            ([_text(ws, f"Дата формування: {_fmt_dt(datetime.now(timezone.utc))} (за київським часом)",
+                    meta_look)], 1, None),
+        ]
         if export_id is not None:
-            _merge(row)
-            c = ws.cell(row=row, column=1, value=f"Ідентифікатор вивантаження: {export_id}")
-            c.font = _font(bold=True, size=10)
-            c.fill = _fill(cls._COLOR_META_BG)
-            c.alignment = left
-            row += 1
-            wb.properties.identifier = export_id
-
-        # --- Record count ---
-        _merge(row)
+            top.append(([_text(ws, f"Ідентифікатор вивантаження: {export_id}", meta_look)], 1, None))
         observation_count = len({f.observation_id for f in frequencies})
-        c = ws.cell(row=row, column=1,
-                    value=f"Загальна кiлькiсть записiв: {len(frequencies)} (спостережень: {observation_count})")
-        c.font = _font(bold=True, size=10)
-        c.fill = _fill(cls._COLOR_META_BG)
-        c.alignment = left
-        row += 1
-
+        top.append(([_text(ws, f"Загальна кількість записів: {len(frequencies)} (спостережень: {observation_count})",
+                           meta_look)], 1, None))
         # The presets mark archived rows by their look only: say so where the report may hold any (include_deleted)
         if rtype != ObservationReportType.ALL_FIELDS and params.include_deleted:
-            _merge(row)
-            c = ws.cell(row=row, column=1, value=_ARCHIVED_LEGEND)
-            c.font = _font(size=10, color=_ARCHIVED_COLOR, italic=True)
-            c.fill = _fill(cls._COLOR_META_BG)
-            c.alignment = left
-            row += 1
-
-        row += 1  # blank
-
-        # --- Filter criteria heading ---
-        _merge(row)
-        c = ws.cell(row=row, column=1, value="Критерiї вiдбору даних:")
-        c.font = _font(bold=True, size=11, color="FFFFFF")
-        c.fill = _fill(cls._COLOR_CRITERIA_BG)
-        c.alignment = left
-        ws.row_dimensions[row].height = 20
-        row += 1
-
-        # --- Filter rows ---
+            top.append(([_text(ws, _ARCHIVED_LEGEND, looks.get(
+                "legend", font=_font(size=10, color=_ARCHIVED_COLOR, italic=True), fill=_fill(cls._COLOR_META_BG),
+                alignment=left))], 1, None))
+        top.append(([], None, None))  # blank
+        top.append(([_text(ws, "Критерії відбору даних:", looks.get(
+            "criteria", font=_font(bold=True, size=11, color="FFFFFF"), fill=_fill(cls._COLOR_CRITERIA_BG),
+            alignment=left))], 1, 20))
+        value_look = looks.get("filter_value", font=_font(size=10), alignment=left, quote=True)
         for label, value in _build_filter_rows(params, tag_names, unit_filters, coverage, names):
-            c_lbl = ws.cell(row=row, column=1, value=label)
-            c_lbl.font = _font(bold=True, size=10)
-            c_lbl.fill = _fill(cls._COLOR_META_BG)
-            c_lbl.alignment = left
-            if num_cols > 1:
-                ws.merge_cells(f"B{row}:{last_col}{row}")
-            c_val = _put(ws, row, 2, value)
-            c_val.font = _font(size=10)
-            c_val.alignment = left
-            row += 1
+            top.append(([_text(ws, label, meta_look), _text(ws, value, value_look)], 2, None))
+        top.append(([], None, None))  # blank
 
-        row += 1  # blank
-
-        # --- Column headers ---
-        header_row = row
-        for col_idx, header in enumerate(headers, start=1):
-            c = ws.cell(row=row, column=col_idx, value=header)
-            c.border = thin_border
-            if header == "":
-                c.fill = _fill(cls._COLOR_SPACER_BG)
-            else:
-                c.font = _font(bold=True, size=10, color="FFFFFF")
-                c.fill = _fill(cls._COLOR_COL_HDR_BG)
-                c.alignment = center
-        ws.row_dimensions[row].height = 36
-        row += 1
-
-        # --- Data rows ---
-        spacer_col = headers.index("") + 1 if "" in headers else None
-        preset = rtype != ObservationReportType.ALL_FIELDS
-        looks: Dict[tuple, object] = {}
-        use_alt = True
-        previous_observation = None
-
-        for band in frequencies:
-            # The fill alternates per observation (D7): the rows come ordered by observation, then band id
-            if band.observation_id != previous_observation:
-                use_alt = not use_alt
-                previous_observation = band.observation_id
-            obs = band.observation
-            archived = bool(band.is_deleted or obs.is_deleted)
-
-            signal_name = _archived_label(obs.signal_type) if obs.signal_type else str(obs.signal_type_id)
-            observed_date, observed_time, disappear_time = _observed_cells(obs.observed_at, obs.disappeared_at)
-
-            if not preset:
-                post = obs.post
-                category = obs.signal_type.category if obs.signal_type is not None else None
-                tags_str = ", ".join(_tag_label(t) for t in obs.tags) if obs.tags else ""
-                observation_units = (units or {}).get(obs.id, {})
-                row_data = [
-                    _user_name(obs.user, obs.user_id),
-                    post.name if post else str(obs.post_id),
-                    post.code if post else "",
-                    *(_unit_label(observation_units.get(kind.value)) for kind in UNIT_KINDS),
-                    signal_name,
-                    category.name if category is not None else "",
-                    _status_label(obs.status),
-                    _confidence_label(obs.confidence_level),
-                    _kind_label(band.kind),
-                    band.link_group,
-                    _fmt_decimal(band.frequency_min),
-                    _fmt_decimal(band.frequency_max),
-                    _fmt_decimal(band.frequency_center),
-                    _fmt_decimal(band.bandwidth),
-                    observed_date,
-                    observed_time,
-                    disappear_time,
-                    _fmt_minutes(obs.duration_seconds),
-                    _user_name(obs.disappeared_by_user, obs.disappeared_by),
-                    obs.comment or "",
-                    _fmt_date(obs.created_at),
-                    tags_str,
-                    "Так" if archived else "",
-                ]
-            else:  # RC_FREQ_PART / VIDEO_FREQ_PART: the query already selected the kind
-                row_data = [
-                    observed_date,
-                    observed_time,
-                    disappear_time,
-                    signal_name,
-                    _fmt_decimal(band.frequency_min),
-                    _fmt_decimal(band.frequency_max),
-                    "",
-                    obs.comment or "",
-                ]
-
-            # The presets mark an archived row in grey italics (D5); all_fields has its archive column
-            grey = preset and archived
-            for col_idx, value in enumerate(row_data, start=1):
-                c = _put(ws, row, col_idx, value)
-                is_spacer = col_idx == spacer_col
-                # At most eight looks: a cell takes the style of the first cell that looks the same (openpyxl would
-                # hash its font, fill and border again for every cell, most of the time of a large report)
-                look = (is_spacer, use_alt, isinstance(value, str), grey)
-                if look in looks:
-                    c._style = copy(looks[look])
-                    continue
-                c.border = thin_border
-                if is_spacer:
-                    c.fill = _fill(cls._COLOR_SPACER_ALT if use_alt else cls._COLOR_SPACER_BG)
-                else:
-                    c.font = _font(size=10, color=_ARCHIVED_COLOR, italic=True) if grey else _font(size=10)
-                    c.alignment = left
-                    if use_alt:
-                        c.fill = _fill(cls._COLOR_ALT_ROW_BG)
-                looks[look] = copy(c._style)
-
-            row += 1
-
-        # --- Column widths ---
+        header_row = len(top) + 1
         for col_idx, width in enumerate(col_widths, start=1):
             ws.column_dimensions[get_column_letter(col_idx)].width = width
+        ws.freeze_panes = f"A{header_row + 1}"
+        for row, (_, merged_from, height) in enumerate(top, start=1):
+            if merged_from is not None and num_cols > merged_from:
+                ws.merged_cells.add(f"{get_column_letter(merged_from)}{row}:{last_col}{row}")
+            if height is not None:
+                ws.row_dimensions[row].height = height
+        ws.row_dimensions[header_row].height = 36
 
-        # --- Freeze above data ---
-        ws.freeze_panes = ws.cell(row=header_row + 1, column=1)
+        spacer_header = looks.get("spacer_header", border=thin_border, fill=_fill(cls._COLOR_SPACER_BG))
+        header_look = looks.get("header", border=thin_border, font=_font(bold=True, size=10, color="FFFFFF"),
+                                fill=_fill(cls._COLOR_COL_HDR_BG), alignment=center)
 
-        buf = io.BytesIO()
-        wb.save(buf)
-        buf.seek(0)
+        def data_look(is_spacer: bool, use_alt: bool, is_text: bool, grey: bool) -> StyleArray:
+            """At most ten looks: the spacer by row fill; any other cell by row fill, text (quotePrefix) and the
+            grey italics of an archived preset row"""
+            if is_spacer:
+                return looks.get(("spacer", use_alt), border=thin_border,
+                                 fill=_fill(cls._COLOR_SPACER_ALT if use_alt else cls._COLOR_SPACER_BG))
+            return looks.get(
+                ("data", use_alt, is_text, grey), border=thin_border, alignment=left, quote=is_text,
+                font=_font(size=10, color=_ARCHIVED_COLOR, italic=True) if grey else _font(size=10),
+                fill=_fill(cls._COLOR_ALT_ROW_BG) if use_alt else None)
+
+        spacer_col = headers.index("") if "" in headers else None
+        preset = rtype != ObservationReportType.ALL_FIELDS
+
+        try:
+            for cells, _, _ in top:
+                ws.append(cells)
+            ws.append([_text(ws, header, spacer_header if header == "" else header_look) for header in headers])
+
+            use_alt = True
+            previous_observation = None
+            for band in frequencies:
+                # The fill alternates per observation (D7): the rows come ordered by observation, then band id
+                if band.observation_id != previous_observation:
+                    use_alt = not use_alt
+                    previous_observation = band.observation_id
+                obs = band.observation
+                archived = bool(band.is_deleted or obs.is_deleted)
+
+                signal_name = _archived_label(obs.signal_type) if obs.signal_type else str(obs.signal_type_id)
+                observed_date, observed_time, disappear_time = _observed_cells(obs.observed_at, obs.disappeared_at)
+
+                if not preset:
+                    post = obs.post
+                    category = obs.signal_type.category if obs.signal_type is not None else None
+                    tags_str = ", ".join(_tag_label(t) for t in obs.tags) if obs.tags else ""
+                    observation_units = (units or {}).get(obs.id, {})
+                    row_data = [
+                        _user_name(obs.user, obs.user_id),
+                        post.name if post else str(obs.post_id),
+                        post.code if post else "",
+                        *(_unit_label(observation_units.get(kind.value)) for kind in UNIT_KINDS),
+                        signal_name,
+                        _archived_label(category) if category is not None else "",
+                        _status_label(obs.status),
+                        _confidence_label(obs.confidence_level),
+                        _kind_label(band.kind),
+                        band.link_group,
+                        _fmt_decimal(band.frequency_min),
+                        _fmt_decimal(band.frequency_max),
+                        _fmt_decimal(band.frequency_center),
+                        _fmt_decimal(band.bandwidth),
+                        observed_date,
+                        observed_time,
+                        disappear_time,
+                        _fmt_minutes(obs.duration_seconds),
+                        _user_name(obs.disappeared_by_user, obs.disappeared_by),
+                        obs.comment or "",
+                        _fmt_date(obs.created_at),
+                        tags_str,
+                        "Так" if archived else "",
+                    ]
+                else:  # RC_FREQ_PART / VIDEO_FREQ_PART: the query already selected the kind
+                    row_data = [
+                        observed_date,
+                        observed_time,
+                        disappear_time,
+                        signal_name,
+                        _fmt_decimal(band.frequency_min),
+                        _fmt_decimal(band.frequency_max),
+                        "",
+                        obs.comment or "",
+                    ]
+
+                # The presets mark an archived row in grey italics (D5); all_fields has its archive column
+                grey = preset and archived
+                ws.append([_text(ws, value, data_look(col == spacer_col, use_alt, isinstance(value, str), grey))
+                           for col, value in enumerate(row_data)])
+
+            buf = io.BytesIO()
+            wb.save(buf)
+        except BaseException:
+            _discard(ws)
+            raise
         return buf.getvalue()

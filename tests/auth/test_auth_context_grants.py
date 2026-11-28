@@ -126,6 +126,9 @@ async def test_covers_user_follows_the_home_post(db):
     assert not auth.covers_user(P.USER_VIEW, other_post)
     assert not auth.covers_user(P.USER_VIEW, no_post)          # a user without a home post needs the root
     assert auth.covers(P.USER_VIEW, Node.post(a.id)) and not auth.covers(P.USER_VIEW, ROOT)
+    # covers_home: the same answer by the home post id (a row of a column select has no User)
+    assert auth.covers_home(P.USER_VIEW, a.id) and not auth.covers_home(P.USER_VIEW, b.id)
+    assert not auth.covers_home(P.USER_VIEW, None)
 
 
 async def test_archived_role_gives_no_grant(db):

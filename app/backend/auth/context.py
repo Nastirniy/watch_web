@@ -161,9 +161,13 @@ class AuthContext:
 
     def covers_user(self, permission: Union[Permissions, str], user: User) -> bool:
         """The permission is in effect at the user's home post, or at the root for a user without one"""
-        if user.post_id is None:
+        return self.covers_home(permission, user.post_id)
+
+    def covers_home(self, permission: Union[Permissions, str], post_id: Optional[int]) -> bool:
+        """The permission is in effect at a home post, or at the root for no home (None): covers_user by the post id"""
+        if post_id is None:
             return self.has_at_root(permission)
-        return self.has_at_post(permission, user.post_id)
+        return self.has_at_post(permission, post_id)
 
 
 def _tree_grant_query(lead: tuple, include_archived_roles: bool):
