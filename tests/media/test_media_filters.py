@@ -1,0 +1,258 @@
+"""Filters of the media list and the media search (GET /media, GET /search/media): the plurals post_ids, user_ids,
+corps_ids, brigade_ids (any of; the singles are not filters: 422 extra_forbidden), duration_from / duration_to,
+video_codec, audio_codec, thumbnail_status (the SQL rule agrees with MediaFile.thumbnail_status), file_hash and the
+duration_seconds sort."""
+import pytest
+
+from app.backend.api.v1 import V1
+from app.backend.config import settings
+from app.backend.enums.general import ThumbnailStatus
+from app.backend.enums.routes import MediaRoutes, ObservationRoutes, SearchRoutes
+from app.backend.models.observation import Observation
+from tests.helpers import (make_admin, make_dictionary, make_group, make_media, make_observation, make_post, make_user,
+                           observation_payload)
+
+
+def _url(search: bool) -> str:
+    return V1.path(SearchRoutes.MEDIA if search else MediaRoutes.ROOT)
+
+
+def _ids(response, search: bool) -> set:
+    assert response.status_code == 200, response.text
+    body = response.json()
+    if search:
+        assert body["total"] == len(body["items"])
+        return {item["id"] for item in body["items"]}
+    return {item["id"] for item in body}
+
+
+async def _admin_scene(db):
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    post = await make_post(db)
+    observation = await make_observation(db, admin, post, ids["signal_type_id"])
+    return admin, ids, observation
+
+
+async def _created_observation(client, db, h, post_id, signal_type_id) -> Observation:
+    """Through the API, so the units of the post are recorded (placement recorded)"""
+    response = await client.post(V1.path(ObservationRoutes.CREATE), json=observation_payload(post_id, signal_type_id),
+                                 headers=h)
+    assert response.status_code == 200, response.text
+    return await db.get(Observation, response.json()["id"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_post_ids_any_of(client, db, headers, search):
+    admin = await make_admin(db)
+    ids = await make_dictionary(db)
+    made = []
+    for _ in range(3):
+        observation = await make_observation(db, admin, await make_post(db), ids["signal_type_id"])
+        made.append((observation.post_id, (await make_media(db, observation, admin)).id))
+    response = await client.get(_url(search), params={"post_ids": [made[0][0], made[1][0]]}, headers=headers(admin))
+    assert _ids(response, search) == {made[0][1], made[1][1]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_post_ids_outside_scope_is_403(client, db, headers, search):
+    inside, outside = await make_post(db), await make_post(db)
+    user = await make_user(db, perms=["media.view"], post_id=inside.id)
+    response = await client.get(_url(search), params={"post_ids": [inside.id, outside.id]}, headers=headers(user))
+    assert response.status_code == 403, response.text
+    assert response.json()["code"] == "post_access_denied"
+    assert response.json()["post_id"] == outside.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_post_ids_inside_scope_lists_that_post(client, db, headers, search):
+    inside, other = await make_post(db), await make_post(db)
+    user = await make_user(db, perms=["media.view"], post_id=inside.id)
+    ids = await make_dictionary(db)
+    media = await make_media(db, await make_observation(db, user, inside, ids["signal_type_id"]), user)
+    response = await client.get(_url(search), params={"post_ids": [inside.id]}, headers=headers(user))
+    assert _ids(response, search) == {media.id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_user_ids_any_of(client, db, headers, search):
+    admin, _, observation = await _admin_scene(db)
+    first, second, third = await make_user(db), await make_user(db), await make_user(db)
+    made = {user.id: (await make_media(db, observation, user)).id for user in (first, second, third)}
+    response = await client.get(_url(search), params={"user_ids": [first.id, second.id]}, headers=headers(admin))
+    assert _ids(response, search) == {made[first.id], made[second.id]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_corps_ids_any_of(client, db, headers, search):
+    admin = await make_admin(db)
+    h = headers(admin)
+    ids = await make_dictionary(db)
+    made = {}
+    corps_list = [await make_group(db, kind="corps") for _ in range(3)]
+    for corps in corps_list:
+        observation = await _created_observation(client, db, h, (await make_post(db, group_id=corps.id)).id,
+                                                 ids["signal_type_id"])
+        made[corps.id] = (await make_media(db, observation, admin)).id
+    a, b, _ = corps_list
+    for placement in ("recorded", "current"):
+        params = {"corps_ids": [a.id, b.id], "placement": placement}
+        assert _ids(await client.get(_url(search), params=params, headers=h), search) == {made[a.id], made[b.id]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_brigade_ids_any_of(client, db, headers, search):
+    admin = await make_admin(db)
+    h = headers(admin)
+    ids = await make_dictionary(db)
+    corps = await make_group(db, kind="corps")
+    brigades = [await make_group(db, parent_id=corps.id, kind="brigade") for _ in range(3)]
+    made = {}
+    for brigade in brigades:
+        observation = await _created_observation(client, db, h, (await make_post(db, group_id=brigade.id)).id,
+                                                 ids["signal_type_id"])
+        made[brigade.id] = (await make_media(db, observation, admin)).id
+    a, b, c = brigades
+    params = {"brigade_ids": [a.id, b.id]}
+    assert _ids(await client.get(_url(search), params=params, headers=h), search) == {made[a.id], made[b.id]}
+    # every kind given holds: the corps and one of the brigades
+    params = {"corps_ids": [corps.id], "brigade_ids": [c.id]}
+    assert _ids(await client.get(_url(search), params=params, headers=h), search) == {made[c.id]}
+    # an id of another kind matches nothing
+    params = {"brigade_ids": [corps.id]}
+    assert _ids(await client.get(_url(search), params=params, headers=h), search) == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+@pytest.mark.parametrize("name, value", [("corps_id", 1), ("brigade_id", 1), ("post_id", 1), ("user_id", 1)])
+async def test_media_single_is_not_a_filter(client, db, headers, search, name, value):
+    """The singles were replaced by the plurals: like any parameter the list does not know, 422 extra_forbidden"""
+    admin = await make_admin(db)
+    response = await client.get(_url(search), params={name: value}, headers=headers(admin))
+    assert response.status_code == 422, response.text
+    items = response.json()["errors"]
+    assert [(item["code"], item["parameter"]) for item in items] == [("extra_forbidden", name)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_duration_range(client, db, headers, search):
+    admin, _, observation = await _admin_scene(db)
+    short = await make_media(db, observation, admin, media_type="video", duration_seconds=5.0)
+    middle = await make_media(db, observation, admin, media_type="video", duration_seconds=30.5)
+    long = await make_media(db, observation, admin, media_type="video", duration_seconds=600.0)
+    await make_media(db, observation, admin)    # an image: no duration, never in a duration range
+    h = headers(admin)
+    url = _url(search)
+    assert _ids(await client.get(url, params={"duration_from": 10}, headers=h), search) == {middle.id, long.id}
+    assert _ids(await client.get(url, params={"duration_to": 30.5}, headers=h), search) == {short.id, middle.id}
+    both = {"duration_from": 5, "duration_to": 100}
+    assert _ids(await client.get(url, params=both, headers=h), search) == {short.id, middle.id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+@pytest.mark.parametrize("name", ["duration_from", "duration_to"])
+async def test_media_duration_is_not_negative(client, db, headers, search, name):
+    admin = await make_admin(db)
+    response = await client.get(_url(search), params={name: -1}, headers=headers(admin))
+    assert response.status_code == 422, response.text
+    first = response.json()["errors"][0]
+    assert (first["code"], first["parameter"]) == ("greater_than_equal", name)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_codecs_exact(client, db, headers, search):
+    admin, _, observation = await _admin_scene(db)
+    h264 = await make_media(db, observation, admin, media_type="video", video_codec="h264", audio_codec="aac")
+    hevc = await make_media(db, observation, admin, media_type="video", video_codec="hevc", audio_codec="opus")
+    silent = await make_media(db, observation, admin, media_type="video", video_codec="h264")
+    h = headers(admin)
+    url = _url(search)
+    assert _ids(await client.get(url, params={"video_codec": "h264"}, headers=h), search) == {h264.id, silent.id}
+    assert _ids(await client.get(url, params={"video_codec": "h26"}, headers=h), search) == set()
+    assert _ids(await client.get(url, params={"audio_codec": "opus"}, headers=h), search) == {hevc.id}
+    both = {"video_codec": "h264", "audio_codec": "aac"}
+    assert _ids(await client.get(url, params=both, headers=h), search) == {h264.id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+@pytest.mark.parametrize("name", ["video_codec", "audio_codec"])
+async def test_media_codec_is_at_most_64_characters(client, db, headers, search, name):
+    admin = await make_admin(db)
+    response = await client.get(_url(search), params={name: "a" * 65}, headers=headers(admin))
+    assert response.status_code == 422, response.text
+    first = response.json()["errors"][0]
+    assert (first["code"], first["parameter"]) == ("string_too_long", name)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_file_hash_exact(client, db, headers, search):
+    admin, _, observation = await _admin_scene(db)
+    wanted = await make_media(db, observation, admin, file_hash="ab" * 32)
+    await make_media(db, observation, admin, file_hash="cd" * 32)
+    response = await client.get(_url(search), params={"file_hash": "ab" * 32}, headers=headers(admin))
+    assert _ids(response, search) == {wanted.id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+@pytest.mark.parametrize("value", ["ab" * 31, "AB" * 32, "zz" * 32, "ab" * 33])
+async def test_media_file_hash_is_64_lower_hex(client, db, headers, search, value):
+    admin = await make_admin(db)
+    response = await client.get(_url(search), params={"file_hash": value}, headers=headers(admin))
+    assert response.status_code == 422, response.text
+    first = response.json()["errors"][0]
+    assert (first["code"], first["parameter"]) == ("string_pattern_mismatch", "file_hash")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_media_sorted_by_duration(client, db, headers, search):
+    admin, _, observation = await _admin_scene(db)
+    rows = [await make_media(db, observation, admin, media_type="video", duration_seconds=seconds)
+            for seconds in (30.0, 5.0, 600.0)]
+    image = await make_media(db, observation, admin)    # no duration
+    params = {"sort_by": "duration_seconds", "sort_order": "descending_nulls_last"}
+    response = await client.get(_url(search), params=params, headers=headers(admin))
+    assert response.status_code == 200, response.text
+    items = response.json()["items"] if search else response.json()
+    assert [item["id"] for item in items] == [rows[2].id, rows[0].id, rows[1].id, image.id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
+async def test_thumbnail_status_filter_matches_property(client, db, headers, search):
+    """Fixed rows of every status: the SQL filter lists exactly the rows whose derived thumbnail_status is the value"""
+    admin, _, observation = await _admin_scene(db)
+    side = int((settings.storage.imgproxy.max_src_resolution_mp * 1_000_000) ** 0.5)
+    rows = [
+        await make_media(db, observation, admin, width=100, height=100),                    # ready
+        await make_media(db, observation, admin),                                           # ready (size unknown)
+        await make_media(db, observation, admin, width=side + 10, height=side + 10),       # unsupported
+        await make_media(db, observation, admin, media_type="video"),                       # pending
+        await make_media(db, observation, admin, media_type="video", poster_status=None),   # pending
+        await make_media(db, observation, admin, media_type="video", poster_status="processing"),
+        await make_media(db, observation, admin, media_type="video", poster_status="ready",
+                         width=side + 10, height=side + 10),                                # ready (a video)
+        await make_media(db, observation, admin, media_type="video", poster_status="failed"),
+        await make_media(db, observation, admin, media_type="video", poster_status="unsupported"),
+        await make_media(db, observation, admin, media_type="audio"),                       # unsupported
+    ]
+    assert {row.thumbnail_status for row in rows} == {status.value for status in ThumbnailStatus}
+    h = headers(admin)
+    for status in ThumbnailStatus:
+        response = await client.get(_url(search), params={"thumbnail_status": status.value}, headers=h)
+        assert _ids(response, search) == {row.id for row in rows if row.thumbnail_status == status.value}, status
+    response = await client.get(_url(search), params={"thumbnail_status": "gone"}, headers=h)
+    assert response.status_code == 422, response.text

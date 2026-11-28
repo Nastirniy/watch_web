@@ -21320,7 +21320,7 @@
           "MEDIA"
         ],
         "summary": "List Media Files",
-        "description": "List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.\n\nMedia of the posts where media.view is in effect; archived media only with include_deleted (requires\nmedia.archive), and only at the posts where media.archive is in effect.",
+        "description": "List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.\n\nMedia of the posts where media.view is in effect (post_ids narrows it; a post outside answers 403); archived\nmedia only with include_deleted (requires media.archive), and only at the posts where media.archive is in\neffect.",
         "operationId": "list_media_files",
         "security": [
           {
@@ -21369,7 +21369,8 @@
                     "file_size",
                     "media_type",
                     "uploaded_at",
-                    "observation_id"
+                    "observation_id",
+                    "duration_seconds"
                   ],
                   "type": "string"
                 },
@@ -21430,40 +21431,88 @@
             "description": "Filter by observation ID"
           },
           {
-            "name": "corps_id",
+            "name": "post_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of this corps, its brigades included (see placement); an id of another kind gives nothing",
-              "title": "Corps Id"
+              "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)",
+              "title": "Post Ids"
             },
-            "description": "Media of observations of this corps, its brigades included (see placement); an id of another kind gives nothing"
+            "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)"
           },
           {
-            "name": "brigade_id",
+            "name": "user_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of this brigade (see placement); an id of another kind gives nothing",
-              "title": "Brigade Id"
+              "description": "Media uploaded by any of these users: ?user_ids=1&user_ids=2",
+              "title": "User Ids"
             },
-            "description": "Media of observations of this brigade (see placement); an id of another kind gives nothing"
+            "description": "Media uploaded by any of these users: ?user_ids=1&user_ids=2"
+          },
+          {
+            "name": "corps_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing",
+              "title": "Corps Ids"
+            },
+            "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing",
+              "title": "Brigade Ids"
+            },
+            "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing"
           },
           {
             "name": "placement",
@@ -21471,10 +21520,10 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/UnitPlacement",
-              "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
+              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
               "default": "recorded"
             },
-            "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
+            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
           },
           {
             "name": "original_filename_contains",
@@ -21665,6 +21714,82 @@
             "description": "Height max (pixels)"
           },
           {
+            "name": "duration_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Duration min (seconds); media without a duration (images, not yet probed) are left out",
+              "title": "Duration From"
+            },
+            "description": "Duration min (seconds); media without a duration (images, not yet probed) are left out"
+          },
+          {
+            "name": "duration_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Duration max (seconds); media without a duration (images, not yet probed) are left out",
+              "title": "Duration To"
+            },
+            "description": "Duration max (seconds); media without a duration (images, not yet probed) are left out"
+          },
+          {
+            "name": "video_codec",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)",
+              "title": "Video Codec"
+            },
+            "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)"
+          },
+          {
+            "name": "audio_codec",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)",
+              "title": "Audio Codec"
+            },
+            "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)"
+          },
+          {
             "name": "has_thumbnail",
             "in": "query",
             "required": false,
@@ -21681,6 +21806,43 @@
               "title": "Has Thumbnail"
             },
             "description": "Has a thumbnail available (images always, videos once the poster is ready)"
+          },
+          {
+            "name": "thumbnail_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ThumbnailStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The thumbnail_status of the items: ready, pending, processing, failed or unsupported",
+              "title": "Thumbnail Status"
+            },
+            "description": "The thumbnail_status of the items: ready, pending, processing, failed or unsupported"
+          },
+          {
+            "name": "file_hash",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "SHA-256 of the file, 64 lower-case hex digits, exact",
+              "title": "File Hash"
+            },
+            "description": "SHA-256 of the file, 64 lower-case hex digits, exact"
           },
           {
             "name": "uploaded_at_from",
@@ -21823,23 +21985,31 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   }
                 }
@@ -30838,7 +31008,8 @@
                     "file_size",
                     "media_type",
                     "uploaded_at",
-                    "observation_id"
+                    "observation_id",
+                    "duration_seconds"
                   ],
                   "type": "string"
                 },
@@ -30899,40 +31070,88 @@
             "description": "Filter by observation ID"
           },
           {
-            "name": "corps_id",
+            "name": "post_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of this corps, its brigades included (see placement); an id of another kind gives nothing",
-              "title": "Corps Id"
+              "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)",
+              "title": "Post Ids"
             },
-            "description": "Media of observations of this corps, its brigades included (see placement); an id of another kind gives nothing"
+            "description": "Media of observations of any of these posts: ?post_ids=1&post_ids=2 (403 for a post where media.view is not in effect)"
           },
           {
-            "name": "brigade_id",
+            "name": "user_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Media of observations of this brigade (see placement); an id of another kind gives nothing",
-              "title": "Brigade Id"
+              "description": "Media uploaded by any of these users: ?user_ids=1&user_ids=2",
+              "title": "User Ids"
             },
-            "description": "Media of observations of this brigade (see placement); an id of another kind gives nothing"
+            "description": "Media uploaded by any of these users: ?user_ids=1&user_ids=2"
+          },
+          {
+            "name": "corps_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing",
+              "title": "Corps Ids"
+            },
+            "description": "Media of observations of any of these corps, their brigades included (see placement); an id of another kind gives nothing"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing",
+              "title": "Brigade Ids"
+            },
+            "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing"
           },
           {
             "name": "placement",
@@ -30940,10 +31159,10 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/UnitPlacement",
-              "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
+              "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter",
               "default": "recorded"
             },
-            "description": "Which unit corps_id / brigade_id match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
+            "description": "Which unit corps_ids / brigade_ids match: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out). Not a time filter"
           },
           {
             "name": "original_filename_contains",
@@ -31134,6 +31353,82 @@
             "description": "Height max (pixels)"
           },
           {
+            "name": "duration_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Duration min (seconds); media without a duration (images, not yet probed) are left out",
+              "title": "Duration From"
+            },
+            "description": "Duration min (seconds); media without a duration (images, not yet probed) are left out"
+          },
+          {
+            "name": "duration_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Duration max (seconds); media without a duration (images, not yet probed) are left out",
+              "title": "Duration To"
+            },
+            "description": "Duration max (seconds); media without a duration (images, not yet probed) are left out"
+          },
+          {
+            "name": "video_codec",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)",
+              "title": "Video Codec"
+            },
+            "description": "Video codec, exact (the ffprobe codec name: h264, hevc, vp9)"
+          },
+          {
+            "name": "audio_codec",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)",
+              "title": "Audio Codec"
+            },
+            "description": "Audio codec, exact (the ffprobe codec name: aac, opus, mp3)"
+          },
+          {
             "name": "has_thumbnail",
             "in": "query",
             "required": false,
@@ -31150,6 +31445,43 @@
               "title": "Has Thumbnail"
             },
             "description": "Has a thumbnail available (images always, videos once the poster is ready)"
+          },
+          {
+            "name": "thumbnail_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ThumbnailStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The thumbnail_status of the items: ready, pending, processing, failed or unsupported",
+              "title": "Thumbnail Status"
+            },
+            "description": "The thumbnail_status of the items: ready, pending, processing, failed or unsupported"
+          },
+          {
+            "name": "file_hash",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "SHA-256 of the file, 64 lower-case hex digits, exact",
+              "title": "File Hash"
+            },
+            "description": "SHA-256 of the file, 64 lower-case hex digits, exact"
           },
           {
             "name": "uploaded_at_from",
@@ -31288,23 +31620,31 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
-                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
                     }
                   }
                 }
@@ -69680,6 +70020,18 @@
         ],
         "title": "ThumbnailSize",
         "description": "Bounding boxes rendered on demand by imgproxy (see ThumbnailSettings)"
+      },
+      "ThumbnailStatus": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "pending",
+          "processing",
+          "failed",
+          "unsupported"
+        ],
+        "title": "ThumbnailStatus",
+        "description": "What a client can expect from GET /media/{id}/thumbnail"
       },
       "ThumbnailUrls": {
         "properties": {

@@ -4,15 +4,15 @@ MediaFilterService - Filter service for MediaFile entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Optional, Iterable
-from sqlalchemy import and_, not_, or_
+from typing import FrozenSet, Iterable, List, Optional
+from sqlalchemy import and_, case
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
-from app.backend.enums.general import MediaType, PosterStatus, UnitPlacement
+from app.backend.enums.general import MediaType, PosterStatus, ThumbnailStatus, UnitPlacement
 from app.backend.models.observation import Observation
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.services.files.formats import canonical_content_type, normalise_content_type
@@ -23,8 +23,10 @@ class MediaCriteria(ListCriteria):
     """What MediaFilterService filters by; each API version converts its query model into it"""
     id: Optional[int] = None
     observation_id: Optional[int] = None
-    corps_id: Optional[int] = None      # the route turns units into unit_condition (services/units.py)
-    brigade_id: Optional[int] = None
+    post_ids: Optional[List[int]] = None    # the route turns them into access_post_ids (resolve_scope_many)
+    user_ids: Optional[List[int]] = None
+    corps_ids: Optional[List[int]] = None   # the route turns units into unit_condition (services/units.py)
+    brigade_ids: Optional[List[int]] = None
     placement: UnitPlacement = UnitPlacement.RECORDED
     original_filename_contains: Optional[str] = None
     media_type: Optional[MediaType] = None
@@ -36,7 +38,13 @@ class MediaCriteria(ListCriteria):
     width_to: Optional[int] = None
     height_from: Optional[int] = None
     height_to: Optional[int] = None
+    duration_from: Optional[float] = None
+    duration_to: Optional[float] = None
+    video_codec: Optional[str] = None
+    audio_codec: Optional[str] = None
     has_thumbnail: Optional[bool] = None
+    thumbnail_status: Optional[ThumbnailStatus] = None
+    file_hash: Optional[str] = None
     uploaded_at_from: Optional[datetime] = None
     uploaded_at_to: Optional[datetime] = None
     include_deleted: bool = False
@@ -47,7 +55,8 @@ class MediaFilterService(SimpleFilterEngine):
 
     MODEL = MediaFile
     CRITERIA = MediaCriteria
-    SORTABLE_FIELDS = ["id", "original_filename", "file_size", "media_type", "uploaded_at", "observation_id"]
+    SORTABLE_FIELDS = ["id", "original_filename", "file_size", "media_type", "uploaded_at", "observation_id",
+                       "duration_seconds"]
 
     @staticmethod
     def _apply_mime_type(query: Select, value: Optional[str]) -> Select:
@@ -62,21 +71,40 @@ class MediaFilterService(SimpleFilterEngine):
         return query.where(MediaFile.mime_type.in_(sorted({essence, canonical_content_type(essence)})))
 
     @staticmethod
-    def _apply_has_thumbnail(query: Select, has_thumbnail: Optional[bool]) -> Select:
-        """Images have a thumbnail (rendered on demand) unless imgproxy refuses them as too large, the rule of
-        MediaFile.too_large_to_render (an unknown size counts as renderable); videos once their poster is ready"""
-        if has_thumbnail is None:
-            return query
+    def thumbnail_status_expression() -> ColumnElement:
+        """MediaFile.thumbnail_status in SQL: images are ready unless imgproxy refuses them as too large (the rule of
+        MediaFile.too_large_to_render, an unknown size counts as renderable), videos follow the poster job (no status
+        or an unknown one: pending), anything else is unsupported"""
         too_large = and_(
             MediaFile.width.is_not(None), MediaFile.width > 0,
             MediaFile.height.is_not(None), MediaFile.height > 0,
             MediaFile.width * MediaFile.height > settings.storage.imgproxy.max_src_resolution_mp * 1_000_000,
         )
-        ready = or_(
-            and_(MediaFile.media_type == MediaType.IMAGE.value, not_(too_large)),
-            and_(MediaFile.media_type == MediaType.VIDEO.value, MediaFile.poster_status == PosterStatus.READY.value),
+        poster = case(
+            {
+                PosterStatus.READY.value: ThumbnailStatus.READY.value,
+                PosterStatus.PROCESSING.value: ThumbnailStatus.PROCESSING.value,
+                PosterStatus.FAILED.value: ThumbnailStatus.FAILED.value,
+                PosterStatus.UNSUPPORTED.value: ThumbnailStatus.UNSUPPORTED.value,
+            },
+            value=MediaFile.poster_status,
+            else_=ThumbnailStatus.PENDING.value,
         )
-        return query.where(ready) if has_thumbnail else query.where(not_(ready))
+        return case(
+            (MediaFile.media_type == MediaType.IMAGE.value,
+             case((too_large, ThumbnailStatus.UNSUPPORTED.value), else_=ThumbnailStatus.READY.value)),
+            (MediaFile.media_type == MediaType.VIDEO.value, poster),
+            else_=ThumbnailStatus.UNSUPPORTED.value,
+        )
+
+    @classmethod
+    def _apply_thumbnail(cls, query: Select, params: MediaCriteria) -> Select:
+        """has_thumbnail: thumbnail_status is ready (or not); thumbnail_status: exactly that status"""
+        status = cls.thumbnail_status_expression()
+        if params.has_thumbnail is not None:
+            ready = ThumbnailStatus.READY.value
+            query = query.where(status == ready if params.has_thumbnail else status != ready)
+        return cls._apply_exact(query, status, params.thumbnail_status)
 
     @classmethod
     def _apply_scope(
@@ -96,9 +124,29 @@ class MediaFilterService(SimpleFilterEngine):
         query = query.where(Observation.is_deleted == False)
         if access_post_ids is not None:
             query = query.where(Observation.post_id.in_(list(access_post_ids)))
-        if unit_condition is not None:   # corps_id / brigade_id with placement, on the observation
+        if unit_condition is not None:   # corps_ids / brigade_ids with placement, on the observation
             query = query.where(unit_condition)
         return query
+
+    @classmethod
+    def _apply_fields(cls, query: Select, params: MediaCriteria) -> Select:
+        """The conditions on the media row itself, the same for the list and the count"""
+        query = cls._apply_exact(query, MediaFile.id, params.id)
+        query = cls._apply_exact(query, MediaFile.observation_id, params.observation_id)
+        query = cls._apply_in_list(query, MediaFile.user_id, params.user_ids)
+        query = cls._apply_contains(query, MediaFile.original_filename, params.original_filename_contains)
+        query = cls._apply_exact(query, MediaFile.media_type, params.media_type)
+        query = cls._apply_mime_type(query, params.mime_type)
+        query = cls._apply_exact(query, MediaFile.file_extension, params.file_extension)
+        query = cls._apply_exact(query, MediaFile.file_hash, params.file_hash)
+        query = cls._apply_range(query, MediaFile.file_size, params.file_size_from, params.file_size_to)
+        query = cls._apply_range(query, MediaFile.width, params.width_from, params.width_to)
+        query = cls._apply_range(query, MediaFile.height, params.height_from, params.height_to)
+        query = cls._apply_range(query, MediaFile.duration_seconds, params.duration_from, params.duration_to)
+        query = cls._apply_exact(query, MediaFile.video_codec, params.video_codec)
+        query = cls._apply_exact(query, MediaFile.audio_codec, params.audio_codec)
+        query = cls._apply_range(query, MediaFile.uploaded_at, params.uploaded_at_from, params.uploaded_at_to)
+        return cls._apply_thumbnail(query, params)
 
     @classmethod
     def apply_filters(
@@ -117,18 +165,7 @@ class MediaFilterService(SimpleFilterEngine):
 
         query = cls._apply_scope(query, params, access_post_ids, archived_post_ids, unit_condition=unit_condition)
 
-        query = cls._apply_exact(query, MediaFile.id, params.id)
-        query = cls._apply_exact(query, MediaFile.observation_id, params.observation_id)
-        query = cls._apply_contains(query, MediaFile.original_filename, params.original_filename_contains)
-        query = cls._apply_exact(query, MediaFile.media_type, params.media_type)
-        query = cls._apply_mime_type(query, params.mime_type)
-        query = cls._apply_exact(query, MediaFile.file_extension, params.file_extension)
-        query = cls._apply_range(query, MediaFile.file_size, params.file_size_from, params.file_size_to)
-        query = cls._apply_range(query, MediaFile.width, params.width_from, params.width_to)
-        query = cls._apply_range(query, MediaFile.height, params.height_from, params.height_to)
-        query = cls._apply_range(query, MediaFile.uploaded_at, params.uploaded_at_from, params.uploaded_at_to)
-
-        query = cls._apply_has_thumbnail(query, params.has_thumbnail)
+        query = cls._apply_fields(query, params)
 
         query = cls._apply_sorting(query, params)
         query = cls._apply_pagination(query, params)
@@ -149,17 +186,6 @@ class MediaFilterService(SimpleFilterEngine):
         params = cls.criteria(params)
         query = cls._apply_scope(query, params, access_post_ids, archived_post_ids, unit_condition=unit_condition)
 
-        query = cls._apply_exact(query, MediaFile.id, params.id)
-        query = cls._apply_exact(query, MediaFile.observation_id, params.observation_id)
-        query = cls._apply_contains(query, MediaFile.original_filename, params.original_filename_contains)
-        query = cls._apply_exact(query, MediaFile.media_type, params.media_type)
-        query = cls._apply_mime_type(query, params.mime_type)
-        query = cls._apply_exact(query, MediaFile.file_extension, params.file_extension)
-        query = cls._apply_range(query, MediaFile.file_size, params.file_size_from, params.file_size_to)
-        query = cls._apply_range(query, MediaFile.width, params.width_from, params.width_to)
-        query = cls._apply_range(query, MediaFile.height, params.height_from, params.height_to)
-        query = cls._apply_range(query, MediaFile.uploaded_at, params.uploaded_at_from, params.uploaded_at_to)
-
-        query = cls._apply_has_thumbnail(query, params.has_thumbnail)
+        query = cls._apply_fields(query, params)
 
         return query

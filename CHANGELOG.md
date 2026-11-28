@@ -5,6 +5,25 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Media list and search filters
+
+### Added
+
+- `GET /media/` and `GET /search/media`: `post_ids` (media of observations of any of these posts; an entry where
+  `media.view` is not in effect answers 403 `post_access_denied`, or `no_post_assigned`; both routes declare the
+  two codes now), `user_ids` (uploaded by any of these users), `corps_ids` / `brigade_ids` (any of the values, with
+  `placement` as before), `duration_from` / `duration_to` (seconds, at least 0; media without a duration are
+  outside any range), `video_codec` / `audio_codec` (exact, at most 64 characters, the free-text rule),
+  `thumbnail_status` (the `ThumbnailStatus` enum, now a schema of the document: exactly the items whose
+  `thumbnail_status` is that value), `file_hash` (64 lower-case hex digits, exact; another value answers 422 item
+  code `string_pattern_mismatch`). `sort_by` takes `duration_seconds`.
+
+### Removed
+
+- `GET /media/` and `GET /search/media`: the singles `corps_id` and `brigade_id` (no web client used them yet; the
+  plurals replace them, nothing is deprecated). Like any parameter a list does not know, each answers 422
+  `validation_error` with item code `extra_forbidden`: send `?brigade_ids=7` for `?brigade_id=7`.
+
 ## The observation report: grouped presets
 
 ### Added

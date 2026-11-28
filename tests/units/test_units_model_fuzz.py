@@ -1132,9 +1132,9 @@ class Sim:
                 for placement in ("recorded", "current"):
                     want = {mid for mid, o in m.media.items() if o in m.obs_expected({kind: g}, placement, False)}
                     for label, path in (("media", MEDIA), ("search-media", V1.path(SearchRoutes.MEDIA))):
-                        got = {x["id"] for x in await self.fetch_all(path, {f"{kind}_id": g, "placement": placement}, headers)}
+                        got = {x["id"] for x in await self.fetch_all(path, {f"{kind}_ids": [g], "placement": placement}, headers)}
                         if got != want:
-                            self.fail(("x", label, kind, placement), f"(x) {path} {kind}_id={g} {placement}: api {sorted(got)} model {sorted(want)}")
+                            self.fail(("x", label, kind, placement), f"(x) {path} {kind}_ids=[{g}] {placement}: api {sorted(got)} model {sorted(want)}")
 
     # ---- viewer
     async def make_viewer(self):

@@ -24,8 +24,7 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.media import MediaFile
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.services.audit import create_audit_log
-from app.backend.services.units import (asked_unit_ids, membership_nodes, observation_units_any,
-                                        observation_units_filter, unit_filter_of)
+from app.backend.services.units import asked_unit_ids, membership_nodes, observation_units_any, unit_filter_of
 from app.backend.utils.row_locks import start_write
 
 # Filter params
@@ -351,7 +350,10 @@ async def search_tags(
     response_model=SearchResponse[MediaFileInfo],
     summary="Search media files",
     description="Search media files with typed filters.",
-    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
+    responses=problems(
+        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
+        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
+    ),
 )
 async def search_media(
     request: Request,
@@ -359,12 +361,13 @@ async def search_media(
     auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW])),
     session: AsyncSession = Depends(get_session)
 ) -> SearchResponse[MediaFileInfo]:
-    # Scope of GET /media/: media.view, archived media where media.archive is in effect
+    # Scope of GET /media/: media.view (post_ids narrows it, 403 outside), archived media where media.archive is
+    # in effect
     archived = AccessControlService.archived_scope(auth, params, Permissions.MEDIA_ARCHIVE)
-    access_post_ids = AccessControlService.scope_for(auth, Permissions.MEDIA_VIEW)
+    access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, params.post_ids)
 
     query = select(MediaFile)
-    units = observation_units_filter(auth.tree, params)
+    units = observation_units_any(auth.tree, asked_unit_ids(params), params.placement)
     query = MediaFilterService.apply_filters(query, params, access_post_ids, archived_post_ids=archived,
                                              unit_condition=units)
     result = await session.exec(query)

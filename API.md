@@ -146,6 +146,12 @@ an observation's `comment`, and a guide's `title` and `description`.
   `signal_type_ids`, `corps_ids`, `brigade_ids` and `statuses` (any of the values), the names of the report body;
   there are no singles (`post_id`, `status`, ... answer 422 `extra_forbidden` like any unknown parameter). A
   `post_ids` entry the caller cannot read answers 403 `post_access_denied`.
+- Media lists (`/media/`, `/search/media`) take the plurals `post_ids`, `user_ids` (the uploader), `corps_ids` and
+  `brigade_ids` (any of the values); there are no singles (`corps_id`, `brigade_id` answer 422 `extra_forbidden`). A
+  `post_ids` entry where `media.view` is not in effect answers 403 `post_access_denied`. They also take
+  `duration_from` / `duration_to` (seconds; a file without a duration is outside any range), `video_codec` /
+  `audio_codec` (exact), `thumbnail_status` (the value of the items' `thumbnail_status`) and `file_hash` (SHA-256,
+  64 lower-case hex digits), and sort by `duration_seconds`.
 - Exact text filters (`name`, `code`, `username`, ...) and `*_contains` ignore case (the database collation):
   `name=tag_b` finds `Tag_B`. `*_contains` matches `%`, `_` and `\` literally.
 - `last_n_days` (observations) is a period of its own: together with `observed_at_from` / `observed_at_to` it answers
@@ -476,8 +482,8 @@ mover's own rights only.
   only to observations that still have none, and existing rows never change.
 - Unit names on posts and observations are shown to anyone who sees the post or observation, without
   `scope_group.view`; user records show the home post's name and code and its units the same way.
-- Observations (lists, search and the report) filter by `corps_ids` / `brigade_ids` (any of the values), media
-  lists by `corps_id` / `brigade_id`, with `placement`: `recorded` (the
+- Observations (lists, search and the report) and media lists filter by `corps_ids` / `brigade_ids` (any of the
+  values), with `placement`: `recorded` (the
   default: where the post was when the observation was created) or `current` (where the post is now; posts archived
   since are left out). `placement` only chooses which unit an observation belongs to; both read today's data, and the
   period is always its own filter (`observed_at_*`, `created_at_*`). Example: a post moved from brigade 10 to

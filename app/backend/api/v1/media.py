@@ -23,7 +23,7 @@ from app.backend.auth.require import require
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.audit import AuditEvent
-from app.backend.services.units import observation_units_filter
+from app.backend.services.units import asked_unit_ids, observation_units_any
 from app.backend.services.media.manager import get_media_manager
 from app.backend.services.files import formats
 from app.backend.services.media import jobs, renderer, uploads, urls as thumb_urls
@@ -108,7 +108,10 @@ async def get_media_formats(
 
 @router.get(
     MediaRoutes.ROOT.value, response_model=List[MediaFileInfo],
-    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
+    responses=problems(
+        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
+        AccessErrorCode.POST_ACCESS_DENIED, *GUARDED,
+    ),
 )
 async def list_media_files(
     filters: Annotated[MediaFilterParams, Query()],
@@ -117,13 +120,15 @@ async def list_media_files(
 ):
     """List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.
 
-    Media of the posts where media.view is in effect; archived media only with include_deleted (requires
-    media.archive), and only at the posts where media.archive is in effect."""
+    Media of the posts where media.view is in effect (post_ids narrows it; a post outside answers 403); archived
+    media only with include_deleted (requires media.archive), and only at the posts where media.archive is in
+    effect."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.MEDIA_ARCHIVE)
     query = select(MediaFile)
     query = MediaFilterService.apply_filters(
-        query, filters, AccessControlService.scope_for(auth, Permissions.MEDIA_VIEW), archived_post_ids=archived,
-        unit_condition=observation_units_filter(auth.tree, filters),
+        query, filters, AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, filters.post_ids),
+        archived_post_ids=archived,
+        unit_condition=observation_units_any(auth.tree, asked_unit_ids(filters), filters.placement),
     )
     result = await session.exec(query)
     return [MediaFileInfo.model_validate(mf) for mf in result.all()]

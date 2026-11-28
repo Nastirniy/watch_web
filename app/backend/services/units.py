@@ -223,15 +223,6 @@ def recorded_in(units: List[int], created_from: Optional[datetime] = None,
     return Observation.id.in_(rows)
 
 
-def observation_units_filter(tree: ScopeTree, params) -> Optional[ColumnElement]:
-    """observation_unit_condition of the <kind>_id fields and placement of a query model (all must hold)"""
-    placement = getattr(params, "placement", UnitPlacement.RECORDED)
-    conditions = [condition for kind in UNIT_KINDS
-                  if (condition := observation_unit_condition(
-                      tree, kind, getattr(params, f"{kind.value}_id", None), placement)) is not None]
-    return and_(*conditions) if conditions else None
-
-
 def asked_unit_ids(params) -> Dict[ScopeGroupKind, Optional[List[int]]]:
     """The <kind>_ids fields of a query model or a report body (corps_ids, brigade_ids: one per UNIT_KINDS), the
     argument of observation_units_any and visible_unit_ids"""

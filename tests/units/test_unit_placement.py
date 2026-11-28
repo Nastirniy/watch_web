@@ -88,8 +88,8 @@ async def test_media_follow_the_placement_of_their_observation(client, db, heade
         assert {m["id"] for m in found.json()["items"]} == listed and found.json()["total"] == len(listed)
         return listed
 
-    assert await media({"brigade_id": b10.id}) == {m1.id}
-    assert await media({"brigade_id": b20.id, "placement": "current"}) == {m1.id, m2.id}
+    assert await media({"brigade_ids": [b10.id]}) == {m1.id}
+    assert await media({"brigade_ids": [b20.id], "placement": "current"}) == {m1.id, m2.id}
     assert await media({}) >= {m1.id, m2.id}
 
 
