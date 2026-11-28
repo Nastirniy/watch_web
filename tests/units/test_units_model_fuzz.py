@@ -1088,9 +1088,16 @@ class Sim:
             if accessible is not None:
                 under = under & accessible
             live = {p for p in under if not m.posts[p]["archived"]}
+            # the viewer (post.view and scope_group.view at node) may name a unit on one path with its node only
+            named = admin or node in m.chain(g) or g in m.chain(node)
             for include_deleted, want in [(False, live)] + ([(True, under)] if admin else []):
-                params = {f"{kind}_id": g, **({"include_deleted": "true"} if include_deleted else {})}
+                params = {f"{kind}_ids": [g], **({"include_deleted": "true"} if include_deleted else {})}
                 for label, path in (("posts", POSTS), ("search-posts", POSTS_SEARCH)):
+                    if not named:
+                        r = await self.call("GET", path, headers=headers, params=params)
+                        if r.status_code != 403:
+                            self.fail(("x", label, "foreign-unit"), f"(x) {path} {params} -> {r.status_code}, model: 403")
+                        continue
                     got = {p["id"] for p in await self.fetch_all(path, params, headers)}
                     if got != want:
                         self.fail(("x", label, kind, include_deleted), f"(x) {path} {params}: api {sorted(got)} model {sorted(want)}")

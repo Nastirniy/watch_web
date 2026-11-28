@@ -2,7 +2,7 @@
 PostFilterParams - Strongly typed filter parameters for Post
 """
 
-from typing import Optional, Literal
+from typing import List, Optional, Literal
 from pydantic import Field
 
 from app.backend.api.v1.models.query.base import BaseFilterParams
@@ -28,12 +28,15 @@ class PostFilterParams(BaseFilterParams):
     city_contains: Optional[str] = Field(default=None, max_length=50, description="City contains text")
     description_contains: Optional[str] = Field(default=None, max_length=100, description="Description contains text")
     is_active: Optional[bool] = Field(default=None, description="Filter by active status")
-    corps_id: Optional[int] = Field(default=None, description="Posts in this corps now, its brigades included; an id of another kind gives nothing")
-    brigade_id: Optional[int] = Field(default=None, description="Posts in this brigade now; an id of another kind gives nothing")
+    group_ids: Optional[List[int]] = Field(default=None, description="Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too")
+    corps_ids: Optional[List[int]] = Field(default=None, description="Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too")
+    brigade_ids: Optional[List[int]] = Field(default=None, description="Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too")
     has_online_users: Optional[bool] = Field(default=None, description="true: posts with at least one home user online now; false: posts without")
     created_at_from: Optional[UtcDatetime] = Field(default=None, description="Created after")
     created_at_to: Optional[UtcDatetime] = Field(default=None, description="Created before")
     last_user_activity_from: Optional[UtcDatetime] = Field(default=None, description="Latest home user activity after")
     last_user_activity_to: Optional[UtcDatetime] = Field(default=None, description="Latest home user activity before")
+    user_count_from: Optional[int] = Field(default=None, ge=0, description="At least this many active, not archived home users (user_count)")
+    user_count_to: Optional[int] = Field(default=None, ge=0, description="At most this many active, not archived home users (user_count)")
     include_deleted: bool = Field(default=False, description="Include archived posts (requires post.archive held anywhere; archived posts only where post.archive is in effect)")
 

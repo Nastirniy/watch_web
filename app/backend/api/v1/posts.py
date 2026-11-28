@@ -38,7 +38,7 @@ from app.backend.api.v1.models.response.posts import (
 )
 from app.backend.services.observation_counts import post_observation_stats
 from app.backend.services.scope_groups import get_group
-from app.backend.services.units import unit_filter_of
+from app.backend.services.units import post_filter_of, post_group_filter_ids
 from app.backend.errors.problems import ApiError
 from app.backend.errors.coded import CodedError
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
@@ -89,12 +89,18 @@ async def list_posts(
     Note:
         - The posts where post.view is in effect (assigned at the root, at a group above the post or at the post)
         - Archived posts only with include_deleted (requires post.archive), and only where post.archive is in effect
+        - group_ids, corps_ids and brigade_ids name groups the caller may be told of: inside a subtree where it holds
+          scope_group.view, or on one path with a node where post.view is in effect (the posts it reads name their
+          group and units); any other id, an unknown one too, answers 403 permission_required_for_action (action
+          list_posts)
     """
+    AccessControlService.check_group_filters(auth, "list_posts", *post_group_filter_ids(filters),
+                                             records=Permissions.POST_VIEW)
     archived = AccessControlService.archived_scope(auth, filters, Permissions.POST_ARCHIVE)
     query = select(Post)
     query = PostFilterService.apply_filters(
         query, filters, AccessControlService.scope_for(auth, Permissions.POST_VIEW), archived_post_ids=archived,
-        unit_post_ids=unit_filter_of(auth.tree, filters),
+        unit_post_ids=post_filter_of(auth.tree, filters),
     )
     result = await session.exec(query)
     return await posts_to_response(session, auth.tree, list(result.all()))

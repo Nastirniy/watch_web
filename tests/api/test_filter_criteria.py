@@ -18,6 +18,7 @@ from app.backend.api.v1.models.query.media_formats import MediaFormatFilterParam
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationSortField
 from app.backend.api.v1.models.query.posts import PostFilterParams, PostSortField
 from app.backend.api.v1.models.query.roles import RoleFilterParams, RoleSortField
+from app.backend.api.v1.models.query.scope_groups import ScopeGroupFilterParams, ScopeGroupSortField
 from app.backend.api.v1.models.query.signal_types import SignalTypeFilterParams, SignalTypeSortField
 from app.backend.api.v1.models.query.tags import TagFilterParams, TagSortField
 from app.backend.api.v1.models.query.users import UserFilterParams, UserSortField
@@ -31,6 +32,7 @@ from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.role_filter import RoleFilterService
+from app.backend.filters.scope_group_filter import ScopeGroupFilterService
 from app.backend.filters.signal_type_filter import SignalTypeFilterService
 from app.backend.filters.simple_engine import as_criteria
 from app.backend.filters.tag_filter import TagFilterService
@@ -48,6 +50,7 @@ V1_LISTS = [
     (ObservationFilterParams, ObservationSortField, ObservationFilterService),
     (PostFilterParams, PostSortField, PostFilterService),
     (RoleFilterParams, RoleSortField, RoleFilterService),
+    (ScopeGroupFilterParams, ScopeGroupSortField, ScopeGroupFilterService),
     (SignalTypeFilterParams, SignalTypeSortField, SignalTypeFilterService),
     (TagFilterParams, TagSortField, TagFilterService),
     (UserFilterParams, UserSortField, UserFilterService),

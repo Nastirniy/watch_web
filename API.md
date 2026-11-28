@@ -152,6 +152,16 @@ an observation's `comment`, and a guide's `title` and `description`.
   `duration_from` / `duration_to` (seconds; a file without a duration is outside any range), `video_codec` /
   `audio_codec` (exact), `thumbnail_status` (the value of the items' `thumbnail_status`) and `file_hash` (SHA-256,
   64 lower-case hex digits), and sort by `duration_seconds`.
+- Post lists (`/posts/`, `/search/posts`, `/corps/{id}/posts`, `/brigades/{id}/posts`) take the plurals `group_ids`
+  (posts at or below any of these groups, of any kind), `corps_ids` and `brigade_ids` (any of the values), every one
+  given holding; there are no singles (`group_id`, `corps_id`, `brigade_id` answer 422 `extra_forbidden`). Each id
+  must be a group the caller may be told of: inside a subtree where it holds `scope_group.view`, or on one path with
+  a node where `post.view` is in effect (the posts it reads name their group and units); any other id, an unknown
+  one too, answers 403 `permission_required_for_action` (`missing` `["scope_group.view"]`). They also take
+  `user_count_from` / `user_count_to` (inclusive bounds on `user_count`).
+- The scope group list (`/scope-groups/`) takes `parent_ids` (direct children of any of these groups; the single
+  `parent_id` answers 422 `extra_forbidden`), `description_contains` (the free-text rule, at most 100 characters)
+  and `created_at_from` / `created_at_to` (inclusive bounds).
 - Exact text filters (`name`, `code`, `username`, ...) and `*_contains` ignore case (the database collation):
   `name=tag_b` finds `Tag_B`. `*_contains` matches `%`, `_` and `\` literally.
 - `last_n_days` (observations) is a period of its own: together with `observed_at_from` / `observed_at_to` it answers
@@ -458,8 +468,9 @@ mover's own rights only.
   `include_deleted=true` and restore them one by one. A brigade whose corps is archived: restore the corps first
   (404 `scope_group_not_found`).
 - `PostResponse.corps` and `.brigade` (`{id, name}` or null) are where the post sits now. Posts (lists and search)
-  filter by `corps_id` / `brigade_id`; `corps_id` includes the posts of its brigades; an id of another kind gives an
-  empty list. A unit filter narrows what the caller sees, never widens it.
+  filter by `corps_ids` / `brigade_ids` (any of the values) and `group_ids`; `corps_ids` includes the posts of their
+  brigades; an id of another kind gives an empty list. A unit filter narrows what the caller sees, never widens it;
+  an id the caller may not be told of answers 403 (see "Lists and filters").
 - User records carry `home` (the home post's name and code), `post`, `brigade` and `corps`. `post_id`, `brigade_id`
   and `corps_id` on `GET /users/` and `/search/users` match users whose home is the node or below it, or who hold an
   assignment (a tree role, not archived, on a node not archived) at the node or below it; `membership` selects

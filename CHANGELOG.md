@@ -5,6 +5,28 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Post and scope group list filters
+
+### Added
+
+- `GET /posts/`, `GET /search/posts`, `GET /corps/{corps_id}/posts`, `GET /brigades/{brigade_id}/posts`:
+  `group_ids` (posts at or below any of these groups, of any kind; an unknown id matches nothing), `corps_ids` /
+  `brigade_ids` (any of the values; an id of another kind matches nothing), every field given holding;
+  `user_count_from` / `user_count_to` (inclusive, at least 0). Every id of the three must be a group the caller may
+  be told of (inside a subtree where it holds `scope_group.view`, or on one path with a node where `post.view` is in
+  effect), otherwise 403 `permission_required_for_action` (action `list_posts`, `search_posts`, `list_corps_posts`
+  or `list_brigade_posts`), an unknown id too. The single unit filters had no such check; the routes already
+  declared the code.
+- `GET /scope-groups/`: `parent_ids` (direct children of any of these groups), `description_contains` (at most 100
+  characters, the free-text rule), `created_at_from` / `created_at_to` (inclusive).
+
+### Removed
+
+- The post lists above: the singles `corps_id` and `brigade_id`; `GET /scope-groups/`: the single `parent_id` (no
+  web client used them yet; the plurals replace them, nothing is deprecated). Like any parameter a list does not
+  know, each answers 422 `validation_error` with item code `extra_forbidden`: send `?corps_ids=7` for
+  `?corps_id=7`.
+
 ## Media list and search filters
 
 ### Added

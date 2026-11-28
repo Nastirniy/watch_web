@@ -98,20 +98,28 @@ def unit_post_ids(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int])
     return tree.posts_under(Node.group(unit_id))
 
 
-def units_filter(tree: ScopeTree, units: Mapping[ScopeGroupKind, Optional[int]]) -> Optional[FrozenSet[int]]:
-    """The posts in every unit asked for (corps_id and brigade_id: both must hold), None when none is asked for. A
-    restriction of its own next to the caller's access: it narrows, never widens."""
-    posts: Optional[FrozenSet[int]] = None
-    for kind, unit_id in units.items():
-        under = unit_post_ids(tree, kind, unit_id)
-        if under is not None:
-            posts = under if posts is None else posts & under
-    return posts
+def post_group_filter_ids(params) -> List[int]:
+    """Every group id the group_ids / corps_ids / brigade_ids fields of a posts query model name, for the guard
+    (AccessControlService.check_group_filters): each one must be a group the caller may be told of"""
+    fields = ("group_ids", *(f"{kind.value}_ids" for kind in UNIT_KINDS))
+    return [group_id for field in fields for group_id in (getattr(params, field, None) or ())]
 
 
-def unit_filter_of(tree: ScopeTree, params) -> Optional[FrozenSet[int]]:
-    """units_filter of the <kind>_id fields of a query model (corps_id, brigade_id: one per UNIT_KINDS)"""
-    return units_filter(tree, {kind: getattr(params, f"{kind.value}_id", None) for kind in UNIT_KINDS})
+def post_filter_of(tree: ScopeTree, params) -> Optional[FrozenSet[int]]:
+    """The posts of the group_ids / corps_ids / brigade_ids fields of a posts query model, None when none is given:
+    at or below any of the groups (any kind), in any of the corps, in any of the brigades, every field given holding
+    (the intersection). An unknown id, or a unit id of another kind, matches no post. A restriction of its own next
+    to the caller's access: it narrows, never widens."""
+    asked: List[FrozenSet[int]] = []
+    group_ids = getattr(params, "group_ids", None)
+    if group_ids:
+        asked.append(frozenset().union(*(tree.posts_under(Node.group(group_id)) for group_id in group_ids)))
+    for kind, unit_ids in asked_unit_ids(params).items():
+        if unit_ids:
+            asked.append(frozenset().union(*(unit_post_ids(tree, kind, unit_id) for unit_id in unit_ids)))
+    if not asked:
+        return None
+    return frozenset.intersection(*asked)
 
 
 @dataclass(frozen=True)
@@ -166,10 +174,10 @@ def unit_counts(auth: AuthContext, unit_id: int, viewable: Optional[FrozenSet[in
 
 
 def posts_within(tree: ScopeTree, kind: ScopeGroupKind, unit_id: int, params) -> FrozenSet[int]:
-    """The posts of a unit's posts list (GET /corps/{id}/posts): under the unit, narrowed by the unit fields of the
-    query model (a corps_id or brigade_id elsewhere gives nothing)"""
+    """The posts of a unit's posts list (GET /corps/{id}/posts): under the unit, narrowed by the group fields of the
+    query model (post_filter_of: a group, corps or brigade elsewhere gives nothing)"""
     under = unit_post_ids(tree, kind, unit_id)
-    asked = unit_filter_of(tree, params)
+    asked = post_filter_of(tree, params)
     return under if asked is None else under & asked
 
 

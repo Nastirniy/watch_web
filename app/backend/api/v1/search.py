@@ -24,7 +24,8 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.media import MediaFile
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.services.audit import create_audit_log
-from app.backend.services.units import asked_unit_ids, membership_nodes, observation_units_any, unit_filter_of
+from app.backend.services.units import (asked_unit_ids, membership_nodes, observation_units_any, post_filter_of,
+                                        post_group_filter_ids)
 from app.backend.utils.row_locks import start_write
 
 # Filter params
@@ -187,7 +188,8 @@ async def search_users(
     response_model=SearchResponse[PostResponse],
     summary="Search posts",
     description="Search posts with typed filters. include_deleted needs post.archive held anywhere and shows archived "
-                "posts only where post.archive is in effect.",
+                "posts only where post.archive is in effect. group_ids, corps_ids and brigade_ids name groups the "
+                "caller may be told of, as on GET /posts (403 permission_required_for_action, action search_posts).",
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def search_posts(
@@ -197,11 +199,13 @@ async def search_posts(
     session: AsyncSession = Depends(get_session)
 ) -> SearchResponse[PostResponse]:
     # Scope of GET /posts: post.view, archived posts where post.archive is in effect
+    AccessControlService.check_group_filters(auth, "search_posts", *post_group_filter_ids(params),
+                                             records=Permissions.POST_VIEW)
     archived = AccessControlService.archived_scope(auth, params, Permissions.POST_ARCHIVE)
     access_post_ids = AccessControlService.scope_for(auth, Permissions.POST_VIEW)
 
     query = select(Post)
-    units = unit_filter_of(auth.tree, params)
+    units = post_filter_of(auth.tree, params)
     query = PostFilterService.apply_filters(query, params, access_post_ids, archived_post_ids=archived,
                                             unit_post_ids=units)
     result = await session.exec(query)

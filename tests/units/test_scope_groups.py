@@ -155,7 +155,7 @@ async def test_list_groups_filters_and_archived_guard(client, db, headers):
     h = headers(await make_admin(db))
     east = await _create(client, h, "East")
     await _create(client, h, "Kharkiv", east["id"])
-    r = await client.get(ROOT, params={"parent_id": east["id"]}, headers=h)
+    r = await client.get(ROOT, params={"parent_ids": [east["id"]]}, headers=h)
     assert [g["name"] for g in r.json()] == ["Kharkiv"]
     r = await client.get(ROOT, params={"name_contains": "ast", "include_deleted": True}, headers=h)
     assert r.status_code == 200 and [g["name"] for g in r.json()] == ["East"]
@@ -223,7 +223,7 @@ async def test_tree_limited_to_scope(client, db, headers):
     for group_id in (west.id, 999999):
         r = await client.get(_group(group_id), headers=h)
         assert r.status_code == 404 and r.json()["code"] == "scope_group_not_found", r.text
-    r = await client.get(ROOT, params={"parent_id": west.id}, headers=h)
+    r = await client.get(ROOT, params={"parent_ids": [west.id]}, headers=h)
     assert r.status_code == 200 and r.json() == []
 
 

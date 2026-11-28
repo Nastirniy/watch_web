@@ -4,7 +4,7 @@ PostFilterService - Filter service for Post entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Optional, Iterable
+from typing import FrozenSet, Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
 
 from app.backend.models.post import Post
@@ -26,12 +26,15 @@ class PostCriteria(ListCriteria):
     description_contains: Optional[str] = None
     is_active: Optional[bool] = None
     has_online_users: Optional[bool] = None
-    corps_id: Optional[int] = None      # the route turns units into unit_post_ids (services/units.py units_filter)
-    brigade_id: Optional[int] = None
+    group_ids: Optional[List[int]] = None   # the route turns these into unit_post_ids (services/units.py post_filter_of)
+    corps_ids: Optional[List[int]] = None
+    brigade_ids: Optional[List[int]] = None
     created_at_from: Optional[datetime] = None
     created_at_to: Optional[datetime] = None
     last_user_activity_from: Optional[datetime] = None
     last_user_activity_to: Optional[datetime] = None
+    user_count_from: Optional[int] = None
+    user_count_to: Optional[int] = None
     include_deleted: bool = False
 
 
@@ -61,7 +64,7 @@ class PostFilterService(SimpleFilterEngine):
     ) -> Select:
         """Apply all filters from PostCriteria. access_post_ids: the posts the caller sees (None: every post);
         archived_post_ids: with include_deleted, the posts shown even when archived (None: every one);
-        unit_post_ids: the posts of the units asked for (corps_id, brigade_id; None: no unit filter)"""
+        unit_post_ids: the posts of the groups asked for (group_ids, corps_ids, brigade_ids; None: no such filter)"""
         params = cls.criteria(params)
 
         # Archived posts only on include_deleted, and only where post.archive is in effect
@@ -102,6 +105,7 @@ class PostFilterService(SimpleFilterEngine):
         # Date ranges
         query = cls._apply_range(query, Post.created_at, params.created_at_from, params.created_at_to)
         query = cls._apply_range(query, Post.last_user_activity_at, params.last_user_activity_from, params.last_user_activity_to)
+        query = cls._apply_range(query, Post.user_count, params.user_count_from, params.user_count_to)
 
         # Sorting & pagination
         query = cls._apply_sorting(query, params)
@@ -140,4 +144,5 @@ class PostFilterService(SimpleFilterEngine):
         query = cls._apply_has_online_users(query, params.has_online_users)
         query = cls._apply_range(query, Post.created_at, params.created_at_from, params.created_at_to)
         query = cls._apply_range(query, Post.last_user_activity_at, params.last_user_activity_from, params.last_user_activity_to)
+        query = cls._apply_range(query, Post.user_count, params.user_count_from, params.user_count_to)
         return query

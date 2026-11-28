@@ -14155,7 +14155,7 @@
           "POSTS"
         ],
         "summary": "List Posts",
-        "description": "List posts with filters\n\nNote:\n    - The posts where post.view is in effect (assigned at the root, at a group above the post or at the post)\n    - Archived posts only with include_deleted (requires post.archive), and only where post.archive is in effect",
+        "description": "List posts with filters\n\nNote:\n    - The posts where post.view is in effect (assigned at the root, at a group above the post or at the post)\n    - Archived posts only with include_deleted (requires post.archive), and only where post.archive is in effect\n    - group_ids, corps_ids and brigade_ids name groups the caller may be told of: inside a subtree where it holds\n      scope_group.view, or on one path with a node where post.view is in effect (the posts it reads name their\n      group and units); any other id, an unknown one too, answers 403 permission_required_for_action (action\n      list_posts)",
         "operationId": "list_posts",
         "security": [
           {
@@ -14436,40 +14436,67 @@
             "description": "Filter by active status"
           },
           {
-            "name": "corps_id",
+            "name": "group_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing",
-              "title": "Corps Id"
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Group Ids"
             },
-            "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
-            "name": "brigade_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this brigade now; an id of another kind gives nothing",
-              "title": "Brigade Id"
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Corps Ids"
             },
-            "description": "Posts in this brigade now; an id of another kind gives nothing"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Brigade Ids"
+            },
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
             "name": "has_online_users",
@@ -14564,6 +14591,44 @@
               "title": "Last User Activity To"
             },
             "description": "Latest home user activity before"
+          },
+          {
+            "name": "user_count_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At least this many active, not archived home users (user_count)",
+              "title": "User Count From"
+            },
+            "description": "At least this many active, not archived home users (user_count)"
+          },
+          {
+            "name": "user_count_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At most this many active, not archived home users (user_count)",
+              "title": "User Count To"
+            },
+            "description": "At most this many active, not archived home users (user_count)"
           },
           {
             "name": "include_deleted",
@@ -15957,22 +16022,25 @@
             "description": "Exact group ID"
           },
           {
-            "name": "parent_id",
+            "name": "parent_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Direct children of this group",
-              "title": "Parent Id"
+              "description": "Direct children of any of these groups; an unknown id gives nothing",
+              "title": "Parent Ids"
             },
-            "description": "Direct children of this group"
+            "description": "Direct children of any of these groups; an unknown id gives nothing"
           },
           {
             "name": "kind",
@@ -16010,6 +16078,63 @@
               "title": "Name Contains"
             },
             "description": "Name contains text"
+          },
+          {
+            "name": "description_contains",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Description contains text",
+              "title": "Description Contains"
+            },
+            "description": "Description contains text"
+          },
+          {
+            "name": "created_at_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created after",
+              "title": "Created At From"
+            },
+            "description": "Created after"
+          },
+          {
+            "name": "created_at_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created before",
+              "title": "Created At To"
+            },
+            "description": "Created before"
           },
           {
             "name": "include_deleted",
@@ -18437,7 +18562,7 @@
           "CORPS"
         ],
         "summary": "List Corps Posts",
-        "description": "The posts of a corps at any depth (its brigades included) where post.view is in effect, with the post\nfilters. Archived posts only with include_deleted (requires post.archive), and only where post.archive is in\neffect. The corps: 404 as on GET /corps/{corps_id}.",
+        "description": "The posts of a corps at any depth (its brigades included) where post.view is in effect, with the post\nfilters. Archived posts only with include_deleted (requires post.archive), and only where post.archive is in\neffect. The corps: 404 as on GET /corps/{corps_id}. group_ids, corps_ids and brigade_ids name groups the caller\nmay be told of, as on GET /posts (403 permission_required_for_action).",
         "operationId": "list_corps_posts",
         "security": [
           {
@@ -18728,40 +18853,67 @@
             "description": "Filter by active status"
           },
           {
-            "name": "corps_id",
+            "name": "group_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing",
-              "title": "Corps Id"
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Group Ids"
             },
-            "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
-            "name": "brigade_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this brigade now; an id of another kind gives nothing",
-              "title": "Brigade Id"
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Corps Ids"
             },
-            "description": "Posts in this brigade now; an id of another kind gives nothing"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Brigade Ids"
+            },
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
             "name": "has_online_users",
@@ -18856,6 +19008,44 @@
               "title": "Last User Activity To"
             },
             "description": "Latest home user activity before"
+          },
+          {
+            "name": "user_count_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At least this many active, not archived home users (user_count)",
+              "title": "User Count From"
+            },
+            "description": "At least this many active, not archived home users (user_count)"
+          },
+          {
+            "name": "user_count_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At most this many active, not archived home users (user_count)",
+              "title": "User Count To"
+            },
+            "description": "At most this many active, not archived home users (user_count)"
           },
           {
             "name": "include_deleted",
@@ -20378,7 +20568,7 @@
           "BRIGADES"
         ],
         "summary": "List Brigade Posts",
-        "description": "The posts of a brigade where post.view is in effect, with the post filters. Archived posts only with\ninclude_deleted (requires post.archive), and only where post.archive is in effect. The brigade: 404 as on\nGET /brigades/{brigade_id}.",
+        "description": "The posts of a brigade where post.view is in effect, with the post filters. Archived posts only with\ninclude_deleted (requires post.archive), and only where post.archive is in effect. The brigade: 404 as on\nGET /brigades/{brigade_id}. group_ids, corps_ids and brigade_ids name groups the caller may be told of, as on\nGET /posts (403 permission_required_for_action).",
         "operationId": "list_brigade_posts",
         "security": [
           {
@@ -20669,40 +20859,67 @@
             "description": "Filter by active status"
           },
           {
-            "name": "corps_id",
+            "name": "group_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing",
-              "title": "Corps Id"
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Group Ids"
             },
-            "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
-            "name": "brigade_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this brigade now; an id of another kind gives nothing",
-              "title": "Brigade Id"
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Corps Ids"
             },
-            "description": "Posts in this brigade now; an id of another kind gives nothing"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Brigade Ids"
+            },
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
             "name": "has_online_users",
@@ -20797,6 +21014,44 @@
               "title": "Last User Activity To"
             },
             "description": "Latest home user activity before"
+          },
+          {
+            "name": "user_count_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At least this many active, not archived home users (user_count)",
+              "title": "User Count From"
+            },
+            "description": "At least this many active, not archived home users (user_count)"
+          },
+          {
+            "name": "user_count_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At most this many active, not archived home users (user_count)",
+              "title": "User Count To"
+            },
+            "description": "At most this many active, not archived home users (user_count)"
           },
           {
             "name": "include_deleted",
@@ -29016,7 +29271,7 @@
           "SEARCH"
         ],
         "summary": "Search posts",
-        "description": "Search posts with typed filters. include_deleted needs post.archive held anywhere and shows archived posts only where post.archive is in effect.",
+        "description": "Search posts with typed filters. include_deleted needs post.archive held anywhere and shows archived posts only where post.archive is in effect. group_ids, corps_ids and brigade_ids name groups the caller may be told of, as on GET /posts (403 permission_required_for_action, action search_posts).",
         "operationId": "search_posts",
         "security": [
           {
@@ -29297,40 +29552,67 @@
             "description": "Filter by active status"
           },
           {
-            "name": "corps_id",
+            "name": "group_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing",
-              "title": "Corps Id"
+              "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Group Ids"
             },
-            "description": "Posts in this corps now, its brigades included; an id of another kind gives nothing"
+            "description": "Posts at or below any of these groups now (a group of any kind: plain, corps, brigade). A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
-            "name": "brigade_id",
+            "name": "corps_ids",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Posts in this brigade now; an id of another kind gives nothing",
-              "title": "Brigade Id"
+              "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Corps Ids"
             },
-            "description": "Posts in this brigade now; an id of another kind gives nothing"
+            "description": "Posts in any of these corps now, their brigades included; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too",
+              "title": "Brigade Ids"
+            },
+            "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) answers 403 permission_required_for_action, an unknown id too"
           },
           {
             "name": "has_online_users",
@@ -29425,6 +29707,44 @@
               "title": "Last User Activity To"
             },
             "description": "Latest home user activity before"
+          },
+          {
+            "name": "user_count_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At least this many active, not archived home users (user_count)",
+              "title": "User Count From"
+            },
+            "description": "At least this many active, not archived home users (user_count)"
+          },
+          {
+            "name": "user_count_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At most this many active, not archived home users (user_count)",
+              "title": "User Count To"
+            },
+            "description": "At most this many active, not archived home users (user_count)"
           },
           {
             "name": "include_deleted",

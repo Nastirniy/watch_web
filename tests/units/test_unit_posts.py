@@ -1,5 +1,5 @@
 """Corps and brigades on posts: every post shows its units (from the tree, current names); posts and users filter by
-corps_id / brigade_id (posts under the unit now; users by home post)."""
+corps_ids / brigade_ids (posts under the unit now; users by home post: corps_id / brigade_id)."""
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
 from app.backend.enums.general import Permissions
@@ -96,21 +96,21 @@ async def test_posts_filter_by_corps_and_brigade(client, db, headers):
         assert {p["id"] for p in found.json()["items"]} == listed and found.json()["total"] == len(listed)
         return listed
 
-    assert await ids({"corps_id": corps.id}) == {a.id, b.id}
-    assert await ids({"brigade_id": brigade.id}) == {a.id}
-    assert await ids({"corps_id": corps.id, "brigade_id": brigade.id}) == {a.id}
-    # an id of another kind, a plain group, an unknown id: nothing (never an error)
-    assert await ids({"brigade_id": corps.id}) == set()
-    assert await ids({"corps_id": brigade.id}) == set()
-    assert await ids({"corps_id": plain.id}) == set()
-    assert await ids({"corps_id": 99999}) == set()
+    assert await ids({"corps_ids": [corps.id]}) == {a.id, b.id}
+    assert await ids({"brigade_ids": [brigade.id]}) == {a.id}
+    assert await ids({"corps_ids": [corps.id], "brigade_ids": [brigade.id]}) == {a.id}
+    # an id of another kind, a plain group, an unknown id: nothing (never an error for a caller at the root)
+    assert await ids({"brigade_ids": [corps.id]}) == set()
+    assert await ids({"corps_ids": [brigade.id]}) == set()
+    assert await ids({"corps_ids": [plain.id]}) == set()
+    assert await ids({"corps_ids": [99999]}) == set()
 
 
 async def test_unit_filter_narrows_access_never_widens_it(client, db, headers):
     corps, brigade, _, (a, b, _, _) = await _structure(db)
     viewer = await make_user(db)
     await assign(db, viewer, await make_role(db, [Permissions.POST_VIEW]), Node.post(b.id))
-    r = await client.get(POSTS, params={"corps_id": corps.id}, headers=headers(viewer))
+    r = await client.get(POSTS, params={"corps_ids": [corps.id]}, headers=headers(viewer))
     assert r.status_code == 200 and [p["id"] for p in r.json()] == [b.id]
 
 
