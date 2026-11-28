@@ -12642,7 +12642,7 @@
           "OBSERVATIONS"
         ],
         "summary": "Generate Observation Report",
-        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment; archived rows in grey\nitalics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of\nuser_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or\nmarked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.\nAn empty list filter answers 422 too_short.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
+        "description": "Generate an Excel (.xlsx) report for observations (observation.view and export.create).\nEvery export writes one audit row (category exports) and the file carries the request id it is written under.\n\nThe report header contains the filter criteria used (in Ukrainian).\nOne row per frequency band (rc_freq_part, rc_freq_grouped: rc bands; video_freq_part, video_freq_grouped: video\nbands; all_fields: every band);\nthe observation columns repeat for each of its bands. Bands of archived observations and archived bands\nappear only with include_deleted (requires observation.archive), and only for the posts where\nobservation.archive is in effect. Only the posts where both observation.view and export.create are in effect\nare included; a post_ids entry outside them answers 403.\ncorps_ids / brigade_ids narrow the report to observations of these units (placement: recorded, where the post\nwas when the observation was created, or current, where it is now); access always follows the current tree.\nall_fields columns: user, post, post code, corps, brigade (as the placement says; an archived unit is marked),\nsignal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,\nobserved date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,\ncomment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:\nobserved date, start time, disappeared time, signal type, frequency min/max, comment;\nrc_freq_grouped / video_freq_grouped: the same with the emitter group after frequency max; the presets show\narchived rows in grey italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).\nRows are ordered by observed time, then observation, then band; the row fill alternates per observation.\nArchived tags, signal types and categories are marked.\nThe filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held\nor the type is in the rows, the tags of tag_ids where tag.view is held or the tag is on a row, and the users of\nuser_ids / disappeared_by only where the caller is the user, user.view covers the user, or the user wrote or\nmarked a row; any other id is printed as #id. Archived posts, signal types and tags there are marked.\nAn empty list filter answers 422 too_short.\nAll datetimes are displayed in Kyiv local time (EET/EEST).\nA report has at most settings.reports.max_rows band rows (20000 by default); a larger result answers 422\nreport_too_large with max_rows: narrow the filters.\n\nFilters: every filter of GET /observations/list-all (the plurals), plus observation_ids, combined with AND.\nBand conditions (the report type's kind, else frequency_kind; the center and bandwidth ranges) hold for the same\nband. band_rows matching (the default): the rows are the bands meeting them; all: every band the observation may\nshow (of the report type's kind) when one of them meets them. With include_deleted, archived bands match too\n(at the posts where observation.archive is in effect); the list matches active bands only.",
         "operationId": "generate_observation_report",
         "requestBody": {
           "content": {
@@ -37330,7 +37330,7 @@
           "all"
         ],
         "title": "BandRows",
-        "description": "Which bands of a qualifying observation the report shows: matching (the bands meeting every band filter) or\nall (every band the observation may show, of the preset's kind for rc_freq_part / video_freq_part)"
+        "description": "Which bands of a qualifying observation the report shows: matching (the bands meeting every band filter) or\nall (every band the observation may show, of the preset's kind for a preset: ObservationReportType.band_kind)"
       },
       "Body_upload_complete_file": {
         "properties": {
@@ -53500,7 +53500,7 @@
           },
           "report_type": {
             "$ref": "#/components/schemas/ObservationReportType",
-            "description": "'rc_freq_part' - rc bands; 'video_freq_part' - video bands; 'all_fields' - every band, all fields"
+            "description": "'rc_freq_part' - rc bands; 'video_freq_part' - video bands; 'rc_freq_grouped' / 'video_freq_grouped' - the same with the emitter group; 'all_fields' - every band, all fields"
           },
           "frequency_kind": {
             "anyOf": [
@@ -53511,11 +53511,11 @@
                 "type": "null"
               }
             ],
-            "description": "Band kind: rc or video. rc_freq_part and video_freq_part have their own kind: another one answers 422 report_kind_conflict"
+            "description": "Band kind: rc or video. The presets have their own kind (rc_freq_part, rc_freq_grouped: rc; video_freq_part, video_freq_grouped: video): another one answers 422 report_kind_conflict"
           },
           "band_rows": {
             "$ref": "#/components/schemas/BandRows",
-            "description": "matching: the rows are the bands meeting every band filter (frequency_kind, the center and bandwidth ranges). all: an observation qualifies when one of its bands meets them all, and every band it may show is a row (of the report type's kind for rc_freq_part / video_freq_part, of every kind for all_fields)",
+            "description": "matching: the rows are the bands meeting every band filter (frequency_kind, the center and bandwidth ranges). all: an observation qualifies when one of its bands meets them all, and every band it may show is a row (of the report type's kind for a preset, of every kind for all_fields)",
             "default": "matching"
           },
           "include_deleted": {
@@ -53538,10 +53538,12 @@
         "enum": [
           "rc_freq_part",
           "video_freq_part",
+          "rc_freq_grouped",
+          "video_freq_grouped",
           "all_fields"
         ],
         "title": "ObservationReportType",
-        "description": "Selects report layout.\n\nOne row per frequency band.\nRC_FREQ_PART    - rc bands only: observed date, start and disappear time, signal type, frequency_min,\n                  frequency_max, comment\nVIDEO_FREQ_PART - video bands only: the same columns\nALL_FIELDS      - every band with all fields: user, post and its code, units, signal type and category, status,\n                  confidence, kind, emitter group, frequencies, bandwidth, times, duration, disappearance marked\n                  by, comment, tags, archived"
+        "description": "Selects report layout.\n\nOne row per frequency band.\nRC_FREQ_PART       - rc bands only: observed date, start and disappear time, signal type, frequency_min,\n                     frequency_max, comment\nVIDEO_FREQ_PART    - video bands only: the same columns\nRC_FREQ_GROUPED    - rc bands only: the columns of rc_freq_part plus the emitter group after frequency_max\nVIDEO_FREQ_GROUPED - video bands only: the columns of video_freq_part plus the emitter group\nALL_FIELDS         - every band with all fields: user, post and its code, units, signal type and category,\n                     status, confidence, kind, emitter group, frequencies, bandwidth, times, duration,\n                     disappearance marked by, comment, tags, archived"
       },
       "ObservationRestoreAuditEntry": {
         "properties": {

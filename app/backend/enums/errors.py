@@ -603,7 +603,8 @@ class FieldErrorCode(FieldCode):
     DATE_FILTERS_CONFLICT = ("date_filters_conflict", field(
         "Cannot use last_n_days together with observed_at_from or observed_at_to"))
     REPORT_KIND_CONFLICT = ("report_kind_conflict", field(
-        "frequency_kind differs from the band kind of the report type (rc_freq_part: rc, video_freq_part: video)"))
+        "frequency_kind differs from the band kind of the report type (rc_freq_part, rc_freq_grouped: rc; "
+        "video_freq_part, video_freq_grouped: video)"))
     RELATIVE_DATE_FILTERS_CONFLICT = ("relative_date_filters_conflict", field("Cannot use both last_n_days and day_offset"))
     OBSERVED_AT_RANGE_REVERSED = ("observed_at_range_reversed", field("observed_at_from must be before or equal to observed_at_to"))
     FREQUENCY_RANGE_INVALID = ("frequency_range_invalid", field("frequency_max must be greater than frequency_min"))

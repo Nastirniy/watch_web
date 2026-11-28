@@ -529,7 +529,8 @@ async def generate_observation_report(
     Every export writes one audit row (category exports) and the file carries the request id it is written under.
 
     The report header contains the filter criteria used (in Ukrainian).
-    One row per frequency band (rc_freq_part: rc bands, video_freq_part: video bands, all_fields: every band);
+    One row per frequency band (rc_freq_part, rc_freq_grouped: rc bands; video_freq_part, video_freq_grouped: video
+    bands; all_fields: every band);
     the observation columns repeat for each of its bands. Bands of archived observations and archived bands
     appear only with include_deleted (requires observation.archive), and only for the posts where
     observation.archive is in effect. Only the posts where both observation.view and export.create are in effect
@@ -540,8 +541,9 @@ async def generate_observation_report(
     signal type, category, status, confidence level, band kind, emitter group, frequency min/max/center, bandwidth,
     observed date, observed time, disappeared time, duration (minutes, one decimal), disappearance marked by,
     comment, creation date, tags, archived (the band or its observation). rc_freq_part / video_freq_part columns:
-    observed date, start time, disappeared time, signal type, frequency min/max, comment; archived rows in grey
-    italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).
+    observed date, start time, disappeared time, signal type, frequency min/max, comment;
+    rc_freq_grouped / video_freq_grouped: the same with the emitter group after frequency max; the presets show
+    archived rows in grey italics. A disappeared time on a later Kyiv day than the observed one carries the number of days after it (+N).
     Rows are ordered by observed time, then observation, then band; the row fill alternates per observation.
     Archived tags, signal types and categories are marked.
     The filter rows name the posts of post_ids, the signal types of signal_type_ids where signal_type.view is held

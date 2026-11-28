@@ -377,28 +377,40 @@ class ObservationReportType(str, Enum):
     Selects report layout.
 
     One row per frequency band.
-    RC_FREQ_PART    - rc bands only: observed date, start and disappear time, signal type, frequency_min,
-                      frequency_max, comment
-    VIDEO_FREQ_PART - video bands only: the same columns
-    ALL_FIELDS      - every band with all fields: user, post and its code, units, signal type and category, status,
-                      confidence, kind, emitter group, frequencies, bandwidth, times, duration, disappearance marked
-                      by, comment, tags, archived
+    RC_FREQ_PART       - rc bands only: observed date, start and disappear time, signal type, frequency_min,
+                         frequency_max, comment
+    VIDEO_FREQ_PART    - video bands only: the same columns
+    RC_FREQ_GROUPED    - rc bands only: the columns of rc_freq_part plus the emitter group after frequency_max
+    VIDEO_FREQ_GROUPED - video bands only: the columns of video_freq_part plus the emitter group
+    ALL_FIELDS         - every band with all fields: user, post and its code, units, signal type and category,
+                         status, confidence, kind, emitter group, frequencies, bandwidth, times, duration,
+                         disappearance marked by, comment, tags, archived
     """
-    RC_FREQ_PART    = "rc_freq_part"
-    VIDEO_FREQ_PART = "video_freq_part"
-    ALL_FIELDS      = "all_fields"
+    RC_FREQ_PART       = "rc_freq_part"
+    VIDEO_FREQ_PART    = "video_freq_part"
+    RC_FREQ_GROUPED    = "rc_freq_grouped"
+    VIDEO_FREQ_GROUPED = "video_freq_grouped"
+    ALL_FIELDS         = "all_fields"
 
     @property
     def band_kind(self) -> Optional[FrequencyKind]:
-        """The band kind a preset shows (rc_freq_part: rc, video_freq_part: video); None for all_fields"""
-        return {"rc_freq_part": FrequencyKind.RC, "video_freq_part": FrequencyKind.VIDEO}.get(self.value)
+        """The band kind a preset shows (rc_freq_part, rc_freq_grouped: rc; video_freq_part, video_freq_grouped:
+        video); None for all_fields"""
+        return {
+            "rc_freq_part":       FrequencyKind.RC,
+            "video_freq_part":    FrequencyKind.VIDEO,
+            "rc_freq_grouped":    FrequencyKind.RC,
+            "video_freq_grouped": FrequencyKind.VIDEO,
+        }.get(self.value)
 
     @property
     def label(self) -> str:
         _labels = {
-            "rc_freq_part":    "RC частоти",
-            "video_freq_part": "Відео частоти",
-            "all_fields":      "Повний звіт (всі поля)",
+            "rc_freq_part":       "RC частоти",
+            "video_freq_part":    "Відео частоти",
+            "rc_freq_grouped":    "RC частоти з групами",
+            "video_freq_grouped": "Відео частоти з групами",
+            "all_fields":         "Повний звіт (всі поля)",
         }
         return _labels[self.value]
 
@@ -412,6 +424,9 @@ class ObservationReportType(str, Enum):
                                "статус, рівень впевненості, тип частоти, група, частоти та смуга, час, тривалість, "
                                "коментар, теги, архів",
         }
+        # A grouped preset shows the columns of its preset and the emitter group
+        _desc["rc_freq_grouped"] = _desc["rc_freq_part"] + ", група випромінювача"
+        _desc["video_freq_grouped"] = _desc["video_freq_part"] + ", група випромінювача"
         return _desc[self.value]
 
     @classmethod
@@ -425,7 +440,7 @@ class ObservationReportType(str, Enum):
 
 class BandRows(str, Enum):
     """Which bands of a qualifying observation the report shows: matching (the bands meeting every band filter) or
-    all (every band the observation may show, of the preset's kind for rc_freq_part / video_freq_part)"""
+    all (every band the observation may show, of the preset's kind for a preset: ObservationReportType.band_kind)"""
     MATCHING = "matching"
     ALL = "all"
 

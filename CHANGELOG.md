@@ -5,6 +5,19 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The observation report: grouped presets
+
+### Added
+
+- `POST /observations/report`: report types `rc_freq_grouped` and `video_freq_grouped` (contract: the
+  `ObservationReportType` enum and the descriptions naming the presets): the columns of `rc_freq_part` /
+  `video_freq_part` with the emitter group ("Група", the band's `link_group`, empty without one) after frequency
+  max, titled "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ (З ГРУПАМИ)" / "... - ВІДЕО ЧАСТОТИ (З ГРУПАМИ)". They have
+  the kind of their preset (`report_kind_conflict` for another `frequency_kind`, `band_rows` of that kind) and its
+  rules (grey italics for archived rows, observed date, "(+N д)", fill per observation). `GET
+  /observations/report/types` lists them ("RC частоти з групами", "Відео частоти з групами"); the audit param
+  `report_type` of `observation_report.export` takes the two values too.
+
 ## The observation report: XlsxWriter
 
 ### Changed

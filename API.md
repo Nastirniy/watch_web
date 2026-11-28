@@ -160,12 +160,14 @@ an observation's `comment`, and a guide's `title` and `description`.
   `extra_forbidden`. The same values select the same observations as the list (one condition builder), with the
   exceptions below. `last_n_days` with `observed_at_from` / `observed_at_to` answers 422 `date_filters_conflict` on
   `#/last_n_days`.
-- Band conditions: the kind (the report type's: `rc` for `rc_freq_part`, `video` for `video_freq_part`; else
-  `frequency_kind`) and the center and bandwidth ranges, all on the same band. `frequency_kind` other than the
+- Report types (`GET /observations/report/types` lists them with label and description): the presets
+  `rc_freq_part`, `video_freq_part`, `rc_freq_grouped`, `video_freq_grouped` and the composed `all_fields`.
+- Band conditions: the kind (the report type's: `rc` for `rc_freq_part` and `rc_freq_grouped`, `video` for
+  `video_freq_part` and `video_freq_grouped`; else `frequency_kind`) and the center and bandwidth ranges, all on the same band. `frequency_kind` other than the
   report type's kind answers 422 `report_kind_conflict` on `#/frequency_kind`; the same kind is accepted.
 - `band_rows`: `matching` (the default) makes the rows the bands meeting every band condition; `all` lets an
   observation in when one band it may show meets them all, and makes every band it may show a row (of the report
-  type's kind for `rc_freq_part` / `video_freq_part`, of every kind for `all_fields`). Without a band condition
+  type's kind for a preset, of every kind for `all_fields`). Without a band condition
   beyond the report type's kind both give the same file. Example: bands rc 100-110 and rc 400-410,
   `frequency_center_from=300`: `matching` gives the 400-410 row, `all` both rows.
 - `include_deleted` (requires `observation.archive`): archived observations and archived bands appear at the posts
@@ -189,6 +191,9 @@ The file is for people (Ukrainian copy, Kyiv time); a client only offers the dow
   fill alternates per observation, not per band.
 - `rc_freq_part` / `video_freq_part`: observed date ("Дата спостереження", from `observed_at`), start time,
   disappear time, signal type, frequency min / max, comment.
+- `rc_freq_grouped` / `video_freq_grouped`: the same columns with the emitter group ("Група", the band's
+  `link_group`, empty without one) after frequency max; everything else as in the other two presets (archive
+  marks, day count, fill per observation).
 - `all_fields`: user, post, post code, corps, brigade, signal type, category, status, confidence level, band kind,
   emitter group, frequency min / max / center, bandwidth, observed date, observed time, disappear time, duration
   (minutes), disappearance marked by, comment, creation date, tags, archived.
@@ -918,7 +923,7 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   | `node_kind` | `move.*` | `post`, `group` |
   | `cause` | `move.cancelled` | `requested`, `node_archived` |
   | `failure_code` | `move.failed` | a problem code (the codes of the move routes): show it as such an error |
-  | `report_type` | `observation_report.export` | `rc_freq_part`, `video_freq_part`, `all_fields` |
+  | `report_type` | `observation_report.export` | `rc_freq_part`, `video_freq_part`, `rc_freq_grouped`, `video_freq_grouped`, `all_fields` |
   | `coverage` | `observation_report.export` | `all` (the caller's scope covers every post), `limited` |
 
 - Report exports (`observation_report.export`) are the category `exports`, switchable like every category but

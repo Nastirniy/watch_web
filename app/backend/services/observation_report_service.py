@@ -6,14 +6,17 @@ Datetimes are displayed in Kyiv local time (EET UTC+2 / EEST UTC+3).
 One row per frequency band (ObservationFrequency); observation columns repeat
 for every band of the observation.
 
-Three report types:
-  RC_FREQ_PART    - rc bands: observed date, start time, disappear time,
-                    signal type, frequency_min, frequency_max, [spacer], comment
-  VIDEO_FREQ_PART - same layout for video bands
-  ALL_FIELDS      - every band: user, post, post code, corps, brigade, signal type, category,
-                    status, confidence, band kind, emitter group, frequency min/max/center,
-                    bandwidth, observed date and time, disappear time, duration,
-                    disappearance marked by, comment, creation date, tags, archive
+Five report types (_LAYOUTS):
+  RC_FREQ_PART       - rc bands: observed date, start time, disappear time,
+                       signal type, frequency_min, frequency_max, [spacer], comment
+  VIDEO_FREQ_PART    - same layout for video bands
+  RC_FREQ_GROUPED    - the layout of rc_freq_part with the emitter group (link_group) after frequency_max
+  VIDEO_FREQ_GROUPED - the layout of video_freq_part with the emitter group
+  ALL_FIELDS         - every band: user, post, post code, corps, brigade, signal type, category,
+                       status, confidence, band kind, emitter group, frequency min/max/center,
+                       bandwidth, observed date and time, disappear time, duration,
+                       disappearance marked by, comment, creation date, tags, archive
+The four presets (ObservationReportType.band_kind) follow the same rules.
 
 Rows are ordered by observed time, then observation, then band id; the row fill alternates per
 observation, not per band. A disappear time on a later Kyiv day than the observed one carries " (+N д)". Archived rows
@@ -96,6 +99,47 @@ _HEADERS_ALL_FIELDS = [
 # One width per header, in header order
 _COLUMN_WIDTHS_PARTIAL = [16, 12, 16, 28, 22, 22, 4, 40]
 _COLUMN_WIDTHS_ALL     = [20, 20, 12, 20, 20, 28, 20, 12, 14, 12, 8, 20, 20, 20, 14, 16, 18, 18, 16, 20, 40, 16, 30, 8]
+
+# The emitter group of a grouped preset: after "Частота макс", before the spacer
+_GROUP_HEADER = "Група"
+_GROUP_WIDTH = 8
+
+
+def _with_group(items: list, headers: List[str], item) -> list:
+    """items (a preset's headers or widths) with item inserted at the spacer of headers"""
+    at = headers.index("")
+    return [*items[:at], item, *items[at:]]
+
+
+_HEADERS_RC_FREQ_GROUPED = _with_group(_HEADERS_RC_FREQ, _HEADERS_RC_FREQ, _GROUP_HEADER)
+_HEADERS_VIDEO_FREQ_GROUPED = _with_group(_HEADERS_VIDEO_FREQ, _HEADERS_VIDEO_FREQ, _GROUP_HEADER)
+_COLUMN_WIDTHS_GROUPED = _with_group(_COLUMN_WIDTHS_PARTIAL, _HEADERS_RC_FREQ, _GROUP_WIDTH)
+
+
+@dataclass(frozen=True)
+class _Layout:
+    """The sheet of a report type: its title, headers ("" is the spacer column), one width per header, and whether a
+    preset row carries the emitter group"""
+    title: str
+    headers: List[str]
+    widths: List[int]
+    grouped: bool = False
+
+
+_LAYOUTS = {
+    ObservationReportType.RC_FREQ_PART: _Layout(
+        "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ", _HEADERS_RC_FREQ, _COLUMN_WIDTHS_PARTIAL),
+    ObservationReportType.VIDEO_FREQ_PART: _Layout(
+        "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВІДЕО ЧАСТОТИ", _HEADERS_VIDEO_FREQ, _COLUMN_WIDTHS_PARTIAL),
+    ObservationReportType.RC_FREQ_GROUPED: _Layout(
+        "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ (З ГРУПАМИ)", _HEADERS_RC_FREQ_GROUPED, _COLUMN_WIDTHS_GROUPED,
+        grouped=True),
+    ObservationReportType.VIDEO_FREQ_GROUPED: _Layout(
+        "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВІДЕО ЧАСТОТИ (З ГРУПАМИ)", _HEADERS_VIDEO_FREQ_GROUPED, _COLUMN_WIDTHS_GROUPED,
+        grouped=True),
+    ObservationReportType.ALL_FIELDS: _Layout(
+        "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВСІ ПОЛЯ", _HEADERS_ALL_FIELDS, _COLUMN_WIDTHS_ALL),
+}
 
 _KIND_LABELS = {
     FrequencyKind.RC.value: "RC",
@@ -470,19 +514,10 @@ class ObservationReportService:
         coverage: Optional[ReportCoverage],
         names: Optional[Dict[str, Dict[int, str]]],
     ) -> None:
-        rtype = params.report_type
-        if rtype == ObservationReportType.VIDEO_FREQ_PART:
-            headers = _HEADERS_VIDEO_FREQ
-            report_label = "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВІДЕО ЧАСТОТИ"
-            col_widths = _COLUMN_WIDTHS_PARTIAL
-        elif rtype == ObservationReportType.ALL_FIELDS:
-            headers = _HEADERS_ALL_FIELDS
-            report_label = "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВСІ ПОЛЯ"
-            col_widths = _COLUMN_WIDTHS_ALL
-        else:  # RC_FREQ_PART
-            headers = _HEADERS_RC_FREQ
-            report_label = "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ"
-            col_widths = _COLUMN_WIDTHS_PARTIAL
+        rtype = ObservationReportType(params.report_type)
+        layout = _LAYOUTS[rtype]
+        headers, report_label, col_widths = layout.headers, layout.title, layout.widths
+        preset = rtype.band_kind is not None
 
         ws = workbook.add_worksheet("Звіт спостережень")
         if export_id is not None:
@@ -511,7 +546,7 @@ class ObservationReportService:
         top.append(([(f"Загальна кількість записів: {len(frequencies)} (спостережень: {observation_count})",
                       meta_look)], 1, None))
         # The presets mark archived rows by their look only: say so where the report may hold any (include_deleted)
-        if rtype != ObservationReportType.ALL_FIELDS and params.include_deleted:
+        if preset and params.include_deleted:
             top.append(([(_ARCHIVED_LEGEND, looks.get(
                 "legend", _font(size=10, color=_ARCHIVED_COLOR, italic=True), meta_fill, _LEFT))], 1, None))
         top.append(([], None, None))  # blank
@@ -557,7 +592,6 @@ class ObservationReportService:
                              grey_font if grey else data_font, alt_fill if use_alt else {})
 
         spacer_col = headers.index("") if "" in headers else None
-        preset = rtype != ObservationReportType.ALL_FIELDS
 
         use_alt = True
         previous_observation = None
@@ -602,7 +636,7 @@ class ObservationReportService:
                     tags_str,
                     "Так" if archived else "",
                 ]
-            else:  # RC_FREQ_PART / VIDEO_FREQ_PART: the query already selected the kind
+            else:  # a preset: the query already selected its kind; a grouped one adds the group before the spacer
                 row_data = [
                     observed_date,
                     observed_time,
@@ -610,6 +644,7 @@ class ObservationReportService:
                     signal_name,
                     _fmt_decimal(band.frequency_min),
                     _fmt_decimal(band.frequency_max),
+                    *((band.link_group,) if layout.grouped else ()),
                     "",
                     obs.comment or "",
                 ]

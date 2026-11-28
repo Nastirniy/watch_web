@@ -298,20 +298,21 @@ class ObservationReportParams(BaseModel):
 
     # --- Report type (required) ---
     report_type: ObservationReportType = Field(
-        description="'rc_freq_part' - rc bands; 'video_freq_part' - video bands; 'all_fields' - every band, all fields"
+        description="'rc_freq_part' - rc bands; 'video_freq_part' - video bands; 'rc_freq_grouped' / "
+                    "'video_freq_grouped' - the same with the emitter group; 'all_fields' - every band, all fields"
     )
 
     # --- Band kind and rows (declared after report_type: the validator reads it from info.data) ---
     frequency_kind: Optional[FrequencyKind] = Field(
         default=None,
-        description="Band kind: rc or video. rc_freq_part and video_freq_part have their own kind: another one answers "
-                    "422 report_kind_conflict")
+        description="Band kind: rc or video. The presets have their own kind (rc_freq_part, rc_freq_grouped: rc; "
+                    "video_freq_part, video_freq_grouped: video): another one answers 422 report_kind_conflict")
     band_rows: BandRows = Field(
         default=BandRows.MATCHING,
         description="matching: the rows are the bands meeting every band filter (frequency_kind, the center and "
                     "bandwidth ranges). all: an observation qualifies when one of its bands meets them all, and every "
-                    "band it may show is a row (of the report type's kind for rc_freq_part / video_freq_part, of every "
-                    "kind for all_fields)")
+                    "band it may show is a row (of the report type's kind for a preset, of every kind for "
+                    "all_fields)")
 
     # --- Soft delete ---
     include_deleted: bool = Field(
@@ -332,7 +333,8 @@ class ObservationReportParams(BaseModel):
     @field_validator("frequency_kind")
     @classmethod
     def kind_of_the_report(cls, value: Optional[FrequencyKind], info: ValidationInfo) -> Optional[FrequencyKind]:
-        """rc_freq_part and video_freq_part show bands of their own kind: another kind would give an empty report"""
+        """A preset (ObservationReportType.band_kind) shows bands of its own kind: another kind would give an empty
+        report"""
         report_type = info.data.get("report_type")
         preset = report_type.band_kind if isinstance(report_type, ObservationReportType) else None
         if value is not None and preset is not None and value != preset:

@@ -653,3 +653,106 @@ async def test_filter_rows_mark_an_archived_post(client, db, headers):
     response = await client.post(REPORT, json={"report_type": "all_fields", "post_ids": [live.id, gone.id]},
                                  headers=headers(admin))
     assert _filter_rows_of(response)["Пости:"] == f"Live post (#{live.id}), Gone post (архівовано) (#{gone.id})"
+
+
+# --- Grouped presets (D7, Task 4b): the preset's columns plus the emitter group ---
+
+GROUPED = {
+    "rc_freq_grouped": ("rc", "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - RC ЧАСТОТИ (З ГРУПАМИ)",
+                        ["Дата спостереження", "Час початку", "Час зникнення", "Тип сигналу", "Частота мін (МГц)",
+                         "Частота макс (МГц)", "Група", "", "Коментар"]),
+    "video_freq_grouped": ("video", "ЗВІТ ПРО СПОСТЕРЕЖЕННЯ - ВІДЕО ЧАСТОТИ (З ГРУПАМИ)",
+                           ["Дата спостереження", "Час початку", "Час зникнення", "Тип сигналу",
+                            "Відео частота мін (МГц)", "Відео частота макс (МГц)", "Група", "", "Коментар"]),
+}
+GROUP_COLUMN = 6
+GROUPED_SPACER_COLUMN = 7
+
+
+def test_grouped_preset_headers():
+    observation = _obs(1, datetime(2026, 9, 9, 10, 0, tzinfo=UTC), comment="note")
+    for value, (kind, title, expected) in GROUPED.items():
+        report_type = ObservationReportType(value)
+        assert report_type.band_kind == FrequencyKind(kind)
+        band = _freq(1, observation, kind=kind)
+        band.link_group = 3
+        sheet, top, header, data = _sheet([band], report_type)
+        assert top[0][0] == title, value
+        assert [cell or "" for cell in header] == expected, value      # the spacer header reads back empty
+        widths = [column_width(sheet, column) for column in range(1, len(expected) + 1)]
+        assert widths == [16, 12, 16, 28, 22, 22, 8, 4, 40], value
+        (row,) = data
+        assert row[GROUP_COLUMN].value == 3 and row[-1].value == "note"
+        assert row[GROUPED_SPACER_COLUMN].fill.fgColor.rgb.endswith("F2F2F2"), "the spacer after the group"
+        assert row[GROUP_COLUMN].fill.fill_type is None, "the group is a data cell"
+
+
+def test_grouped_preset_follows_preset_rules():
+    """Archive marks (grey italics, the legend), observed date and "+N д", the fill per observation"""
+    a = _obs(1, datetime(2026, 9, 9, 20, 59, tzinfo=UTC), datetime(2026, 9, 9, 21, 1, tzinfo=UTC))
+    b = _obs(2, datetime(2026, 9, 9, 22, 30, tzinfo=UTC), is_deleted=True)
+    bands = [_freq(1, a), _freq(2, a, low="200.000", is_deleted=True), _freq(3, b)]
+    for band, group in zip(bands, (1, 2, None)):
+        band.link_group = group
+    _, top, _, data = _sheet(bands, ObservationReportType("rc_freq_grouped"), include_deleted=True)
+    assert ["Сірим курсивом - архівні записи"] in [[v for v in row if v] for row in top]
+    assert [tuple(cell.value or None for cell in row[:3]) for row in data] == [
+        ("09.09.2026", "23:59:00", "00:01:00 (+1 д)"), ("09.09.2026", "23:59:00", "00:01:00 (+1 д)"),
+        ("10.09.2026", "01:30:00", None)]
+    assert [row[GROUP_COLUMN].value for row in data] == [1, 2, None]
+    looks = [(row[GROUP_COLUMN].font.i, row[GROUP_COLUMN].font.color.rgb[-6:]) for row in data]
+    assert looks == [(False, "000000"), (True, "808080"), (True, "808080")]
+    assert [row[0].fill.fill_type is not None for row in data] == [False, False, True]
+
+
+async def test_grouped_preset_shows_link_group(client, db, headers):
+    admin, (grouped, plain) = await _observations(
+        db, [("rc", "2400", "2480"), ("rc", "868", "870"), ("video", "5800", "5820")], [("rc", "433", "434")])
+    bands = (await db.exec(select(ObservationFrequency).where(
+        ObservationFrequency.observation_id == grouped.id).order_by(ObservationFrequency.id))).all()
+    for band, group in zip(bands, (1, 2, 1)):
+        band.link_group = group
+        db.add(band)
+    await db.commit()
+    for band_rows in ("matching", "all"):
+        response = await client.post(REPORT, json={"report_type": "rc_freq_grouped", "band_rows": band_rows},
+                                     headers=headers(admin))
+        rows = _data_rows(response, RC_FIRST_HEADER)
+        assert [(row[4], row[GROUP_COLUMN]) for row in rows] == [(2400.0, 1), (868.0, 2), (433.0, None)], band_rows
+    video = await client.post(REPORT, json={"report_type": "video_freq_grouped"}, headers=headers(admin))
+    assert [(row[4], row[GROUP_COLUMN]) for row in _data_rows(video, RC_FIRST_HEADER)] == [(5800.0, 1)]
+
+
+async def test_grouped_preset_kind_conflict(client, db, headers):
+    admin, _ = await _observations(db, [("video", "5800", "5820")])
+    response = await client.post(REPORT, json={"report_type": "video_freq_grouped", "frequency_kind": "rc"},
+                                 headers=headers(admin))
+    item = _error_item(response)
+    assert item["code"] == "report_kind_conflict" and item["pointer"] == "#/frequency_kind", item
+    same = await client.post(REPORT, json={"report_type": "video_freq_grouped", "frequency_kind": "video"},
+                             headers=headers(admin))
+    assert [row[4] for row in _data_rows(same, RC_FIRST_HEADER)] == [5800.0]
+
+
+async def test_grouped_presets_load_only_the_signal_type(db):
+    await _observations(db, [("rc", "100", "110"), ("video", "1200", "1210")])
+    for value in GROUPED:
+        db.expunge_all()
+        query = ObservationReportFilter.build_query(
+            ObservationReportCriteria(report_type=ObservationReportType(value)), None, unit_condition=None)
+        band = (await db.exec(query)).all()[0]
+        assert band.kind == GROUPED[value][0], value
+        unloaded = sa_inspect(band.observation).unloaded
+        assert "signal_type" not in unloaded, value
+        assert {"user", "disappeared_by_user", "post", "tags"} <= unloaded, value
+
+
+async def test_report_types_lists_grouped(client, db, headers):
+    admin = await make_admin(db)
+    response = await client.get(V1.path(ObservationRoutes.REPORT_TYPES), headers=headers(admin))
+    assert response.status_code == 200, response.text
+    choices = {choice["value"]: choice for choice in response.json()}
+    assert choices["rc_freq_grouped"]["label"] == "RC частоти з групами"
+    assert choices["video_freq_grouped"]["label"] == "Відео частоти з групами"
+    for grouped, preset in (("rc_freq_grouped", "rc_freq_part"), ("video_freq_grouped", "video_freq_part")):
+        assert choices[grouped]["description"] == choices[preset]["description"] + ", група випромінювача"
