@@ -376,16 +376,16 @@ async def test_the_last_assignment_counts_live_roles(client, db, headers, tree):
     target = await typed_user(db, UserType.VIEWER, post_id=tree.a.id)
     (live,) = await assignment_ids(db, target)
     old_role = await make_role(db, [Permissions.POST_VIEW])
-    old_at_a = await assign(db, target, old_role, Node.post(tree.a.id))
-    old_at_kharkiv = await assign(db, target, old_role, Node.group(tree.kharkiv.id))
+    old_at_a = (await assign(db, target, old_role, Node.post(tree.a.id))).id
+    old_at_kharkiv = (await assign(db, target, old_role, Node.group(tree.kharkiv.id))).id
     await _archive(db, old_role)
 
     listed = await client.get(assignments_url(target.id), headers=headers(admin))
     assert {item["id"]: item["role"]["is_deleted"] for item in listed.json()} == {
-        live: False, old_at_a.id: True, old_at_kharkiv.id: True}
+        live: False, old_at_a: True, old_at_kharkiv: True}
 
     problem(await client.delete(assignment_url(target.id, live), headers=headers(admin)), 409, "last_assignment_required")
-    for removed in (old_at_a.id, old_at_kharkiv.id):
+    for removed in (old_at_a, old_at_kharkiv):
         response = await client.delete(assignment_url(target.id, removed), headers=headers(admin))
         assert response.status_code == 204, response.text
     assert await assignment_ids(db, target) == [live]
