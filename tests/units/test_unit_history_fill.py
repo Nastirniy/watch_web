@@ -7,7 +7,7 @@ from sqlalchemy import delete, func
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes, ObservationRoutes, PostRoutes
+from app.backend.enums.routes import CorpsRoutes, ObservationRoutes, PostRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup

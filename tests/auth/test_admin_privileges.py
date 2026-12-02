@@ -494,7 +494,7 @@ async def test_last_admin_is_the_builtin_admin_at_root(db):
         await check_an_admin_remains(db)
     assert caught.value.code is ErrorCode.LAST_ADMIN_REQUIRED
 
-    post = await make_post(db)
+    await make_post(db)
     full = await builtin_role(db)
     every = await make_role(db, await stored_permissions(db, full.id))   # a custom copy: not the administrator
     await make_user(db, role=every)

@@ -27,7 +27,7 @@ import pytest
 from httpx import ASGITransport
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel
+from app.backend.models import metadata
 
 from app.backend.api.v1 import V1
 from app.backend.auth import sessions as session_lifetimes
@@ -86,7 +86,7 @@ class Skip(Exception):
 async def fresh_env():
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     async with engine.begin() as conn:
-        await conn.run_sync(SQLModel.metadata.create_all)
+        await conn.run_sync(metadata.create_all)
     issued = []
     maker = async_sessionmaker(engine, class_=_TestSession, expire_on_commit=False, info={"issued_sessions": issued})
 

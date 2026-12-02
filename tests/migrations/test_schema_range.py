@@ -15,6 +15,7 @@ from sqlmodel import select
 from app.backend import build_info as build_info_module
 from app.backend.bootstrap import schema_range, startup
 from app.backend.bootstrap.schema_range import BASELINE, SchemaOutOfRange, decide
+from app.backend.migrations.support.compat import write_min_code_head
 from app.backend.utils.alembic_history import History, code_head, history, known_revisions
 
 FAKE = History(parents={"a": (), "b": ("a",), "c": ("b",)}, head="c")
@@ -189,7 +190,7 @@ async def set_revision(engine, revision: str) -> None:
 
 async def set_min(engine, revision: str) -> None:
     async with engine.begin() as conn:
-        await conn.run_sync(lambda sync: schema_range.write_min_code_head(sync, revision))
+        await conn.run_sync(lambda sync: write_min_code_head(sync, revision))
 
 
 async def give_extra_permission_to_administrator(db) -> None:

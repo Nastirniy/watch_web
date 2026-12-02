@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.backend import build_info as build_info_module
 from app.backend.api.system import health_checks
-from app.backend.bootstrap import schema_range
+from app.backend.migrations.support.compat import write_min_code_head
 from app.backend.config import settings
 from app.backend.database import get_session
 from app.backend.enums.routes import SystemRoutes
@@ -37,7 +37,7 @@ async def set_state(engine, revision, min_code_head=None):
         await conn.execute(sa.text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL)"))
         await conn.execute(sa.text("DELETE FROM alembic_version"))
         await conn.execute(sa.text("INSERT INTO alembic_version VALUES (:v)"), {"v": revision})
-        await conn.run_sync(lambda sync: schema_range.write_min_code_head(sync, min_code_head))
+        await conn.run_sync(lambda sync: write_min_code_head(sync, min_code_head))
 
 
 async def test_ready_with_version_and_schema_revision(client, engine):

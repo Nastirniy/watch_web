@@ -1,3 +1,5 @@
+from sqlmodel import SQLModel
+
 from .user import User, UserSession
 from .user_certificate import UserCertificate, CertificateAuthorityState
 from .role import Role, Permission, RolePermission
@@ -27,7 +29,7 @@ __all__ = [
     'SignalType', 'Category',
     'Observation', 'ObservationFrequency', 'Tag', 'ObservationTag', 'MediaFile',
     'AuditLog', 'ExportJob', 'WorkerHeartbeat', 'MediaFormat', 'UploadSession', 'VideoStoryboard',
-    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent'
+    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'MoveLock', 'PendingMove', 'metadata'
 ]
 
 from .presence_properties import configure_presence_properties
@@ -35,3 +37,6 @@ from .storyboard_properties import configure_storyboard_properties
 
 configure_presence_properties()
 configure_storyboard_properties()
+
+# The metadata after every model module above was imported: every table is on it
+metadata = SQLModel.metadata

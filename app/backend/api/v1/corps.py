@@ -13,8 +13,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.helpers.scope_group_helper import (
-    unit_observation_stats, archive_unit, audit_group, get_unit, name_taken, parent_node, restore_unit,
+    unit_observation_stats, archive_unit, audit_group, get_unit, parent_node, restore_unit,
 )
+from app.backend.services.scope_groups import name_taken
 from app.backend.api.v1.models.query.corps import UnitFilterParams
 from app.backend.api.v1.models.query.posts import PostFilterParams
 from app.backend.api.v1.models.request.corps import CorpsCreate, CorpsUpdate

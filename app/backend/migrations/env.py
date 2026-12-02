@@ -10,8 +10,7 @@ from alembic import context
 
 from app.backend.config import settings
 from app.backend.migrations.support.autogenerate import include_object
-from app.backend.models import *
-from sqlmodel import SQLModel
+from app.backend.models import metadata
 
 config = context.config
 
@@ -20,7 +19,7 @@ if config.config_file_name is not None:
     # console goes silent after the last migration and the server looks hung (tests/migrations/test_migrations.py)
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-target_metadata = SQLModel.metadata
+target_metadata = metadata
 
 # WATCH_WEB_ALEMBIC_URL lets tests and one-off checks run migrations against
 # another database (for example an in-memory sqlite file) without touching config.

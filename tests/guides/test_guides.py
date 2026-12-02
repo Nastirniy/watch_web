@@ -26,10 +26,8 @@ from app.backend.enums.routes import GuideRoutes
 from app.backend.models import UserGuide, UserGuideFile
 from app.backend.models.audit import AuditLog
 from app.backend.models.media_format import MediaFormat
-from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
-from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.services.files import formats as file_formats

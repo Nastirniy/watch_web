@@ -25,7 +25,7 @@ from app.backend.enums.general import Permissions, ObservationStatus, Observatio
 from app.backend.enums.media_types import ContentType, Disposition
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.api.shared.helpers.db_errors import is_write_conflict
+from app.backend.utils.db_errors import is_write_conflict
 from app.backend.services.units import (asked_unit_ids, coverage_units, current_units_of_group,
                                         observation_unit_labels, observation_unit_rows, observation_units_any,
                                         unit_ids_of_kind, unit_labels)
@@ -269,6 +269,7 @@ async def create_observation(
         logger.warning("observation create: write conflict (database error {}), retrying once", exc.orig.args[0])
         observation_id = await write()
 
+    logger.info(f"User {username} created observation {observation_id}")
     return await _load_observation_response(session, observation_id)
 
 

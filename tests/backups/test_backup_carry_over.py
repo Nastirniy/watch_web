@@ -7,9 +7,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 import sqlalchemy as sa
-from sqlmodel import SQLModel
+from app.backend.models import metadata
 
-import app.backend.models  # noqa: F401  (every table on SQLModel.metadata)
 from app.backend.services.backups.carry_over import (
     CarryOverUnsupported, carry_over, user_state_differences,
 )
@@ -24,9 +23,9 @@ def conn(tmp_path):
     engine = sa.create_engine(f"sqlite:///{tmp_path / 'live.db'}")
     with engine.connect() as connection:
         connection.exec_driver_sql(f"ATTACH DATABASE '{tmp_path / 'incoming.db'}' AS incoming")
-        SQLModel.metadata.create_all(connection)
+        metadata.create_all(connection)
         attached = sa.MetaData()
-        for table in SQLModel.metadata.sorted_tables:
+        for table in metadata.sorted_tables:
             table.to_metadata(attached, schema="incoming")
         attached.create_all(connection)
         connection.commit()
@@ -35,7 +34,7 @@ def conn(tmp_path):
 
 
 def t(name: str, schema=None) -> sa.Table:
-    return SQLModel.metadata.tables[name].to_metadata(sa.MetaData(), schema=schema)
+    return metadata.tables[name].to_metadata(sa.MetaData(), schema=schema)
 
 
 def add_user(conn, user_id: int, schema=None, is_active=True, is_deleted=False):

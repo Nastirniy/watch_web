@@ -7,7 +7,8 @@ from sqlalchemy.exc import IntegrityError, DataError
 from sqlmodel import select
 from datetime import datetime, timezone
 
-from app.backend.api.shared.helpers.db_errors import is_data_too_long, is_unique_violation, unique_violation_as
+from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique_violation_as
+from app.backend.utils.db_errors import is_data_too_long
 from app.backend.api.shared.helpers.post_helper import refuse_archived_post
 from app.backend.database import get_session
 from app.backend.utils.row_locks import lock as lock_row, lock_all, lock_first
@@ -27,8 +28,9 @@ from app.backend.auth.system_assignments import (
 )
 from app.backend.auth.privileges import (
     check_admin_kept, check_an_admin_remains, check_grant_at, check_target_user, holds_admin_at_root,
-    lock_administrators, role_permission_names,
+    role_permission_names,
 )
+from app.backend.auth.integrity import lock_administrators
 from app.backend.auth.scope import Node, ROOT
 from app.backend.auth.user_types import USER_TYPES
 from app.backend.auth.service import AuthService

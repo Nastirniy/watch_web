@@ -1,6 +1,5 @@
 import os
 from typing import Optional
-from pathlib import Path
 from pydantic import BaseModel, Field, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings
 import toml

@@ -207,7 +207,7 @@ async def test_user_archive_and_restore(client, db, headers):
     ids = await make_dictionary(db)
     admin = await make_admin(db, post_id=post.id)
     victim = await make_user(db, perms=["observation.view"], post_id=post.id)
-    observation = await make_observation(db, victim, post, ids["signal_type_id"])
+    await make_observation(db, victim, post, ids["signal_type_id"])
     live = await make_session(db, victim, timedelta(hours=1))
     assert (await client.get(ME, headers=bearer(victim, live))).status_code == 200
 

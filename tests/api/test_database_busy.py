@@ -2,7 +2,6 @@
 database_busy with Retry-After, never a 500 after a long wait (plan Task 14 test 5, 2026-11-23: under a refetch storm
 the API answered 500 internal_error after 30 s)."""
 import httpx
-import pytest
 from fastapi import FastAPI
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 

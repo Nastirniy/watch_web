@@ -146,7 +146,7 @@ async def test_rejected_nginx_upload_removes_the_temp_file(client, db, headers, 
 
     # observation of another post
     other_post = await make_post(db)
-    ids = await make_dictionary(db)
+    await make_dictionary(db)
     other_user = await make_user(db, perms=["media.view", "media.create"], post_id=other_post.id)
     foreign = _temp_file(temp_dir, "0000000004")
     response = await _nginx_post(client, headers, other_user, observation, foreign)

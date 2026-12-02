@@ -76,7 +76,7 @@ from app.backend.auth.scope import Node, NodeKind, ROOT
 from app.backend.auth.user_types import USER_TYPES, excess_permissions
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
-from app.backend.enums.general import BuiltinRole, PermissionLevel, Permissions, RoleKind, UserType
+from app.backend.enums.general import BuiltinRole, Permissions, RoleKind, UserType
 from app.backend.errors.problems import ApiError
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission

@@ -10,7 +10,7 @@ from app.backend.bootstrap.authorization import check_authorization_catalog, log
 from app.backend.config import settings
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType
 from app.backend.enums.routes import SystemRoutes
-from app.backend.models.role import Permission, Role, RolePermission
+from app.backend.models.role import Permission, RolePermission
 from tests.helpers import assign, builtin_role, make_admin, make_post, make_role, make_user
 
 

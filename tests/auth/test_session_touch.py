@@ -765,7 +765,7 @@ def test_the_account_locks_select_columns_only(monkeypatch):
     subqueries are consistent reads and open the transaction's read view inside the lock (MariaDB). Two parallel ends
     of an inactive account's sessions (both share the user lock) then met session rows changed after that view: 1020.
     The shared account locks select plain columns of users only."""
-    from app.backend.auth import service, sessions
+    from app.backend.auth import sessions
     from app.backend.auth.service import AuthService
     from app.backend.models.user import User
     end = _locking_statement(monkeypatch, sessions,

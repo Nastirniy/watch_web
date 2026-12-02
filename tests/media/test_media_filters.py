@@ -75,7 +75,8 @@ async def test_media_post_ids_outside_scope_are_dropped(client, db, headers, sea
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
 async def test_media_post_ids_inside_scope_lists_that_post(client, db, headers, search):
-    inside, other = await make_post(db), await make_post(db)
+    inside = await make_post(db)
+    await make_post(db)
     user = await make_user(db, perms=["media.view"], post_id=inside.id)
     ids = await make_dictionary(db)
     media = await make_media(db, await make_observation(db, user, inside, ids["signal_type_id"]), user)

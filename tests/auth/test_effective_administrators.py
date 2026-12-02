@@ -6,7 +6,6 @@ last of them away (a deactivation, an archive, a type change, an assignment remo
 revoked) and lets every other change through."""
 from datetime import datetime, timedelta, timezone
 
-import pytest
 
 from app.backend.api.v1 import V1
 from app.backend.auth.integrity import administrator_types, authorization_report

@@ -1,11 +1,14 @@
 """The display texts and levels of every permission and the built-in roles; seeding keeps the database in sync."""
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, Optional, TYPE_CHECKING
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.general import BuiltinRole, PermissionLevel, Permissions, RoleKind
 from app.backend.utils.logging_config import get_database_logger
+
+if TYPE_CHECKING:
+    from app.backend.models.role import Role
 
 _logger = get_database_logger()
 

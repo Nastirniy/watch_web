@@ -182,7 +182,7 @@ async def test_another_database_error_is_not_retried(client, db, headers, sessio
 
 def test_is_write_conflict_tells_the_two_codes_from_everything_else():
     from sqlalchemy.exc import IntegrityError
-    from app.backend.api.shared.helpers.db_errors import is_write_conflict
+    from app.backend.utils.db_errors import is_write_conflict
     assert is_write_conflict(_conflict(1020)) and is_write_conflict(_conflict(1213))
     assert not is_write_conflict(_conflict(2013))
     assert not is_write_conflict(OperationalError("x", {}, Exception("(1020, 'text only')")))

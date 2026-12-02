@@ -7,7 +7,7 @@ Three URL shapes share one signed imgproxy path:
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Dict, Optional
 
 from app.backend.config import settings

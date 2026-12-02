@@ -18,9 +18,8 @@ from httpx import AsyncClient, ASGITransport
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.pool import NullPool, StaticPool
-from sqlmodel import SQLModel
+from app.backend.models import metadata
 
-import app.backend.models  # noqa: F401  registers every table on the metadata
 from app.main import fastapi_app
 from app.backend.api.versioning import PublishedVersion
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -91,7 +90,7 @@ async def engine(request, tmp_path):
             connect_args={"check_same_thread": False},
         )
     async with engine.begin() as conn:
-        await conn.run_sync(SQLModel.metadata.create_all)
+        await conn.run_sync(metadata.create_all)
     yield engine
     await engine.dispose()
 

@@ -34,7 +34,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.services import moves
 from app.backend.services import scope_groups as groups_service
 from app.backend.services.events import publish_scope_changed
-from app.backend.services.scope_groups import lock_groups, name_taken  # noqa: F401  the routes import them from here
+from app.backend.services.scope_groups import lock_groups
 from app.backend.services.audit import create_audit_log
 from app.backend.services.observation_counts import ObservationStats, observation_stats
 from app.backend.services.units import observation_unit_condition, recorded_in, unit_post_ids

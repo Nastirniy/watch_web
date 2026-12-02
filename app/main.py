@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.backend.config import settings
-from app.backend.utils.logging_config import setup_logging, get_logger, get_main_logger
+from app.backend.utils.logging_config import setup_logging, get_main_logger
 from app.backend.bootstrap.backups import check_backup_config
 from app.backend.bootstrap.deployment import check_deployment
 from app.backend.bootstrap.pki import check_pki_settings, publish_crl_at_startup

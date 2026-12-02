@@ -1,7 +1,6 @@
 ﻿"""POST /users/ and PATCH /users/{id}: request body and certificate errors answer 4xx, never a silent 200 or a 500."""
 import pytest
 
-from app.backend.models.user import User
 from tests.helpers import make_admin, make_user
 from tests.users.test_username_validation import CREATE, USER, make_certificate
 

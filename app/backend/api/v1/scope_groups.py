@@ -9,8 +9,9 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.shared.helpers.scope_group_helper import (
-    audit_group, check_visible, lock_groups, lock_unit, name_taken, parent_location, parent_node,
+    audit_group, check_visible, lock_groups, lock_unit, parent_location, parent_node,
 )
+from app.backend.services.scope_groups import name_taken
 from app.backend.api.v1.models.query.scope_groups import ScopeGroupFilterParams
 from app.backend.api.v1.models.request.scope_groups import ScopeGroupCreate, ScopeGroupUpdate
 from app.backend.api.v1.models.response.moves import MOVE_ACCEPTED, move_accepted

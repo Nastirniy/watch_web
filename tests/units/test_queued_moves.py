@@ -26,7 +26,6 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
 from app.backend.services import moves as moves_service
 from app.backend.workers.media_worker import MediaWorker
-from tests import helpers as factories
 from tests.helpers import builtin_role, give, make_admin, make_group, make_post, make_user
 from tests.media.test_media_uploads import CHUNK, _create_body, make_png, storage  # noqa: F401
 from tests.media.test_upload_archive_cancel import CREATE, _observation, _open_session, _part, _stored

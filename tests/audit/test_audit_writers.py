@@ -12,7 +12,7 @@ from app.backend.auth.service import AuthService
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.general import BuiltinRole, SessionRevokeCause, UserType
 from app.backend.enums.routes import (
-    AuthRoutes, BrigadeRoutes, SearchRoutes, CategoryRoutes, CorpsRoutes, MediaFormatRoutes, MediaRoutes, ObservationRoutes, PostRoutes, RoleRoutes,
+    AuthRoutes, SearchRoutes, CategoryRoutes, CorpsRoutes, MediaFormatRoutes, MediaRoutes, ObservationRoutes, PostRoutes, RoleRoutes,
     ScopeGroupRoutes, SignalTypeRoutes, TagRoutes, UserRoutes)
 from app.backend.config import settings
 from app.backend.models.audit import AuditLog

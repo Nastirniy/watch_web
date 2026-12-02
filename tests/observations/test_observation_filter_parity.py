@@ -1,6 +1,6 @@
 """The observation list, search, count and the report select the same observations: one condition builder."""
 import dataclasses
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest

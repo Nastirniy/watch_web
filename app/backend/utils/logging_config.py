@@ -149,9 +149,6 @@ class LoggingConfig:
                 except ValueError:
                     level = record.levelno
 
-                # Get the proper logger name for better identification
-                logger_name = record.name
-
                 # Create a custom logger record for uvicorn with proper name
                 message = record.getMessage()
 

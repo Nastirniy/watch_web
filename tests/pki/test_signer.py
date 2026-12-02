@@ -22,7 +22,7 @@ from app.backend.signer.__main__ import bind_unix_socket, main
 from app.backend.signer.app import create_app
 from app.backend.signer.settings import SignerSettings
 from tests.paths import PROJECT_ROOT
-from tests.pki_helpers import client_ca, legacy_root, pem, write_ca_files
+from tests.pki_helpers import client_ca, legacy_root, write_ca_files
 from tests.api.test_route_registry import _imported_modules
 
 APP_ROOT = PROJECT_ROOT

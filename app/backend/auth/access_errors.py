@@ -1,5 +1,4 @@
 from typing import Any, Iterable, Optional, TYPE_CHECKING
-from fastapi import status
 
 from app.backend.enums.errors import AccessErrorCode
 from app.backend.enums.errors import RequiredPermissions

@@ -34,8 +34,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user import User
 from app.backend.services.media import uploads
 from tests.helpers import (
-    ACCESS_ALL, ADMIN_TRUE, assign, give, make_admin, make_dictionary, make_media, make_observation, make_post, make_role,
-    make_user, observation_payload, perm_name,
+    ACCESS_ALL, ADMIN_TRUE, give, make_admin, make_dictionary, make_media, make_observation, make_post, make_user, observation_payload, perm_name,
 )
 
 POSTS = V1.path(PostRoutes.ROOT)

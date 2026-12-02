@@ -8,8 +8,7 @@ from app.backend.enums.routes import MediaRoutes, MediaFormatRoutes
 from app.backend.api.v1 import V1
 from app.backend.models.media_format import MediaFormat
 from app.backend.services.files import formats
-from app.backend.auth.scope import ROOT
-from tests.helpers import assign, give, make_admin, make_dictionary, make_observation, make_post, make_role, make_user
+from tests.helpers import give, make_admin, make_dictionary, make_observation, make_post, make_user
 
 UPLOAD = V1.path(MediaRoutes.UPLOAD)
 NGINX_UPLOAD = V1.path(MediaRoutes.NGINX_UPLOAD)

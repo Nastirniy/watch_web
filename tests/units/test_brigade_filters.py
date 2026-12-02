@@ -3,7 +3,6 @@
 scope_group.view, the records the list reads: inside a subtree where scope_group.view is held, or on one path with
 a node where it is held), the others are dropped silently; none inside answers 403 filter_outside_scope, one body
 whatever the ids (foreign, unknown, 0, negative)."""
-import pytest
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node

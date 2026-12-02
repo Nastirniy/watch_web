@@ -4,9 +4,7 @@ from contextlib import asynccontextmanager
 
 from sqlalchemy.exc import IntegrityError
 
-from app.backend.utils.db_errors import (  # noqa: F401  the routes import them from here
-    is_data_too_long, is_unique_violation, is_write_conflict,
-)
+from app.backend.utils.db_errors import is_unique_violation
 
 
 @asynccontextmanager

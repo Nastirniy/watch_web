@@ -22,7 +22,7 @@ from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
 from app.backend.services.events.reader import OutboxRow
 from app.main import fastapi_app
-from tests.helpers import give, make_admin, make_user, open_stream
+from tests.helpers import make_admin, make_user, open_stream
 
 STREAM = V1.path(EventRoutes.STREAM)
 
@@ -280,12 +280,12 @@ async def test_the_lifespan_starts_and_stops_the_hub(client, db, monkeypatch):
     import signal
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import StaticPool
-    from sqlmodel import SQLModel
+    from app.backend.models import metadata
     import app.main as main
     monkeypatch.setattr(settings.events, "enabled", True)
     own = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     async with own.begin() as connection:
-        await connection.run_sync(SQLModel.metadata.create_all)
+        await connection.run_sync(metadata.create_all)
 
     async def hub_engine():
         return own

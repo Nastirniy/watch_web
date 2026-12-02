@@ -3,7 +3,6 @@ by created_at like the post's, with placement (recorded / current); only posts w
 import pytest
 from datetime import datetime, timedelta, timezone
 
-from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node, ROOT

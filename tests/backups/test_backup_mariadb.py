@@ -8,13 +8,13 @@ WW_TEST_DATADIR (the datadir mounted read-only). Skipped everywhere else.
 import os
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import OperationalError
-from sqlmodel import SQLModel
+from app.backend.models import metadata
 
 pytestmark = pytest.mark.skipif(os.environ.get("WW_TEST_MARIADB") != "1", reason="needs a MariaDB server (E2)")
 
@@ -47,7 +47,6 @@ def q(sql: str, **params):
 @pytest.fixture
 def edge(tmp_path):
     """A fresh radio_monitoring_edge from the models, stamped at the head, a few rows; dropped afterwards"""
-    import app.backend.models  # noqa: F401
     from app.backend.config import settings
     from app.backend.utils.alembic_history import code_head
     server = _engine(settings.database.name)
@@ -57,7 +56,7 @@ def edge(tmp_path):
         conn.exec_driver_sql(f"CREATE DATABASE `{EDGE}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
     engine = _engine()
     with engine.begin() as conn:
-        SQLModel.metadata.create_all(conn)
+        metadata.create_all(conn)
         conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)")
         conn.execute(sa.text("INSERT INTO alembic_version VALUES (:v)"), {"v": code_head()})
         conn.exec_driver_sql(

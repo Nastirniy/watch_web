@@ -19,7 +19,7 @@ from typing import Literal, Optional
 
 from app.backend.build_info import build_info
 from app.backend.database import get_engine
-from app.backend.migrations.support.compat import read_min_code_head, write_min_code_head  # noqa: F401
+from app.backend.migrations.support.compat import read_min_code_head
 from app.backend.utils.alembic_history import History, history
 
 import sqlalchemy as sa

@@ -8,7 +8,7 @@ from app.backend.config import PkiConfig
 from app.backend.enums.routes import CertificateRoutes
 from app.backend.services.crl_publisher import publish_crl
 from tests.helpers import make_user
-from tests.pki_helpers import client_ca, legacy_root, make_leaf, pem, write_ca_files
+from tests.pki_helpers import client_ca, make_leaf, pem, write_ca_files
 
 AUTHORITY = V1.path(CertificateRoutes.AUTHORITY)
 

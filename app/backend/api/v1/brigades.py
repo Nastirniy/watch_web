@@ -15,9 +15,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.shared.helpers.scope_group_helper import (
-    unit_observation_stats, archive_unit, audit_group, check_visible, get_unit, lock_groups, lock_unit, name_taken,
+    unit_observation_stats, archive_unit, audit_group, check_visible, get_unit, lock_groups, lock_unit,
     parent_location, restore_unit,
 )
+from app.backend.services.scope_groups import name_taken
 from app.backend.api.v1.models.query.brigades import BrigadeFilterParams
 from app.backend.api.v1.models.query.posts import PostFilterParams
 from app.backend.api.v1.models.request.brigades import BrigadeCreate, BrigadeUpdate

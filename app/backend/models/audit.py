@@ -2,7 +2,7 @@ from typing import Optional, Dict, Any, List
 from datetime import datetime, timezone
 from sqlalchemy import Index
 from sqlmodel import Field, SQLModel, JSON, Column
-from app.backend.enums.general import ExportJobType, ExportJobStatus
+from app.backend.enums.general import ExportJobStatus
 
 
 class AuditLog(SQLModel, table=True):

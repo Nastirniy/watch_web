@@ -3,7 +3,7 @@ import sqlite3
 
 from sqlalchemy.exc import DataError, IntegrityError
 
-from app.backend.api.shared.helpers.db_errors import is_data_too_long, is_unique_violation
+from app.backend.utils.db_errors import is_data_too_long, is_unique_violation
 
 
 class MySQLError(Exception):

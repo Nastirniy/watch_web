@@ -29,12 +29,11 @@ def test_migrate_from_another_directory_over_create_all_tables(tmp_path):
     startup swallowed the failure and built the tables with create_all, without alembic_version. Paths are now
     relative to alembic.ini (%(here)s, path_separator = os), and such a database upgrades to head."""
     from sqlalchemy import create_engine
-    from sqlmodel import SQLModel
-    import app.backend.models  # noqa: F401  (registers every table)
+    from app.backend.models import metadata
 
     db_file = tmp_path / "create_all.db"
     engine = create_engine(f"sqlite:///{db_file.as_posix()}")
-    SQLModel.metadata.create_all(engine)
+    metadata.create_all(engine)
     engine.dispose()
 
     result = run_migrate(db_file, cwd=PROJECT_ROOT / "app")
@@ -322,8 +321,7 @@ def test_autogenerate_leaves_out_the_tables_the_migrations_own(tmp_path):
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
     from sqlalchemy import create_engine
-    from sqlmodel import SQLModel
-    import app.backend.models  # noqa: F401  (registers every table)
+    from app.backend.models import metadata
     from app.backend.migrations.support.autogenerate import UNMODELLED_TABLES, include_object
 
     db_file = tmp_path / "autogen.db"
@@ -341,7 +339,7 @@ def test_autogenerate_leaves_out_the_tables_the_migrations_own(tmp_path):
 
     def dropped_tables(opts) -> set:
         with engine.connect() as conn:
-            diffs = compare_metadata(MigrationContext.configure(conn, opts=opts), SQLModel.metadata)
+            diffs = compare_metadata(MigrationContext.configure(conn, opts=opts), metadata)
         return {diff[1].name for diff in diffs if isinstance(diff, tuple) and diff[0] == "remove_table"}
 
     assert UNMODELLED_TABLES <= dropped_tables({}), "without the filter autogenerate proposes to drop them"

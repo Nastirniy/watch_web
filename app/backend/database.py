@@ -9,7 +9,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
 from app.backend.utils.logging_config import get_database_logger
-from app.backend.models import *  # Import all models to register them
 
 # Get database logger
 _logger = get_database_logger()

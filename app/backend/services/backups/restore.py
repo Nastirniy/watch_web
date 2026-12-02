@@ -11,7 +11,6 @@ mariadb client), the tests use a recording fake.
 import gzip
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess

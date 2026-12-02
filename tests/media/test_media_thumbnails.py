@@ -12,7 +12,6 @@ import pytest
 from app.backend.config import settings
 from app.backend.enums.routes import MediaRoutes
 from app.backend.api.v1 import V1
-from app.backend.models.media import MediaFile
 from app.backend.services.media import renderer
 from app.backend.services.media.renderer import Rendered
 from tests.helpers import make_post, make_user, make_admin, make_dictionary, make_observation, make_media
