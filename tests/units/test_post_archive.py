@@ -23,9 +23,9 @@ from app.backend.models.role_assignment import RoleAssignment
 from tests.helpers import (
     ACCESS_ALL, ADMIN_TRUE, make_admin, make_dictionary, make_media, make_observation, make_post, make_user, observation_payload,
 )
-from tests.migrations.test_column_bounds import _run_downgrade
+from tests.migration_helpers import run_downgrade
 from tests.media_helpers import CHUNK, make_create_body, make_png
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_migrate
 from tests.media_helpers import post_nginx_upload, make_nginx_temp_file
 from tests.users.test_username_validation import make_certificate
 
@@ -513,7 +513,7 @@ def test_020_adds_posts_is_deleted_like_a_fresh_install_and_downgrades(tmp_path)
     third = run_migrate(db_file)
     assert third.returncode == 0 and "adding column posts.is_deleted" not in third.stdout + third.stderr
 
-    down = _run_downgrade(db_file, "019_certificate_cn_hash_scheme")
+    down = run_downgrade(db_file, "019_certificate_cn_hash_scheme")
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert _is_deleted_column(conn) == (None, set())

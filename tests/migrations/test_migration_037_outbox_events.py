@@ -8,8 +8,8 @@ from pathlib import Path
 
 from alembic.script import ScriptDirectory
 
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 REVISION = "037_outbox_events"
 PREVIOUS = "036_webm_media_types"
@@ -44,7 +44,7 @@ def test_fresh_install_down_and_up_again(tmp_path):
     assert conn.execute("select occurred_at from outbox_events").fetchone()[0], "the database clock fills it"
     conn.close()
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert "outbox_events" not in tables(db_file)
     assert "delivery data" in down.stdout + down.stderr

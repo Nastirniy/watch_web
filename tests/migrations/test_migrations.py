@@ -3,24 +3,12 @@ import os
 import sqlite3
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
 
 from tests.paths import PROJECT_ROOT
-
-HEAD = "037_outbox_events"
-
-
-def run_migrate(db_file: Path, cwd: Path = PROJECT_ROOT) -> subprocess.CompletedProcess:
-    env = dict(os.environ)
-    env["WATCH_WEB_ALEMBIC_URL"] = f"sqlite+aiosqlite:///{db_file.as_posix()}"
-    env["PYTHONPATH"] = str(PROJECT_ROOT)
-    return subprocess.run(
-        [sys.executable, "-m", "app.backend.cli.migrations_manager", "migrate"],
-        cwd=cwd, env=env, capture_output=True, text=True, timeout=300,
-    )
+from tests.migration_helpers import HEAD, run_migrate
 
 
 @pytest.mark.slow

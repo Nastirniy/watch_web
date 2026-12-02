@@ -10,8 +10,7 @@ from typing import Dict, List, Optional
 
 import pytest
 
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
 
 PREVIOUS = "023_authorization_v2"
 STAMP = "2026-01-01 00:00:00"
@@ -48,7 +47,7 @@ def migrated(tmp_path: Path, name: str) -> Path:
 def database_at_023(tmp_path: Path) -> Path:
     """A database at 023 whose users hold the certificate hashes (a fresh install, downgraded, then filled)"""
     db_file = migrated(tmp_path, "legacy.db")
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert conn.execute("select version_num from alembic_version").fetchone()[0] == PREVIOUS
@@ -90,7 +89,7 @@ def insert_certificate(conn, user_id: int, name: str, source: str = "uploaded", 
 
 def downgraded_users(db_file: Path) -> tuple:
     """Downgrade to 023; (the restored hashes of every user, the output)"""
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert conn.execute("select version_num from alembic_version").fetchone()[0] == PREVIOUS

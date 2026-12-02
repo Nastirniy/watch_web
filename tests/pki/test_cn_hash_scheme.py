@@ -21,8 +21,7 @@ from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import register_certificate
 from tests.helpers import make_admin
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
 from tests.pki.test_pki_login import _create_user, _login, make_certificate, openssl_rfc2253, pem
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
@@ -217,7 +216,7 @@ def test_019_adds_the_column_keeps_old_rows_at_scheme_1_and_downgrades(tmp_path)
     db_file = tmp_path / "scheme.db"
     first = run_migrate(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
-    down = _run_downgrade(db_file, BEFORE_019)
+    down = run_downgrade(db_file, BEFORE_019)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert "pki_certificate_cn_hash_scheme" not in _user_columns(conn)
@@ -234,7 +233,7 @@ def test_019_adds_the_column_keeps_old_rows_at_scheme_1_and_downgrades(tmp_path)
     assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
     conn.close()
 
-    down = _run_downgrade(db_file, BEFORE_019)
+    down = run_downgrade(db_file, BEFORE_019)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert "pki_certificate_cn_hash_scheme" not in _user_columns(conn)

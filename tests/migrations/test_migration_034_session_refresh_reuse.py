@@ -10,8 +10,8 @@ from pathlib import Path
 
 from alembic.script import ScriptDirectory
 
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 REVISION = "034_session_refresh_reuse"
 PREVIOUS = "033_user_guides"
@@ -44,7 +44,7 @@ def test_fresh_install_down_and_up_again(tmp_path):
     assert first.returncode == 0, first.stdout + first.stderr
     assert version(db_file) == HEAD and COLUMNS <= session_columns(db_file)
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert version(db_file) == PREVIOUS and not COLUMNS & session_columns(db_file)
     assert "refresh_jti" in session_columns(db_file)
@@ -83,7 +83,7 @@ def test_downgrade_leaves_no_revoke_cause_the_old_code_cannot_read(tmp_path):
     conn.commit()
     conn.close()
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     causes = [row[0] for row in conn.execute("select revoke_cause from user_sessions")]

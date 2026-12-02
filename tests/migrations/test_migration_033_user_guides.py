@@ -9,8 +9,8 @@ import pytest
 from alembic.script import ScriptDirectory
 
 from app.backend.models import UserGuide, UserGuideFile
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.slow
 
@@ -98,7 +98,7 @@ def test_fresh_install_gets_the_tables_from_033_and_down_drops_them(tmp_path):
     assert _foreign_keys(db_file, "user_guides") == set()
     _insert_guide_with_file(db_file)
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert not TABLES & _tables(db_file)
     assert _version(db_file) == PREVIOUS

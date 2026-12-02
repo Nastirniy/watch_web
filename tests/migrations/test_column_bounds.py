@@ -1,10 +1,7 @@
 """MySQL column sizes and INT bounds. sqlite enforces neither, so these tests check the guards themselves:
 the column type, the cut of request-derived strings, the request bounds and the migration."""
 import importlib.util
-import os
 import sqlite3
-import subprocess
-import sys
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -24,7 +21,9 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from tests.helpers import make_dictionary, make_observation, make_post, make_user
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
+from tests.migration_helpers import run_downgrade
 
 INT_MAX = 2147483647
 DISAPPEARED = V1.path(ObservationRoutes.MARK_DISAPPEARED)
@@ -168,16 +167,6 @@ def test_018_downgrade_checks_the_sizes_before_the_alter(tmp_path, monkeypatch):
     assert altered == [], "the column is not touched while a size does not fit"
 
 
-def _run_downgrade(db_file, revision):
-    env = dict(os.environ)
-    env["WATCH_WEB_ALEMBIC_URL"] = f"sqlite+aiosqlite:///{db_file.as_posix()}"
-    env["PYTHONPATH"] = str(PROJECT_ROOT)
-    return subprocess.run(
-        [sys.executable, "-m", "app.backend.cli.migrations_manager", "downgrade", revision],
-        cwd=PROJECT_ROOT, env=env, capture_output=True, text=True, timeout=300,
-    )
-
-
 def test_018_up_and_down_on_sqlite_keep_the_rows(tmp_path):
     db_file = tmp_path / "bigint.db"
     first = run_migrate(db_file)
@@ -200,7 +189,7 @@ def test_018_up_and_down_on_sqlite_keep_the_rows(tmp_path):
     conn.close()
 
     # down: a no-op on sqlite (INTEGER is 64-bit), the row survives
-    down = _run_downgrade(db_file, "017_video_storyboards")
+    down = run_downgrade(db_file, "017_video_storyboards")
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert conn.execute("select version_num from alembic_version").fetchone()[0] == "017_video_storyboards"

@@ -14,8 +14,7 @@ import pytest
 from app.backend.migrations.support.authz_v3 import (
     ALLOWED_GAIN, LEVELS, SYSTEM_BOUNDARY, TREE_BOUNDARY, V2Assignment, V2Role, V2User, effective,
 )
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
 
 PREVIOUS = "029_authz_v3_schema"
 STAMP = "2026-01-01 00:00:00"
@@ -52,7 +51,7 @@ def v2_database(tmp_path: Path) -> Path:
     db_file = tmp_path / "authz3.db"
     first = run_migrate(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert conn.execute("select version_num from alembic_version").fetchone()[0] == PREVIOUS
@@ -191,7 +190,7 @@ def test_downgrade_exact_and_rerun_noop(tmp_path):
     before = snapshot(db_file)
     assert run_migrate(db_file).returncode == 0
     converted = snapshot(db_file)
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     after = snapshot(db_file)
     for table in TABLES:
@@ -249,7 +248,7 @@ def test_downgrade_maps_users_made_after_the_upgrade(tmp_path):
                  " values (21, ?, 3, 'g:3', ?)", (administrator, STAMP))
     conn.commit()
     conn.close()
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     types = dict(conn.execute("select id, user_type from users where id in (20, 21)"))

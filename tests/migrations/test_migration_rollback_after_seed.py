@@ -19,8 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.general import Permissions
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
 
 LEGACY_REVISION = "020_post_archive"
 STAMP = "2026-01-01 00:00:00"
@@ -52,7 +51,7 @@ def legacy_020(tmp_path: Path) -> Path:
     db_file = tmp_path / "rollback.db"
     first = run_migrate(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
-    down = _run_downgrade(db_file, LEGACY_REVISION)
+    down = run_downgrade(db_file, LEGACY_REVISION)
     assert down.returncode == 0, down.stdout + down.stderr
 
     conn = sqlite3.connect(db_file)
@@ -131,7 +130,7 @@ def test_downgrade_after_seeding_restores_the_legacy_tables(tmp_path):
 
     for cycle in (1, 2):   # the second cycle: no orphan role, nothing accumulates
         upgrade_and_seed(db_file)
-        down = _run_downgrade(db_file, LEGACY_REVISION)
+        down = run_downgrade(db_file, LEGACY_REVISION)
         assert down.returncode == 0, down.stdout + down.stderr
         after = snapshot(db_file)
         for table in TABLES:
@@ -155,7 +154,7 @@ def test_a_seeded_role_with_legacy_holders_is_kept(tmp_path):
     conn.commit()
     conn.close()
 
-    down = _run_downgrade(db_file, LEGACY_REVISION)
+    down = run_downgrade(db_file, LEGACY_REVISION)
     assert down.returncode == 0, down.stdout + down.stderr
     output = down.stdout + down.stderr
     assert f"keeping built-in role viewer (id {seeded_viewer})" in output, output

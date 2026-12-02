@@ -5,8 +5,7 @@ from pathlib import Path
 
 from app.backend.models.audit import AuditLog
 from app.backend.models.user_certificate import UserCertificate
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
 
 REVISION = "028_no_actor_foreign_keys"
 PREVIOUS = "027_scope_group_kinds"
@@ -33,7 +32,7 @@ def test_up_down_up_drops_and_restores_the_foreign_keys(tmp_path):
     assert _fk_columns(db_file, "audit_logs") == set()
     assert _fk_columns(db_file, "user_certificates") == {"user_id"}
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert _fk_columns(db_file, "audit_logs") == {"user_id"}
     assert _fk_columns(db_file, "user_certificates") == {"user_id", "created_by", "revoked_by"}

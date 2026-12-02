@@ -11,8 +11,8 @@ from alembic.script import ScriptDirectory
 from app.backend.enums.media_types import ContentType
 from app.backend.migrations.support import media_types_v2
 from app.backend.services.files import formats
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.slow
 
@@ -52,7 +52,7 @@ def _database_at_035(tmp_path: Path) -> Path:
     db_file = tmp_path / "webm.db"
     first = run_migrate(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     for row_id, ((mime_type, playback_type, extension), _) in MEDIA.items():
@@ -95,7 +95,7 @@ def test_migration_rewrites_webm_rows_and_keeps_every_other_row(tmp_path):
     assert "in 3 batches" in up.stdout + up.stderr
 
     # downgrade is a no-op: video/webm is a valid name for the code of 035, and a row cannot tell what it held
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert _media(db_file) == {row_id: after for row_id, (_, after) in MEDIA.items()}
 
@@ -119,7 +119,7 @@ def test_migration_is_idempotent(tmp_path):
 def test_no_row_found_runs_no_batch(tmp_path):
     db_file = tmp_path / "webm_none.db"
     assert run_migrate(db_file).returncode == 0
-    assert _run_downgrade(db_file, PREVIOUS).returncode == 0
+    assert run_downgrade(db_file, PREVIOUS).returncode == 0
     conn = sqlite3.connect(db_file)
     _insert_media(conn, 1, "video/mp4", 'video/mp4; codecs="avc1"', ".mp4")
     conn.commit()

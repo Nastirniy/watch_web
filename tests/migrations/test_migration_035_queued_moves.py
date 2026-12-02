@@ -8,8 +8,8 @@ from pathlib import Path
 
 from alembic.script import ScriptDirectory
 
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 REVISION = "035_queued_moves"
 PREVIOUS = "034_session_refresh_reuse"
@@ -46,7 +46,7 @@ def test_fresh_install_down_and_up_again(tmp_path):
         row[1] for row in conn.execute("pragma index_list(pending_moves)")}
     conn.close()
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert not {"pending_moves", "move_locks"} & tables(db_file) and "last_chunk_at" not in upload_columns(db_file)
 

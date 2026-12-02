@@ -4,8 +4,8 @@ from pathlib import Path
 
 from alembic.script import ScriptDirectory
 
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 REVISION = "027_scope_group_kinds"
 PREVIOUS = "026_users_no_hot_columns"
@@ -39,7 +39,7 @@ def test_up_down_up_keeps_groups_as_plain_groups(tmp_path):
     assert "kind" in _columns(db_file, "scope_groups")
     assert {"observation_id", "group_id", "created_at"} <= _columns(db_file, "observation_units")
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert "kind" not in _columns(db_file, "scope_groups")
     assert "observation_units" not in _tables(db_file)

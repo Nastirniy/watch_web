@@ -10,8 +10,8 @@ from alembic.script import ScriptDirectory
 
 from app.backend.enums.audit import AuditEvent, audit_event
 from tests.helpers import audit_params_mismatch
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.slow
 
@@ -99,7 +99,7 @@ def _database_at_030(tmp_path: Path) -> Path:
     db_file = tmp_path / "audit.db"
     first = run_migrate(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert not NEW_COLUMNS & _columns(db_file, "audit_logs")
     assert not NEW_INDEXES & _indexes(db_file, "audit_logs")
@@ -201,7 +201,7 @@ def test_migration_backfills_events_and_post_scopes(tmp_path):
         assert rows[row_id][6] == ROWS[row_id][3], row_id      # details untouched
     assert audit_params_mismatch(AuditEvent.DATABASE_RESTORE, rows[17][5]) is not None
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert not NEW_COLUMNS & _columns(db_file, "audit_logs")
     assert not NEW_INDEXES & _indexes(db_file, "audit_logs")

@@ -6,7 +6,8 @@ import sys
 
 import pytest
 
-from tests.migrations.test_migrations import PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_migrate
+from tests.paths import PROJECT_ROOT
 
 LEGACY_COLUMNS = (
     "frequency_min", "frequency_max", "frequency_center", "bandwidth",

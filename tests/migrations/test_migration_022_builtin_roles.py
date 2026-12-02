@@ -4,9 +4,7 @@ import sqlite3
 
 import pytest
 
-from tests.migrations.test_migrations import run_migrate, HEAD
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migration_010_archive_permissions import _rewind
+from tests.migration_helpers import run_migrate, HEAD, run_downgrade, rewind_revision
 
 INSERT = "insert into roles (id, name, display_name, created_at, updated_at, is_deleted) values (?, ?, ?, '2026-01-01', '2026-01-01', 0)"
 
@@ -20,7 +18,7 @@ def test_custom_role_named_like_a_builtin_is_renamed(tmp_path):
     conn = sqlite3.connect(db_file)
     conn.executemany(INSERT, [(1, "admin", "Admin"), (2, "operator", "Custom operator"), (3, "operator_custom", "Taken"),
                               (4, "viewer", "Custom viewer"), (5, "ops", "Ops")])
-    _rewind(conn, "021_scope_groups")
+    rewind_revision(conn, "021_scope_groups")
     conn.close()
 
     second = run_migrate(db_file)
@@ -56,7 +54,7 @@ def test_case_variants_are_renamed_recorded_and_restored_exactly(tmp_path):
     conn = sqlite3.connect(db_file)
     conn.executemany(INSERT, [(1, "admin", "Admin"), (2, "Viewer", "Mixed-case viewer"),
                               (3, "OPERATOR_custom", "Taken without case"), (4, "operator", "Custom operator")])
-    _rewind(conn, "021_scope_groups")
+    rewind_revision(conn, "021_scope_groups")
     conn.close()
 
     second = run_migrate(db_file)
@@ -71,7 +69,7 @@ def test_case_variants_are_renamed_recorded_and_restored_exactly(tmp_path):
                        4: {"name": "operator", "renamed_to": "operator_custom_2"}}
     conn.close()
 
-    down = _run_downgrade(db_file, "021_scope_groups")
+    down = run_downgrade(db_file, "021_scope_groups")
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert {role_id: name for role_id, name in conn.execute("select id, name from roles")} == {

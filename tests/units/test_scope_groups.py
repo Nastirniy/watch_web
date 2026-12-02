@@ -12,8 +12,7 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.role import Role
 from app.backend.services.scope_groups import MAX_GROUP_DEPTH
 from tests.helpers import assign, make_admin, make_group, make_post, make_role, make_user
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
 
 ROOT = V1.path(ScopeGroupRoutes.ROOT)
 
@@ -399,7 +398,7 @@ def test_migration_021_downgrade_and_upgrade(tmp_path):
     conn = sqlite3.connect(db_file)
     assert "group_id" in {row[1] for row in conn.execute("pragma table_info(posts)")}
     conn.close()
-    down = _run_downgrade(db_file, "020_post_archive")
+    down = run_downgrade(db_file, "020_post_archive")
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     assert "group_id" not in {row[1] for row in conn.execute("pragma table_info(posts)")}

@@ -3,13 +3,7 @@ import sqlite3
 
 import pytest
 
-from tests.migrations.test_migrations import run_migrate, HEAD
-
-
-def _rewind(conn: sqlite3.Connection, revision: str) -> None:
-    conn.execute("delete from alembic_version")
-    conn.execute("insert into alembic_version values (?)", (revision,))
-    conn.commit()
+from tests.migration_helpers import run_migrate, HEAD, rewind_revision
 
 
 @pytest.mark.slow
@@ -36,7 +30,7 @@ def test_rename_keeps_grants_and_merges_duplicates(tmp_path):
         "insert into role_permissions (role_id, permission_id) values (?, ?)",
         [(10, 1), (10, 2), (10, 3), (11, 2), (11, 4)],
     )
-    _rewind(conn, "009_media_playback_metadata")
+    rewind_revision(conn, "009_media_playback_metadata")
     conn.close()
 
     second = run_migrate(db_file)

@@ -11,8 +11,8 @@ from alembic.script import ScriptDirectory
 
 from app.backend.migrations.support import media_types_v1
 from app.backend.services.files import formats
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, PROJECT_ROOT, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.slow
 
@@ -73,7 +73,7 @@ def _database_at_031(tmp_path: Path, formats_rows) -> Path:
     db_file = tmp_path / "media_types.db"
     first = run_migrate(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     conn = sqlite3.connect(db_file)
     for row_id, ((mime_type, playback_type, extension), _) in MEDIA.items():
@@ -193,7 +193,7 @@ def test_migration_makes_stored_types_canonical(tmp_path):
     }
 
     # downgrade is a no-op: canonical names stay valid aliases-wise for the code of 031
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert _media(db_file) == {row_id: after for row_id, (_, after) in MEDIA.items()}
     assert _formats(db_file)[3][0] == "video/matroska"
@@ -239,7 +239,7 @@ def _database_with_media(tmp_path: Path, rows) -> Path:
     """A database at 031 with only the given media rows (id, mime_type, playback_type, extension)"""
     db_file = tmp_path / "media_types_only.db"
     assert run_migrate(db_file).returncode == 0
-    assert _run_downgrade(db_file, PREVIOUS).returncode == 0
+    assert run_downgrade(db_file, PREVIOUS).returncode == 0
     conn = sqlite3.connect(db_file)
     for row in rows:
         _insert_media(conn, *row)

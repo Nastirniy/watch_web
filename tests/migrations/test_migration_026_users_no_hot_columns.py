@@ -6,8 +6,7 @@ back and fills last_login_at from the sessions, so the previous code finds what 
 import sqlite3
 from pathlib import Path
 
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import run_migrate
+from tests.migration_helpers import run_downgrade, run_migrate
 
 REVISION = "026_users_no_hot_columns"
 PREVIOUS = "025_session_refresh_jti"
@@ -36,7 +35,7 @@ def test_down_fills_last_login_and_up_drops_both(tmp_path):
     conn.commit()
     conn.close()
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert {"last_login_at", "last_record_created_at"} <= user_columns(db_file)
     conn = sqlite3.connect(db_file)

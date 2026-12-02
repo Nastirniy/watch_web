@@ -6,8 +6,7 @@ from before the upgrade keeps working: its refresh_jti is empty and its first re
 import sqlite3
 from pathlib import Path
 
-from tests.migrations.test_column_bounds import _run_downgrade
-from tests.migrations.test_migrations import HEAD, run_migrate
+from tests.migration_helpers import run_downgrade, HEAD, run_migrate
 
 REVISION = "025_session_refresh_jti"
 PREVIOUS = "024_user_certificates"
@@ -33,7 +32,7 @@ def test_fresh_install_down_and_up_again(tmp_path):
     assert first.returncode == 0, first.stdout + first.stderr
     assert version(db_file) == HEAD and "refresh_jti" in session_columns(db_file)
 
-    down = _run_downgrade(db_file, PREVIOUS)
+    down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
     assert "refresh_jti" not in session_columns(db_file)
 
