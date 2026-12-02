@@ -347,4 +347,3 @@ def get_audit_logger():
 def get_main_logger():
     """Get logger for main point"""
     return get_logger("main")
-

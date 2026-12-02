@@ -114,4 +114,3 @@ def test_a_fresh_gap_still_holds_the_position_and_older_gaps_below_it_are_late()
     t.saw([1, 3], now=0)
     t.saw([5], now=5)
     assert t.cursor(now=9, max_late=16) == (3, [2])
-

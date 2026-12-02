@@ -19,6 +19,12 @@ venv/Scripts/python -m app.main                       # API with app/config.toml
 venv/Scripts/python -m pytest                         # in-memory SQLite, no MySQL needed
 ```
 
+Development checks: `pip install -r requirements-dev.txt` installs ruff (the linter, configured in `pyproject.toml`,
+lint only, no formatter) and pre-commit. Run `pre-commit install` once per clone, when every open branch is lint-clean;
+the hooks then run ruff, hadolint (needs Docker) and file hygiene checks on each commit. `tests/infra/test_lint.py` is
+part of the suite: it fails on any ruff finding, on a ruff version that differs from the pinned one and on any
+suppression (`noqa`, `type: ignore`) that is not a listed decision.
+
 The API applies migrations and seeds the admin account on start. Migration commands:
 `python -m app.backend.cli.migrations_manager {migrate,revision,current,history,downgrade,seed}`.
 

@@ -117,4 +117,3 @@ def test_a_late_id_that_never_arrived_replays_nothing_for_it():
 def test_a_late_id_at_or_below_the_floor_cannot_be_answered_for():
     ring = ring_of(5, 6, floor=4)
     assert ring.after(6, head=6, limit=10, late=frozenset({4})) is None
-
