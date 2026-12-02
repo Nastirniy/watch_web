@@ -18,6 +18,7 @@ import asyncio
 import os
 import sys
 import argparse
+from typing import Optional
 from pathlib import Path
 
 from alembic.config import Config
@@ -88,7 +89,7 @@ def migrate():
         sys.exit(3)  # the one line is logged already
 
 
-def create_revision(message: str = None):
+def create_revision(message: Optional[str] = None):
     """Create new migration from model changes"""
     if not message:
         message = input("Enter migration message: ").strip()

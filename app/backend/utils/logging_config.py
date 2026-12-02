@@ -205,7 +205,7 @@ def setup_logging(
     )
 
 
-def get_logger(name: str = None):
+def get_logger(name: Optional[str] = None):
     """
     Get logger instance with optional name and context
 
@@ -241,7 +241,7 @@ def get_logger(name: str = None):
     return logger
 
 
-def get_contextual_logger(name: str = None):
+def get_contextual_logger(name: Optional[str] = None):
     """
     Get logger that always includes current context in messages
 

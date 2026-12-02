@@ -2,7 +2,7 @@
 database holds naive UTC), and every datetime the API answers carries an offset."""
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, List, get_args, get_origin
+from typing import Annotated, List, Optional, get_args, get_origin
 
 import pytest
 from fastapi.dependencies.utils import get_flat_dependant
@@ -65,7 +65,7 @@ async def stored(db, column, observation_id: int):
     return (await db.exec(select(column).where(Observation.id == observation_id))).one()
 
 
-async def observation_at(db, user, post, signal_type_id: int, observed_at: datetime = None, created_at: datetime = None):
+async def observation_at(db, user, post, signal_type_id: int, observed_at: Optional[datetime] = None, created_at: Optional[datetime] = None):
     observation = await make_observation(db, user, post, signal_type_id)
     if observed_at is not None:
         observation.observed_at = observed_at

@@ -110,7 +110,7 @@ def perm_name(permission) -> str:
     return permission.value if isinstance(permission, Permissions) else str(permission)
 
 
-async def make_post(db: AsyncSession, name: str = None, group_id: Optional[int] = None) -> Post:
+async def make_post(db: AsyncSession, name: Optional[str] = None, group_id: Optional[int] = None) -> Post:
     n = _next()
     post = Post(name=name or f"Post {n}", code=f"P{n:04d}", group_id=group_id)
     db.add(post)
@@ -119,7 +119,7 @@ async def make_post(db: AsyncSession, name: str = None, group_id: Optional[int] 
     return post
 
 
-async def make_group(db: AsyncSession, name: str = None, parent_id: Optional[int] = None, kind: str = "group") -> ScopeGroup:
+async def make_group(db: AsyncSession, name: Optional[str] = None, parent_id: Optional[int] = None, kind: str = "group") -> ScopeGroup:
     n = _next()
     group = ScopeGroup(name=name or f"Group {n}", parent_id=parent_id, parent_key=parent_id or 0, kind=kind)
     db.add(group)
@@ -128,7 +128,7 @@ async def make_group(db: AsyncSession, name: str = None, parent_id: Optional[int
     return group
 
 
-async def make_role(db: AsyncSession, perms: Iterable, name: str = None, kind: Optional[RoleKind] = None,
+async def make_role(db: AsyncSession, perms: Iterable, name: Optional[str] = None, kind: Optional[RoleKind] = None,
                     allow_mixed: bool = False) -> Role:
     """A custom role holding perms. Its kind follows the permissions (system when all are system ones); a mix of
     both levels is refused unless allow_mixed (only a bug, or v2 data before the conversion, makes one)."""
@@ -214,7 +214,7 @@ async def make_user(
         post_id: Optional[int] = None,
         extra_access: Optional[Dict[int, bool]] = None,
         role: Optional[Role] = None,
-        username: str = None,
+        username: Optional[str] = None,
         user_type: Optional[UserType] = None,
 ) -> User:
     """A user shaped like the old access model, written the way migrations 023 and 030 convert it: one role (perms,
@@ -404,7 +404,7 @@ async def make_dictionary(db: AsyncSession) -> Dict[str, int]:
     return {"category_id": category.id, "signal_type_id": signal_type.id, "tag_id": tag.id}
 
 
-async def make_observation(db: AsyncSession, user: User, post: Post, signal_type_id: int, bands: Iterable = None) -> Observation:
+async def make_observation(db: AsyncSession, user: User, post: Post, signal_type_id: int, bands: Optional[Iterable] = None) -> Observation:
     """Observation with bands given as (kind, min, max) tuples; one rc band 100-200 MHz by default"""
     observation = Observation(
         user_id=user.id,

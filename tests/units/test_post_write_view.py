@@ -2,6 +2,7 @@
 AND X.create / X.update / X.archive, each in effect where it acts): update, archive and restore at the post, a move at
 the old and the new location, a create at the location. Custom roles only: the built-in types always pair them.
 """
+from typing import Optional
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node, ROOT
 from app.backend.enums.general import Permissions, UserType
@@ -19,7 +20,7 @@ async def _user(db, grants):
     return user
 
 
-def _denied(r, code: str, action: str = None) -> None:
+def _denied(r, code: str, action: Optional[str] = None) -> None:
     assert r.status_code == 403, r.text
     body = r.json()
     assert body["code"] == code, r.text

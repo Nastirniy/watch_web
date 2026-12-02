@@ -5,7 +5,7 @@ Pure: legacy users and roles are built by hand, no database.
 import ast
 import sys
 from pathlib import Path
-from typing import Dict, FrozenSet, Iterable
+from typing import Dict, FrozenSet, Iterable, Optional
 
 from app.backend.migrations.support import authz_v2 as conv
 from app.backend.migrations.support.authz_v3 import TYPE_MAP
@@ -20,12 +20,12 @@ OPERATOR = VIEW | {
 }
 
 
-def role(role_id: int, perms: Iterable[str], name: str = None, deleted: bool = False) -> LegacyRole:
+def role(role_id: int, perms: Iterable[str], name: Optional[str] = None, deleted: bool = False) -> LegacyRole:
     return LegacyRole(id=role_id, name=name or f"r{role_id}", display_name=f"Role {role_id}", is_deleted=deleted,
                       permissions=frozenset(perms))
 
 
-def user(user_id: int = 1, roles: Iterable[int] = (), post_id: int = None, access=()) -> LegacyUser:
+def user(user_id: int = 1, roles: Iterable[int] = (), post_id: Optional[int] = None, access=()) -> LegacyUser:
     return LegacyUser(id=user_id, username=f"u{user_id}", post_id=post_id, role_ids=tuple(roles),
                       access=tuple(access))
 

@@ -174,7 +174,7 @@ def _user_type(value: str) -> UserType:
         sys.exit(1)
 
 
-async def interactive_create(cert_path: str = None, label: Optional[str] = None):
+async def interactive_create(cert_path: Optional[str] = None, label: Optional[str] = None):
     """Interactive mode -- prompts for missing fields."""
     logger.info("=== Create User ===")
     list_types()

@@ -9,6 +9,7 @@ state of a group or a post, so an outsider learns nothing about ids.
 Tree of every test: East > Kharkiv > post A; West > post B. The group admin is of type administrator with the built-in
 administrator role at East.
 """
+from typing import Optional
 from dataclasses import dataclass
 
 import pytest
@@ -84,11 +85,11 @@ def assignment_url(user_id: int, assignment_id: int) -> str:
     return V1.path(UserRoutes.USER_ASSIGNMENT_BY_ID, user_id=user_id, assignment_id=assignment_id)
 
 
-def scope(kind: str, node_id: int = None) -> dict:
+def scope(kind: str, node_id: Optional[int] = None) -> dict:
     return {"kind": kind} if node_id is None else {"kind": kind, "id": node_id}
 
 
-def body_of(role: Role, kind: str, node_id: int = None) -> dict:
+def body_of(role: Role, kind: str, node_id: Optional[int] = None) -> dict:
     return {"role_id": role.id, "scope": scope(kind, node_id)}
 
 

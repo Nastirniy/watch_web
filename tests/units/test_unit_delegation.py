@@ -3,6 +3,7 @@ group needs its scope_group permission covering the group's parent (the root for
 needs scope_group.update covering the old and the new parent. A holder at a group manages the groups inside it,
 never the group itself. An administrator may hold the three (boundary), the operator may not.
 """
+from typing import Optional
 import pytest
 from sqlmodel import select
 
@@ -32,7 +33,7 @@ async def _commander(db, node: Node):
     return user
 
 
-def _refused(r, action: str = None) -> None:
+def _refused(r, action: Optional[str] = None) -> None:
     assert r.status_code == 403, r.text
     assert r.json()["code"] == "permission_required_for_action", r.text
     if action is not None:

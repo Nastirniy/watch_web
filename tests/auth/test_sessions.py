@@ -1,6 +1,7 @@
 """Login sessions: state computed when read, idle timeout + absolute end, reasons, administrator routes."""
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import pytest
 from jose import jwt
@@ -31,7 +32,7 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def row(last_activity_ago: timedelta, expires_in: timedelta, at: datetime = None, created_ago: timedelta = timedelta(0),
+def row(last_activity_ago: timedelta, expires_in: timedelta, at: Optional[datetime] = None, created_ago: timedelta = timedelta(0),
         **ended) -> UserSession:
     at = at or now()
     return UserSession(id=uuid.uuid4().hex, user_id=1, last_activity=at - last_activity_ago,

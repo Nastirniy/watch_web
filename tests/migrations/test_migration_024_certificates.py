@@ -6,7 +6,7 @@ The legacy data is written into a database downgraded to 023_authorization_v2, t
 upgrade (as the tests of 023 do at 022)."""
 import sqlite3
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import pytest
 
@@ -77,8 +77,8 @@ def insert_user(conn, user_id: int, username: str) -> None:
 
 
 def insert_certificate(conn, user_id: int, name: str, source: str = "uploaded", created_at: str = STAMP,
-                       cn_hash: str = None, serial_hash: str = None, not_after: str = None, revoked_at: str = None,
-                       files_dir: str = None, export_count: int = 0, scheme: int = 2) -> None:
+                       cn_hash: Optional[str] = None, serial_hash: Optional[str] = None, not_after: Optional[str] = None, revoked_at: Optional[str] = None,
+                       files_dir: Optional[str] = None, export_count: int = 0, scheme: int = 2) -> None:
     conn.execute(
         "insert into user_certificates (user_id, source, label, subject_cn, serial, not_before, not_after,"
         " fingerprint_hash, cn_hash, cn_hash_scheme, serial_hash, ca_issued, revoked_at, revocation_reason, files_dir,"

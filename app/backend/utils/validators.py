@@ -6,7 +6,7 @@ Following OWASP security guidelines and industry standards
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Optional
 from app.backend.utils.text import unescape_html, unescape_deep
 from app.backend.utils.datetime_utils import as_utc, assume_utc
 from pydantic import AfterValidator, BaseModel, ConfigDict, WrapSerializer, field_validator
@@ -186,7 +186,7 @@ class SecurityValidators:
         return filename
 
     @classmethod
-    def validate_integer_range(cls, value: int, min_val: int = None, max_val: int = None) -> int:
+    def validate_integer_range(cls, value: int, min_val: Optional[int] = None, max_val: Optional[int] = None) -> int:
         """Validate integer within range"""
         if not isinstance(value, int):
             raise invalid(FieldErrorCode.INTEGER_REQUIRED)

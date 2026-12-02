@@ -2,7 +2,7 @@
 problems, the observation an upload goes to, and what every upload does once the file is stored."""
 
 import asyncio
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from fastapi import BackgroundTasks, Request
 from sqlmodel import select
@@ -58,7 +58,7 @@ def format_rejected(registry: formats.FormatRegistry, exc: formats.UnsupportedMe
     return _unsupported(registry, exc.code, exc.media_type, **params)
 
 
-def store_rejected(exc: CodedError, headers: dict = None) -> ApiError:
+def store_rejected(exc: CodedError, headers: Optional[Dict[str, str]] = None) -> ApiError:
     """A file refused by MediaManager.store_file_from_path or services/files/store.store_guide_file; the status comes
     with its problem type"""
     if exc.code is ErrorCode.MOVE_PENDING:
@@ -66,7 +66,7 @@ def store_rejected(exc: CodedError, headers: dict = None) -> ApiError:
     return ApiError.from_coded(exc, headers=headers)
 
 
-def too_large(spec: formats.FormatSpec, actual: int = None, limit: Optional[int] = None) -> ApiError:
+def too_large(spec: formats.FormatSpec, actual: Optional[int] = None, limit: Optional[int] = None) -> ApiError:
     """413 of a file of the format: the format's limit, or the limit the store held the file to (FileTooLarge
     limit_bytes: the store reads the registry again)"""
     return ApiError(
@@ -77,7 +77,7 @@ def too_large(spec: formats.FormatSpec, actual: int = None, limit: Optional[int]
     )
 
 
-def check_declared_format(registry: formats.FormatRegistry, media_type: str, filename: str, content_type: str = None) -> formats.FormatSpec:
+def check_declared_format(registry: formats.FormatRegistry, media_type: str, filename: str, content_type: Optional[str] = None) -> formats.FormatSpec:
     """Reject before touching the body (registry: formats.observation_registry): unknown media_type, extension or declared Content-Type outside the registry"""
     media_type = (media_type or "").lower()
     if media_type not in registry.media_types():
@@ -91,7 +91,7 @@ def check_declared_format(registry: formats.FormatRegistry, media_type: str, fil
     return spec
 
 
-def check_guide_format(registry: formats.FormatRegistry, filename: str, content_type: str = None) -> formats.FormatSpec:
+def check_guide_format(registry: formats.FormatRegistry, filename: str, content_type: Optional[str] = None) -> formats.FormatSpec:
     """The document format of a user guide file, before the body is read (registry: formats.load_registry): a
     dangerous extension, an extension of no document format or a declared Content-Type outside the format is 415
     with Accept-Post (the store checks the bytes again: services/files/store.py)"""
@@ -267,7 +267,7 @@ async def record_upload(
     return media_file
 
 
-def _unsupported(registry: formats.FormatRegistry, code: ErrorCode, media_type: str = None, **params) -> ApiError:
+def _unsupported(registry: formats.FormatRegistry, code: ErrorCode, media_type: Optional[str] = None, **params) -> ApiError:
     """415 with an Accept-Post header naming the Content-Types the endpoint accepts"""
     scope = media_type if media_type and media_type in registry.media_types() else None
     return ApiError(

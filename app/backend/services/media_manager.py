@@ -132,7 +132,7 @@ class MediaManager:
         self._hash_cache[file_hash] = duplicate.id
         return duplicate.id
 
-    async def _get_organized_path(self, session: AsyncSession, observation_id: int, observed_at: str = None) -> Path:
+    async def _get_organized_path(self, session: AsyncSession, observation_id: int, observed_at: Optional[str] = None) -> Path:
         """Generate organized directory path based on date and observation info"""
         from datetime import datetime, timezone
         date = datetime.now(timezone.utc)
