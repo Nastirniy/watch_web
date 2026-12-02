@@ -5,8 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from app.backend.api.shared.helpers import upload_helper
 from app.backend.enums.routes import MediaRoutes
 from app.backend.api.v1 import V1
+from app.backend.models.media import MediaFile
 from app.backend.services.media import probe
 from app.backend.services.media.posters import resolve_binary
 from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
@@ -226,3 +228,31 @@ async def test_media_info_carries_playback_fields(client, db, headers):
     assert body["playback_type"] == "audio/mpeg" and body["duration_seconds"] is None, "bare mime type until probed"
     body = (await client.get(url.format(media_id=image.id), headers=headers(user))).json()
     assert body["playback_type"] is None
+
+
+def _raises(failure):
+    def fail(*args, **kwargs):
+        raise failure
+    return fail
+
+
+def _video_row():
+    return MediaFile(id=1, file_path="clip.mp4", mime_type="video/mp4", media_type="video")
+
+
+@pytest.fixture
+def probe_environment(monkeypatch, tmp_path):
+    monkeypatch.setattr(upload_helper, "resolve_tools", lambda: (None, None))
+    monkeypatch.setattr(upload_helper, "storage_root", lambda: tmp_path)
+
+
+@pytest.mark.parametrize("failure", [TimeoutError(), ValueError("Expecting value")])
+async def test_probe_headers_known_failure_is_empty(monkeypatch, probe_environment, failure):
+    monkeypatch.setattr(upload_helper, "metadata_for", _raises(failure))
+    assert await upload_helper._probe_headers(_video_row()) == {}
+
+
+async def test_probe_headers_bug_reaches_the_caller(monkeypatch, probe_environment):
+    monkeypatch.setattr(upload_helper, "metadata_for", _raises(TypeError("bug")))
+    with pytest.raises(TypeError):
+        await upload_helper._probe_headers(_video_row())

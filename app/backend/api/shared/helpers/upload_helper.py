@@ -282,11 +282,13 @@ def _unsupported(registry: formats.FormatRegistry, code: ErrorCode, media_type: 
 
 
 async def _probe_headers(media_file: MediaFile) -> dict:
-    """ffprobe on the stored file (headers only, bounded); empty on any failure so an upload never fails on metadata"""
+    """ffprobe on the stored file (headers only, bounded); empty when the probe times out or its output cannot be parsed, so an upload never fails on metadata; a bug
+    in the probe is not caught here (500 internal_error)"""
     source = media_file.resolve_path(storage_root())
     try:
         ffmpeg, ffprobe = resolve_tools()
         return await asyncio.wait_for(asyncio.to_thread(metadata_for, source, media_file.mime_type, ffmpeg, ffprobe), timeout=30)
-    except Exception as exc:
+    except (TimeoutError, ValueError) as exc:
+        # The wait_for timeout, or ffprobe output that cannot be parsed (json.JSONDecodeError is a ValueError)
         _logger.warning(f"probe skipped for media {media_file.id}: {exc}")
         return {}
