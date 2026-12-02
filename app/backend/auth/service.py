@@ -1,7 +1,6 @@
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
-from passlib.context import CryptContext
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlalchemy import update
 from sqlmodel import select, and_
@@ -34,13 +33,6 @@ from app.backend.utils.text import fit_column
 
 # Get authentication logger
 _logger = get_auth_logger()
-
-_pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto",
-    bcrypt__rounds=12  # Higher security rounds
-)
-
 
 def truncate_for_logging(value: str, length: int = 16) -> str:
     """
@@ -648,16 +640,6 @@ class AuthService:
             _logger.info(f"Revoked {count} live sessions for user_id={user_id}, cause={cause.value}")
         await session.commit()
         return count
-
-    @staticmethod
-    def hash_password(password: str) -> str:
-        """Hash password using bcrypt"""
-        return _pwd_context.hash(password)
-
-    @staticmethod
-    def verify_password(plain_password: str, hashed_password: str) -> bool:
-        """Verify password against hash"""
-        return _pwd_context.verify(plain_password, hashed_password)
 
     @staticmethod
     def generate_secure_token(length: int = 32) -> str:
