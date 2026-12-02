@@ -4,6 +4,8 @@ Use in a route decorator:  @router.get(..., response_class=Response, responses=f
 """
 from typing import Dict, Iterable, Optional
 
+from app.backend.errors.openapi import Responses
+
 BINARY = {"type": "string", "format": "binary"}
 
 
@@ -15,7 +17,7 @@ def header(description: str, schema_type: str = "string", fmt: Optional[str] = N
 
 
 def file_response(description: str, media_types: Iterable[str], headers: Optional[Dict[str, dict]] = None,
-                  status: int = 200) -> Dict[int, dict]:
+                  status: int = 200) -> Responses:
     """A binary body in one of media_types (members of enums/media_types.ContentType)"""
     return {status: {
         "description": description,
@@ -24,11 +26,11 @@ def file_response(description: str, media_types: Iterable[str], headers: Optiona
     }}
 
 
-def empty_response(status: int, description: str, headers: Optional[Dict[str, dict]] = None) -> Dict[int, dict]:
+def empty_response(status: int, description: str, headers: Optional[Dict[str, dict]] = None) -> Responses:
     """No body; headers carry the result"""
     return {status: {"description": description, **({"headers": headers} if headers else {})}}
 
 
-def with_headers(status: int, description: str, headers: Dict[str, dict]) -> Dict[int, dict]:
+def with_headers(status: int, description: str, headers: Dict[str, dict]) -> Responses:
     """Headers of a response whose body is the route's response_model"""
     return {status: {"description": description, "headers": headers}}

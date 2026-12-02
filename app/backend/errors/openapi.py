@@ -124,11 +124,11 @@ def _problem_model(code: ProblemType) -> type:
     fields: Dict[str, Any] = {
         "type": (str, Field(description="URI of the problem type; dereference it for its documentation",
                             json_schema_extra={"format": "uri"})),
-        "title": (Literal[code.title], Field(description="Summary of the problem type")),  # type: ignore[valid-type]
-        "status": (Literal[code.status], Field(description="HTTP status code")),  # type: ignore[valid-type]
+        "title": (Literal[code.title], Field(description="Summary of the problem type")),
+        "status": (Literal[code.status], Field(description="HTTP status code")),
         "detail": (str, Field(description="Explanation of this occurrence", examples=[code.detail_template])),
         "instance": (str, Field(description="Path of the request that failed")),
-        "code": (Literal[code.value], Field(description="Key of exactly this problem in the localization package")),  # type: ignore[valid-type]
+        "code": (Literal[code.value], Field(description="Key of exactly this problem in the localization package")),
     }
     for name, annotation in code.params.items():
         annotation = _PARAM_TYPES.get(name, annotation)
@@ -146,6 +146,9 @@ def problem_models() -> Dict[ProblemType, type]:
 
 # ============================================================ declaring the problems of a route
 
+# the type of FastAPI's `responses=` (status code -> description, model, content, headers)
+Responses = Dict[Union[int, str], Dict[str, Any]]
+
 # 401 of every route behind require(): the version routers declare it (login and refresh declare their own)
 AUTHENTICATED = (AuthErrorCode.CREDENTIALS_REQUIRED, AuthErrorCode.INVALID_TOKEN, AuthErrorCode.SESSION_EXPIRED,
                  AuthErrorCode.TOKEN_CERTIFICATE_MISMATCH, AuthErrorCode.ACCOUNT_NOT_FOUND,
@@ -158,7 +161,7 @@ GUARDED = (AccessErrorCode.PERMISSION_DENIED,)
 _KEPT_IN_STATUS = {500: ErrorCode.INTERNAL_ERROR, 503: ErrorCode.DATABASE_BUSY, 422: ErrorCode.VALIDATION_ERROR}
 
 
-def problems(*codes: ProblemType) -> Dict[int, Dict[str, Any]]:
+def problems(*codes: ProblemType) -> Responses:
     """`responses=` of a route, app or router: the problem types it answers, grouped by status.
 
         @router.put(PostRoutes.POST_BY_ID.value, response_model=PostResponse,
@@ -172,7 +175,7 @@ def problems(*codes: ProblemType) -> Dict[int, Dict[str, Any]]:
     for status, kept in _KEPT_IN_STATUS.items():
         if status in by_status:
             by_status[status].add(kept)
-    responses: Dict[int, Dict[str, Any]] = {}
+    responses: Responses = {}
     for status in sorted(by_status):
         group = sorted(by_status[status], key=lambda c: c.value)
         models = tuple(problem_models()[code] for code in group)

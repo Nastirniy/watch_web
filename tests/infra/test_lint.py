@@ -24,10 +24,6 @@ ALLOWED_SUPPRESSIONS: Dict[Tuple[str, str], int] = {
     ("tests/pki/test_certificate_routes.py", "noqa:F401"): 1,
     ("tests/units/test_post_archive.py", "noqa:F401"): 2,
     ("tests/units/test_queued_moves.py", "noqa:F401"): 1,
-    # Task 8b: AuditEventCode and the runtime Literal annotations
-    ("app/backend/api/v1/models/query/audit.py", "ignore:valid-type"): 1,
-    ("app/backend/api/v1/models/response/audit.py", "ignore:valid-type"): 1,
-    ("app/backend/errors/openapi.py", "ignore:valid-type"): 3,
 }
 # Modules that may contain any failure with utils.containment.contained (CLAUDE.md, Errors: worker loops, the
 # health report, documented best-effort probes; O1: the model fuzz test; the guard's own tests)

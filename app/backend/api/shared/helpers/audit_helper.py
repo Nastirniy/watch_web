@@ -1,4 +1,4 @@
-from typing import Dict, Optional
+from typing import Optional, TypedDict
 
 from fastapi import Request
 
@@ -7,7 +7,14 @@ from app.backend.models.audit import AuditLog
 from app.backend.utils.text import fit_column
 
 
-def client_info(request: Request, auth: Optional[AuthContext] = None) -> Dict[str, Optional[str]]:
+class ClientInfo(TypedDict):
+    session_id: Optional[str]
+    ip_address: Optional[str]
+    user_agent: Optional[str]
+    request_url: Optional[str]
+
+
+def client_info(request: Request, auth: Optional[AuthContext] = None) -> ClientInfo:
     """Who made the request, for create_audit_log(**client_info(request, auth)).
 
     The client address is request.client.host: behind nginx uvicorn runs with --proxy-headers

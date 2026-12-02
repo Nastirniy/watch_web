@@ -1,6 +1,6 @@
 """AuditFilterParams - the filters of the audit log list (services/audit/query.py AuditCriteria, the same names).
 AuditEventCode (every code of the catalog) lives here; the response models of v1 import it."""
-from typing import Annotated, List, Literal, Optional
+from typing import TYPE_CHECKING, Annotated, List, Literal, Optional
 
 from pydantic import Field, ValidationInfo, field_validator
 
@@ -11,7 +11,10 @@ from app.backend.enums.general import SortOrder
 from app.backend.errors.coded import invalid
 from app.backend.utils.validators import UtcDatetime
 
-AuditEventCode = Literal[tuple(event.code for event in AuditEvent)]  # type: ignore[valid-type]
+if TYPE_CHECKING:
+    AuditEventCode = str  # what a static checker can know: every code is a string
+else:
+    AuditEventCode = Literal[tuple(event.code for event in AuditEvent)]
 _NEWEST_FIRST = (SortOrder.DESCENDING, SortOrder.DESCENDING_NULLS_FIRST, SortOrder.DESCENDING_NULLS_LAST)
 
 # The list is ordered by id (newest first by default); before_id pages through it

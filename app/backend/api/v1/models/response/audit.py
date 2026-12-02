@@ -84,7 +84,7 @@ def _params_model(event: AuditEvent) -> type:
 def _entry_model(event: AuditEvent) -> type:
     model = create_model(
         f"{_camel(event.code)}AuditEntry", __base__=AuditEntryBase,
-        event=(Literal[event.code], Field(description=_CODE_DOC)),  # type: ignore[valid-type]
+        event=(Literal[event.code], Field(description=_CODE_DOC)),
         params=(_params_model(event), ...),
     )
     model.__doc__ = f"{event.title} (event {event.code}, category {event.category.value})"
