@@ -16,7 +16,7 @@ from app.backend.enums.general import BuiltinRole, PermissionLevel, Permissions,
 from app.backend.enums.routes import AuditRoutes
 from app.backend.models.role import Permission
 from tests.helpers import assign, builtin_role, make_admin, make_group, make_post, make_role, make_user
-from tests.audit.test_audit_read import add_row
+from tests.audit.helpers import add_audit_row
 
 pytestmark = pytest.mark.raw_audit_rows      # rows written by hand (tests/conftest.py events_follow_audit)
 
@@ -49,7 +49,7 @@ async def _dataset(db):
     p0 = await make_post(db, group_id=corps.id)
 
     async def post_row(post, **columns):
-        return await add_row(db, AuditEvent.POST_UPDATE, {"post_name": post.name, "post_code": post.code},
+        return await add_audit_row(db, AuditEvent.POST_UPDATE, {"post_name": post.name, "post_code": post.code},
                              scope=Node.post(post.id), resource_id=post.id, **columns)
 
     rows = {
@@ -57,10 +57,10 @@ async def _dataset(db):
                              request_url="http://test/p1", request_id="ab" * 16),
         "p2": await post_row(p2),
         "p0": await post_row(p0),
-        "b": await add_row(db, *_group_row(brigade, "brigade"), scope=Node.group(brigade.id), resource_id=brigade.id),
-        "c": await add_row(db, *_group_row(corps, "corps"), scope=Node.group(corps.id), resource_id=corps.id),
-        "root": await add_row(db, AuditEvent.USER_UPDATE, {"username": "nobody"}, scope=ROOT),
-        "system": await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"}, resource_id=77),
+        "b": await add_audit_row(db, *_group_row(brigade, "brigade"), scope=Node.group(brigade.id), resource_id=brigade.id),
+        "c": await add_audit_row(db, *_group_row(corps, "corps"), scope=Node.group(corps.id), resource_id=corps.id),
+        "root": await add_audit_row(db, AuditEvent.USER_UPDATE, {"username": "nobody"}, scope=ROOT),
+        "system": await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"}, resource_id=77),
     }
     return {"corps": corps, "brigade": brigade, "p1": p1, "p2": p2, "p0": p0, "rows": rows}
 
@@ -177,7 +177,7 @@ async def _foreign(db, data):
     corps_d = await make_group(db, name="Corps D", kind="corps")
     brigade_e = await make_group(db, name="Brigade E", parent_id=corps_d.id, kind="brigade")
     p5 = await make_post(db, group_id=brigade_e.id)
-    data["rows"]["p5"] = await add_row(db, AuditEvent.POST_UPDATE, {"post_name": p5.name, "post_code": p5.code},
+    data["rows"]["p5"] = await add_audit_row(db, AuditEvent.POST_UPDATE, {"post_name": p5.name, "post_code": p5.code},
                                        scope=Node.post(p5.id), resource_id=p5.id)
     data.update(D=corps_d, E=brigade_e, p5=p5)
 
@@ -263,9 +263,9 @@ async def test_user_and_resource_ids_only_narrow(client, db, headers):
     data = await _dataset(db)
     await _foreign(db, data)
     actor = await make_user(db)
-    data["rows"]["mine"] = await add_row(db, *_group_row(data["brigade"], "brigade"),
+    data["rows"]["mine"] = await add_audit_row(db, *_group_row(data["brigade"], "brigade"),
                                          scope=Node.group(data["brigade"].id), user_id=actor.id, resource_id=4711)
-    data["rows"]["theirs"] = await add_row(db, *_group_row(data["D"], "corps"), scope=Node.group(data["D"].id),
+    data["rows"]["theirs"] = await add_audit_row(db, *_group_row(data["D"], "corps"), scope=Node.group(data["D"].id),
                                            user_id=actor.id, resource_id=4711)
     h = headers(await _administrator(db, Node.group(data["brigade"].id)))
     assert await _names(client, h, data, user_ids=[actor.id, UNKNOWN]) == {"mine"}

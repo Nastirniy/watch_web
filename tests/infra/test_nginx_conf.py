@@ -18,9 +18,9 @@ from app.backend.enums.routes import EventRoutes
 from app.backend.services.files.formats import hard_limit_bytes
 from app.backend.services.files.serve import NGINX_ADDED_HEADERS
 from app.main import fastapi_app
+from tests.nginx_helpers import NGINX_APP_CONF, nginx_blocks, nginx_directives, nginx_location_body
 
 ROOT = PROJECT_ROOT
-APP = (ROOT / "nginx-app.conf").read_text(encoding="utf-8")
 PROXY = (ROOT / "nginx-proxy.conf").read_text(encoding="utf-8")
 HTTP = (ROOT / "nginx-http.conf").read_text(encoding="utf-8")
 SERVERS = (ROOT / "nginx.conf").read_text(encoding="utf-8")
@@ -30,24 +30,6 @@ E2E_COMPOSE = (ROOT / "tests/docker/compose.test.yml").read_text(encoding="utf-8
 
 APP_SNIPPET = "/etc/nginx/snippets/watch-web-app.conf"
 PROXY_SNIPPET = "/etc/nginx/snippets/watch-web-proxy.conf"
-
-
-def _directives(text: str) -> str:
-    """The configuration without comments, one space between words"""
-    return re.sub(r"\s+", " ", re.sub(r"#[^\n]*", "", text))
-
-
-def _blocks(text: str, keyword: str) -> list[tuple[str, str]]:
-    """(header, body) of every `keyword ... { ... }` block, nested braces included"""
-    text = _directives(text)
-    blocks = []
-    for match in re.finditer(rf"\b{keyword}\b([^{{;]*)\{{", text):
-        depth, position = 1, match.end()
-        while depth:
-            depth += {"{": 1, "}": -1}.get(text[position], 0)
-            position += 1
-        blocks.append((match.group(1).strip(), text[match.end():position - 1]))
-    return blocks
 
 
 def _certificate_headers() -> set[str]:
@@ -63,7 +45,7 @@ def test_proxy_snippet_sets_every_certificate_header_from_nginx_variables():
         "x-ssl-client-fingerprint": "$ssl_client_fingerprint",
     }
     assert set(expected) == _certificate_headers(), "the login route reads other headers than nginx sets"
-    found = {name.lower(): value for name, value in re.findall(r"proxy_set_header (X-SSL-Client-\S+) (\S+);", _directives(PROXY))}
+    found = {name.lower(): value for name, value in re.findall(r"proxy_set_header (X-SSL-Client-\S+) (\S+);", nginx_directives(PROXY))}
     assert found == expected
 
 
@@ -73,7 +55,7 @@ API_UPSTREAMS = ("proxy_pass http://watch_web_api", "proxy_pass http://watch_web
 def _api_locations() -> list[tuple[str, str]]:
     """The locations a client reaches that proxy to the API, the events upstream included (internal and named
     locations are reached only from another location)"""
-    return [(header, body) for header, body in _blocks(APP, "location")
+    return [(header, body) for header, body in nginx_blocks(NGINX_APP_CONF, "location")
             if any(upstream in body for upstream in API_UPSTREAMS) and not header.startswith("@")
             and "internal;" not in body]
 
@@ -112,7 +94,7 @@ def test_every_api_location_serves_a_route():
 
 
 def test_production_server_requires_a_verified_client_certificate():
-    servers = _blocks(SERVERS, "server")
+    servers = nginx_blocks(SERVERS, "server")
     tls = [body for _, body in servers if "listen 443 ssl" in body]
     assert len(tls) == 1
     for directive in ("ssl_verify_depth 1;", "ssl_crl ", "/etc/letsencrypt/live/"):
@@ -139,7 +121,7 @@ def test_production_compose_does_not_prewarm_through_nginx():
 
 
 def test_e2e_stack_runs_the_production_locations():
-    assert f"include {APP_SNIPPET};" in _directives(E2E_SERVER)
+    assert f"include {APP_SNIPPET};" in nginx_directives(E2E_SERVER)
     assert f"../../nginx-app.conf:{APP_SNIPPET}:ro" in E2E_COMPOSE
     assert f"../../nginx-proxy.conf:{PROXY_SNIPPET}:ro" in E2E_COMPOSE
 
@@ -148,8 +130,8 @@ def test_e2e_stack_runs_the_production_locations():
 
 def _without_blocks(text: str, keyword: str) -> str:
     """The configuration without its `keyword ... { ... }` blocks: what applies at the level of the file"""
-    text = _directives(text)
-    for header, body in _blocks(text, keyword):
+    text = nginx_directives(text)
+    for header, body in nginx_blocks(text, keyword):
         text = text.replace(f"{keyword} {header} {{{body}}}", "")
     return text
 
@@ -166,8 +148,8 @@ def _body_limit(text: str) -> int:
 def test_nginx_body_limits_sit_above_the_api_limits():
     """Where nginx and the API check the same size, an equal limit let nginx answer first with its own HTML 413:
     the client never got the API's upload_chunk_too_large / media_file_too_large with their params"""
-    assert _body_limit(_without_blocks(APP, "location")) > hard_limit_bytes()
-    uploads = dict(_blocks(APP, "location"))["^~ /api/v1/media/uploads"]
+    assert _body_limit(_without_blocks(NGINX_APP_CONF, "location")) > hard_limit_bytes()
+    uploads = dict(nginx_blocks(NGINX_APP_CONF, "location"))["^~ /api/v1/media/uploads"]
     assert _body_limit(uploads) > settings.storage.upload.max_chunk_bytes
 
 
@@ -177,7 +159,7 @@ REQUEST_ID_ANSWER = "add_header X-Request-ID $request_id always;"
 
 
 def test_nginx_hands_its_request_id_to_the_api():
-    proxy = _directives(PROXY)
+    proxy = nginx_directives(PROXY)
     assert "proxy_set_header X-Request-ID $request_id;" in proxy, "replaces whatever the client sent"
     assert "proxy_hide_header X-Request-ID;" in proxy, "one X-Request-ID in a response: the one nginx adds"
 
@@ -185,14 +167,14 @@ def test_nginx_hands_its_request_id_to_the_api():
 def test_every_response_of_nginx_carries_the_request_id():
     """nginx's own errors too (always): an HTML 413 or 502 belongs to the infrastructure, and its request id is
     what finds it in the access log"""
-    assert REQUEST_ID_ANSWER in _without_blocks(APP, "location")
-    for header, body in _blocks(APP, "location"):
+    assert REQUEST_ID_ANSWER in _without_blocks(NGINX_APP_CONF, "location")
+    for header, body in nginx_blocks(NGINX_APP_CONF, "location"):
         if "add_header" in body:   # a location with add_header of its own inherits none of the server's
             assert REQUEST_ID_ANSWER in body, f"location {header} answers without X-Request-ID"
 
 
 def _imgproxy_locations() -> dict[str, str]:
-    return {header: body for header, body in _blocks(APP, "location") if "proxy_pass http://imgproxy" in body}
+    return {header: body for header, body in nginx_blocks(NGINX_APP_CONF, "location") if "proxy_pass http://imgproxy" in body}
 
 
 def _public_thumbnails_location() -> str:
@@ -224,23 +206,23 @@ def test_a_thumbnail_answer_carries_one_cache_control():
 
 
 def test_the_access_log_records_the_request_id():
-    formats = [re.search(r"log_format watch_web (.*?);", _directives(text)) for text in (HTTP, E2E_HTTP)]
+    formats = [re.search(r"log_format watch_web (.*?);", nginx_directives(text)) for text in (HTTP, E2E_HTTP)]
     assert all(found and "$request_id" in found.group(1) for found in formats)
     assert formats[0].group(1) == formats[1].group(1), "the e2e stack logs like production"
-    assert re.search(r"access_log \S+ watch_web;", _without_blocks(APP, "location"))
+    assert re.search(r"access_log \S+ watch_web;", _without_blocks(NGINX_APP_CONF, "location"))
 
 
 def test_offloaded_upload_bodies_are_deleted_by_nginx_after_the_api_answered():
     """A body refused before the handler runs (401, 422, API down) is deleted by nginx (`clean`), never left for a
     sweep; nginx waits for the API's answer even when the client leaves, so a running store keeps its file"""
-    [(_, body)] = [b for b in _blocks(APP, "location") if b[0].endswith("/api/v1/media/nginx-upload")]
+    [(_, body)] = [b for b in nginx_blocks(NGINX_APP_CONF, "location") if b[0].endswith("/api/v1/media/nginx-upload")]
     assert re.search(r"client_body_in_file_only clean;", body)
     assert re.search(r"proxy_ignore_client_abort on;", body)
 
 
 def test_upload_temp_path_agrees_with_the_api_setting():
     """The API accepts X-File-Name only inside storage.nginx_upload_temp_path: nginx must write there"""
-    declared = re.findall(r"client_body_temp_path\s+(\S+)", _directives(APP))
+    declared = re.findall(r"client_body_temp_path\s+(\S+)", nginx_directives(NGINX_APP_CONF))
     assert declared == [settings.storage.nginx_upload_temp_path]
     assert f"{settings.storage.nginx_upload_temp_path}" in E2E_COMPOSE
     assert "NGINX_UPLOAD_TEMP" in (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
@@ -249,7 +231,7 @@ def test_upload_temp_path_agrees_with_the_api_setting():
 def test_nginx_replaces_the_client_forwarded_for_with_the_peer_address():
     """$proxy_add_x_forwarded_for appends to what the client sent, and uvicorn takes the leftmost entry as the
     client: a forged X-Forwarded-For would become request.client.host"""
-    proxy = _directives(PROXY)
+    proxy = nginx_directives(PROXY)
     assert "proxy_set_header X-Forwarded-For $remote_addr;" in proxy
     assert "$proxy_add_x_forwarded_for" not in proxy
 
@@ -258,9 +240,9 @@ def test_nginx_errors_keep_their_status():
     """error_page to /50x.html answered 404 on the host whenever the API was down (live crash test of 2026-10-19): the
     Ubuntu package has no 50x.html. The client reads only the status of an infrastructure error (API.md, "Errors").
     A handoff to a named location that proxies to the API is allowed: the API answers with its status."""
-    named = {header: body for header, body in _blocks(APP, "location") if header.startswith("@")}
-    for name, text in (("nginx-app.conf", APP), ("nginx.conf", SERVERS)):
-        for target in re.findall(r"error_page [^;]*?(\S+);", _directives(text)):
+    named = {header: body for header, body in nginx_blocks(NGINX_APP_CONF, "location") if header.startswith("@")}
+    for name, text in (("nginx-app.conf", NGINX_APP_CONF), ("nginx.conf", SERVERS)):
+        for target in re.findall(r"error_page [^;]*?(\S+);", nginx_directives(text)):
             # the only error_page allowed hands the request to the API, which answers with its own status; inside
             # /_stream_auth a refusal becomes the 403 that sends the stream request to the API
             if target == "@stream_auth_refused":
@@ -273,12 +255,8 @@ def test_nginx_errors_keep_their_status():
 STREAM = r"~ ^/api/v1/media/\d+/stream$"
 
 
-def _location(text, header):
-    return next(body for h, body in _blocks(text, "location") if h == header)
-
-
 def test_stream_is_authorised_by_the_api_and_served_by_nginx():
-    body = _location(APP, STREAM)
+    body = nginx_location_body(NGINX_APP_CONF, STREAM)
     assert "auth_request /_stream_auth;" in body
     for header, var in (("x_accel_redirect", "stream_accel"), ("content_type", "stream_type"),
                         ("content_disposition", "stream_disposition"), ("x_file_hash", "stream_hash"),
@@ -289,20 +267,20 @@ def test_stream_is_authorised_by_the_api_and_served_by_nginx():
     assert "types { } default_type \"\";" in body and "add_header Content-Type $stream_type;" in body
     assert "etag off;" in body and "add_header X-Request-ID $request_id always;" in body
     root = re.search(r"\broot (\S+);", body).group(1)
-    alias = re.search(r"\balias (\S+);", _location(APP, "^~ /protected_uploads/")).group(1)
+    alias = re.search(r"\balias (\S+);", nginx_location_body(NGINX_APP_CONF, "^~ /protected_uploads/")).group(1)
     assert root.rstrip("/") + "/" == alias
 
 
 def test_a_stream_request_with_if_none_match_goes_to_the_api():
     """Only the API can answer it (nginx's not_modified filter never sees the API's ETag): the rewrite phase hands it
     over before auth_request, so its answer never comes from the 30 s cache of the access answer"""
-    body = _location(APP, STREAM)
+    body = nginx_location_body(NGINX_APP_CONF, STREAM)
     assert body.index("if ($http_if_none_match) { return 418; }") < body.index("auth_request /_stream_auth;")
     assert "418" in re.search(r"error_page ([^;]*) = @stream_api;", body).group(1)
 
 
 def test_stream_authorisation_is_cached_30_s_per_token_certificate_and_uri():
-    body = _location(APP, "= /_stream_auth")
+    body = nginx_location_body(NGINX_APP_CONF, "= /_stream_auth")
     assert "internal;" in body and f"include {PROXY_SNIPPET};" in body
     assert "proxy_pass http://watch_web_api$request_uri;" in body
     assert 'proxy_cache_key "$http_authorization|$ssl_client_fingerprint|$request_uri";' in body
@@ -316,24 +294,24 @@ def test_stream_authorisation_is_cached_30_s_per_token_certificate_and_uri():
     # it), then the fallback adds the API's: two WWW-Authenticate. A 401 is a plain 403 for auth_request instead,
     # and @stream_api answers the API's 401 with its one challenge.
     assert "proxy_intercept_errors on;" in body and "error_page 401 = @stream_auth_refused;" in body
-    assert _location(APP, "@stream_auth_refused").strip() == "return 403;"
+    assert nginx_location_body(NGINX_APP_CONF, "@stream_auth_refused").strip() == "return 403;"
 
 
 def test_stream_refusals_are_answered_by_the_api():
-    body = _location(APP, "@stream_api")
+    body = nginx_location_body(NGINX_APP_CONF, "@stream_api")
     assert f"include {PROXY_SNIPPET};" in body and "proxy_pass http://watch_web_api;" in body
 
 
 def test_stream_map_and_cache_zone_live_at_http_level_in_both_stacks():
     for name, text in (("nginx-http.conf", HTTP), ("nginx-http.test.conf", E2E_HTTP)):
-        flat = _directives(text)
+        flat = nginx_directives(text)
         assert "keys_zone=stream_auth:" in flat, name
         assert "map $stream_accel $stream_file { ~^/protected_uploads(?<stream_rest>/.+)$ $stream_rest; default \"\"; }" in flat, name
 
 
 def test_no_prefix_location_takes_the_stream_path_from_the_regex():
     """A ^~ or = location matching the path would be chosen before any regex location"""
-    for header, _ in _blocks(APP, "location"):
+    for header, _ in nginx_blocks(NGINX_APP_CONF, "location"):
         parts = header.split()
         if parts[0] == "^~":
             assert not "/api/v1/media/1/stream".startswith(parts[1]), header
@@ -342,14 +320,14 @@ def test_no_prefix_location_takes_the_stream_path_from_the_regex():
 
 
 def test_download_is_not_cached():
-    assert "/download" not in _directives(APP)
+    assert "/download" not in nginx_directives(NGINX_APP_CONF)
 
 
 def test_deployment_lists_every_media_root_line_to_edit():
     """DEPLOYMENT.md "Edit before reloading" names each line of nginx-app.conf that holds the media root: an operator
     who edits only some of them gets /stream asking the API twice per Range request, silently (final review)"""
     deployment = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
-    lines = re.findall(r"^\s*((?:root|alias) /var/www/radio_monitoring/uploads/?;)", APP, re.M)
+    lines = re.findall(r"^\s*((?:root|alias) /var/www/radio_monitoring/uploads/?;)", NGINX_APP_CONF, re.M)
     assert len(lines) == 2, lines
     for line in lines:
         assert f"`{line}`" in deployment, line
@@ -357,7 +335,7 @@ def test_deployment_lists_every_media_root_line_to_edit():
 
 def test_stream_answers_cannot_be_framed_by_another_site():
     """/protected_uploads/ answered X-Frame-Options SAMEORIGIN; the stream location serves the same files"""
-    assert "add_header X-Frame-Options SAMEORIGIN;" in _location(APP, STREAM)
+    assert "add_header X-Frame-Options SAMEORIGIN;" in nginx_location_body(NGINX_APP_CONF, STREAM)
 
 
 # ------------------------------------------------------------------ file answers: every header once (X-Accel-Redirect)
@@ -376,14 +354,14 @@ NOSNIFF = "add_header X-Content-Type-Options nosniff;"
 
 
 def test_nginx_protected_uploads_sets_csp():
-    body = _location(APP, "^~ /protected_uploads/")
+    body = nginx_location_body(NGINX_APP_CONF, "^~ /protected_uploads/")
     assert body.count(SANDBOX) == 1 and body.count(NOSNIFF) == 1
     assert "Content-Security-Policy" not in body.replace(SANDBOX, "")
 
 
 def test_nginx_stream_sets_csp():
     """The stream location serves the same files without the API's headers (auth_request): the same two headers"""
-    body = _location(APP, STREAM)
+    body = nginx_location_body(NGINX_APP_CONF, STREAM)
     assert body.count(SANDBOX) == 1 and body.count(NOSNIFF) == 1
     assert "Content-Security-Policy" not in body.replace(SANDBOX, "")
 
@@ -391,11 +369,11 @@ def test_nginx_stream_sets_csp():
 def test_file_locations_add_no_header_the_api_or_nginx_already_sends():
     """Accept-Ranges comes from nginx's static module (an add_header made it two or three); Content-Type and
     Content-Disposition come from the API's answer on /protected_uploads/; one add_header per name"""
-    protected = _location(APP, "^~ /protected_uploads/")
+    protected = nginx_location_body(NGINX_APP_CONF, "^~ /protected_uploads/")
     assert "add_header Accept-Ranges" not in protected
     assert "add_header Content-Type" not in protected and "add_header Content-Disposition" not in protected
     for header in FILE_LOCATIONS:
-        names = re.findall(r"add_header (\S+) ", _location(APP, header))
+        names = re.findall(r"add_header (\S+) ", nginx_location_body(NGINX_APP_CONF, header))
         assert len(names) == len(set(names)), (header, names)
         for name in NGINX_ADDED_HEADERS:
             assert name in names, (header, name)
@@ -404,12 +382,12 @@ def test_file_locations_add_no_header_the_api_or_nginx_already_sends():
 def test_file_locations_send_the_api_etag_never_their_own():
     """nginx's ETag (mtime-size) is off where a stored file is served; the API's ETag (the sha256) and Repr-Digest
     arrive instead, without "always": they belong to the file answer, and an empty value sends no header"""
-    protected = _location(APP, "^~ /protected_uploads/")
+    protected = nginx_location_body(NGINX_APP_CONF, "^~ /protected_uploads/")
     assert "etag off;" in protected
     for directive in ("add_header ETag $upstream_http_etag;", "add_header Repr-Digest $upstream_http_repr_digest;",
                       "add_header X-File-Hash $upstream_http_x_file_hash;"):
         assert directive in protected, directive
-    stream = _location(APP, STREAM)
+    stream = nginx_location_body(NGINX_APP_CONF, STREAM)
     assert "etag off;" in stream
     for directive in ("add_header ETag $stream_etag;", "add_header Repr-Digest $stream_digest;",
                       "add_header X-File-Hash $stream_hash;"):
@@ -422,7 +400,7 @@ EVENTS = f"= {V1.path(EventRoutes.STREAM)}"
 
 
 def test_the_stream_of_events_has_a_location_of_its_own():
-    body = _location(APP, EVENTS)
+    body = nginx_location_body(NGINX_APP_CONF, EVENTS)
     assert f"include {PROXY_SNIPPET};" in body
     assert "proxy_pass http://watch_web_events;" in body
     assert "proxy_buffering off;" in body and "proxy_cache off;" in body and "gzip off;" in body
@@ -430,12 +408,12 @@ def test_the_stream_of_events_has_a_location_of_its_own():
 
 
 def test_the_read_timeout_outlasts_three_heartbeats():
-    seconds = int(re.search(r"proxy_read_timeout (\d+)s;", _location(APP, EVENTS)).group(1))
+    seconds = int(re.search(r"proxy_read_timeout (\d+)s;", nginx_location_body(NGINX_APP_CONF, EVENTS)).group(1))
     assert seconds > 3 * EventsConfig().heartbeat_seconds
 
 
 def test_streams_are_limited_per_certificate_and_delayed_overall():
-    body = _location(APP, EVENTS)
+    body = nginx_location_body(NGINX_APP_CONF, EVENTS)
     assert "limit_conn events_per_certificate 32;" in body
     assert "limit_req zone=events_connects_per_certificate burst=20 nodelay;" in body
     assert "limit_req zone=events_connects burst=3000;" in body       # delayed: no nodelay
@@ -444,21 +422,21 @@ def test_streams_are_limited_per_certificate_and_delayed_overall():
 
 def test_the_zones_live_at_http_level_in_both_stacks():
     for name, text in (("nginx-http.conf", HTTP), ("nginx-http.test.conf", E2E_HTTP)):
-        flat = _directives(text)
+        flat = nginx_directives(text)
         assert "upstream watch_web_events" in flat and "zone=events_per_certificate:" in flat, name
         assert "zone=events_connects_per_certificate:" in flat and "zone=events_connects:" in flat, name
-        upstream = dict(_blocks(text, "upstream"))["watch_web_events"]
+        upstream = dict(nginx_blocks(text, "upstream"))["watch_web_events"]
         assert "keepalive" not in upstream, f"{name}: a stream holds its upstream connection for its whole life"
 
 
 def test_production_speaks_http2():
-    tls = [body for _, body in _blocks(SERVERS, "server") if "listen 443 ssl" in body]
+    tls = [body for _, body in nginx_blocks(SERVERS, "server") if "listen 443 ssl" in body]
     assert "http2 on;" in tls[0]
 
 
 def test_the_stream_location_comes_before_the_api_prefix():
     """An exact location wins over a prefix in nginx whatever the order; kept before /api/ for the reader"""
-    headers = [header for header, _ in _blocks(APP, "location")]
+    headers = [header for header, _ in nginx_blocks(NGINX_APP_CONF, "location")]
     assert headers.index(EVENTS) < headers.index("/api/")
 
 

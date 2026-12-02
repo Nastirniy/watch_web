@@ -1,7 +1,5 @@
 """Login sessions: state computed when read, idle timeout + absolute end, reasons, administrator routes."""
-import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import timedelta
 
 import pytest
 from jose import jwt
@@ -15,6 +13,7 @@ from app.backend.models.user import User, UserSession
 from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
 from tests.helpers import make_admin, make_post, make_user
+from tests.auth.helpers import make_session, make_session_row, utc_now
 
 ME = V1.path(AuthRoutes.ME)
 REFRESH = V1.path(AuthRoutes.REFRESH)
@@ -28,56 +27,35 @@ END_ONE = V1.path(UserRoutes.USER_SESSION_END)
 IDLE = timedelta(minutes=settings.security.session_idle_timeout_minutes)
 
 
-def now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def row(last_activity_ago: timedelta, expires_in: timedelta, at: Optional[datetime] = None, created_ago: timedelta = timedelta(0),
-        **ended) -> UserSession:
-    at = at or now()
-    return UserSession(id=uuid.uuid4().hex, user_id=1, last_activity=at - last_activity_ago,
-                       expires_at=at + expires_in, created_at=at - created_ago, **ended)
-
-
-async def make_session(db, user, last_activity_ago=timedelta(0), expires_in=timedelta(hours=8),
-                       created_ago=timedelta(0)) -> UserSession:
-    session_row = row(last_activity_ago, expires_in, created_ago=created_ago)
-    session_row.user_id = user.id
-    db.add(session_row)
-    await db.commit()
-    await db.refresh(session_row)
-    return session_row
-
-
 def bearer(user, session_row) -> dict:
     return {"Authorization": f"Bearer {AuthService.create_access_token(user.id, session_id=session_row.id)}"}
 
 
 # ------------------------------------------------------------------ computed state
 def test_live_states():
-    at = now()
-    online = session_lifetimes.session_state(row(timedelta(seconds=10), timedelta(hours=1), at=at), at)
+    at = utc_now()
+    online = session_lifetimes.session_state(make_session_row(timedelta(seconds=10), timedelta(hours=1), at=at), at)
     assert online.status is SessionStatus.ONLINE and online.end_reason is None
-    idle = session_lifetimes.session_state(row(IDLE - timedelta(minutes=1), timedelta(hours=1), at=at), at)
+    idle = session_lifetimes.session_state(make_session_row(IDLE - timedelta(minutes=1), timedelta(hours=1), at=at), at)
     assert idle.status is SessionStatus.IDLE
     assert idle.ends_at == at + timedelta(minutes=1), "ends when the idle timeout runs out unless a request comes"
 
 
 def test_ended_by_the_computation_with_the_earlier_reason():
-    at = now()
-    quiet = session_lifetimes.session_state(row(IDLE + timedelta(minutes=1), timedelta(hours=1), at=at), at)
+    at = utc_now()
+    quiet = session_lifetimes.session_state(make_session_row(IDLE + timedelta(minutes=1), timedelta(hours=1), at=at), at)
     assert (quiet.status, quiet.end_reason) == (SessionStatus.ENDED, SessionEndReason.IDLE_TIMEOUT)
     assert quiet.ends_at == at - timedelta(minutes=1), "ended when the idle timeout ran out, not when read"
 
     # a stored end before the inactivity deadline (a session from before sliding sessions) is an expiry
-    past_end = session_lifetimes.session_state(row(timedelta(seconds=10), timedelta(minutes=-2), at=at), at)
+    past_end = session_lifetimes.session_state(make_session_row(timedelta(seconds=10), timedelta(minutes=-2), at=at), at)
     assert (past_end.status, past_end.end_reason) == (SessionStatus.ENDED, SessionEndReason.EXPIRED)
     assert past_end.ends_at == at - timedelta(minutes=2)
 
 
 def test_activity_keeps_a_session_alive_unless_a_hard_end_is_set(monkeypatch):
-    at = now()
-    old_but_active = row(timedelta(seconds=10), IDLE, at=at, created_ago=timedelta(days=3))
+    at = utc_now()
+    old_but_active = make_session_row(timedelta(seconds=10), IDLE, at=at, created_ago=timedelta(days=3))
     assert session_lifetimes.session_state(old_but_active, at).status is SessionStatus.ONLINE
 
     monkeypatch.setattr(settings.security, "session_max_hours", 1)
@@ -87,8 +65,8 @@ def test_activity_keeps_a_session_alive_unless_a_hard_end_is_set(monkeypatch):
 
 
 def test_touch_moves_the_end_never_past_the_hard_end(monkeypatch):
-    at = now()
-    session_row = row(timedelta(minutes=10), timedelta(minutes=20), at=at, created_ago=timedelta(minutes=50))
+    at = utc_now()
+    session_row = make_session_row(timedelta(minutes=10), timedelta(minutes=20), at=at, created_ago=timedelta(minutes=50))
     session_lifetimes.touch(session_row, at)
     assert session_row.last_activity == at and session_row.expires_at == at + IDLE
 
@@ -98,8 +76,8 @@ def test_touch_moves_the_end_never_past_the_hard_end(monkeypatch):
 
 
 def test_stored_end_wins():
-    at = now()
-    revoked = row(timedelta(seconds=10), timedelta(hours=1), ended_at=at, end_reason="revoked", revoke_cause="ended_by_admin")
+    at = utc_now()
+    revoked = make_session_row(timedelta(seconds=10), timedelta(hours=1), ended_at=at, end_reason="revoked", revoke_cause="ended_by_admin")
     state = session_lifetimes.session_state(revoked, at)
     assert (state.status, state.end_reason, state.revoke_cause) == (
         SessionStatus.ENDED, SessionEndReason.REVOKED, SessionRevokeCause.ENDED_BY_ADMIN)
@@ -114,7 +92,7 @@ async def test_idle_session_is_refused_and_recorded(client, db):
     assert response.status_code == 401 and response.json()["code"] == "session_expired"
     await db.refresh(quiet)
     assert quiet.end_reason == "idle_timeout"
-    assert abs((session_lifetimes.utc(quiet.ended_at) - (now() - timedelta(minutes=5))).total_seconds()) < 5
+    assert abs((session_lifetimes.utc(quiet.ended_at) - (utc_now() - timedelta(minutes=5))).total_seconds()) < 5
 
 
 @pytest.mark.asyncio
@@ -126,7 +104,7 @@ async def test_a_request_moves_the_end_of_a_long_running_session(client, db):
     response = await client.get(ME, headers=bearer(user, session_row))
     assert response.status_code == 200, response.text
     await db.refresh(session_row)
-    assert abs((session_lifetimes.utc(session_row.expires_at) - (now() + IDLE)).total_seconds()) < 5
+    assert abs((session_lifetimes.utc(session_row.expires_at) - (utc_now() + IDLE)).total_seconds()) < 5
 
 
 @pytest.mark.asyncio
@@ -140,13 +118,13 @@ async def test_refresh_is_activity_and_renews_both_tokens(client, db):
     assert response.status_code == 200, response.text
     body = response.json()
     await db.refresh(session_row)
-    assert now() - session_lifetimes.utc(session_row.last_activity) < timedelta(seconds=30), "a refresh is activity"
-    assert abs((session_lifetimes.utc(session_row.expires_at) - (now() + IDLE)).total_seconds()) < 5, "the end moved"
+    assert utc_now() - session_lifetimes.utc(session_row.last_activity) < timedelta(seconds=30), "a refresh is activity"
+    assert abs((session_lifetimes.utc(session_row.expires_at) - (utc_now() + IDLE)).total_seconds()) < 5, "the end moved"
 
     claims = jwt.get_unverified_claims(body["refresh_token"])
     assert claims["sid"] == session_row.id
     window = AuthService.refresh_window().total_seconds()
-    assert abs(claims["exp"] - (now().timestamp() + window)) < 5, "usable until after the access token, plus the idle timeout"
+    assert abs(claims["exp"] - (utc_now().timestamp() + window)) < 5, "usable until after the access token, plus the idle timeout"
     assert body["expires_in"] == settings.security.access_token_expire_minutes * 60
 
 

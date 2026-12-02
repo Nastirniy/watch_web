@@ -1,136 +1,25 @@
 """Backups: restore, undo and deep verify (spec section 4). The database steps run against a fake backend that
 records them; the SQL of the swap is checked as text; the real backend runs live on MariaDB (BACKUPS.md)."""
 import gzip
-import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from app.backend.config import BackupConfig, DatabaseConfig
-from app.backend.enums.general import BackupLabel
-from app.backend.services.backups.carry_over import CarryOverResult, CarryOverUnsupported
 from app.backend.services.backups.failures import BackupFailure
 from app.backend.services.backups.locking import writer_lock
-from app.backend.services.backups.manifest import FORMAT_VERSION, Manifest, backup_id, write_manifest
 from app.backend.services.backups.restore import (
     RestoreRefused, plan_restore, prune_kept_schemas, restore_backup, undo_restore,
     verify_backup,
 )
 from app.backend.utils.alembic_history import code_head, known_revisions
 from app.backend.services.backups.schemas import KeptSchema, kept_name, parse_kept, raise_statements, rename_statement
+from tests.backup_fakes import FAKE_CARRY, FAKE_REVISION, FAKE_TABLES, FakeBackend, put_backup
 
 UTC = timezone.utc
 NOW = datetime(2026, 10, 22, 12, 0, 0, tzinfo=UTC)
 DB = DatabaseConfig(name="db", user="u", password="p")
-TABLES = ("alembic_version", "users")
-REVISION = "028_no_actor_foreign_keys"
-CARRY = CarryOverResult(revocations=1, certificates_added=2, users_added=((9, "u9"),), crl_number=7, sessions_ended=3)
-
-
-class FakeBackend:
-    def __init__(self, live_tables=("alembic_version", "users", "later_table"), connections=0, unsupported=(),
-                 kept=(), fail_on=None, staging_tables=TABLES, staging_revision=REVISION):
-        self.calls = []
-        self.live_tables = list(live_tables)
-        self.connections = connections
-        self.unsupported = list(unsupported)
-        self.kept = list(kept)
-        self.fail_on = fail_on
-        self.staging_tables = list(staging_tables)
-        self.staging_revision = staging_revision
-        self.audits = []
-        self.size = 1000
-        self.tables_of = {}          # schema -> tables, overriding the defaults (e.g. a kept schema after a swap)
-        self.existing = set()        # schemas create_schema refuses (already there)
-
-    def _call(self, name, *args):
-        self.calls.append((name, *args))
-        if self.fail_on == name:
-            raise RuntimeError(f"{name} failed")
-
-    def unsupported_objects(self, schema):
-        self._call("unsupported_objects", schema)
-        return self.unsupported
-
-    def other_connections(self, schema):
-        self._call("other_connections", schema)
-        if isinstance(self.connections, list):
-            return self.connections.pop(0) if len(self.connections) > 1 else self.connections[0]
-        return self.connections
-
-    def schema_size(self, schema):
-        self._call("schema_size", schema)
-        return self.size
-
-    def create_schema(self, schema):
-        self._call("create_schema", schema)
-        if schema in self.existing:
-            raise RuntimeError(f"{schema} exists")
-
-    def drop_schema(self, schema):
-        self._call("drop_schema", schema)
-
-    def load_dump(self, path, schema):
-        self._call("load_dump", Path(path).name, schema)
-
-    def list_tables(self, schema):
-        self._call("list_tables", schema)
-        if schema in self.tables_of:
-            return self.tables_of[schema]
-        if schema.startswith("db_before_"):
-            return []        # a kept schema created by this run, before any swap
-        return self.live_tables if schema == "db" else self.staging_tables
-
-    def revision(self, schema):
-        self._call("revision", schema)
-        return REVISION if schema == "db" else self.staging_revision
-
-    def carry_over(self, outgoing, incoming, now):
-        """CARRY on the first pass; a second pass finds nothing new (carry_over is idempotent)"""
-        first = not any(c[0] == "carry_over" for c in self.calls)
-        self._call("carry_over", outgoing, incoming)
-        if not first:
-            return CarryOverResult(revocations=0, certificates_added=0, users_added=(), crl_number=7,
-                                   sessions_ended=0)
-        if self.fail_on == "too_old":
-            raise CarryOverUnsupported("user_certificates")
-        return CARRY
-
-    def user_differences(self, outgoing, incoming):
-        self._call("user_differences", outgoing, incoming)
-        return [(1, "u1", "is_active True->False")]
-
-    def bump_auto_increment(self, outgoing, incoming):
-        self._call("bump_auto_increment", outgoing, incoming)
-        return 4
-
-    def swap(self, db, live, incoming, source, keep_as):
-        self._call("swap", tuple(live), tuple(incoming), source, keep_as)
-
-    def audit(self, schema, action, details):
-        self._call("audit", schema, action)
-        self.audits.append(details)
-
-    def kept_schemas(self, db):
-        self._call("kept_schemas", db)
-        return self.kept
-
-
-def put_backup(directory: Path, revision=REVISION, body=b"-- dump\n", database="db") -> Manifest:
-    started = datetime(2026, 10, 21, 3, 15, 0, tzinfo=UTC)
-    data = gzip.compress(body)
-    manifest = Manifest(
-        format_version=FORMAT_VERSION, id=backup_id(started, BackupLabel.SCHEDULED), label=BackupLabel.SCHEDULED,
-        started_at=started, finished_at=started, database=database, server_product="mariadb", server_version="11.8",
-        dump_tool="d", migration_revision=revision, tables=TABLES, file="dump.sql.gz", size_bytes=len(data),
-        sha256=hashlib.sha256(data).hexdigest(),
-    )
-    folder = directory / manifest.id
-    folder.mkdir(parents=True)
-    (folder / "dump.sql.gz").write_bytes(data)
-    write_manifest(folder, manifest)
-    return manifest
 
 
 @pytest.fixture
@@ -175,17 +64,17 @@ def test_restore_order(cfg):
     assert ("bump_auto_increment", "db", "db_restore") in backend.calls
     assert result.ids_raised == 4
     assert calls["carry_over"] == ("db", "db_restore")
-    assert calls["swap"] == (("alembic_version", "users", "later_table"), TABLES, "db_restore",
+    assert calls["swap"] == (("alembic_version", "users", "later_table"), FAKE_TABLES, "db_restore",
                              "db_before_20261022_120000")
     assert calls["audit"] == ("db", "restore")
     assert backend.audits[0] == {
-        "backup_id": manifest.id, "backup_label": "scheduled", "backup_revision": REVISION,
+        "backup_id": manifest.id, "backup_label": "scheduled", "backup_revision": FAKE_REVISION,
         "kept_schema": "db_before_20261022_120000", "revocation_count": 1, "added_certificate_count": 2,
         "added_user_count": 1, "crl_number": 7, "ended_session_count": 3, "raised_id_count": 4,
         "cancelled_move_count": 0,
     }
     assert result.kept_schema == "db_before_20261022_120000"
-    assert result.carry == CARRY
+    assert result.carry == FAKE_CARRY
     assert result.user_differences == [(1, "u1", "is_active True->False")]
 
 
@@ -277,7 +166,7 @@ def test_plan_restore(cfg):
     manifest = put_backup(Path(cfg.dir))
     plan = plan_restore(cfg, DB, "latest", backend=FakeBackend(connections=1))
     assert (plan.backup_id, plan.label, plan.backup_revision, plan.live_revision, plan.other_connections) == (
-        manifest.id, "scheduled", REVISION, REVISION, 1)
+        manifest.id, "scheduled", FAKE_REVISION, FAKE_REVISION, 1)
 
 
 OLDER = KeptSchema(name="db_before_20261020_100000", created_at=datetime(2026, 10, 20, 10, tzinfo=UTC), size_bytes=1)
@@ -342,7 +231,7 @@ def test_verify_deep(cfg):
 
 def test_known_revisions_has_head():
     assert code_head() in known_revisions()
-    assert REVISION in known_revisions() and "001_relativize_media_paths" in known_revisions()
+    assert FAKE_REVISION in known_revisions() and "001_relativize_media_paths" in known_revisions()
 
 
 def test_prune_kept_schemas(cfg):

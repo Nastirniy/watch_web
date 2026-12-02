@@ -12,9 +12,8 @@ from app.backend.config import settings
 from app.backend.enums.audit import SWITCHABLE, AuditCategory, AuditEvent
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import AuditRoutes, TagRoutes
-from app.backend.models.audit import AuditLog
-from app.backend.models.role_assignment import scope_columns
 from tests.helpers import make_admin, make_group, make_post, make_user
+from tests.audit.helpers import add_audit_row
 
 pytestmark = pytest.mark.raw_audit_rows      # rows written by hand (tests/conftest.py events_follow_audit)
 
@@ -31,21 +30,6 @@ def _camel(code: str) -> str:
     return "".join(part.capitalize() for part in code.replace(".", "_").split("_"))
 
 
-async def add_row(db, event, params=None, scope=None, code=None, **columns) -> AuditLog:
-    """An audit row as create_audit_log writes it (event None: an old row; code: a code the catalog does not know)"""
-    if event is not None:
-        resource_type, action = event.code.split(".", 1)
-        columns.setdefault("resource_type", resource_type)
-        columns.setdefault("action", action)
-        columns.setdefault("category", event.category.value)
-    row = AuditLog(event=event.code if event is not None else code, params=params,
-                   **(scope_columns(scope) if scope is not None else {}), **columns)
-    db.add(row)
-    await db.commit()
-    await db.refresh(row)
-    return row
-
-
 async def _ids(client, h, **params) -> list:
     response = await client.get(ENTRIES, params={"page_size": 200, **params}, headers=h)
     assert response.status_code == 200, response.text
@@ -59,13 +43,13 @@ async def test_list_returns_newest_first_with_actor_and_scope(client, db, header
     h = headers(admin)
     post = await make_post(db, name="Post North")
     group = await make_group(db, name="Sector East")
-    first = await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"}, user_id=admin.id)
-    second = await add_row(db, AuditEvent.POST_UPDATE, {"post_name": "Post North", "post_code": "PN"},
+    first = await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"}, user_id=admin.id)
+    second = await add_audit_row(db, AuditEvent.POST_UPDATE, {"post_name": "Post North", "post_code": "PN"},
                            scope=Node.post(post.id), user_id=admin.id, resource_id=post.id,
                            old_values={"name": "Post N"}, new_values={"name": "Post North"})
-    third = await add_row(db, AuditEvent.SCOPE_GROUP_UPDATE, {"group_name": "Sector East", "group_kind": "group"},
+    third = await add_audit_row(db, AuditEvent.SCOPE_GROUP_UPDATE, {"group_name": "Sector East", "group_kind": "group"},
                           scope=Node.group(group.id), user_id=987654)
-    fourth = await add_row(db, AuditEvent.USER_UPDATE, {"username": "someone"}, scope=ROOT,
+    fourth = await add_audit_row(db, AuditEvent.USER_UPDATE, {"username": "someone"}, scope=ROOT,
                            request_id="ab" * 16, session_id="sess-1", ip_address="10.0.0.1",
                            user_agent="agent", request_url="http://test/x")
 
@@ -108,18 +92,18 @@ async def test_a_written_row_reads_back(client, db, headers):
 
 async def test_optional_params_are_absent_never_null(client, db, headers):
     h = headers(await make_admin(db))
-    row = await add_row(db, AuditEvent.SESSION_END, {"username": "u1", "cause": "admin"}, scope=ROOT)
+    row = await add_audit_row(db, AuditEvent.SESSION_END, {"username": "u1", "cause": "admin"}, scope=ROOT)
     entry = (await client.get(_entry(row.id), headers=h)).json()
     assert entry["params"] == {"username": "u1", "cause": "admin"}
 
 
 async def test_rows_the_catalog_cannot_describe_are_legacy_unknown(client, db, headers):
     h = headers(await make_admin(db))
-    old = await add_row(db, None, action="frobnicate", resource_type="widget", details={"message": "Old text"})
-    bare = await add_row(db, None, action="poke", resource_type="widget")
+    old = await add_audit_row(db, None, action="frobnicate", resource_type="widget", details={"message": "Old text"})
+    bare = await add_audit_row(db, None, action="poke", resource_type="widget")
     # a row migration 031 backfilled: its event is known, its params were never written
-    backfilled = await add_row(db, AuditEvent.USER_LOGIN, None, details={"message": "User logged in"})
-    gone = await add_row(db, None, code="thing.removed_later", action="removed_later", resource_type="thing",
+    backfilled = await add_audit_row(db, AuditEvent.USER_LOGIN, None, details={"message": "User logged in"})
+    gone = await add_audit_row(db, None, code="thing.removed_later", action="removed_later", resource_type="thing",
                          params={"what": 1})
 
     entries = {e["id"]: e for e in (await client.get(ENTRIES, headers=h)).json()}
@@ -143,7 +127,7 @@ async def test_a_legacy_row_serves_its_stored_details(client, db, headers):
     fills (stored_event, details) is never taken from params"""
     h = headers(await make_admin(db))
     details = {"message": "Old grant", "user_id": 3, "post_ids": [1, 2]}
-    row = await add_row(db, AuditEvent.LEGACY_UNKNOWN,
+    row = await add_audit_row(db, AuditEvent.LEGACY_UNKNOWN,
                         {"action": "grant", "resource_type": "user_post_access", "message": "Old grant",
                          "stored_event": "forged", "details": {"forged": True}},
                         action="grant", resource_type="user_post_access", details=details)
@@ -157,12 +141,12 @@ async def _legacy_rows(db) -> dict:
     """A row without an event, a row 031 mapped to legacy.unknown (its params backfilled), a row of a code the
     catalog no longer has, a row 031 backfilled with a known event and no params, and a current row"""
     return {
-        "null": await add_row(db, None, action="frobnicate", resource_type="widget"),
-        "mapped": await add_row(db, AuditEvent.LEGACY_UNKNOWN, {"action": "grant", "resource_type": "user_post_access"},
+        "null": await add_audit_row(db, None, action="frobnicate", resource_type="widget"),
+        "mapped": await add_audit_row(db, AuditEvent.LEGACY_UNKNOWN, {"action": "grant", "resource_type": "user_post_access"},
                                 action="grant", resource_type="user_post_access"),
-        "gone": await add_row(db, None, code="thing.removed_later", action="removed_later", resource_type="thing"),
-        "backfilled": await add_row(db, AuditEvent.USER_LOGIN, None),
-        "current": await add_row(db, AuditEvent.USER_LOGIN, {"username": "u1"}),
+        "gone": await add_audit_row(db, None, code="thing.removed_later", action="removed_later", resource_type="thing"),
+        "backfilled": await add_audit_row(db, AuditEvent.USER_LOGIN, None),
+        "current": await add_audit_row(db, AuditEvent.USER_LOGIN, {"username": "u1"}),
     }
 
 
@@ -191,7 +175,7 @@ async def test_the_legacy_filter_finds_null_mapped_and_gone_rows(client, db, hea
 
 async def test_values_are_served_as_stored(client, db, headers):
     h = headers(await make_admin(db))
-    row = await add_row(db, AuditEvent.TAG_UPDATE, {"tag_name": "Red "}, old_values={"note": "a &amp; b "},
+    row = await add_audit_row(db, AuditEvent.TAG_UPDATE, {"tag_name": "Red "}, old_values={"note": "a &amp; b "},
                         new_values={"note": "x &lt;y&gt;"})
     entry = (await client.get(_entry(row.id), headers=h)).json()
     assert entry["params"] == {"tag_name": "Red "}
@@ -213,25 +197,25 @@ async def _dataset(db):
     actor = await make_user(db, post_id=p1.id)
     other = await make_user(db, post_id=p3.id)
     rows = {
-        "login": await add_row(db, AuditEvent.USER_LOGIN, {"username": actor.username}, scope=Node.post(p1.id),
+        "login": await add_audit_row(db, AuditEvent.USER_LOGIN, {"username": actor.username}, scope=Node.post(p1.id),
                                user_id=actor.id, resource_id=actor.id, request_id="1f" * 16, session_id="sess-a",
                                created_at=NOW - timedelta(days=5)),
-        "post": await add_row(db, AuditEvent.POST_UPDATE, {"post_name": "P0", "post_code": "P0"},
+        "post": await add_audit_row(db, AuditEvent.POST_UPDATE, {"post_name": "P0", "post_code": "P0"},
                               scope=Node.post(p0.id), resource_id=424242, created_at=NOW - timedelta(days=4)),
-        "brigade": await add_row(db, AuditEvent.SCOPE_GROUP_UPDATE, {"group_name": "B", "group_kind": "brigade"},
+        "brigade": await add_audit_row(db, AuditEvent.SCOPE_GROUP_UPDATE, {"group_name": "B", "group_kind": "brigade"},
                                  scope=Node.group(brigade.id), resource_id=brigade.id,
                                  created_at=NOW - timedelta(days=3)),
-        "plain": await add_row(db, AuditEvent.SCOPE_GROUP_ARCHIVE, {"group_name": "S", "group_kind": "group"},
+        "plain": await add_audit_row(db, AuditEvent.SCOPE_GROUP_ARCHIVE, {"group_name": "S", "group_kind": "group"},
                                scope=Node.group(plain.id), resource_id=plain.id, created_at=NOW - timedelta(days=3)),
-        "p3": await add_row(db, AuditEvent.OBSERVATION_CREATE,
+        "p3": await add_audit_row(db, AuditEvent.OBSERVATION_CREATE,
                             {"post_name": "P3", "observation_id": 5, "signal_type_code": "X"},
                             scope=Node.post(p3.id), resource_id=5, user_id=other.id,
                             created_at=NOW - timedelta(days=2)),
-        "refused": await add_row(db, AuditEvent.AUTH_CERTIFICATE_LOGIN,
+        "refused": await add_audit_row(db, AuditEvent.AUTH_CERTIFICATE_LOGIN,
                                  {"certificate_cn": "cn", "certificate_serial": "0a", "matched": False},
                                  scope=ROOT, success=False, created_at=NOW - timedelta(days=1)),
-        "tag": await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": "T"}, resource_id=77, created_at=NOW),
-        "old": await add_row(db, None, action="frobnicate", resource_type="widget", created_at=NOW),
+        "tag": await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": "T"}, resource_id=77, created_at=NOW),
+        "old": await add_audit_row(db, None, action="frobnicate", resource_type="widget", created_at=NOW),
     }
     return {"corps": corps, "brigade": brigade, "plain": plain, "p1": p1, "p0": p0, "p3": p3, "actor": actor,
             "other": other, "rows": rows}
@@ -297,7 +281,7 @@ async def test_a_single_is_not_a_filter(client, db, headers, name, value):
 
 async def test_before_id_pages_through_newest_first(client, db, headers):
     h = headers(await make_admin(db))
-    rows = [await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"t{n}"}) for n in range(5)]
+    rows = [await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"t{n}"}) for n in range(5)]
     ids = sorted((row.id for row in rows), reverse=True)
     first = await _ids(client, h, page_size=2)
     assert first == ids[:2]
@@ -310,8 +294,8 @@ async def test_before_id_pages_through_newest_first(client, db, headers):
 
 async def test_before_id_with_another_filter(client, db, headers):
     h = headers(await make_admin(db))
-    tags = [await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"t{n}"}) for n in range(3)]
-    await add_row(db, AuditEvent.USER_UPDATE, {"username": "u"})
+    tags = [await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"t{n}"}) for n in range(3)]
+    await add_audit_row(db, AuditEvent.USER_UPDATE, {"username": "u"})
     first = await _ids(client, h, page_size=2, events="tag.create")
     assert first == [tags[2].id, tags[1].id]
     assert await _ids(client, h, page_size=2, events="tag.create", before_id=first[-1]) == [tags[0].id]
@@ -349,10 +333,10 @@ async def test_a_page_costs_a_constant_number_of_queries(client, db, headers, en
             post = await make_post(db)
             group = await make_group(db)
             actor = await make_user(db)
-            await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"t{k}"}, user_id=actor.id, scope=Node.post(post.id))
-            await add_row(db, AuditEvent.SCOPE_GROUP_UPDATE, {"group_name": "g", "group_kind": "group"},
+            await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"t{k}"}, user_id=actor.id, scope=Node.post(post.id))
+            await add_audit_row(db, AuditEvent.SCOPE_GROUP_UPDATE, {"group_name": "g", "group_kind": "group"},
                           user_id=actor.id, scope=Node.group(group.id))
-            await add_row(db, AuditEvent.USER_UPDATE, {"username": "u"}, scope=ROOT, user_id=admin.id)
+            await add_audit_row(db, AuditEvent.USER_UPDATE, {"username": "u"}, scope=ROOT, user_id=admin.id)
 
     statements = []
 
@@ -381,7 +365,7 @@ async def test_a_page_costs_a_constant_number_of_queries(client, db, headers, en
 
 async def test_one_entry_and_an_unknown_id(client, db, headers):
     h = headers(await make_admin(db))
-    row = await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"})
+    row = await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"})
     found = await client.get(_entry(row.id), headers=h)
     assert found.status_code == 200, found.text
     assert found.json()["id"] == row.id and found.json()["event"] == "tag.create"
@@ -411,7 +395,7 @@ async def test_events_lists_every_code_with_its_category_and_switchable(client, 
 
 async def test_without_audit_view_every_route_is_403(client, db, headers):
     h = headers(await make_user(db, [Permissions.POST_VIEW]))
-    row = await add_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"})
+    row = await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"})
     for path in (ENTRIES, EVENTS, _entry(row.id)):
         response = await client.get(path, headers=h)
         assert response.status_code == 403, path

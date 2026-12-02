@@ -23,7 +23,7 @@ from app.backend.services.files.serve import (CONTENT_SECURITY_POLICY, FILENAME_
                                               MAX_CONTENT_DISPOSITION_LENGTH, NGINX_ADDED_HEADERS,
                                               content_disposition, file_headers)
 from tests.helpers import make_admin, make_dictionary, make_media, make_observation, make_post, make_user
-from tests.infra.test_nginx_conf import APP, _location
+from tests.nginx_helpers import NGINX_APP_CONF, nginx_location_body
 
 CSP = "sandbox; default-src 'none'"
 # "posibnyk" in Ukrainian, written with escapes (ASCII-only sources)
@@ -177,7 +177,7 @@ async def _markdown_media(db, storage):
 
 def _added_once(location: str, header: str) -> str:
     """The value of the one add_header of `header` in an nginx-app.conf location"""
-    found = re.findall(rf"add_header {re.escape(header)} (\"[^\"]*\"|\S+)( always)?;", _location(APP, location))
+    found = re.findall(rf"add_header {re.escape(header)} (\"[^\"]*\"|\S+)( always)?;", nginx_location_body(NGINX_APP_CONF, location))
     assert len(found) == 1, (location, header, found)
     return found[0][0].strip('"')
 
