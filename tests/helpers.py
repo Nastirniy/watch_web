@@ -1,12 +1,14 @@
 """Factories for test data. Every object is created directly in the database."""
 import ast
+import base64
 import hashlib
 import itertools
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, Optional
 
 import httpx
 from cryptography import x509
@@ -651,3 +653,9 @@ def imported_modules(path: Path, root: Path = APP_DIR.parent):
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 yield node.lineno, alias.name
+
+
+def token_claims(token: str) -> Dict[str, Any]:
+    """The payload of a JWT, read without checking the signature and without a JWT library"""
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))

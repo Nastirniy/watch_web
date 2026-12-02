@@ -2,7 +2,6 @@
 from datetime import timedelta
 
 import pytest
-from jose import jwt
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
@@ -12,7 +11,7 @@ from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.models.user import User, UserSession
 from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
-from tests.helpers import make_admin, make_post, make_user
+from tests.helpers import make_admin, make_post, make_user, token_claims
 from tests.auth.helpers import make_session, make_session_row, utc_now
 
 ME = V1.path(AuthRoutes.ME)
@@ -121,7 +120,7 @@ async def test_refresh_is_activity_and_renews_both_tokens(client, db):
     assert utc_now() - session_lifetimes.utc(session_row.last_activity) < timedelta(seconds=30), "a refresh is activity"
     assert abs((session_lifetimes.utc(session_row.expires_at) - (utc_now() + IDLE)).total_seconds()) < 5, "the end moved"
 
-    claims = jwt.get_unverified_claims(body["refresh_token"])
+    claims = token_claims(body["refresh_token"])
     assert claims["sid"] == session_row.id
     window = AuthService.refresh_window().total_seconds()
     assert abs(claims["exp"] - (utc_now().timestamp() + window)) < 5, "usable until after the access token, plus the idle timeout"
@@ -136,8 +135,8 @@ async def test_tokens_never_outlive_a_hard_end(db, monkeypatch):
     access, refresh, expires_in = AuthService.session_tokens(user.id, late)
     hard_end = int((session_lifetimes.utc(late.created_at) + timedelta(hours=1)).timestamp())
     assert 0 < expires_in <= 300
-    assert jwt.get_unverified_claims(access)["exp"] <= hard_end
-    assert jwt.get_unverified_claims(refresh)["exp"] <= hard_end
+    assert token_claims(access)["exp"] <= hard_end
+    assert token_claims(refresh)["exp"] <= hard_end
 
 
 @pytest.mark.asyncio
@@ -155,7 +154,7 @@ async def test_a_refresh_token_works_once(client, db):
     user = await make_user(db)
     session_row = await AuthService.create_session(db, user)          # as POST /auth/login opens it
     first = AuthService.session_tokens(user.id, session_row)[1]
-    assert jwt.get_unverified_claims(first)["jti"] == session_row.refresh_jti
+    assert token_claims(first)["jti"] == session_row.refresh_jti
 
     response = await client.post(REFRESH, json={"refresh_token": first})
     assert response.status_code == 200, response.text
@@ -166,7 +165,7 @@ async def test_a_refresh_token_works_once(client, db):
     assert response.status_code == 200, "the replay did not end the session"
     await db.refresh(session_row)
     assert session_row.ended_at is None
-    assert session_row.refresh_jti == jwt.get_unverified_claims(response.json()["refresh_token"])["jti"]
+    assert session_row.refresh_jti == token_claims(response.json()["refresh_token"])["jti"]
 
 
 @pytest.mark.asyncio
@@ -210,7 +209,7 @@ async def test_headers_fixture_logs_in_with_a_real_session(client, db, headers):
     """headers(user) of tests/conftest.py: a stored live session and a token bound to it, a new one per call"""
     user = await make_user(db)
     first, second = headers(user), headers(user)
-    sid = jwt.get_unverified_claims(first["Authorization"].removeprefix("Bearer "))["sid"]
+    sid = token_claims(first["Authorization"].removeprefix("Bearer "))["sid"]
     body = (await client.get(OWN_SESSIONS, headers=first)).json()
     assert sid in {s["id"] for s in body["sessions"]} and len(body["sessions"]) == 2
     assert (await client.post(LOGOUT, headers=first)).status_code == 200

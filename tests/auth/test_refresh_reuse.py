@@ -8,7 +8,6 @@ session stays."""
 from datetime import timedelta
 
 import pytest
-from jose import jwt
 from sqlalchemy import update
 from sqlmodel import select
 
@@ -20,7 +19,7 @@ from app.backend.enums.general import SessionEndReason, SessionRevokeCause
 from app.backend.enums.routes import AuthRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.user import UserSession
-from tests.helpers import make_user
+from tests.helpers import make_user, token_claims
 
 REFRESH = V1.path(AuthRoutes.REFRESH)
 ME = V1.path(AuthRoutes.ME)
@@ -67,8 +66,8 @@ async def test_a_refresh_records_the_previous_token_and_when(client, db, session
     response = await _refresh(client, first)
     assert response.status_code == 200, response.text
     stored = await _stored(session_maker, row.id)
-    assert stored.previous_refresh_jti == jwt.get_unverified_claims(first)["jti"]
-    assert stored.refresh_jti == jwt.get_unverified_claims(response.json()["refresh_token"])["jti"]
+    assert stored.previous_refresh_jti == token_claims(first)["jti"]
+    assert stored.refresh_jti == token_claims(response.json()["refresh_token"])["jti"]
     assert stored.refresh_rotated_at is not None
 
 

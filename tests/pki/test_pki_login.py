@@ -14,7 +14,7 @@ from app.backend.enums.routes import AuthRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
-from tests.helpers import make_certificate, make_certificate_row, nginx_headers, openssl_rfc2253
+from tests.helpers import make_certificate, make_certificate_row, nginx_headers, openssl_rfc2253, token_claims
 from tests.pki_helpers import CYRILLIC_CN, CYRILLIC_DN, LOGIN, create_certificate_user, login_headers_of, login_tokens
 
 REFRESH = V1.path(AuthRoutes.REFRESH)
@@ -113,10 +113,9 @@ async def test_a_used_refresh_token_with_another_certificate_ends_the_session(cl
     stolen = await client.post(REFRESH, json={"refresh_token": tokens["refresh_token"]}, headers=nginx_headers(other))
     assert stolen.status_code == 401 and stolen.json()["code"] == "token_certificate_mismatch", stolen.text
     sid = refreshed.json()["access_token"]
-    from jose import jwt
     async with session_maker() as fresh:
         stored = (await fresh.exec(select(UserSession).where(
-            UserSession.id == jwt.get_unverified_claims(sid)["sid"]))).one()
+            UserSession.id == token_claims(sid)["sid"]))).one()
     assert (stored.end_reason, stored.revoke_cause) == ("revoked", "refresh_token_reused")
     me = await client.get(ME, headers={**nginx_headers(own), "Authorization": f"Bearer {sid}"})
     assert me.status_code == 401 and me.json()["code"] == "session_expired"
