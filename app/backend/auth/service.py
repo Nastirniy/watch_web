@@ -1,6 +1,6 @@
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta, timezone
-from jose import jwt, JWTError
+import jwt
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlalchemy import update
 from sqlmodel import select, and_
@@ -130,7 +130,7 @@ class AuthService:
                 token,
                 settings.security.secret_key,
                 algorithms=[settings.security.algorithm],
-                options={"leeway": settings.security.jwt_leeway_seconds}
+                leeway=settings.security.jwt_leeway_seconds
             )
 
             if payload.get("type") != token_type:
@@ -138,7 +138,7 @@ class AuthService:
                 return None
 
             return payload
-        except JWTError as e:
+        except jwt.PyJWTError as e:
             _logger.warning(f"Token verification failed: {str(e)}")
             return None
 
