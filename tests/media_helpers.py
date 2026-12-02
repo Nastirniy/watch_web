@@ -6,9 +6,10 @@ import io
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.enums.routes import MediaRoutes
+from app.backend.enums.routes import MediaRoutes, PostRoutes
 from app.backend.models.upload_session import UploadSession
-from tests.helpers import make_dictionary, make_observation, make_post, make_user
+from app.backend.workers.media_worker import MediaWorker
+from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post, make_user
 
 
 CREATE = V1.path(MediaRoutes.UPLOADS)
@@ -108,3 +109,43 @@ def decode_source(accel_path: str) -> str:
     """local:/// source encoded in the last path segment of an imgproxy path"""
     segment = accel_path.rsplit("/", 1)[1].split(".")[0]
     return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)).decode()
+
+
+DATA = make_png(200, 150)
+
+
+def move_post_url(post) -> str:
+    return V1.path(PostRoutes.POST_BY_ID, post_id=post.id)
+
+
+def make_move_body(scene, **extra) -> dict:
+    """A post move as a form sends it: the target and the place it saw"""
+    return {"group_id": scene.there.id, "expected_group_id": scene.home.id, **extra}
+
+
+def make_media_worker(session_maker, storage) -> MediaWorker:
+    return MediaWorker(session_maker, storage, name="media@test:1", extractor=lambda source, target: None,
+                       storyboard_extractor=lambda *args: None)
+
+
+class MoveScene:
+    """An administrator, two groups, a post in the first with an observation and an upload of 10 bytes running"""
+
+    def __init__(self, admin, home, there, post, observation, upload_id):
+        self.admin, self.home, self.there, self.post = admin, home, there, post
+        self.observation, self.upload_id = observation, upload_id
+
+
+async def make_move_scene(client, db, headers, sent: int = 10) -> MoveScene:
+    admin = await make_admin(db)
+    home, there = await make_group(db), await make_group(db)
+    post = await make_post(db, group_id=home.id)
+    observation = await make_upload_observation(db, admin, post)
+    upload_id = await open_upload_session(client, headers, admin, observation, DATA, sent)
+    return MoveScene(admin, home, there, post, observation, upload_id)
+
+
+async def make_waiting_move(client, headers, scene) -> int:
+    answer = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(scene.admin))
+    assert answer.status_code == 202, answer.text
+    return answer.json()["id"]

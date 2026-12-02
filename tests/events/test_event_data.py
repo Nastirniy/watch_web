@@ -30,7 +30,7 @@ from app.backend.services.events.hub import EventHub
 from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import (give, make_admin, make_dictionary, make_group, make_media, make_observation, make_post,
                            make_user, observation_payload)
-from tests.events.test_event_hub import TextRenderer, later, queued
+from tests.events.helpers import TextRenderer, an_hour_ahead, queued_messages
 
 DATA_TYPES = {EventType.OBSERVATION_CHANGED, EventType.MEDIA_CHANGED}
 
@@ -404,7 +404,7 @@ async def _hub(engine) -> EventHub:
 
 
 async def _attach(hub, db, user):
-    return hub.attach(await load_auth_context(db, user, session_id=f"s{user.id}"), later(), None)
+    return hub.attach(await load_auth_context(db, user, session_id=f"s{user.id}"), an_hour_ahead(), None)
 
 
 async def test_data_events_reach_the_holders_at_the_post_and_above(client, db, engine, headers, storage, events_on):
@@ -438,7 +438,7 @@ async def test_data_events_reach_the_holders_at_the_post_and_above(client, db, e
                                          "media_change": "created"}))
     assert await hub.tick() == 4
     received = {name: [(event, {k: v for k, v in data.items() if k not in ("id", "refetch_within_ms")})
-                       for _, _, event, data in queued(stream)[1:]] for name, stream in streams.items()}
+                       for _, _, event, data in queued_messages(stream)[1:]] for name, stream in streams.items()}
     assert received == {
         "observations_a": [seen["a"][0]],
         "media_a": [seen["a"][1]],
@@ -456,4 +456,4 @@ async def test_a_burst_on_one_observation_waits_in_a_queue_as_one_event(client, 
     for n in range(3):
         assert (await client.put(by_id, headers=headers(user), json={"comment": f"c{n}"})).status_code == 200
     assert await hub.tick() == 3
-    assert [event for _, _, event, _ in queued(watcher)] == ["ready", "observation.changed"]
+    assert [event for _, _, event, _ in queued_messages(watcher)] == ["ready", "observation.changed"]

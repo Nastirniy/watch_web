@@ -24,7 +24,7 @@ from app.backend.services.events import EVERY_STREAM, HELD_ANYWHERE, publish
 from app.backend.services.events.hub import EventHub
 from tests.helpers import (assign, builtin_role, give, issue, make_admin, make_certificate, make_group, make_post,
                            make_role, make_user)
-from tests.events.test_event_hub import TextRenderer, later, queued
+from tests.events.helpers import TextRenderer, an_hour_ahead, queued_messages
 
 ADMIN_TYPES = {EventType.USER_CHANGED, EventType.CERTIFICATE_CHANGED, EventType.SESSION_CHANGED,
                EventType.ROLE_CHANGED, EventType.DICTIONARY_CHANGED}
@@ -240,12 +240,12 @@ async def test_a_burst_of_logins_waits_in_a_queue_as_one_event(engine, db, event
     await give(db, user, [P.USER_VIEW])
     hub = EventHub(engine, TextRenderer(), EventsConfig(enabled=True), workers=1)
     await hub.start(run_tasks=False)
-    watcher = hub.attach(await load_auth_context(db, user, session_id="w"), later(), None)
+    watcher = hub.attach(await load_auth_context(db, user, session_id="w"), an_hour_ahead(), None)
     subject = await make_user(db)
     for _ in range(5):
         await AuthService.create_session(db, subject)
     assert await hub.tick() == 5
-    assert [event for _, _, event, _ in queued(watcher)] == ["ready", "session.changed"]
+    assert [event for _, _, event, _ in queued_messages(watcher)] == ["ready", "session.changed"]
 
 
 # ---------------------------------------------------------------- certificate.changed
@@ -369,11 +369,11 @@ async def _hub(engine) -> EventHub:
 
 
 def _received(connection) -> list:
-    return [(event, data) for _, _, event, data in queued(connection)[1:]]
+    return [(event, data) for _, _, event, data in queued_messages(connection)[1:]]
 
 
 async def _attach(hub, db, user):
-    return hub.attach(await load_auth_context(db, user, session_id=f"s{user.id}"), later(), None)
+    return hub.attach(await load_auth_context(db, user, session_id=f"s{user.id}"), an_hour_ahead(), None)
 
 
 async def test_user_and_certificate_events_reach_the_holders_over_the_user_and_the_user(client, db, engine, headers,
@@ -491,20 +491,20 @@ async def test_a_role_change_moves_the_rights_of_its_holders(client, db, engine,
                                           permission_id=role_view.id), headers=h)
     assert removed.status_code == 200, removed.text
     assert await hub.tick() == 1
-    assert [(event, data.get("role_id")) for _, _, event, data in queued(stream)] == [
+    assert [(event, data.get("role_id")) for _, _, event, data in queued_messages(stream)] == [
         ("role.changed", role.id), ("rights_changed", None)], "the removal reaches those who held role.view before it"
     stream.queue.clear()
     other = await client.post(V1.path(RoleRoutes.ROOT), headers=h,
                               json={"name": "unseen", "display_name": "Unseen", "kind": "tree"})
     assert other.status_code == 201, other.text
     assert await hub.tick() == 1
-    assert queued(stream) == [], "the next role.changed no longer does"
+    assert queued_messages(stream) == [], "the next role.changed no longer does"
 
 
 # ---------------------------------------------------------------- rights_changed: no event names the holder
 
 def _events(connection) -> list:
-    return [event for _, _, event, _ in queued(connection)[1:]]
+    return [event for _, _, event, _ in queued_messages(connection)[1:]]
 
 
 async def test_a_role_permission_change_tells_its_holders_without_role_view(client, db, engine, headers, events_on):
@@ -533,7 +533,7 @@ async def test_a_role_permission_change_tells_its_holders_without_role_view(clie
     assert await hub.tick() == 1
     assert {name: _events(stream) for name, stream in streams.items()} == {
         "holder": ["rights_changed"], "twice": [], "stranger": [], "watcher": ["role.changed"]}
-    refetch = queued(streams["holder"])[-1][3]["refetch_within_ms"]
+    refetch = queued_messages(streams["holder"])[-1][3]["refetch_within_ms"]
     assert refetch == hub._refetch_window(1), "spread over the streams told"
 
     for stream in streams.values():
@@ -541,7 +541,7 @@ async def test_a_role_permission_change_tells_its_holders_without_role_view(clie
     removed = await client.delete(url, headers=headers(admin))
     assert removed.status_code == 200, removed.text
     assert await hub.tick() == 1
-    assert {name: [event for _, _, event, _ in queued(stream)] for name, stream in streams.items()} == {
+    assert {name: [event for _, _, event, _ in queued_messages(stream)] for name, stream in streams.items()} == {
         "holder": ["rights_changed"], "twice": [], "stranger": [], "watcher": ["role.changed"]}
 
 
@@ -603,11 +603,11 @@ async def test_an_older_load_never_replaces_a_newer_one(engine, events_on):
     """The rights refresh and the pump load in two tasks: a refresh that began before a reload of the pump and ends
     after it leaves the newer grants and tree in place"""
     from app.backend.auth.scope import ScopeTree
-    from tests.events.test_event_hub import auth_of, grant
+    from tests.events.helpers import make_auth_context, make_grant
     hub = await _hub(engine)
-    hub.attach(auth_of(1), later(), None)
+    hub.attach(make_auth_context(1), an_hour_ahead(), None)
     older, newer = hub._next_load(), hub._next_load()
-    hub._set_grants([1], {1: (grant(ROOT, P.ROLE_VIEW),)}, newer)
+    hub._set_grants([1], {1: (make_grant(ROOT, P.ROLE_VIEW),)}, newer)
     hub._set_grants([1], {1: ()}, older)
     assert list(hub.rights.holders("*", P.ROLE_VIEW.value)) == [1]
     fresh = ScopeTree(group_parent={}, archived_groups=frozenset(), post_group={7: None}, archived_posts=frozenset())

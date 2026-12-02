@@ -6,55 +6,16 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from loguru import logger
 
-from app.backend.auth.context import AuthContext, load_auth_context
-from app.backend.auth.scope import Grant, Node, ROOT
+from app.backend.auth.context import load_auth_context
+from app.backend.auth.scope import Node, ROOT
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType, StreamCloseReason
 from app.backend.enums.general import Permissions as P, UserType
-from app.backend.models.user import User, UserSession
+from app.backend.models.user import UserSession
 from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
 from tests.helpers import give, make_group, make_post, make_user
-
-
-class TextRenderer:
-    """event: <type>\\ndata: <json>\\n\\n with the fields the tests look at"""
-
-    def _block(self, kind: str, data: dict) -> bytes:
-        return b"event: %s\ndata: %s\n\n" % (kind.encode(), json.dumps(data).encode())
-
-    def event(self, row, refetch_within_ms):
-        return self._block(row.type, {"id": row.id, "refetch_within_ms": refetch_within_ms, **json.loads(row.payload)})
-
-    def ready(self):
-        return self._block("ready", {})
-
-    def heartbeat(self):
-        return self._block("heartbeat", {})
-
-    def reload(self, refetch_within_ms):
-        return self._block("reload", {"refetch_within_ms": refetch_within_ms})
-
-    def rights_changed(self, refetch_within_ms):
-        return self._block("rights_changed", {"refetch_within_ms": refetch_within_ms})
-
-    def close(self, reason):
-        return self._block("close", {"reason": reason.value})
-
-
-def messages(chunk: bytes) -> list:
-    """(id, retry, event, data) of every block of a chunk"""
-    result = []
-    for text in chunk.decode().split("\n\n"):
-        if not text:
-            continue
-        fields = dict(line.split(": ", 1) for line in text.split("\n"))
-        result.append((int(fields["id"]), fields.get("retry"), fields["event"], json.loads(fields["data"])))
-    return result
-
-
-def queued(connection) -> list:
-    return messages(b"".join(block for block, _ in connection.queue))
+from tests.events.helpers import TextRenderer, an_hour_ahead, make_auth_context, make_grant, queued_messages
 
 
 @pytest.fixture
@@ -72,19 +33,6 @@ async def hub_of(engine, **overrides) -> EventHub:
     return hub
 
 
-def auth_of(user_id: int, *grants: Grant, session_id: str = "s") -> AuthContext:
-    return AuthContext(user=User(id=user_id, username=f"u{user_id}", username_alias="U"), grants=grants,
-                       session_id=session_id)
-
-
-def grant(node: Node, *permissions: P) -> Grant:
-    return Grant(1, "role", "Role", False, node, frozenset(p.value for p in permissions), assignment_id=1)
-
-
-def later() -> float:
-    return (datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()
-
-
 async def _publish(db, event, **kwargs):
     publish(db, event, **kwargs)
     await db.commit()
@@ -92,22 +40,22 @@ async def _publish(db, event, **kwargs):
 
 async def test_a_row_for_a_post_reaches_its_holder_not_a_stranger(engine, db, events_on):
     hub = await hub_of(engine)
-    holder = hub.attach(auth_of(1, grant(ROOT, P.POST_UPDATE)), later(), None)
-    stranger = hub.attach(auth_of(2, grant(Node.post(99), P.POST_UPDATE)), later(), None)
+    holder = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_UPDATE)), an_hour_ahead(), None)
+    stranger = hub.attach(make_auth_context(2, make_grant(Node.post(99), P.POST_UPDATE)), an_hour_ahead(), None)
     await _publish(db, EventType.MOVE_CHANGED, scope=Node.post(7), permission=P.POST_UPDATE, move_id=1,
                    move_status="done")
     assert await hub.tick() == 1
-    assert [event for _, _, event, _ in queued(holder)] == ["ready", "move.changed"]
-    assert [event for _, _, event, _ in queued(stranger)] == ["ready"]
+    assert [event for _, _, event, _ in queued_messages(holder)] == ["ready", "move.changed"]
+    assert [event for _, _, event, _ in queued_messages(stranger)] == ["ready"]
 
 
 async def test_user_id_reaches_that_user_with_no_rights_at_all(engine, db, events_on):
     hub = await hub_of(engine)
-    requester = hub.attach(auth_of(3), later(), None)
+    requester = hub.attach(make_auth_context(3), an_hour_ahead(), None)
     await _publish(db, EventType.MOVE_CHANGED, scope=Node.post(7), permission=P.POST_UPDATE, user_id=3, move_id=1,
                    move_status="failed")
     await hub.tick()
-    assert queued(requester)[-1][2:] == ("move.changed", {"id": 1, "refetch_within_ms": 133, "move_id": 1,
+    assert queued_messages(requester)[-1][2:] == ("move.changed", {"id": 1, "refetch_within_ms": 133, "move_id": 1,
                                                           "move_status": "failed"})
 
 
@@ -122,7 +70,7 @@ async def test_a_scope_change_in_a_tick_changes_who_gets_the_rows_of_that_tick(e
     group, other = await make_group(db), await make_group(db)
     post = await make_post(db, group_id=group.id)
     hub = await hub_of(engine)
-    watcher = hub.attach(auth_of(1, grant(Node.group(other.id), P.POST_VIEW, P.POST_UPDATE)), later(), None)
+    watcher = hub.attach(make_auth_context(1, make_grant(Node.group(other.id), P.POST_VIEW, P.POST_UPDATE)), an_hour_ahead(), None)
     # the post moves into the watcher's group, and a move event of the post comes in the same tick
     post.group_id = other.id
     db.add(post)
@@ -131,14 +79,14 @@ async def test_a_scope_change_in_a_tick_changes_who_gets_the_rows_of_that_tick(e
             move_status="done")
     await db.commit()
     await hub.tick()
-    assert [event for _, _, event, _ in queued(watcher)] == ["ready", "scope.changed", "move.changed",
+    assert [event for _, _, event, _ in queued_messages(watcher)] == ["ready", "scope.changed", "move.changed",
                                                              "rights_changed"], \
         "the post now in the watcher's group is in its post_permissions (GET /auth/me)"
 
 
 async def test_a_slow_connection_never_holds_more_than_queue_max_and_ends(engine, db, events_on):
     hub = await hub_of(engine, queue_max=5, replay_max=4)
-    slow = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
+    slow = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
     for _ in range(10):
         publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.POST_VIEW)
     await db.commit()
@@ -150,7 +98,7 @@ async def test_a_slow_connection_never_holds_more_than_queue_max_and_ends(engine
 
 async def test_conflation_keeps_the_last_of_a_key(engine, events_on):
     hub = await hub_of(engine)
-    connection = hub.attach(auth_of(1), later(), None)
+    connection = hub.attach(make_auth_context(1), an_hour_ahead(), None)
     connection.offer(b"a", "k")
     connection.offer(b"b", "other")
     connection.offer(b"c", "k")
@@ -159,10 +107,10 @@ async def test_conflation_keeps_the_last_of_a_key(engine, events_on):
 
 async def test_a_token_past_its_exp_gets_close_token_expired(engine, events_on):
     hub = await hub_of(engine)
-    expired = hub.attach(auth_of(1), datetime.now(timezone.utc).timestamp() - 1, None)
-    live = hub.attach(auth_of(2), later(), None)
+    expired = hub.attach(make_auth_context(1), datetime.now(timezone.utc).timestamp() - 1, None)
+    live = hub.attach(make_auth_context(2), an_hour_ahead(), None)
     await hub.beat()
-    assert queued(expired)[-1][2:] == ("close", {"reason": "token_expired"})
+    assert queued_messages(expired)[-1][2:] == ("close", {"reason": "token_expired"})
     assert expired.closing is StreamCloseReason.TOKEN_EXPIRED and live.open
     chunks = [chunk async for chunk in expired.frames()]
     assert len(chunks) == 1 and expired not in hub.connections
@@ -170,12 +118,12 @@ async def test_a_token_past_its_exp_gets_close_token_expired(engine, events_on):
 
 async def test_heartbeats_carry_the_position_and_are_spread(engine, db, events_on):
     hub = await hub_of(engine, heartbeat_seconds=20)
-    connection = hub.attach(auth_of(1), later(), None)
+    connection = hub.attach(make_auth_context(1), an_hour_ahead(), None)
     await _publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.AUDIT_VIEW)   # nobody here holds it
     await hub.tick()
     connection.next_beat = 0
     await hub.beat()
-    last_id, _, event, _ = queued(connection)[-1]
+    last_id, _, event, _ = queued_messages(connection)[-1]
     assert event == "heartbeat" and last_id == hub.position == hub.gaps.head
     assert connection.next_beat > hub.clock() + 19
     before = len(connection.queue)
@@ -185,23 +133,23 @@ async def test_heartbeats_carry_the_position_and_are_spread(engine, db, events_o
 
 async def test_drain_closes_everything_with_a_retry_in_range(engine, events_on):
     hub = await hub_of(engine, drain_retry_max_ms=5000)
-    connections = [hub.attach(auth_of(user_id), later(), None) for user_id in (1, 2, 3)]
+    connections = [hub.attach(make_auth_context(user_id), an_hour_ahead(), None) for user_id in (1, 2, 3)]
     hub.drain()
     for connection in connections:
-        _, retry, event, data = queued(connection)[-1]
+        _, retry, event, data = queued_messages(connection)[-1]
         assert (event, data) == ("close", {"reason": "restart"}) and 1000 <= int(retry) <= 5000
-    assert hub.attach(auth_of(4), later(), None) is None
+    assert hub.attach(make_auth_context(4), an_hour_ahead(), None) is None
 
 
 async def test_full_answers_no_connection(engine, events_on):
     hub = await hub_of(engine, max_streams_per_worker=2)
-    assert hub.attach(auth_of(1), later(), None) and hub.attach(auth_of(2), later(), None)
-    assert hub.is_full() and hub.attach(auth_of(3), later(), None) is None
+    assert hub.attach(make_auth_context(1), an_hour_ahead(), None) and hub.attach(make_auth_context(2), an_hour_ahead(), None)
+    assert hub.is_full() and hub.attach(make_auth_context(3), an_hour_ahead(), None) is None
 
 
 async def test_the_prelude(engine, events_on):
     hub = await hub_of(engine, retry_min_ms=3000, retry_max_ms=3000)
-    (ready,) = queued(hub.attach(auth_of(1), later(), None))
+    (ready,) = queued_messages(hub.attach(make_auth_context(1), an_hour_ahead(), None))
     assert ready[1:] == ("3000", "ready", {})
 
 
@@ -215,7 +163,7 @@ async def test_the_replay_goes_through_attach(engine, db, events_on):
     await hub.tick()
     head = hub.gaps.head
     first = head - 3
-    replayed = queued(hub.attach(auth_of(1, grant(Node.post(7), P.POST_UPDATE)), later(), str(first)))
+    replayed = queued_messages(hub.attach(make_auth_context(1, make_grant(Node.post(7), P.POST_UPDATE)), an_hour_ahead(), str(first)))
     assert [(event, data.get("move_id")) for _, _, event, data in replayed] == [
         ("ready", None), ("move.changed", 2), ("move.changed", 3)], "only what this user may receive"
     assert {message_id for message_id, *_ in replayed} == {hub.position}, "every block carries the current position"
@@ -224,7 +172,7 @@ async def test_the_replay_goes_through_attach(engine, db, events_on):
 @pytest.mark.parametrize("sent", ["abc", "999999999999", "-1"])
 async def test_a_position_we_cannot_answer_for_is_reload(engine, db, events_on, sent):
     hub = await hub_of(engine)
-    messages_ = queued(hub.attach(auth_of(1), later(), sent))
+    messages_ = queued_messages(hub.attach(make_auth_context(1), an_hour_ahead(), sent))
     assert [event for _, _, event, _ in messages_] == ["ready", "reload"] and hub.reloads == 1
 
 
@@ -234,8 +182,8 @@ async def test_a_replay_above_replay_max_is_reload(engine, db, events_on):
         publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.POST_VIEW)
     await db.commit()
     await hub.tick()
-    connection = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), str(hub.gaps.head - 3))
-    assert [event for _, _, event, _ in queued(connection)] == ["ready", "reload"] and connection.open
+    connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), str(hub.gaps.head - 3))
+    assert [event for _, _, event, _ in queued_messages(connection)] == ["ready", "reload"] and connection.open
 
 
 async def test_a_position_older_than_the_ring_is_reload(engine, db, events_on):
@@ -244,8 +192,8 @@ async def test_a_position_older_than_the_ring_is_reload(engine, db, events_on):
         publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.POST_VIEW)
     await db.commit()
     await hub.tick()
-    connection = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), "1")
-    assert [event for _, _, event, _ in queued(connection)] == ["ready", "reload"]
+    connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), "1")
+    assert [event for _, _, event, _ in queued_messages(connection)] == ["ready", "reload"]
 
 
 async def test_a_reconnect_after_a_late_commit_gets_the_row(engine, db, events_on):
@@ -256,7 +204,7 @@ async def test_a_reconnect_after_a_late_commit_gets_the_row(engine, db, events_o
     now = [1000.0]
     hub = EventHub(engine, TextRenderer(), config(position_hold_seconds=8), workers=4, clock=lambda: now[0])
     await hub.start(run_tasks=False)
-    holder = auth_of(1, grant(ROOT, P.POST_VIEW))
+    holder = make_auth_context(1, make_grant(ROOT, P.POST_VIEW))
     publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.POST_VIEW)
     await db.commit()
     await hub.tick()
@@ -267,7 +215,7 @@ async def test_a_reconnect_after_a_late_commit_gets_the_row(engine, db, events_o
     await hub.tick()
     now[0] += 9                                                         # the hold is over, the gap still watched
     await hub.tick()
-    first = hub.attach(holder, later(), None)
+    first = hub.attach(holder, an_hour_ahead(), None)
     token = first.queue[0][0].split(b"\n", 1)[0].decode()[len("id: "):]
     assert token == f"{late_id + 1}.1", "the position passed the gap and names it"
     db.add(OutboxEvent(id=late_id, type=EventType.SCOPE_CHANGED.value, scope_key="root",
@@ -275,7 +223,7 @@ async def test_a_reconnect_after_a_late_commit_gets_the_row(engine, db, events_o
     await db.commit()
     await hub.tick()
     assert any(b"\"id\": %d" % late_id in block for block, _ in first.queue), "an open stream gets it live"
-    back = hub.attach(auth_of(2, grant(ROOT, P.POST_VIEW)), later(), token)
+    back = hub.attach(make_auth_context(2, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), token)
     replayed = [block for block, _ in back.queue]
     assert any(b"\"id\": %d" % late_id in block for block in replayed), "a reconnect with the old cursor gets it"
 
@@ -283,29 +231,29 @@ async def test_a_reconnect_after_a_late_commit_gets_the_row(engine, db, events_o
 async def test_a_position_a_little_ahead_is_no_reload(engine, events_on):
     """A client that read the last second on another worker: nothing to replay, the rest comes live"""
     hub = await hub_of(engine)
-    connection = hub.attach(auth_of(1), later(), str(hub.gaps.head + 3))
-    assert [event for _, _, event, _ in queued(connection)] == ["ready"]
+    connection = hub.attach(make_auth_context(1), an_hour_ahead(), str(hub.gaps.head + 3))
+    assert [event for _, _, event, _ in queued_messages(connection)] == ["ready"]
 
 
 async def test_the_position_stays_below_a_late_commit(engine, db, events_on):
     from sqlalchemy import insert
     from app.backend.models.outbox_event import OutboxEvent
     hub = await hub_of(engine)
-    connection = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
+    connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
     row = {"type": "scope.changed", "v": 1, "scope_key": "root", "permission": "post.view", "payload": "{}"}
     async with engine.begin() as raw:
         await raw.execute(insert(OutboxEvent.__table__), [{**row, "id": 1}, {**row, "id": 3}])
     await hub.tick()
-    assert hub.position == 1 and [message_id for message_id, *_ in queued(connection)][-1] == 1
+    assert hub.position == 1 and [message_id for message_id, *_ in queued_messages(connection)][-1] == 1
     async with engine.begin() as raw:
         await raw.execute(insert(OutboxEvent.__table__), [{**row, "id": 2}])
     await hub.tick()
-    assert hub.position == 3 and queued(connection)[-1][3]["id"] == 2
+    assert hub.position == 3 and queued_messages(connection)[-1][3]["id"] == 2
 
 
 async def test_disconnect_detaches_and_drops_the_users_grants(engine, events_on):
     hub = await hub_of(engine)
-    connection = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
+    connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
     frames = connection.frames()
     assert (await frames.__anext__()).startswith(b"id: ")
     await frames.aclose()                     # the client went away: Starlette cancels the body
@@ -314,10 +262,10 @@ async def test_disconnect_detaches_and_drops_the_users_grants(engine, events_on)
 
 async def test_two_tabs_of_one_user_each_receive(engine, db, events_on):
     hub = await hub_of(engine)
-    tabs = [hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None) for _ in range(2)]
+    tabs = [hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None) for _ in range(2)]
     await _publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.POST_VIEW)
     await hub.tick()
-    assert all(queued(tab)[-1][2] == "scope.changed" for tab in tabs)
+    assert all(queued_messages(tab)[-1][2] == "scope.changed" for tab in tabs)
     tabs[0].ended = True
     hub.detach(tabs[0])
     assert 1 in hub.rights.grants, "the other tab keeps the user's grants"
@@ -331,10 +279,10 @@ async def test_the_session_check_closes_ended_sessions(engine, db, events_on):
                            expires_at=now + timedelta(minutes=30), ended_at=ended))
     await db.commit()
     hub = await hub_of(engine)
-    live = hub.attach(auth_of(user.id, session_id="live"), later(), None)
-    gone = hub.attach(auth_of(user.id, session_id="gone"), later(), None)
+    live = hub.attach(make_auth_context(user.id, session_id="live"), an_hour_ahead(), None)
+    gone = hub.attach(make_auth_context(user.id, session_id="gone"), an_hour_ahead(), None)
     await hub.check_sessions()
-    assert live.open and queued(gone)[-1][2:] == ("close", {"reason": "session_ended"})
+    assert live.open and queued_messages(gone)[-1][2:] == ("close", {"reason": "session_ended"})
 
 
 async def test_a_stream_that_attaches_during_the_session_check_is_not_closed(engine, db, events_on, monkeypatch):
@@ -348,14 +296,14 @@ async def test_a_stream_that_attaches_during_the_session_check_is_not_closed(eng
                            expires_at=now + timedelta(minutes=30)))
     await db.commit()
     hub = await hub_of(engine)
-    old = hub.attach(auth_of(user.id, session_id="old"), later(), None)
+    old = hub.attach(make_auth_context(user.id, session_id="old"), an_hour_ahead(), None)
     import app.backend.services.events.hub as hub_module
     real = hub_module.live_sessions
     late = []
 
     async def slow_query(session, session_ids, **kwargs):
         alive = await real(session, session_ids, **kwargs)
-        late.append(hub.attach(auth_of(user.id, session_id="new"), later(), None))   # a login in the meantime
+        late.append(hub.attach(make_auth_context(user.id, session_id="new"), an_hour_ahead(), None))   # a login in the meantime
         return alive
 
     monkeypatch.setattr(hub_module, "live_sessions", slow_query)
@@ -368,7 +316,7 @@ async def test_the_rights_refresh_follows_a_lost_grant(engine, db, events_on):
     roles = await give(db, user, [P.POST_VIEW])
     auth = await load_auth_context(db, user, session_id="s")
     hub = await hub_of(engine)
-    connection = hub.attach(auth, later(), None)
+    connection = hub.attach(auth, an_hour_ahead(), None)
     assert list(hub.rights.holders("p:7", P.POST_VIEW.value)) == [user.id]
     from sqlmodel import delete
     from app.backend.models.role_assignment import RoleAssignment
@@ -431,7 +379,7 @@ async def test_a_loop_survives_a_bug_and_logs_it_with_its_traceback(engine, even
 async def test_a_row_that_cannot_be_rendered_is_skipped_never_the_others(engine, db, events_on, monkeypatch,
                                                                          error_records):
     hub = await hub_of(engine)
-    holder = hub.attach(auth_of(1, grant(ROOT, P.POST_UPDATE)), later(), None)
+    holder = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_UPDATE)), an_hour_ahead(), None)
     render = hub.render.event
 
     def buggy_for_move_1(row, refetch_within_ms):
@@ -444,7 +392,7 @@ async def test_a_row_that_cannot_be_rendered_is_skipped_never_the_others(engine,
         await _publish(db, EventType.MOVE_CHANGED, scope=Node.post(7), permission=P.POST_UPDATE, move_id=move_id,
                        move_status="done")
     assert await hub.tick() == 2
-    assert [(event, data["move_id"]) for _, _, event, data in queued(holder)[1:]] == [("move.changed", 2)]
+    assert [(event, data["move_id"]) for _, _, event, data in queued_messages(holder)[1:]] == [("move.changed", 2)]
     assert [(r["message"].endswith("(move.changed) not delivered: TypeError: bug"), r["function"],
              r["exception"] is not None) for r in error_records] == [(True, "_deliver", True)]
 
@@ -465,7 +413,7 @@ async def test_the_rows_read_at_start_do_not_count_as_lag(engine, db, events_on)
 async def test_a_failed_tree_reload_loses_no_row_and_moves_no_position(engine, db, events_on, monkeypatch):
     """Review: the head and the position moved before the await of the tree; a failure there dropped the rows"""
     hub = await hub_of(engine)
-    connection = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
+    connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
     start = hub.position
     await _publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.POST_VIEW)
     original = hub.reload_tree
@@ -479,12 +427,12 @@ async def test_a_failed_tree_reload_loses_no_row_and_moves_no_position(engine, d
     assert hub.position == start and hub.gaps.head == start, "nothing counted as read"
     monkeypatch.setattr(hub, "reload_tree", original)
     await hub.tick()
-    assert queued(connection)[-1][2] == "scope.changed" and hub.position == start + 1
+    assert queued_messages(connection)[-1][2] == "scope.changed" and hub.position == start + 1
 
 
 async def test_one_row_that_fails_to_render_does_not_drop_the_others(engine, db, events_on):
     hub = await hub_of(engine)
-    connection = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW, P.POST_UPDATE)), later(), None)
+    connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW, P.POST_UPDATE)), an_hour_ahead(), None)
     publish(db, EventType.MOVE_CHANGED, scope=ROOT, permission=P.POST_UPDATE, move_id=1, move_status="done")
     publish(db, EventType.MOVE_CHANGED, scope=ROOT, permission=P.POST_UPDATE, move_id=2, move_status="done")
     await db.commit()
@@ -497,7 +445,7 @@ async def test_one_row_that_fails_to_render_does_not_drop_the_others(engine, db,
 
     hub.render.event = picky
     assert await hub.tick() == 2
-    assert [data.get("move_id") for _, _, event, data in queued(connection) if event == "move.changed"] == [2]
+    assert [data.get("move_id") for _, _, event, data in queued_messages(connection) if event == "move.changed"] == [2]
 
 
 async def test_an_archive_reaches_the_holders_who_lose_the_node(engine, db, events_on):
@@ -505,33 +453,33 @@ async def test_an_archive_reaches_the_holders_who_lose_the_node(engine, db, even
     group = await make_group(db)
     post = await make_post(db, group_id=group.id)
     hub = await hub_of(engine)
-    at_post = hub.attach(auth_of(1, grant(Node.post(post.id), P.POST_VIEW)), later(), None)
-    at_group = hub.attach(auth_of(2, grant(Node.group(group.id), P.POST_VIEW)), later(), None)
-    stranger = hub.attach(auth_of(3, grant(Node.post(post.id + 100), P.POST_VIEW)), later(), None)
+    at_post = hub.attach(make_auth_context(1, make_grant(Node.post(post.id), P.POST_VIEW)), an_hour_ahead(), None)
+    at_group = hub.attach(make_auth_context(2, make_grant(Node.group(group.id), P.POST_VIEW)), an_hour_ahead(), None)
+    stranger = hub.attach(make_auth_context(3, make_grant(Node.post(post.id + 100), P.POST_VIEW)), an_hour_ahead(), None)
     post.is_deleted = True
     db.add(post)
     publish(db, EventType.SCOPE_CHANGED, scope=Node.post(post.id), permission=P.POST_VIEW)
     await db.commit()
     await hub.tick()
-    assert [event for _, _, event, _ in queued(at_post)] == ["ready", "scope.changed", "rights_changed"], \
+    assert [event for _, _, event, _ in queued_messages(at_post)] == ["ready", "scope.changed", "rights_changed"], \
         "the holder at the archived post is told, and its grant there no longer applies"
-    assert [event for _, _, event, _ in queued(at_group)] == ["ready", "scope.changed"], \
+    assert [event for _, _, event, _ in queued_messages(at_group)] == ["ready", "scope.changed"], \
         "a group's grant keeps applying to its archived posts"
-    assert [event for _, _, event, _ in queued(stranger)] == ["ready"]
+    assert [event for _, _, event, _ in queued_messages(stranger)] == ["ready"]
 
 
 # ---------------------------------------------------------------- rights_changed
 
 def events_of(connection) -> list:
-    return [event for _, _, event, _ in queued(connection)]
+    return [event for _, _, event, _ in queued_messages(connection)]
 
 
 async def test_no_rights_changed_at_connect(engine, events_on):
     """The grants of a connect are the baseline; a second tab with the same rights tells the first nothing"""
     hub = await hub_of(engine)
-    first = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
-    second = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
-    other = hub.attach(auth_of(2), later(), None)
+    first = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
+    second = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
+    other = hub.attach(make_auth_context(2), an_hour_ahead(), None)
     assert [events_of(c) for c in (first, second, other)] == [["ready"]] * 3
 
 
@@ -539,8 +487,8 @@ async def test_a_new_tab_with_other_rights_tells_the_tabs_already_open(engine, e
     """The request of a new tab read the user's grants after the change: the open tabs refetch, the new one read
     GET /auth/me itself"""
     hub = await hub_of(engine)
-    first = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
-    second = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW, P.POST_UPDATE)), later(), None)
+    first = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
+    second = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW, P.POST_UPDATE)), an_hour_ahead(), None)
     assert events_of(first) == ["ready", "rights_changed"] and events_of(second) == ["ready"]
 
 
@@ -553,8 +501,8 @@ async def test_the_rights_refresh_finding_an_archived_node_tells_its_users(engin
     other = await make_user(db, user_type=UserType.VIEWER)
     await give(db, other, [P.POST_VIEW], Node.post(elsewhere.id))
     hub = await hub_of(engine)
-    tabs = [hub.attach(await load_auth_context(db, holder, session_id=f"s{n}"), later(), None) for n in range(2)]
-    stranger = hub.attach(await load_auth_context(db, other, session_id="o"), later(), None)
+    tabs = [hub.attach(await load_auth_context(db, holder, session_id=f"s{n}"), an_hour_ahead(), None) for n in range(2)]
+    stranger = hub.attach(await load_auth_context(db, other, session_id="o"), an_hour_ahead(), None)
     await hub.refresh_rights()
     assert [events_of(c) for c in (*tabs, stranger)] == [["ready"]] * 3, "nothing changed, nothing sent"
 
@@ -563,7 +511,7 @@ async def test_the_rights_refresh_finding_an_archived_node_tells_its_users(engin
     await db.commit()
     await hub.refresh_rights()
     for tab in tabs:
-        assert queued(tab)[-1][2:] == ("rights_changed", {"refetch_within_ms": hub._refetch_window(2)})
+        assert queued_messages(tab)[-1][2:] == ("rights_changed", {"refetch_within_ms": hub._refetch_window(2)})
     assert events_of(stranger) == ["ready"]
     for tab in tabs:
         tab.queue.clear()
@@ -577,7 +525,7 @@ async def test_rights_changed_waits_once_in_a_queue(engine, db, events_on):
     holder = await make_user(db, user_type=UserType.VIEWER)
     await give(db, holder, [P.POST_VIEW], Node.post(post.id))
     hub = await hub_of(engine)
-    tab = hub.attach(await load_auth_context(db, holder, session_id="s"), later(), None)
+    tab = hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), None)
     post.is_deleted = True
     db.add(post)
     await db.commit()
@@ -594,7 +542,7 @@ async def test_rights_changed_waits_once_in_a_queue(engine, db, events_on):
 
 async def test_a_user_who_left_has_no_fingerprint_left(engine, events_on):
     hub = await hub_of(engine)
-    connection = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
+    connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
     connection.ended = True
     hub.detach(connection)
     assert hub._fingerprints == {}
@@ -626,36 +574,36 @@ async def test_a_tab_that_reconnects_after_a_change_it_missed_is_told(engine, db
     position is told, the baseline of a first connect does not swallow it"""
     post, holder = await _holder_at_new_post(db)
     hub = await hub_of(engine)
-    position = _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), later(), None))
+    position = _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), None))
     await _archive(db, post)
     await hub.refresh_rights()
-    back = hub.attach(await load_auth_context(db, holder, session_id="s"), later(), position)
+    back = hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), position)
     assert events_of(back) == ["ready", "rights_changed"]
 
 
 async def test_a_reconnect_with_nothing_changed_and_a_fresh_connect_are_not_told(engine, db, events_on):
     post, holder = await _holder_at_new_post(db)
     hub = await hub_of(engine)
-    position = _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), later(), None))
+    position = _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), None))
     await hub.refresh_rights()
-    back = hub.attach(await load_auth_context(db, holder, session_id="s"), later(), position)
+    back = hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), position)
     assert events_of(back) == ["ready"]
     _leave(hub, back)
     await _archive(db, post)
     await hub.refresh_rights()
-    fresh = hub.attach(await load_auth_context(db, holder, session_id="s"), later(), None)
+    fresh = hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), None)
     assert events_of(fresh) == ["ready"], "a page load reads GET /auth/me itself"
 
 
 async def test_a_tab_that_missed_the_tell_to_its_other_tabs_is_told_on_reconnect(engine, db, events_on):
     post, holder = await _holder_at_new_post(db)
     hub = await hub_of(engine)
-    staying = hub.attach(await load_auth_context(db, holder, session_id="s"), later(), None)
-    position = _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), later(), None))
+    staying = hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), None)
+    position = _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), None))
     await _archive(db, post)
     await hub.refresh_rights()
     assert events_of(staying) == ["ready", "rights_changed"]
-    back = hub.attach(await load_auth_context(db, holder, session_id="s"), later(), position)
+    back = hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), position)
     assert events_of(back) == ["ready", "rights_changed"]
     assert events_of(staying) == ["ready", "rights_changed"], "the tab already told is not told again"
 
@@ -665,7 +613,7 @@ async def test_what_a_departed_user_leaves_is_dropped_once_the_ring_moved_past_i
     moment they left"""
     post, holder = await _holder_at_new_post(db)
     hub = await hub_of(engine, ring_rows=1)
-    _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), later(), None))
+    _leave(hub, hub.attach(await load_auth_context(db, holder, session_id="s"), an_hour_ahead(), None))
     assert holder.id in hub._departed
     for _ in range(3):
         await _publish(db, EventType.SCOPE_CHANGED, scope=ROOT, permission=P.POST_VIEW)
@@ -682,17 +630,17 @@ async def test_old_hub_forwards_a_row_of_an_unknown_type(engine, db, events_on):
     from app.backend.api.v1.models.response.events import render_v1
     from app.backend.models.outbox_event import OutboxEvent
     hub = await hub_of(engine)
-    holder = hub.attach(auth_of(1, grant(ROOT, P.POST_VIEW)), later(), None)
-    other = hub.attach(auth_of(2, grant(ROOT, P.POST_VIEW)), later(), None)
+    holder = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
+    other = hub.attach(make_auth_context(2, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
     db.add(OutboxEvent(type="future.changed", v=1, scope_key="root", permission=P.POST_VIEW.value,
                        payload=json.dumps({"future_id": 5})))
     db.add(OutboxEvent(type="future.personal", v=1, scope_key="root", permission="future.view", user_id=2,
                        payload=json.dumps({"future_id": 6})))
     await db.commit()
     assert await hub.tick() == 2
-    assert [(event, data.get("future_id")) for _, _, event, data in queued(holder)] == [
+    assert [(event, data.get("future_id")) for _, _, event, data in queued_messages(holder)] == [
         ("ready", None), ("future.changed", 5)]
-    assert [(event, data.get("future_id")) for _, _, event, data in queued(other)] == [
+    assert [(event, data.get("future_id")) for _, _, event, data in queued_messages(other)] == [
         ("ready", None), ("future.changed", 5), ("future.personal", 6)]
     row = OutboxEvent(id=1, type="future.changed", v=1, scope_key="root", permission=P.POST_VIEW.value,
                       occurred_at=datetime(2026, 11, 26, 12, 0, 0),

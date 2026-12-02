@@ -25,19 +25,21 @@ from app.backend.models.role_assignment import RoleAssignment, scope_columns
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
 from app.backend.services import moves as moves_service
-from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import builtin_role, give, make_admin, make_group, make_post, make_user
-from tests.media_helpers import CHUNK, make_create_body, make_png
+from tests.media_helpers import CHUNK, make_create_body
 from tests.media_helpers import CREATE, make_upload_observation, open_upload_session, upload_part_path, stored_upload
+from tests.media_helpers import (
+    DATA,
+    make_media_worker,
+    make_move_body,
+    make_move_scene,
+    make_waiting_move,
+    move_post_url,
+)
 
 pytestmark = pytest.mark.raw_moves      # every request here is sent as written (tests/conftest.py _FormClient)
 
 MOVER = [P.POST_VIEW, P.POST_UPDATE, P.SCOPE_GROUP_VIEW, P.SCOPE_GROUP_UPDATE]
-DATA = make_png(200, 150)
-
-
-def _post_url(post) -> str:
-    return V1.path(PostRoutes.POST_BY_ID, post_id=post.id)
 
 
 def _session_url(upload_id: str) -> str:
@@ -92,43 +94,10 @@ async def _age(db, upload_id: str, seconds: int = 3600) -> None:
     await db.commit()
 
 
-def _move_body(scene, **extra) -> dict:
-    """A post move as a form sends it: the target and the place it saw"""
-    return {"group_id": scene.there.id, "expected_group_id": scene.home.id, **extra}
-
-
-def _worker(session_maker, storage) -> MediaWorker:
-    return MediaWorker(session_maker, storage, name="media@test:1", extractor=lambda source, target: None,
-                       storyboard_extractor=lambda *args: None)
-
-
 async def _mover_at_root(db):
     user = await make_user(db, user_type=UserType.ADMINISTRATOR)
     await give(db, user, MOVER)
     return user
-
-
-class _Scene:
-    """An administrator, two groups, a post in the first with an observation and an upload of 10 bytes running"""
-
-    def __init__(self, admin, home, there, post, observation, upload_id):
-        self.admin, self.home, self.there, self.post = admin, home, there, post
-        self.observation, self.upload_id = observation, upload_id
-
-
-async def _scene(client, db, headers, sent: int = 10) -> _Scene:
-    admin = await make_admin(db)
-    home, there = await make_group(db), await make_group(db)
-    post = await make_post(db, group_id=home.id)
-    observation = await make_upload_observation(db, admin, post)
-    upload_id = await open_upload_session(client, headers, admin, observation, DATA, sent)
-    return _Scene(admin, home, there, post, observation, upload_id)
-
-
-async def _waiting_move(client, headers, scene) -> int:
-    answer = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(scene.admin))
-    assert answer.status_code == 202, answer.text
-    return answer.json()["id"]
 
 
 # ---------------------------------------------------------------- no upload below the node: as before
@@ -137,26 +106,26 @@ async def test_a_move_without_uploads_runs_at_once_and_leaves_no_row(client, db,
     admin = await make_admin(db)
     home, there = await make_group(db), await make_group(db)
     post = await make_post(db, group_id=home.id)
-    moved = await client.put(_post_url(post), json={"group_id": there.id, "expected_group_id": home.id}, headers=headers(admin))
+    moved = await client.put(move_post_url(post), json={"group_id": there.id, "expected_group_id": home.id}, headers=headers(admin))
     assert moved.status_code == 200 and moved.json()["id"] == post.id, moved.text
     assert await _group_of(db, post) == there.id
     assert (await db.exec(select(PendingMove))).all() == []
 
 
 async def test_a_finished_or_aborted_upload_holds_nothing(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     aborted = await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_ABORT, upload_id=scene.upload_id),
                                 headers=headers(scene.admin))
     assert aborted.status_code == 200, aborted.text
-    moved = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(scene.admin))
+    moved = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(scene.admin))
     assert moved.status_code == 200, moved.text
 
 
 # ---------------------------------------------------------------- 202 and the operation
 
 async def test_a_post_move_with_an_upload_waits(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    answer = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(scene.admin))
+    scene = await make_move_scene(client, db, headers)
+    answer = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(scene.admin))
     assert answer.status_code == 202, answer.text
     body = answer.json()
     assert answer.headers["Location"] == _move_url(body["id"])
@@ -216,8 +185,8 @@ async def test_a_brigade_move_waits_and_runs_when_the_upload_ends(client, db, he
 
 @pytest.mark.parametrize("route", ["resumable", "multipart", "nginx"])
 async def test_new_uploads_answer_move_pending(client, db, headers, storage, route, monkeypatch, tmp_path):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     if route == "resumable":
         refused = await client.post(CREATE, json=make_create_body(scene.observation.id, DATA), headers=headers(scene.admin))
     elif route == "multipart":
@@ -244,8 +213,8 @@ async def test_an_upload_that_passed_the_first_check_is_refused_when_it_stores(c
     from app.backend.errors.coded import CodedError
     from app.backend.services.media.manager import get_media_manager
 
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     source = storage / "spooled.png"
     source.write_bytes(DATA)
     async with session_maker() as session:
@@ -257,18 +226,18 @@ async def test_an_upload_that_passed_the_first_check_is_refused_when_it_stores(c
 
 
 async def test_uploads_elsewhere_and_other_writes_go_on(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    await make_waiting_move(client, headers, scene)
     elsewhere = await make_upload_observation(db, scene.admin, await make_post(db))
     created = await client.post(CREATE, json=make_create_body(elsewhere.id, DATA), headers=headers(scene.admin))
     assert created.status_code == 201, created.text
-    renamed = await client.put(_post_url(scene.post), json={"name": "Still here"}, headers=headers(scene.admin))
+    renamed = await client.put(move_post_url(scene.post), json={"name": "Still here"}, headers=headers(scene.admin))
     assert renamed.status_code == 200 and renamed.json()["name"] == "Still here", renamed.text
 
 
 async def test_chunks_and_complete_continue_and_the_last_end_runs_the_move(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _send_rest(client, headers, scene.admin, scene.upload_id, 10)
     assert await _group_of(db, scene.post) == scene.home.id, "complete has not ended the upload yet"
 
@@ -286,9 +255,9 @@ async def test_chunks_and_complete_continue_and_the_last_end_runs_the_move(clien
 
 
 async def test_the_move_runs_when_the_last_of_two_uploads_ends(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     second = await open_upload_session(client, headers, scene.admin, scene.observation, DATA, 10)
-    move_id = await _waiting_move(client, headers, scene)
+    move_id = await make_waiting_move(client, headers, scene)
     await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_ABORT, upload_id=scene.upload_id), headers=headers(scene.admin))
     assert (await _move(db, move_id)).status == "waiting"
     await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_ABORT, upload_id=second), headers=headers(scene.admin))
@@ -296,8 +265,8 @@ async def test_the_move_runs_when_the_last_of_two_uploads_ends(client, db, heade
 
 
 async def test_an_archive_of_the_observation_ends_the_upload_and_runs_the_move(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     archived = await client.post(V1.path(ObservationRoutes.OBSERVATION_ARCHIVE, observation_id=scene.observation.id),
                                  headers=headers(scene.admin))
     assert archived.status_code == 200, archived.text
@@ -310,10 +279,10 @@ async def test_an_archive_of_the_observation_ends_the_upload_and_runs_the_move(c
 async def test_a_quiet_upload_stops_holding_the_move_and_goes_on_after_it(client, db, headers, storage, session_maker):
     """Owner, fix round: a quiet upload is left alone. The move runs, the session stays open at the post's new place,
     its client continues and completes"""
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "done"
 
     row = await stored_upload(db, scene.upload_id)
@@ -328,9 +297,9 @@ async def test_a_quiet_upload_stops_holding_the_move_and_goes_on_after_it(client
 
 
 async def test_a_move_with_only_quiet_uploads_below_it_runs_at_once(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     await _age(db, scene.upload_id)
-    moved = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(scene.admin))
+    moved = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(scene.admin))
     assert moved.status_code == 200, moved.text
     assert await _group_of(db, scene.post) == scene.there.id
     assert (await stored_upload(db, scene.upload_id)).status == "open"
@@ -338,51 +307,51 @@ async def test_a_move_with_only_quiet_uploads_below_it_runs_at_once(client, db, 
 
 
 async def test_a_quiet_upload_that_wakes_up_holds_the_move_again(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
     assert (await _chunk(client, headers, scene.admin, scene.upload_id, 10, 10)).status_code == 204
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "waiting"
 
 
 async def test_an_upload_that_receives_bytes_holds_the_move(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
-    await _worker(session_maker, storage).check_moves()
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await stored_upload(db, scene.upload_id)).status == "open"
     assert (await _move(db, move_id)).status == "waiting"
 
 
 async def test_a_session_that_never_received_a_chunk_counts_from_its_creation(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers, sent=0)
+    scene = await make_move_scene(client, db, headers, sent=0)
     assert (await stored_upload(db, scene.upload_id)).last_chunk_at is None
-    move_id = await _waiting_move(client, headers, scene)
-    await _worker(session_maker, storage).check_moves()
+    move_id = await make_waiting_move(client, headers, scene)
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "waiting"
     moment = datetime.now(timezone.utc) - timedelta(hours=1)
     await db.execute(update(UploadSession).where(UploadSession.id == scene.upload_id).values(created_at=moment))
     await db.commit()
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "done"
     assert (await stored_upload(db, scene.upload_id)).status == "open"
 
 
 async def test_the_stale_rule_acts_only_while_a_move_waits(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     await _age(db, scene.upload_id)
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await stored_upload(db, scene.upload_id)).status == "open"
 
 
 async def test_a_completion_that_runs_holds_the_move(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     now = datetime.now(timezone.utc)
     await db.execute(update(UploadSession).where(UploadSession.id == scene.upload_id).values(
         status="completing", writer_token="t" * 32, writer_since=now, last_chunk_at=now - timedelta(hours=1)))
     await db.commit()
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await stored_upload(db, scene.upload_id)).status == "completing"
     assert (await _move(db, move_id)).status == "waiting"
 
@@ -390,25 +359,25 @@ async def test_a_completion_that_runs_holds_the_move(client, db, headers, storag
 async def test_a_completion_gone_silent_stops_holding_the_move(client, db, headers, storage, session_maker):
     """An API restart during a complete must not hold a move for COMPLETION_STALE_SECONDS: past
     moves.upload_stale_seconds the claim holds nothing; the session itself is left as it is"""
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     moment = datetime.now(timezone.utc) - timedelta(seconds=settings.moves.upload_stale_seconds + 60)
     await db.execute(update(UploadSession).where(UploadSession.id == scene.upload_id).values(
         status="completing", writer_token="t" * 32, writer_since=moment, last_chunk_at=moment))
     await db.commit()
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "done"
     assert (await stored_upload(db, scene.upload_id)).status == "completing"
 
 
 async def test_an_expired_session_no_longer_holds_the_move(client, db, headers, storage, session_maker):
     """Its end is the sweep's (uploads.expire_sessions): a look at a move touches no upload"""
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     moment = datetime.now(timezone.utc) - timedelta(minutes=1)
     await db.execute(update(UploadSession).where(UploadSession.id == scene.upload_id).values(expires_at=moment))
     await db.commit()
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await stored_upload(db, scene.upload_id)).status == "open"
     assert (await _move(db, move_id)).status == "done"
 
@@ -420,7 +389,7 @@ async def test_a_refused_move_touches_no_upload(client, db, headers, storage, se
         await db.delete(grant)
     await db.commit()
     await _age(db, scene.upload_id)
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     row = await _move(db, move_id)
     assert (row.status, row.error) == ("failed", "permission_required_for_action")
     assert (await stored_upload(db, scene.upload_id)).status == "open"
@@ -428,7 +397,7 @@ async def test_a_refused_move_touches_no_upload(client, db, headers, storage, se
 
 
 async def test_last_chunk_at_moves_with_bytes_only(client, db, headers, storage):
-    scene = await _scene(client, db, headers, sent=0)
+    scene = await make_move_scene(client, db, headers, sent=0)
     row = await stored_upload(db, scene.upload_id)
     assert row.last_chunk_at is None
     empty_claim = await client.patch(_session_url(scene.upload_id), content=b"",
@@ -444,20 +413,20 @@ async def test_last_chunk_at_moves_with_bytes_only(client, db, headers, storage)
 
 async def test_a_worker_tick_recovers_a_move_nothing_holds(client, db, headers, storage, session_maker):
     """The crash between the end of the last upload and the run: the worker finishes it"""
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await db.execute(update(UploadSession).where(UploadSession.id == scene.upload_id).values(status="completed"))
     await db.commit()
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "done"
     assert await _group_of(db, scene.post) == scene.there.id
 
 
 async def test_the_worker_loop_keeps_going_and_runs_the_check(client, db, headers, storage, session_maker, monkeypatch):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
-    worker = _worker(session_maker, storage)
+    worker = make_media_worker(session_maker, storage)
     original = worker.check_moves
 
     async def once():
@@ -473,8 +442,8 @@ async def test_the_worker_loop_keeps_going_and_runs_the_check(client, db, header
 
 async def test_a_new_upload_that_meets_a_due_move_runs_it_and_goes_on(client, db, headers, storage):
     """Nothing holds the move any more and no worker runs: the refused upload does the work of the worker"""
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
     created = await client.post(CREATE, json=make_create_body(scene.observation.id, DATA), headers=headers(scene.admin))
     assert created.status_code == 201, created.text
@@ -484,8 +453,8 @@ async def test_a_new_upload_that_meets_a_due_move_runs_it_and_goes_on(client, db
 
 @pytest.mark.parametrize("route", ["multipart", "nginx"])
 async def test_a_one_shot_upload_that_meets_a_due_move_runs_it(client, db, headers, storage, route, monkeypatch, tmp_path):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
     if route == "multipart":
         stored = await client.post(V1.path(MediaRoutes.UPLOAD), headers=headers(scene.admin),
@@ -506,10 +475,10 @@ async def test_a_one_shot_upload_that_meets_a_due_move_runs_it(client, db, heade
 
 async def test_an_upload_that_ran_a_due_move_answers_for_the_post_s_new_place(client, db, headers, storage):
     """The rights of the request were read before the move: they are asked again at the new place"""
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     uploader = await make_user(db, perms=[], user_type=UserType.OPERATOR)
     await give(db, uploader, [P.MEDIA_VIEW, P.MEDIA_CREATE], Node.group(scene.home.id))
-    move_id = await _waiting_move(client, headers, scene)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
     refused = await client.post(CREATE, json=make_create_body(scene.observation.id, DATA), headers=headers(uploader))
     assert refused.status_code == 403, refused.text
@@ -517,8 +486,8 @@ async def test_an_upload_that_ran_a_due_move_answers_for_the_post_s_new_place(cl
 
 
 async def test_an_upload_refused_by_a_move_that_is_held_runs_nothing(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     refused = await client.post(CREATE, json=make_create_body(scene.observation.id, DATA), headers=headers(scene.admin))
     assert refused.status_code == 409 and refused.json()["move_id"] == move_id, refused.text
     assert (await _move(db, move_id)).status == "waiting"
@@ -537,8 +506,8 @@ async def test_a_due_move_refused_at_its_run_lets_the_upload_through_at_the_old_
 
 
 async def test_reading_a_move_runs_it_when_it_is_due(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     seen = await client.get(_move_url(move_id), headers=headers(scene.admin))
     assert seen.json()["status"] == "waiting" and seen.json()["uploads"][0]["holding"] is True
     await _age(db, scene.upload_id)
@@ -551,20 +520,20 @@ async def test_reading_a_move_runs_it_when_it_is_due(client, db, headers, storag
 
 
 async def test_a_look_of_a_request_and_of_the_worker_run_the_move_once(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
     await client.get(_move_url(move_id), headers=headers(scene.admin))
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert len(await _events(db, AuditEvent.MOVE_COMPLETED)) == 1
 
 
 async def test_a_move_request_that_meets_a_due_move_runs_it_and_is_told_to_try_again(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
     third = await make_group(db)
-    refused = await client.put(_post_url(scene.post), json={"group_id": third.id, "expected_group_id": scene.home.id},
+    refused = await client.put(move_post_url(scene.post), json={"group_id": third.id, "expected_group_id": scene.home.id},
                                headers=headers(scene.admin))
     assert refused.status_code == 409 and refused.json()["code"] == "move_pending", refused.text
     assert (await _move(db, move_id)).status == "done"
@@ -580,7 +549,7 @@ async def test_a_refused_file_at_complete_ends_the_last_upload_and_runs_the_move
     assert created.status_code == 201, created.text
     upload_id = created.json()["id"]
     await _send_rest(client, headers, admin, upload_id, 0)
-    moved = await client.put(_post_url(post), json={"group_id": there.id, "expected_group_id": home.id}, headers=headers(admin))
+    moved = await client.put(move_post_url(post), json={"group_id": there.id, "expected_group_id": home.id}, headers=headers(admin))
     assert moved.status_code == 202, moved.text
     refused = await client.post(_complete_url(upload_id), headers=headers(admin))
     assert refused.status_code == 422 and refused.json()["code"] == "upload_checksum_mismatch", refused.text
@@ -617,7 +586,7 @@ async def test_no_second_session_when_no_move_waits(client, db, headers, storage
     opened = []
     real = move_helper.AsyncSession
     monkeypatch.setattr(move_helper, "AsyncSession", lambda *args, **kw: opened.append(1) or real(*args, **kw))
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     aborted = await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_ABORT, upload_id=scene.upload_id),
                                 headers=headers(scene.admin))
     assert aborted.status_code == 200, aborted.text
@@ -631,8 +600,8 @@ async def test_a_database_that_refuses_the_look_leaves_the_upload_s_answer_alone
     connection left is sqlalchemy.exc.TimeoutError, which is no OperationalError"""
     from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
 
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
 
     async def refused(*args):
         raise PoolTimeout("QueuePool limit") if failure == "pool" else OperationalError("x", {}, Exception(1213, "deadlock"))
@@ -643,7 +612,7 @@ async def test_a_database_that_refuses_the_look_leaves_the_upload_s_answer_alone
                                     headers=headers(scene.admin))
     assert aborted.status_code == 200, aborted.text
     assert (await _move(db, move_id)).status == "waiting"
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "done"
 
 
@@ -651,8 +620,8 @@ async def test_a_database_that_refuses_the_look_answers_the_refused_upload_as_re
         client, db, headers, storage, monkeypatch):
     from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await _age(db, scene.upload_id)
 
     async def refused(*args):
@@ -671,8 +640,8 @@ async def test_health_counts_the_waiting_moves(client, db, headers, storage, mon
     monkeypatch.setattr(settings.health, "enable_rate_limit", False)
     idle = (await client.get(SystemRoutes.HEALTH.value)).json()
     assert idle["moves"] == {"waiting": 0, "oldest_waiting_seconds": None}
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     moment = datetime.now(timezone.utc) - timedelta(minutes=10)
     await db.execute(update(PendingMove).where(PendingMove.id == move_id).values(requested_at=moment))
     await db.commit()
@@ -683,8 +652,8 @@ async def test_health_counts_the_waiting_moves(client, db, headers, storage, mon
 # ---------------------------------------------------------------- one run only
 
 async def test_two_runs_of_one_move_change_it_once(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     await db.execute(update(UploadSession).where(UploadSession.id == scene.upload_id).values(status="completed"))
     await db.commit()
     for _ in range(2):
@@ -695,8 +664,8 @@ async def test_two_runs_of_one_move_change_it_once(client, db, headers, storage,
 
 
 async def test_a_run_with_an_upload_still_pending_changes_nothing(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     async with session_maker() as session:
         await moves_service.run_move(session, move_id)
     assert (await _move(db, move_id)).status == "waiting"
@@ -714,7 +683,7 @@ async def test_force_runs_at_once_and_uploads_continue(client, db, headers, stor
     observation = await make_upload_observation(db, admin, post)
     upload_id = await open_upload_session(client, headers, admin, observation, DATA, 10)
     if kind == "post":
-        moved = await client.put(_post_url(post), json={"group_id": other.id, "expected_group_id": brigade.id, "force": True}, headers=headers(admin))
+        moved = await client.put(move_post_url(post), json={"group_id": other.id, "expected_group_id": brigade.id, "force": True}, headers=headers(admin))
         assert await _group_of(db, post) == other.id
     elif kind == "group":
         target = await make_group(db)
@@ -745,7 +714,7 @@ async def test_force_without_uploads_is_a_plain_move(client, db, headers, storag
     admin = await make_admin(db)
     home, there = await make_group(db), await make_group(db)
     post = await make_post(db, group_id=home.id)
-    moved = await client.put(_post_url(post), json={"group_id": there.id, "expected_group_id": home.id, "force": True}, headers=headers(admin))
+    moved = await client.put(move_post_url(post), json={"group_id": there.id, "expected_group_id": home.id, "force": True}, headers=headers(admin))
     assert moved.status_code == 200, moved.text
     assert (await db.exec(select(PendingMove))).all() == []
 
@@ -764,7 +733,7 @@ async def test_after_a_forced_move_complete_needs_the_right_at_the_new_place(cli
     await db.commit()
     await give(db, uploader, [P.MEDIA_VIEW, P.MEDIA_CREATE], Node.group(home.id))
 
-    moved = await client.put(_post_url(post), json={"group_id": there.id, "expected_group_id": home.id, "force": True}, headers=headers(admin))
+    moved = await client.put(move_post_url(post), json={"group_id": there.id, "expected_group_id": home.id, "force": True}, headers=headers(admin))
     assert moved.status_code == 200, moved.text
     refused = await client.post(_complete_url(upload_id), headers=headers(uploader))
     assert refused.status_code == 403, refused.text
@@ -773,8 +742,8 @@ async def test_after_a_forced_move_complete_needs_the_right_at_the_new_place(cli
 # ---------------------------------------------------------------- a move is its own request
 
 async def test_a_waiting_move_refuses_other_fields(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    refused = await client.put(_post_url(scene.post), json=_move_body(scene, name="New name"),
+    scene = await make_move_scene(client, db, headers)
+    refused = await client.put(move_post_url(scene.post), json=make_move_body(scene, name="New name"),
                                headers=headers(scene.admin))
     assert refused.status_code == 422 and refused.json()["code"] == "move_not_alone", refused.text
     assert refused.json()["changed_fields"] == ["name"]
@@ -782,18 +751,18 @@ async def test_a_waiting_move_refuses_other_fields(client, db, headers, storage)
 
 
 async def test_fields_sent_with_their_current_value_do_not_count(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    answer = await client.put(_post_url(scene.post), json=_move_body(scene, name=scene.post.name),
+    scene = await make_move_scene(client, db, headers)
+    answer = await client.put(move_post_url(scene.post), json=make_move_body(scene, name=scene.post.name),
                               headers=headers(scene.admin))
     assert answer.status_code == 202, answer.text
 
 
 @pytest.mark.parametrize("body", [{"force": True}, {}])
 async def test_a_move_with_other_fields_runs_as_before_when_it_need_not_wait(client, db, headers, storage, body):
-    scene = await _scene(client, db, headers, sent=0)
+    scene = await make_move_scene(client, db, headers, sent=0)
     if not body:
         await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_ABORT, upload_id=scene.upload_id), headers=headers(scene.admin))
-    moved = await client.put(_post_url(scene.post), json=_move_body(scene, name="Moved", **body),
+    moved = await client.put(move_post_url(scene.post), json=make_move_body(scene, name="Moved", **body),
                              headers=headers(scene.admin))
     assert moved.status_code == 200 and moved.json()["name"] == "Moved", moved.text
 
@@ -816,7 +785,7 @@ class _Node:
 
     def __init__(self, kind, admin, row, home, there):
         self.kind, self.admin, self.row, self.home, self.there = kind, admin, row, home, there
-        self.url = {"post": lambda: _post_url(row),
+        self.url = {"post": lambda: move_post_url(row),
                     "group": lambda: V1.path(ScopeGroupRoutes.GROUP_BY_ID, group_id=row.id),
                     "brigade": lambda: V1.path(BrigadeRoutes.BRIGADE_BY_ID, brigade_id=row.id)}[kind]()
         self.target, self.expected = {"post": ("group_id", "expected_group_id"),
@@ -947,7 +916,7 @@ async def test_presence_counts_null_is_a_place(client, db, headers, storage):
 async def test_a_post_at_the_root_states_null(client, db, headers, storage):
     admin = await make_admin(db)
     post, there = await make_post(db), await make_group(db)
-    moved = await client.put(_post_url(post), json={"group_id": there.id, "expected_group_id": None}, headers=headers(admin))
+    moved = await client.put(move_post_url(post), json={"group_id": there.id, "expected_group_id": None}, headers=headers(admin))
     assert moved.status_code == 200, moved.text
 
 
@@ -957,10 +926,10 @@ async def test_the_conflict_does_not_name_a_group_the_caller_cannot_see(client, 
     post = await make_post(db, group_id=home.id)
     local = await make_user(db, perms=[], user_type=UserType.ADMINISTRATOR)
     await give(db, local, [P.POST_VIEW, P.POST_UPDATE], Node.post(post.id))
-    refused = await client.put(_post_url(post), json={"group_id": there.id}, headers=headers(local))
+    refused = await client.put(move_post_url(post), json={"group_id": there.id}, headers=headers(local))
     assert refused.status_code == 409 and refused.json()["code"] == "move_conflict", refused.text
     assert refused.json()["current_place"] == "hidden" and "current_group_id" not in refused.json()
-    assert (await client.put(_post_url(post), json={"group_id": there.id}, headers=headers(admin))).status_code == 409
+    assert (await client.put(move_post_url(post), json={"group_id": there.id}, headers=headers(admin))).status_code == 409
 
 
 async def test_a_conflict_on_a_group_needs_the_right_to_edit_it(client, db, headers, storage):
@@ -1024,11 +993,11 @@ async def test_a_move_the_tree_did_not_see_coming_is_a_conflict(client, db, head
 # ---------------------------------------------------------------- a repeat of a waiting move
 
 async def test_a_repeat_of_a_waiting_move_answers_that_move(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     colleague = await make_admin(db)
     for user in (scene.admin, colleague):
-        again = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(user))
+        again = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(user))
         assert again.status_code == 202 and again.json()["id"] == move_id, again.text
         assert again.json()["status"] == "waiting" and again.json()["uploads"]
         assert again.headers["Location"] == _move_url(move_id) and "Retry-After" in again.headers
@@ -1038,33 +1007,33 @@ async def test_a_repeat_of_a_waiting_move_answers_that_move(client, db, headers,
 
 
 async def test_a_repeat_needs_the_rights_of_the_move(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    await make_waiting_move(client, headers, scene)
     local = await make_user(db, perms=[], user_type=UserType.ADMINISTRATOR)
     await give(db, local, [P.POST_VIEW, P.POST_UPDATE], Node.post(scene.post.id))
-    refused = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(local))
+    refused = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(local))
     assert refused.status_code == 403 and refused.json()["code"] == "permission_required_for_action", refused.text
 
 
 async def test_a_repeat_states_the_place_like_any_move(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    await _waiting_move(client, headers, scene)
-    refused = await client.put(_post_url(scene.post), json={"group_id": scene.there.id}, headers=headers(scene.admin))
+    scene = await make_move_scene(client, db, headers)
+    await make_waiting_move(client, headers, scene)
+    refused = await client.put(move_post_url(scene.post), json={"group_id": scene.there.id}, headers=headers(scene.admin))
     assert refused.status_code == 409 and refused.json()["code"] == "move_conflict", refused.text
 
 
 async def test_a_repeat_with_other_fields_is_refused_like_a_move_that_waits(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    await _waiting_move(client, headers, scene)
-    refused = await client.put(_post_url(scene.post), json=_move_body(scene, name="Renamed"), headers=headers(scene.admin))
+    scene = await make_move_scene(client, db, headers)
+    await make_waiting_move(client, headers, scene)
+    refused = await client.put(move_post_url(scene.post), json=make_move_body(scene, name="Renamed"), headers=headers(scene.admin))
     assert refused.status_code == 422 and refused.json()["code"] == "move_not_alone", refused.text
 
 
 async def test_a_forced_repeat_is_no_repeat(client, db, headers, storage):
     """force asks for something the waiting move is not: it is refused, not dropped in silence (cancel, then force)"""
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
-    refused = await client.put(_post_url(scene.post), json=_move_body(scene, force=True), headers=headers(scene.admin))
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
+    refused = await client.put(move_post_url(scene.post), json=make_move_body(scene, force=True), headers=headers(scene.admin))
     assert refused.status_code == 409 and refused.json()["move_id"] == move_id, refused.text
     assert await _group_of(db, scene.post) == scene.home.id
 
@@ -1102,10 +1071,10 @@ def _group_move(group, target, expected, **extra):
 BUSY_CASES = {
     "the node, to another target": lambda s: _group_move(s.waiting, s.other, None),
     "a group below the node": lambda s: _group_move(s.inner, s.other, s.waiting.id),
-    "a post below the node": lambda s: (_post_url(s.post), {"group_id": s.other.id, "expected_group_id": s.inner.id}),
+    "a post below the node": lambda s: (move_post_url(s.post), {"group_id": s.other.id, "expected_group_id": s.inner.id}),
     "a group into the node": lambda s: _group_move(s.free, s.waiting, None),
     "a group into a group below the node": lambda s: _group_move(s.free, s.inner, None),
-    "a post into the node": lambda s: (_post_url(s.free_post), {"group_id": s.waiting.id, "expected_group_id": s.free.id}),
+    "a post into the node": lambda s: (move_post_url(s.free_post), {"group_id": s.waiting.id, "expected_group_id": s.free.id}),
     "the target": lambda s: _group_move(s.target, s.other, s.holder.id),
     "the target below the waiting node": lambda s: _group_move(s.target, s.inner, s.holder.id),
     "a group holding the target": lambda s: _group_move(s.holder, s.other, None),
@@ -1164,8 +1133,8 @@ async def test_moves_overlapping_a_waiting_one_answer_move_pending(client, db, h
     assert answer.status_code == 202, answer.text
     move_id = answer.json()["id"]
 
-    for body, url, method in (({"group_id": there.id, "expected_group_id": top.id}, _post_url(beside), client.put),
-                              ({"group_id": there.id, "expected_group_id": top.id, "force": True}, _post_url(post), client.put),
+    for body, url, method in (({"group_id": there.id, "expected_group_id": top.id}, move_post_url(beside), client.put),
+                              ({"group_id": there.id, "expected_group_id": top.id, "force": True}, move_post_url(post), client.put),
                               ({"parent_id": None}, V1.path(ScopeGroupRoutes.GROUP_BY_ID, group_id=top.id), client.patch)):
         refused = await method(url, json=body, headers=headers(admin))
         if body == {"parent_id": None}:
@@ -1181,26 +1150,26 @@ async def test_moves_overlapping_a_waiting_one_answer_move_pending(client, db, h
 
 
 async def test_a_move_of_a_group_above_a_waiting_post_move_answers_move_pending(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     refused = await client.patch(V1.path(ScopeGroupRoutes.GROUP_BY_ID, group_id=scene.home.id),
                                  json={"parent_id": scene.there.id, "expected_parent_id": None}, headers=headers(scene.admin))
     assert refused.status_code == 409 and refused.json()["move_id"] == move_id, refused.text
 
 
 async def test_a_move_elsewhere_is_not_blocked_by_a_waiting_one(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    await make_waiting_move(client, headers, scene)
     other = await make_post(db, group_id=scene.there.id)
-    moved = await client.put(_post_url(other), json={"group_id": scene.home.id, "expected_group_id": scene.there.id}, headers=headers(scene.admin))
+    moved = await client.put(move_post_url(other), json={"group_id": scene.home.id, "expected_group_id": scene.there.id}, headers=headers(scene.admin))
     assert moved.status_code == 200, moved.text
 
 
 # ---------------------------------------------------------------- cancel
 
 async def test_the_requester_cancels_and_the_block_lifts_at_once(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     cancelled = await client.post(_cancel_url(move_id), headers=headers(scene.admin))
     assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled", cancelled.text
     assert cancelled.json()["uploads"] == []
@@ -1218,16 +1187,16 @@ async def test_the_requester_cancels_and_the_block_lifts_at_once(client, db, hea
 
 
 async def test_anyone_who_could_make_the_same_move_cancels(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     colleague = await _mover_at_root(db)
     cancelled = await client.post(_cancel_url(move_id), headers=headers(colleague))
     assert cancelled.status_code == 200, cancelled.text
 
 
 async def test_a_holder_at_the_node_only_sees_the_move_but_cannot_cancel_it(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     local = await make_user(db, perms=[], user_type=UserType.ADMINISTRATOR)
     await give(db, local, [P.POST_VIEW, P.POST_UPDATE], Node.post(scene.post.id))
     seen = await client.get(_move_url(move_id), headers=headers(local))
@@ -1238,8 +1207,8 @@ async def test_a_holder_at_the_node_only_sees_the_move_but_cannot_cancel_it(clie
 
 
 async def test_an_outsider_gets_404_like_an_unknown_id(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     outsider = await make_user(db, perms=[P.POST_VIEW], post_id=(await make_post(db)).id)
     for answer in (await client.get(_move_url(move_id), headers=headers(outsider)),
                    await client.post(_cancel_url(move_id), headers=headers(outsider)),
@@ -1249,9 +1218,9 @@ async def test_an_outsider_gets_404_like_an_unknown_id(client, db, headers, stor
 
 
 async def test_a_requester_who_lost_the_right_reads_the_end_of_the_move(client, db, headers, storage, session_maker):
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     mover = await _mover_at_root(db)
-    answer = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(mover))
+    answer = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(mover))
     assert answer.status_code == 202, answer.text
     move_id = answer.json()["id"]
     for grant in (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == mover.id))).all():
@@ -1262,15 +1231,15 @@ async def test_a_requester_who_lost_the_right_reads_the_end_of_the_move(client, 
     assert seen.status_code == 200 and seen.json()["uploads"] == [], "no upload details without the right"
     await db.execute(update(UploadSession).where(UploadSession.id == scene.upload_id).values(status="completed"))
     await db.commit()
-    await _worker(session_maker, storage).check_moves()
+    await make_media_worker(session_maker, storage).check_moves()
     seen = await client.get(_move_url(move_id), headers=headers(mover))
     assert seen.json()["status"] == "failed" and seen.json()["error"] == "permission_required_for_action", seen.text
 
 
 async def test_a_holder_at_the_post_alone_is_not_told_the_target(client, db, headers, storage):
     """D6: the post is theirs, the unit it goes to may not be: the id stays out, a flag tells it from the root"""
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     local = await make_user(db, perms=[], user_type=UserType.ADMINISTRATOR)
     await give(db, local, [P.POST_VIEW, P.POST_UPDATE], Node.post(scene.post.id))
     seen = await client.get(_move_url(move_id), headers=headers(local))
@@ -1291,8 +1260,8 @@ async def test_the_requester_always_sees_the_target_of_their_move(client, db, he
 
 
 async def test_the_root_is_no_unit_to_hide(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    answer = await client.put(_post_url(scene.post), json={"group_id": None, "expected_group_id": scene.home.id},
+    scene = await make_move_scene(client, db, headers)
+    answer = await client.put(move_post_url(scene.post), json={"group_id": None, "expected_group_id": scene.home.id},
                               headers=headers(scene.admin))
     assert answer.status_code == 202 and answer.json()["target_visible"] is True, answer.text
     local = await make_user(db, perms=[], user_type=UserType.ADMINISTRATOR)
@@ -1304,9 +1273,9 @@ async def test_the_root_is_no_unit_to_hide(client, db, headers, storage):
 # ---------------------------------------------------------------- checks again when it runs
 
 async def _mover_scene(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     mover = await _mover_at_root(db)
-    answer = await client.put(_post_url(scene.post), json=_move_body(scene), headers=headers(mover))
+    answer = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(mover))
     assert answer.status_code == 202, answer.text
     return scene, mover, answer.json()["id"]
 
@@ -1360,8 +1329,8 @@ async def test_the_destination_may_not_add_grants_the_mover_could_not_give(clien
 
 
 async def test_an_archived_target_fails_the_move(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     archived = await client.post(V1.path(ScopeGroupRoutes.GROUP_ARCHIVE, group_id=scene.there.id),
                                  headers=headers(scene.admin))
     assert archived.status_code == 200, archived.text
@@ -1393,7 +1362,7 @@ async def test_the_move_goes_from_where_the_node_sits_when_it_runs(client, db, h
     brigade = await make_group(db, parent_id=corps.id, kind="brigade")
     post = await make_post(db, group_id=brigade.id)
     upload_id = await open_upload_session(client, headers, admin, await make_upload_observation(db, admin, post), DATA, 10)
-    answer = await client.put(_post_url(post), json={"group_id": there.id, "expected_group_id": brigade.id}, headers=headers(admin))
+    answer = await client.put(move_post_url(post), json={"group_id": there.id, "expected_group_id": brigade.id}, headers=headers(admin))
     assert answer.status_code == 202, answer.text
     archived = await client.post(V1.path(BrigadeRoutes.BRIGADE_ARCHIVE, brigade_id=brigade.id), headers=headers(admin))
     assert archived.status_code == 200, archived.text
@@ -1406,8 +1375,8 @@ async def test_the_move_goes_from_where_the_node_sits_when_it_runs(client, db, h
 # ---------------------------------------------------------------- archives
 
 async def test_an_archive_of_the_post_cancels_its_waiting_move(client, db, headers, storage):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     archived = await client.post(V1.path(PostRoutes.POST_ARCHIVE, post_id=scene.post.id), headers=headers(scene.admin))
     assert archived.status_code == 200, archived.text
     row = await _move(db, move_id)
@@ -1464,7 +1433,7 @@ async def test_a_cascade_archive_cancels_the_waiting_move_of_a_post_inside(clien
     brigade = await make_group(db, parent_id=corps.id, kind="brigade")
     post = await make_post(db, group_id=brigade.id)
     await open_upload_session(client, headers, admin, await make_upload_observation(db, admin, post), DATA, 10)
-    answer = await client.put(_post_url(post), json={"group_id": there.id, "expected_group_id": brigade.id}, headers=headers(admin))
+    answer = await client.put(move_post_url(post), json={"group_id": there.id, "expected_group_id": brigade.id}, headers=headers(admin))
     archived = await client.post(V1.path(BrigadeRoutes.BRIGADE_ARCHIVE, brigade_id=brigade.id),
                                  params={"cascade": True}, headers=headers(admin))
     assert archived.status_code == 200, archived.text
@@ -1582,8 +1551,8 @@ async def test_a_unit_archive_locks_posts_like_a_move(client, db, headers, stora
 
 async def test_waiting_moves_are_locked_through_an_index_without_status(client, db, headers, storage, monkeypatch):
     """D5: a cancel's UPDATE by primary key rewrites the status index; a locking read over it deadlocks with that"""
-    scene = await _scene(client, db, headers)
-    await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    await make_waiting_move(client, headers, scene)
     locks = _Locks(monkeypatch)
     archived = await client.post(V1.path(PostRoutes.POST_ARCHIVE, post_id=scene.post.id), headers=headers(scene.admin))
     assert archived.status_code == 200, archived.text

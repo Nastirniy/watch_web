@@ -18,7 +18,7 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.services.events.hub import EventHub
 from tests.helpers import give, make_admin, make_certificate, make_certificate_row, make_post, make_user, nginx_headers
-from tests.events.test_event_hub import TextRenderer, later, queued
+from tests.events.helpers import TextRenderer, an_hour_ahead, queued_messages
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
 REFRESH = V1.path(AuthRoutes.REFRESH)
@@ -118,17 +118,17 @@ async def test_only_holders_of_audit_view_receive_it(client, db, engine, product
     connections = {}
     for name, user in (("system_admin", system_admin), ("auditor", auditor), ("scoped_auditor", scoped_auditor),
                        ("tree_admin", tree_admin), ("owner", owner)):
-        connections[name] = hub.attach(await load_auth_context(db, user, session_id=f"s{user.id}"), later(), None)
+        connections[name] = hub.attach(await load_auth_context(db, user, session_id=f"s{user.id}"), an_hour_ahead(), None)
 
     tokens = await _tokens(client, own)
     stolen = await client.get(ME, headers={**nginx_headers(other), "Authorization": f"Bearer {tokens['access_token']}"})
     assert stolen.status_code == 401
     assert await hub.tick() == 2            # the login's session.changed (tests/events/test_event_admin.py) and the mismatch
 
-    received = {name: [event for _, _, event, _ in queued(connection) if event != "session.changed"]
+    received = {name: [event for _, _, event, _ in queued_messages(connection) if event != "session.changed"]
                 for name, connection in connections.items()}
     assert received == {"system_admin": ["ready", MISMATCH], "auditor": ["ready", MISMATCH],
                         "scoped_auditor": ["ready"], "tree_admin": ["ready"], "owner": ["ready"]}
     (audit,) = await _audit_rows(session_maker)
-    data = queued(connections["auditor"])[-1][3]
+    data = queued_messages(connections["auditor"])[-1][3]
     assert (data["audit_log_id"], data["session_user_id"]) == (audit.id, owner.id)

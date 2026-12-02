@@ -53,11 +53,11 @@ async def test_the_media_worker_cleans_while_events_are_on(engine, session_maker
     import asyncio
     from app.backend.config import settings
     from app.backend.workers import media_worker
-    from tests.units.test_queued_moves import _worker
+    from tests.media_helpers import make_media_worker
     monkeypatch.setattr(settings.events, "enabled", True)
     monkeypatch.setattr(media_worker, "EVENTS_CLEANUP_SECONDS", 0.01)
     await _insert(engine, range(1, 4), age_seconds=7200)
-    worker = _worker(session_maker, storage)
+    worker = make_media_worker(session_maker, storage)
     task = asyncio.create_task(worker._events_cleanup_loop())
     for _ in range(200):
         if await _ids(engine) == [3]:

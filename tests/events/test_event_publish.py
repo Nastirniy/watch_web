@@ -16,8 +16,8 @@ from app.backend.models.outbox_event import OutboxEvent
 from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
 from tests.helpers import make_admin, make_group, make_post, make_user
-from tests.events.test_event_hub import TextRenderer, auth_of, grant, later, queued
-from tests.units.test_queued_moves import DATA, _move_body, _scene, _waiting_move
+from tests.events.helpers import TextRenderer, make_auth_context, make_grant, an_hour_ahead, queued_messages
+from tests.media_helpers import DATA, make_move_body, make_move_scene, make_waiting_move
 from tests.media_helpers import make_upload_observation, open_upload_session
 
 pytestmark = pytest.mark.raw_moves      # requests as written (tests/conftest.py _FormClient)
@@ -135,8 +135,8 @@ async def test_a_plain_edit_publishes_nothing(client, db, headers, events_on):
 
 
 async def test_a_waiting_move_its_run_and_its_requester(client, db, headers, storage, events_on):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     assert _summary(await _rows(db)) == [
         ("move.changed", f"p:{scene.post.id}", "post.update", scene.admin.id, {"move_id": move_id, "move_status": "waiting"}),
     ]
@@ -151,8 +151,8 @@ async def test_a_waiting_move_its_run_and_its_requester(client, db, headers, sto
 
 
 async def test_a_cancel_publishes_cancelled(client, db, headers, storage, events_on):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     cancelled = await client.post(V1.path(MoveRoutes.MOVE_CANCEL, move_id=move_id), headers=headers(scene.admin))
     assert cancelled.status_code == 200, cancelled.text
     last = (await _rows(db))[-1]
@@ -161,9 +161,9 @@ async def test_a_cancel_publishes_cancelled(client, db, headers, storage, events
 
 
 async def test_a_forced_move_publishes_done_and_the_places(client, db, headers, storage, events_on):
-    scene = await _scene(client, db, headers)
+    scene = await make_move_scene(client, db, headers)
     forced = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=scene.post.id),
-                              json=_move_body(scene, force=True), headers=headers(scene.admin))
+                              json=make_move_body(scene, force=True), headers=headers(scene.admin))
     assert forced.status_code == 200, forced.text
     summary = _summary(await _rows(db))
     assert [(kind, key) for kind, key, *_ in summary] == [
@@ -240,24 +240,24 @@ async def test_the_create_event_lets_the_hub_deliver_events_of_the_new_post_at_o
     group, other = await make_group(db), await make_group(db)
     hub = EventHub(engine, TextRenderer(), EventsConfig(enabled=True), workers=1)
     await hub.start(run_tasks=False)
-    at_group = hub.attach(auth_of(1, grant(Node.group(group.id), Permissions.POST_VIEW, Permissions.POST_UPDATE)),
-                          later(), None)
-    at_other = hub.attach(auth_of(2, grant(Node.group(other.id), Permissions.POST_VIEW, Permissions.POST_UPDATE)),
-                          later(), None)
+    at_group = hub.attach(make_auth_context(1, make_grant(Node.group(group.id), Permissions.POST_VIEW, Permissions.POST_UPDATE)),
+                          an_hour_ahead(), None)
+    at_other = hub.attach(make_auth_context(2, make_grant(Node.group(other.id), Permissions.POST_VIEW, Permissions.POST_UPDATE)),
+                          an_hour_ahead(), None)
     created = await client.post(V1.path(PostRoutes.ROOT), headers=headers(admin),
                                 json={"name": "Fresh", "code": "FRESH", "group_id": group.id})
     assert created.status_code == 200, created.text
     assert await hub.tick() == 1
-    assert [event for _, _, event, _ in queued(at_group)] == ["ready", "scope.changed", "rights_changed"], \
+    assert [event for _, _, event, _ in queued_messages(at_group)] == ["ready", "scope.changed", "rights_changed"], \
         "the new post is in the post_permissions of the holder at its group (GET /auth/me)"
-    assert [event for _, _, event, _ in queued(at_other)] == ["ready"]
+    assert [event for _, _, event, _ in queued_messages(at_other)] == ["ready"]
 
     publish(db, EventType.MOVE_CHANGED, scope=Node.post(created.json()["id"]), permission=Permissions.POST_UPDATE,
             move_id=1, move_status="waiting")
     await db.commit()
     assert await hub.tick() == 1
-    assert [event for _, _, event, _ in queued(at_group)][-1] == "move.changed"
-    assert [event for _, _, event, _ in queued(at_other)] == ["ready"]
+    assert [event for _, _, event, _ in queued_messages(at_group)][-1] == "move.changed"
+    assert [event for _, _, event, _ in queued_messages(at_other)] == ["ready"]
 
 
 # ---------------------------------------------------------------- archive and restore: one event, the top node
@@ -272,8 +272,8 @@ async def test_a_post_archive_and_restore(client, db, headers, events_on):
 
 
 async def test_a_post_archive_cancels_its_waiting_move_with_an_event(client, db, headers, storage, events_on):
-    scene = await _scene(client, db, headers)
-    move_id = await _waiting_move(client, headers, scene)
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
     archived = await client.post(V1.path(PostRoutes.POST_ARCHIVE, post_id=scene.post.id), headers=headers(scene.admin))
     assert archived.status_code == 200, archived.text
     rows = (await _rows(db))[1:]
