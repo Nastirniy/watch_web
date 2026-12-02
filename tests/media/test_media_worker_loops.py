@@ -1,6 +1,7 @@
 """The media worker's loops contain whatever one round fails with (CLAUDE.md, Errors: the allowed broad catch of a
-worker loop, through utils/containment.py): a bug is one line with its traceback at the level of the loop, and the
-loop goes on to its next round. A dead heartbeat task would restart the container, a dead sweep stop the sweeps."""
+worker loop, through utils/containment.py): a bug is one line with its reason at the level of the loop (a traceback
+only at ERROR), and the loop goes on to its next round. A dead heartbeat task would restart the container, a dead
+sweep stop the sweeps."""
 import asyncio
 from types import SimpleNamespace
 
@@ -30,9 +31,9 @@ def lines():
 
 
 def failures(lines) -> list:
-    """(message, level, exception type) of every line that carries a traceback"""
-    return [(record["message"], record["level"].name, type(record["exception"].value).__name__)
-            for record in lines if record["exception"] is not None]
+    """(message, level, has a traceback) of every line about the bug"""
+    return [(record["message"], record["level"].name, record["exception"] is not None)
+            for record in lines if record["message"].endswith(": TypeError: bug")]
 
 
 def bug_then_stop(worker: MediaWorker, calls: list, rounds: int = 2):
@@ -59,8 +60,8 @@ async def test_the_sweep_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
     async with asyncio.timeout(5):
         await worker._sweep_loop()
     assert len(expired) == 2 and len(queued) == 2, "one failure never skips the other sweep nor the next round"
-    assert failures(lines) == [("upload sessions sweep failed", "WARNING", "TypeError"),
-                               ("storyboard sweep failed", "WARNING", "TypeError")] * 2
+    assert failures(lines) == [("upload sessions sweep failed: TypeError: bug", "WARNING", False),
+                               ("storyboard sweep failed: TypeError: bug", "WARNING", False)] * 2
 
 
 async def test_the_events_cleanup_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
@@ -70,7 +71,7 @@ async def test_the_events_cleanup_loop_goes_on_after_a_bug(worker, lines, monkey
     async with asyncio.timeout(5):
         await worker._events_cleanup_loop()
     assert len(calls) == 2
-    assert failures(lines) == [("outbox_events cleanup failed", "WARNING", "TypeError")] * 2
+    assert failures(lines) == [("outbox_events cleanup failed: TypeError: bug", "WARNING", False)] * 2
 
 
 async def test_one_move_never_stops_the_others(worker, lines, monkeypatch):
@@ -87,8 +88,8 @@ async def test_one_move_never_stops_the_others(worker, lines, monkeypatch):
     monkeypatch.setattr(moves, "advance", advance)
     await worker.check_moves()
     assert advanced == [1, 2]
-    assert failures(lines) == [("move 1: check failed", "WARNING", "TypeError"),
-                               ("move 2: check failed", "WARNING", "TypeError")]
+    assert failures(lines) == [("move 1: check failed: TypeError: bug", "WARNING", False),
+                               ("move 2: check failed: TypeError: bug", "WARNING", False)]
 
 
 async def test_the_moves_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
@@ -98,7 +99,7 @@ async def test_the_moves_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
     async with asyncio.timeout(5):
         await worker._moves_loop()
     assert len(calls) == 2
-    assert failures(lines) == [("moves check failed", "WARNING", "TypeError")] * 2
+    assert failures(lines) == [("moves check failed: TypeError: bug", "WARNING", False)] * 2
 
 
 async def test_the_heartbeat_loop_goes_on_after_a_bug(worker, lines, monkeypatch, tmp_path):
@@ -109,7 +110,7 @@ async def test_the_heartbeat_loop_goes_on_after_a_bug(worker, lines, monkeypatch
     async with asyncio.timeout(5):
         await worker._heartbeat_loop()
     assert len(calls) == 2
-    assert failures(lines) == [("heartbeat failed", "WARNING", "TypeError")] * 2
+    assert failures(lines) == [("heartbeat failed: TypeError: bug", "WARNING", False)] * 2
 
 
 class _BrokenSession:
@@ -127,4 +128,4 @@ async def test_a_failed_storyboard_enqueue_leaves_the_poster_done(worker, lines)
     """The poster is done either way; the sweep or the next start queues the storyboard"""
     worker.session_maker = _BrokenSession
     await worker._enqueue_storyboard(7)
-    assert failures(lines) == [("storyboard enqueue media=7 failed", "ERROR", "TypeError")]
+    assert failures(lines) == [("storyboard enqueue media=7 failed: TypeError: bug", "ERROR", True)]

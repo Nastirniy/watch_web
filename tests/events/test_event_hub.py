@@ -425,7 +425,7 @@ async def test_a_loop_survives_a_bug_and_logs_it_with_its_traceback(engine, even
     with pytest.raises(asyncio.CancelledError):
         await task
     lines = [(r["message"], r["function"], type(r["exception"].value).__name__) for r in error_records]
-    assert lines[:2] == [("Event hub: buggy failed", "_loop", "TypeError")] * 2
+    assert lines[:2] == [("Event hub: buggy failed: TypeError: bug", "_loop", "TypeError")] * 2
 
 
 async def test_a_row_that_cannot_be_rendered_is_skipped_never_the_others(engine, db, events_on, monkeypatch,
@@ -445,8 +445,8 @@ async def test_a_row_that_cannot_be_rendered_is_skipped_never_the_others(engine,
                        move_status="done")
     assert await hub.tick() == 2
     assert [(event, data["move_id"]) for _, _, event, data in queued(holder)[1:]] == [("move.changed", 2)]
-    assert [(r["message"].endswith("(move.changed) not delivered"), r["function"]) for r in error_records] == [
-        (True, "_deliver")]
+    assert [(r["message"].endswith("(move.changed) not delivered: TypeError: bug"), r["function"],
+             r["exception"] is not None) for r in error_records] == [(True, "_deliver", True)]
 
 
 async def test_the_rows_read_at_start_do_not_count_as_lag(engine, db, events_on):

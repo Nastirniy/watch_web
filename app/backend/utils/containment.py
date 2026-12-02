@@ -10,15 +10,17 @@ best-effort probes that document it."
 the failure it is about.
 
     with contained("upload sessions sweep failed", level="WARNING"):
-        await sweep()                 # a failure: one line with its traceback, the loop goes on
+        await sweep()                 # a failure: one line with the reason, the loop goes on
 
     with contained("database check", log=False) as guard:
         return await check()
     report(guard.error)               # the site logs and answers on the failure itself
 
 An Exception is contained and kept in `.error`; a cancellation, KeyboardInterrupt or SystemExit passes. With
-`log=True` the label is logged once at `level` with the traceback, in the name of the caller (its module, function
-and line), never of this module. No FastAPI, no database (utils/).
+`log=True` one line `<label>: <ExceptionType>: <exception>` is logged at `level`, in the name of the caller (its
+module, function and line), never of this module; the traceback is attached only at ERROR and above. Below ERROR
+(a WARNING or DEBUG loop failing every round, a database outage say) it stays one line per failure. No FastAPI, no
+database (utils/).
 """
 from types import TracebackType
 from typing import Optional
@@ -27,6 +29,8 @@ from loguru import logger
 
 # Frames between the logging call and the caller's `with` / `async with`: _contain, then __exit__ / __aexit__
 _CALLER_DEPTH = 2
+# A traceback goes with the line from this level up (the sites that logged one before); below it, one line
+_TRACEBACK_FROM = logger.level("ERROR").no
 
 
 class Containment:
@@ -58,12 +62,16 @@ class Containment:
             return False                  # nothing raised, or a stop (CancelledError, KeyboardInterrupt, SystemExit)
         self.error = exc
         if self.log:
-            logger.opt(depth=_CALLER_DEPTH, exception=exc).log(self.level, self.label)
+            # The reason stays on the line (grep, line-based alerts); the traceback only from ERROR up
+            with_traceback = logger.level(self.level).no >= _TRACEBACK_FROM
+            logger.opt(depth=_CALLER_DEPTH, exception=exc if with_traceback else None).log(
+                self.level, f"{self.label}: {type(exc).__name__}: {exc}")
         return True
 
 
 def contained(label: str, *, level: str = "ERROR", log: bool = True) -> Containment:
     """Contain an Exception raised in the block (the allowed broad catch of a worker loop, the health report or a
-    documented best-effort probe). log=True: `label` is logged once at `level` with the traceback; log=False: only
-    captured in `.error`, for a site that logs and answers on the failure itself."""
+    documented best-effort probe). log=True: `<label>: <ExceptionType>: <exception>` is logged once at `level`, the
+    traceback attached from ERROR up; log=False: only captured in `.error`, for a site that logs and answers on the
+    failure itself."""
     return Containment(label, level, log)

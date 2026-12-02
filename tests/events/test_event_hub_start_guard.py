@@ -69,7 +69,7 @@ async def test_a_bug_in_the_down_row_never_stops_the_start_nor_the_stop(records)
     starter = HubStarter(make_hub, lambda hub: None, sessions, sleep=sleep)
     assert await starter.start() is None
     await starter.stop()
-    probes = [(record["message"], record["level"].name, type(record["exception"].value).__name__)
+    probes = [(record["message"], record["level"].name, record["exception"] is not None)
               for record in records if record["message"].startswith("Event hub starter")]
-    assert probes == [("Event hub starter: the down row was not written", "DEBUG", "TypeError"),
-                      ("Event hub starter: the down row was not removed", "DEBUG", "TypeError")]
+    assert probes == [("Event hub starter: the down row was not written: TypeError: bug", "DEBUG", False),
+                      ("Event hub starter: the down row was not removed: TypeError: bug", "DEBUG", False)]

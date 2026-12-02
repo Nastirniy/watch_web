@@ -1,6 +1,6 @@
 """utils/containment.py: the one sanctioned broad catch (CLAUDE.md, Errors: worker loops, the health report and
-best-effort probes that document it). It contains an Exception only, keeps it in `.error`, and logs the label once
-with the traceback in the name of the caller, never of containment.py."""
+best-effort probes that document it). It contains an Exception only, keeps it in `.error`, and logs one line
+`<label>: <Type>: <exception>` in the name of the caller, never of containment.py; the traceback only from ERROR up."""
 import asyncio
 
 import pytest
@@ -41,20 +41,40 @@ def test_nothing_raised_leaves_no_error(records):
     assert guard.error is None and records == []
 
 
-def test_the_label_is_logged_once_at_the_level_with_the_traceback_in_the_name_of_the_caller(records):
+def _lines(records) -> list:
+    """(message, level, module, function, has a traceback) of every record"""
+    return [(r["message"], r["level"].name, r["name"], r["function"], r["exception"] is not None) for r in records]
+
+
+def test_below_error_one_line_with_the_reason_and_no_traceback(records):
+    """A WARNING or DEBUG loop that fails every round (a database outage) writes one line per round, as before"""
     _fail_in_with("sweep failed", level="WARNING")
-    assert len(records) == 1
-    record = records[0]
-    assert record["message"] == "sweep failed" and record["level"].name == "WARNING"
-    assert isinstance(record["exception"].value, ValueError) and record["exception"].traceback is not None
-    assert (record["name"], record["function"]) == (__name__, "_fail_in_with"), "the caller, not containment.py"
+    _fail_in_with("down row not written", level="DEBUG")
+    assert _lines(records) == [
+        ("sweep failed: ValueError: bad value", "WARNING", __name__, "_fail_in_with", False),
+        ("down row not written: ValueError: bad value", "DEBUG", __name__, "_fail_in_with", False),
+    ], "in the name of the caller, not containment.py"
+
+
+def test_from_error_up_the_reason_on_the_line_and_the_traceback(records):
+    _fail_in_with("job failed")
+    _fail_in_with("worker down", level="CRITICAL")
+    assert _lines(records) == [
+        ("job failed: ValueError: bad value", "ERROR", __name__, "_fail_in_with", True),
+        ("worker down: ValueError: bad value", "CRITICAL", __name__, "_fail_in_with", True),
+    ]
+    assert all(isinstance(r["exception"].value, ValueError) and r["exception"].traceback is not None
+               for r in records)
 
 
 async def test_async_with_logs_in_the_name_of_the_caller_too(records):
     guard = await _fail_in_async_with("hub loop failed")
+    await _fail_in_async_with("sweep failed", level="WARNING")
     assert isinstance(guard.error, ValueError)
-    assert [(r["message"], r["level"].name, r["name"], r["function"]) for r in records] == [
-        ("hub loop failed", "ERROR", __name__, "_fail_in_async_with")]
+    assert _lines(records) == [
+        ("hub loop failed: ValueError: bad value", "ERROR", __name__, "_fail_in_async_with", True),
+        ("sweep failed: ValueError: bad value", "WARNING", __name__, "_fail_in_async_with", False),
+    ]
 
 
 def test_the_default_level_is_error(records):
