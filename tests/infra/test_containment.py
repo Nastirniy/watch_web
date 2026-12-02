@@ -100,3 +100,8 @@ async def test_a_cancellation_passes_through_async_with(records):
         async with contained("loop failed") as guard:
             raise asyncio.CancelledError()
     assert guard.error is None and records == []
+
+
+def test_unknown_level_is_refused_at_construction():
+    with pytest.raises(ValueError, match="unknown log level"):
+        contained("label", level="WARN")     # not a loguru level name: refused here, never inside __exit__

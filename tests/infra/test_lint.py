@@ -33,7 +33,10 @@ CONTAINMENT_USERS = {
     "app/backend/api/system/health_checks.py", "tests/units/test_units_model_fuzz.py",
     "tests/infra/test_containment.py",
 }
-EXPECTED_EXTEND_EXCLUDE = ["venv", "app/backend/migrations/versions"]
+# The global 500 handler is the one place that answers any failure instead of re-raising (CLAUDE.md, Errors)
+BROAD_HANDLER_EXCEPTIONS = {"app/backend/errors/handlers.py"}
+EXPECTED_SELECT = ["E4", "E7", "E9", "F", "W", "B", "BLE", "ASYNC", "PLE", "T10", "RUF013", "RUF100", "PGH003", "PGH004"]
+EXPECTED_EXTEND_EXCLUDE =["venv", "app/backend/migrations/versions"]
 FORBIDDEN_RUFF_KEYS = {"ignore", "extend-ignore", "external", "extend-per-file-ignores", "exclude"}
 # Comments that switch a check off: line and file noqa, type and pyright ignores, mypy and isort file directives
 NOQA = re.compile(r"(?i)#\s*(?:(ruff|flake8)\s*:\s*)?noqa\b(?:\s*:\s*([A-Z]+[0-9]+(?:[\s,]+[A-Z]+[0-9]+)*))?")
@@ -46,7 +49,7 @@ def _tracked_python_files() -> Iterator[Tuple[str, str]]:
     listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "--", "*.py"], cwd=PROJECT_ROOT,
                             capture_output=True, text=True, check=True).stdout.split("\n")
     for rel in sorted(filter(None, listed)):
-        if not rel.startswith("app/backend/migrations/versions/"):
+        if not rel.startswith("app/backend/migrations/versions/") and (PROJECT_ROOT / rel).is_file():
             yield rel, (PROJECT_ROOT / rel).read_text(encoding="utf-8-sig")   # one test file starts with a BOM
 
 
@@ -94,6 +97,7 @@ def test_ruff_configuration_has_no_rule_exceptions():
     lint = ruff.get("lint", {})
     for table in (ruff, lint):
         assert not FORBIDDEN_RUFF_KEYS & set(table)
+    assert lint.get("select") == EXPECTED_SELECT
     assert "per-file-ignores" not in ruff
     assert lint.get("per-file-ignores", {}) in ({}, {"tests/**": ["F811"]})     # Task 9 removes the F811 entry
     assert ruff.get("extend-exclude") == EXPECTED_EXTEND_EXCLUDE
@@ -108,7 +112,9 @@ def test_broad_containment_only_where_allowed():
         if rel == "app/backend/utils/containment.py":
             continue
         for node in ast.walk(ast.parse(text, filename=rel)):
-            if isinstance(node, ast.ImportFrom) and node.module == "app.backend.utils.containment":
+            if isinstance(node, ast.ImportFrom) and (
+                    node.module == "app.backend.utils.containment"
+                    or (node.module == "app.backend.utils" and any(a.name == "containment" for a in node.names))):
                 users.add(rel)
             elif isinstance(node, ast.Import) and any(a.name == "app.backend.utils.containment" for a in node.names):
                 users.add(rel)
@@ -117,3 +123,22 @@ def test_broad_containment_only_where_allowed():
                 suppressors.add(rel)
     assert users <= CONTAINMENT_USERS
     assert suppressors == set()        # contextlib.suppress(Exception) is a broad catch too
+
+
+def _is_broad(handler: ast.ExceptHandler) -> bool:
+    """A bare except, Exception, BaseException, or a tuple holding one of them"""
+    names = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return any(n is None or getattr(n, "id", getattr(n, "attr", "")) in ("Exception", "BaseException") for n in names)
+
+
+def test_broad_handlers_end_in_raise():
+    """ruff BLE001 accepts a broad handler holding any `raise`, even a conditional one; the rule here is stricter:
+    the last statement of the handler is a raise, so the failure always goes on (cleanup, then re-raise)."""
+    swallowing = []
+    for rel, text in _tracked_python_files():
+        if rel == "app/backend/utils/containment.py" or rel in BROAD_HANDLER_EXCEPTIONS:
+            continue
+        for node in ast.walk(ast.parse(text, filename=rel)):
+            if isinstance(node, ast.ExceptHandler) and _is_broad(node) and not isinstance(node.body[-1], ast.Raise):
+                swallowing.append(f"{rel}:{node.lineno}")
+    assert swallowing == []

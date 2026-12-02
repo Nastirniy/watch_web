@@ -23,9 +23,11 @@ module, function and line), never of this module; the traceback is attached only
 database (utils/).
 """
 from types import TracebackType
-from typing import Optional
+from typing import Literal, Optional, get_args
 
 from loguru import logger
+
+Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 # Frames between the logging call and the caller's `with` / `async with`: _contain, then __exit__ / __aexit__
 _CALLER_DEPTH = 2
@@ -37,7 +39,9 @@ class Containment:
     """The context manager `contained()` returns: `with` and `async with` alike (a class, not a generator: the
     `except Exception` a @contextmanager would need is the broad catch this module exists to keep in one place)"""
 
-    def __init__(self, label: str, level: str, log: bool):
+    def __init__(self, label: str, level: Level, log: bool):
+        if level not in get_args(Level):      # here, at construction: a mistake in __exit__ would replace the error
+            raise ValueError(f"unknown log level {level!r}")
         self.label = label
         self.level = level
         self.log = log
@@ -69,7 +73,7 @@ class Containment:
         return True
 
 
-def contained(label: str, *, level: str = "ERROR", log: bool = True) -> Containment:
+def contained(label: str, *, level: Level = "ERROR", log: bool = True) -> Containment:
     """Contain an Exception raised in the block (the allowed broad catch of a worker loop, the health report or a
     documented best-effort probe). log=True: `<label>: <ExceptionType>: <exception>` is logged once at `level`, the
     traceback attached from ERROR up; log=False: only captured in `.error`, for a site that logs and answers on the
