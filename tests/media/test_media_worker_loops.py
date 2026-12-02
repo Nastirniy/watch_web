@@ -1,0 +1,130 @@
+"""The media worker's loops contain whatever one round fails with (CLAUDE.md, Errors: the allowed broad catch of a
+worker loop, through utils/containment.py): a bug is one line with its traceback at the level of the loop, and the
+loop goes on to its next round. A dead heartbeat task would restart the container, a dead sweep stop the sweeps."""
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from loguru import logger
+
+from app.backend.config import settings
+from app.backend.services import move_queue, moves
+from app.backend.services.events import cleanup as events_cleanup
+from app.backend.services.media import storyboard_jobs, uploads
+from app.backend.workers import alive, media_worker
+from app.backend.workers.media_worker import MediaWorker
+
+
+@pytest.fixture
+def worker(session_maker, tmp_path) -> MediaWorker:
+    return MediaWorker(session_maker, tmp_path, name="media@test:1", concurrency=4,
+                       extractor=lambda source, target: None, storyboard_extractor=lambda *args: None)
+
+
+@pytest.fixture
+def lines():
+    captured = []
+    sink = logger.add(lambda message: captured.append(message.record), level="DEBUG", format="{message}")
+    yield captured
+    logger.remove(sink)
+
+
+def failures(lines) -> list:
+    """(message, level, exception type) of every line that carries a traceback"""
+    return [(record["message"], record["level"].name, type(record["exception"].value).__name__)
+            for record in lines if record["exception"] is not None]
+
+
+def bug_then_stop(worker: MediaWorker, calls: list, rounds: int = 2):
+    """A round that always fails with a bug; the stop comes with the last of `rounds`"""
+    async def fail(*args, **kwargs):
+        calls.append(args)
+        if len(calls) >= rounds:
+            worker._stop.set()
+        raise TypeError("bug")
+    return fail
+
+
+async def test_the_sweep_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
+    monkeypatch.setattr(settings.storage.upload, "sweep_interval_seconds", 0)
+    monkeypatch.setattr(settings.storage.storyboard, "enabled", True)
+    expired, queued = [], []
+
+    async def expire(*args, **kwargs):
+        expired.append(args)
+        raise TypeError("bug")
+
+    monkeypatch.setattr(uploads, "expire_sessions", expire)
+    monkeypatch.setattr(storyboard_jobs, "queue_missing_storyboards", bug_then_stop(worker, queued))
+    async with asyncio.timeout(5):
+        await worker._sweep_loop()
+    assert len(expired) == 2 and len(queued) == 2, "one failure never skips the other sweep nor the next round"
+    assert failures(lines) == [("upload sessions sweep failed", "WARNING", "TypeError"),
+                               ("storyboard sweep failed", "WARNING", "TypeError")] * 2
+
+
+async def test_the_events_cleanup_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
+    monkeypatch.setattr(media_worker, "EVENTS_CLEANUP_SECONDS", 0)
+    calls = []
+    monkeypatch.setattr(events_cleanup, "clean", bug_then_stop(worker, calls))
+    async with asyncio.timeout(5):
+        await worker._events_cleanup_loop()
+    assert len(calls) == 2
+    assert failures(lines) == [("outbox_events cleanup failed", "WARNING", "TypeError")] * 2
+
+
+async def test_one_move_never_stops_the_others(worker, lines, monkeypatch):
+    async def waiting(session):
+        return [SimpleNamespace(id=1), SimpleNamespace(id=2)]
+
+    advanced = []
+
+    async def advance(session, move_id):
+        advanced.append(move_id)
+        raise TypeError("bug")
+
+    monkeypatch.setattr(move_queue, "waiting_moves", waiting)
+    monkeypatch.setattr(moves, "advance", advance)
+    await worker.check_moves()
+    assert advanced == [1, 2]
+    assert failures(lines) == [("move 1: check failed", "WARNING", "TypeError"),
+                               ("move 2: check failed", "WARNING", "TypeError")]
+
+
+async def test_the_moves_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
+    monkeypatch.setattr(settings.moves, "check_interval_seconds", 0)
+    calls = []
+    monkeypatch.setattr(worker, "check_moves", bug_then_stop(worker, calls))
+    async with asyncio.timeout(5):
+        await worker._moves_loop()
+    assert len(calls) == 2
+    assert failures(lines) == [("moves check failed", "WARNING", "TypeError")] * 2
+
+
+async def test_the_heartbeat_loop_goes_on_after_a_bug(worker, lines, monkeypatch, tmp_path):
+    monkeypatch.setattr(alive, "ALIVE_PATH", tmp_path / "watch-web-worker.alive")
+    monkeypatch.setattr(settings.storage.poster, "heartbeat_seconds", 0)
+    calls = []
+    monkeypatch.setattr(worker, "write_heartbeat", bug_then_stop(worker, calls))
+    async with asyncio.timeout(5):
+        await worker._heartbeat_loop()
+    assert len(calls) == 2
+    assert failures(lines) == [("heartbeat failed", "WARNING", "TypeError")] * 2
+
+
+class _BrokenSession:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, *args, **kwargs):
+        raise TypeError("bug")
+
+
+async def test_a_failed_storyboard_enqueue_leaves_the_poster_done(worker, lines):
+    """The poster is done either way; the sweep or the next start queues the storyboard"""
+    worker.session_maker = _BrokenSession
+    await worker._enqueue_storyboard(7)
+    assert failures(lines) == [("storyboard enqueue media=7 failed", "ERROR", "TypeError")]

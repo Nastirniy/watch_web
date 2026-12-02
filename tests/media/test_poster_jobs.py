@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from loguru import logger
 from sqlmodel import select
 
 from app.backend.config import settings
@@ -298,3 +299,30 @@ async def test_the_worker_fails_an_abandoned_last_attempt_before_it_claims(db, s
     assert (row.poster_status, row.poster_attempts, row.poster_error) == ("failed", 2, jobs.WORKER_STOPPED_ERROR)
     assert (await _reload(db, waiting.id)).poster_status == "ready"
     assert worker.jobs_done == 1 and worker.jobs_failed == 0
+
+
+@pytest.mark.asyncio
+async def test_a_bug_in_a_poster_job_fails_that_job_and_the_worker_goes_on(db, session_maker, tmp_path):
+    """A job failure of the worker loop (utils/containment.py): recorded on the row with today's line, never a crash"""
+    buggy, good = await _videos(db, 2)
+
+    def extractor(source: Path, target: Path) -> None:
+        if source.name == buggy.stored_filename:
+            raise TypeError("bug")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"jpeg")
+
+    lines = []
+    sink = logger.add(lambda message: lines.append(message.record), level="ERROR", format="{message}")
+    try:
+        worker = MediaWorker(session_maker, tmp_path, name="media@test:1", extractor=extractor)
+        assert await worker.claim_and_run_once() is True
+        assert await worker.claim_and_run_once() is True
+    finally:
+        logger.remove(sink)
+
+    row = await _reload(db, buggy.id)
+    assert row.poster_status == "pending" and row.poster_error == "TypeError: bug"
+    assert (await _reload(db, good.id)).poster_status == "ready"
+    assert worker.jobs_done == 1 and worker.jobs_failed == 1
+    assert [record["message"] for record in lines] == [f"poster job media={buggy.id} failed (pending): TypeError: bug"]

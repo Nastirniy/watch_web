@@ -8,6 +8,7 @@ from app.backend.database import get_session
 from app.backend.config import settings
 from app.backend.enums.general import ServiceHealthStatus, ServiceUptimeStatus
 from app.backend.enums.routes import SystemRoutes
+from app.backend.utils.containment import contained
 from app.backend.utils.datetime_utils import get_current_time_in_timezone
 from app.backend.api.system.health_checks import (
     HealthResponse,
@@ -101,7 +102,9 @@ async def health_check(
 
     _check_rate(health_rate_limiter, client_host)
 
-    try:
+    # The health report never fails itself (the allowed broad catch, utils/containment.py): any failure answers
+    # unhealthy below, the detail stays in the log
+    with contained("Health check", log=False) as guard:
         # Run health checks concurrently
         db_health, services_health = await asyncio.gather(
             check_database_health(session),
@@ -145,23 +148,23 @@ async def health_check(
             schema=schema_health,
         )
 
-    except Exception as e:
-        # Log the actual error for debugging (server-side only)
-        logger.error(f"Health check failed for client {client_host}: {type(e).__name__}: {str(e)}")
-        logger.exception("Health check exception details:")
+    # Only a failure gets here. Log the actual error for debugging (server-side only)
+    failure = guard.error
+    logger.error(f"Health check failed for client {client_host}: {type(failure).__name__}: {str(failure)}")
+    logger.opt(exception=failure).error("Health check exception details:")
 
-        return HealthResponse(
-            status=ServiceHealthStatus.UNHEALTHY.value,
-            timestamp=get_current_time_in_timezone(settings.timezone.timezone),
-            version=build_info().version,
-            revision=build_info().revision,
-            environment=settings.app.environment,
-            timezone=settings.timezone.timezone,
-            database=DatabaseHealthModel(
-                status=ServiceHealthStatus.ERROR.value,
-                error="Service health check failed. Contact system administrator."
-            ),
-            services=ServicesHealthModel(
-                system=ServiceStatusModel(status=ServiceHealthStatus.ERROR.value, uptime=ServiceUptimeStatus.UNKNOWN.value)
-            )
+    return HealthResponse(
+        status=ServiceHealthStatus.UNHEALTHY.value,
+        timestamp=get_current_time_in_timezone(settings.timezone.timezone),
+        version=build_info().version,
+        revision=build_info().revision,
+        environment=settings.app.environment,
+        timezone=settings.timezone.timezone,
+        database=DatabaseHealthModel(
+            status=ServiceHealthStatus.ERROR.value,
+            error="Service health check failed. Contact system administrator."
+        ),
+        services=ServicesHealthModel(
+            system=ServiceStatusModel(status=ServiceHealthStatus.ERROR.value, uptime=ServiceUptimeStatus.UNKNOWN.value)
         )
+    )

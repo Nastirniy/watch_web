@@ -24,6 +24,7 @@ from app.backend.services.events.cleanup import oldest_row_age_seconds
 from app.backend.services.events.health import hub_reports
 from app.backend.services.move_queue import waiting_report
 from app.backend.services.signer_client import SignerRefused, SignerUnavailable, signer_client
+from app.backend.utils.containment import contained
 from app.backend.utils.datetime_utils import assume_utc
 from app.backend.utils.validators import ResponseDatetime, ResponseModel
 from app.backend.auth.integrity import authorization_report
@@ -307,7 +308,9 @@ async def check_database_health(session: AsyncSession) -> DatabaseHealthModel:
     Returns:
         DatabaseHealthModel: Database health information
     """
-    try:
+    # A health check reports a failing database instead of failing itself (the allowed broad catch of the health
+    # report, utils/containment.py)
+    with contained("Health check: database check", log=False) as guard:
         start_time = datetime.now(timezone.utc)
 
         # Basic connectivity test using ORM
@@ -348,16 +351,15 @@ async def check_database_health(session: AsyncSession) -> DatabaseHealthModel:
                 active_observations=active_observations
             )
         )
-    except Exception as e:
-        # A health check reports a failing database instead of failing itself. The error text is a server
-        # detail: logged here, never part of the response
-        _logger.opt(exception=e).error(f"Health check: database check failed: {e!r}")
-        return DatabaseHealthModel(
-            status=ServiceHealthStatus.UNHEALTHY.value,
-            error="Server side error",
-            response_time=None,
-            stats=None
-        )
+    # Only a failure gets here. The error text is a server detail: logged here, never part of the response
+    failure = guard.error
+    _logger.opt(exception=failure).error(f"Health check: database check failed: {failure!r}")
+    return DatabaseHealthModel(
+        status=ServiceHealthStatus.UNHEALTHY.value,
+        error="Server side error",
+        response_time=None,
+        stats=None
+    )
 
 
 async def check_services_health() -> ServicesHealthModel:

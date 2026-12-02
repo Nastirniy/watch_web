@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from loguru import logger
 
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
@@ -810,6 +811,65 @@ async def test_worker_records_a_storyboard_failure(db, session_maker, storyboard
     row = await _row(db, video.id)
     assert row.status == "pending" and "boom" in row.error and row.locked_until is not None
     assert worker.jobs_failed == 1 and worker.jobs_done == 0
+
+
+@pytest.fixture
+def error_lines():
+    captured = []
+    sink = logger.add(lambda message: captured.append(message.record["message"]), level="ERROR", format="{message}")
+    yield captured
+    logger.remove(sink)
+
+
+@pytest.mark.asyncio
+async def test_a_bug_in_a_storyboard_job_fails_that_job(db, session_maker, storyboard_settings, tmp_path, error_lines):
+    """A job failure of the worker loop (utils/containment.py): recorded on the row with today's line, never a crash"""
+    (video,) = await _videos(db, 1, duration_seconds=120)
+    await _pending(db, video.id)
+
+    def buggy(source: Path, target_dir: Path, plan: StoryboardPlan, cancel: threading.Event) -> StoryboardResult:
+        raise TypeError("bug")
+
+    worker = MediaWorker(
+        session_maker, tmp_path, name="media@test:1", concurrency=2,
+        extractor=lambda source, target: None, storyboard_extractor=buggy,
+    )
+    async with session_maker() as session:
+        claimed = await sb.claim_next_storyboard(session, worker.name)
+    assert await worker.process_storyboard(claimed) is False
+
+    row = await _row(db, video.id)
+    assert row.status == "pending" and row.error == "TypeError: bug"
+    assert worker.jobs_failed == 1 and worker.jobs_done == 0
+    assert error_lines == [f"storyboard job media={video.id} failed (pending): TypeError: bug"]
+
+
+@pytest.mark.asyncio
+async def test_a_failure_during_a_stop_is_never_a_failure_of_the_video(
+    db, session_maker, storyboard_settings, tmp_path, error_lines
+):
+    """Whatever the run ends with once the stop came (here a bug), the cancel check comes first: given back, the
+    attempt not counted, nothing logged as a failure"""
+    (video,) = await _videos(db, 1, duration_seconds=120)
+    db.add(VideoStoryboard(media_id=video.id, status="pending", attempts=1))
+    await db.commit()
+
+    def stopped(source: Path, target_dir: Path, plan: StoryboardPlan, cancel: threading.Event) -> StoryboardResult:
+        cancel.set()
+        raise TypeError("bug")
+
+    worker = MediaWorker(
+        session_maker, tmp_path, name="media@test:1", concurrency=2,
+        extractor=lambda source, target: None, storyboard_extractor=stopped,
+    )
+    async with session_maker() as session:
+        claimed = await sb.claim_next_storyboard(session, worker.name)
+    assert await worker.process_storyboard(claimed) is False
+
+    row = await _row(db, video.id)
+    assert (row.status, row.attempts, row.worker, row.error) == ("pending", 1, None, None)
+    assert worker.jobs_failed == 0 and worker.jobs_done == 0
+    assert error_lines == []
 
 
 @pytest.mark.asyncio

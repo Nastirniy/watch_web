@@ -43,6 +43,7 @@ from app.backend.enums.routes import (BrigadeRoutes, CorpsRoutes, MediaRoutes, O
                                       ScopeGroupRoutes, SearchRoutes, UserRoutes)
 from app.backend.models.user import UserSession
 from app.backend.services.files.formats import invalidate_registry_cache, seed_media_formats
+from app.backend.utils.containment import contained
 from app.main import fastapi_app
 from tests.conftest import _TestSession
 from app.backend.models.observation import Observation
@@ -81,6 +82,11 @@ STATS = {"seeds": 0, "ops": 0, "ops_skipped": 0, "light_checks": 0, "heavy_check
 
 class Skip(Exception):
     """A scripted op refers to something a shortened replay never created"""
+
+
+def _trace(exc: BaseException) -> str:
+    """The traceback of an exception the harness recorded, as traceback.format_exc() gives it in its handler"""
+    return "".join(traceback.format_exception(exc))
 
 
 # ---------------------------------------------------------------------------------------------- environment
@@ -889,13 +895,15 @@ class Sim:
                 continue
             if name == "viewer" and (self.viewer is None or not heavy):
                 continue
-            try:
+            # The harness records whatever the app raises (owner decision O1: the containment of utils/containment.py)
+            with contained(f"check {name}", log=False) as guard:
                 await fn()
-            except AssertionError as exc:
+            exc = guard.error
+            if isinstance(exc, AssertionError):
                 self.fail(("check-error", name, str(exc)[:80]), f"check {name} could not run: {exc}")
-            except Exception as exc:  # noqa: BLE001
+            elif exc is not None:
                 self.fail(("check-exception", name, type(exc).__name__),
-                          f"check {name} raised {type(exc).__name__}: {exc}\n{traceback.format_exc()[-800:]}")
+                          f"check {name} raised {type(exc).__name__}: {exc}\n{_trace(exc)[-800:]}")
         STATS["light_checks"] += 1
         STATS["heavy_checks"] += 1 if heavy else 0
 
@@ -1298,10 +1306,9 @@ async def minimise(script, key, viewer, deadline):
             return cache[marker]
         if time.time() > deadline:
             return False
-        try:
+        keys = set()
+        with contained("replay", log=False):      # a replay that raises reproduces nothing
             keys, _ = await replay_keys(sub, viewer)
-        except Exception:  # noqa: BLE001
-            keys = set()
         cache[marker] = key in keys
         return cache[marker]
 
@@ -1333,10 +1340,11 @@ async def run_seed(seed, viewer):
     started = time.time()
     async with fresh_env() as env:
         sim = Sim(env, seed, viewer=viewer)
-        try:
+        with contained("driver", log=False) as guard:
             await sim.run_random(OPS)
-        except Exception as exc:  # noqa: BLE001
-            sim.fail(("driver-exception", type(exc).__name__), f"{type(exc).__name__}: {exc}\n{traceback.format_exc()[-1200:]}")
+        exc = guard.error
+        if exc is not None:
+            sim.fail(("driver-exception", type(exc).__name__), f"{type(exc).__name__}: {exc}\n{_trace(exc)[-1200:]}")
     STATS["seeds"] += 1
     result = {"seed": seed, "viewer": viewer, "seconds": round(time.time() - started, 1), "fails": sim.fails,
               "ops": len(sim.script)}
@@ -1381,11 +1389,11 @@ async def test_zz_summary():
                 "minimal_script": minimal, "minimal_len": len(minimal) if minimal else None}
         if minimal:
             # readable log of the minimal reproduction
-            try:
+            with contained("replay", log=False) as guard:
                 _, log = await replay_keys(minimal, slot["viewer"])
                 item["minimal_log"] = log
-            except Exception as exc:  # noqa: BLE001
-                item["minimal_log"] = [f"replay failed: {exc}"]
+            if guard.error is not None:
+                item["minimal_log"] = [f"replay failed: {guard.error}"]
         report["distinct"].append(item)
         lines.append(f"- {key} seeds={slot['seeds'][:5]} n={slot['count']} :: {entry['message'][:300]}")
     report["outcomes"] = dict(sorted(OUTCOMES.items()))

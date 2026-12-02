@@ -4,10 +4,11 @@ import json
 
 import pytest
 import sqlalchemy as sa
+from loguru import logger
 from sqlalchemy.exc import OperationalError
 
 from app.backend import build_info as build_info_module
-from app.backend.api.system import health_checks
+from app.backend.api.system import health, health_checks
 from app.backend.migrations.support.compat import write_min_code_head
 from app.backend.config import settings
 from app.backend.database import get_session
@@ -133,3 +134,44 @@ async def test_health_has_a_schema_part(client, engine, monkeypatch):
     body = (await client.get(SystemRoutes.HEALTH.value)).json()
     assert body["schema"]["compatible"] is False and body["schema"]["min_code_head"] == "999_future"
     assert body["status"] != "healthy"
+
+
+# ---------------------------------------------------------------- the health report never fails itself
+
+@pytest.fixture
+def error_records():
+    captured = []
+    sink = logger.add(lambda message: captured.append(message.record), level="ERROR", format="{message}")
+    yield captured
+    logger.remove(sink)
+
+
+async def test_a_bug_in_a_health_check_answers_unhealthy(client, engine, monkeypatch, error_records):
+    """The health report (CLAUDE.md, Errors: an allowed broad catch): its own lines, the detail stays in the log"""
+    monkeypatch.setattr(settings.health, "enable_rate_limit", False)
+
+    async def buggy():
+        raise TypeError("bug")
+
+    monkeypatch.setattr(health, "check_services_health", buggy)
+    response = await client.get(SystemRoutes.HEALTH.value)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "unhealthy" and body["database"]["status"] == "error"
+    assert "bug" not in response.text
+    lines = [(r["message"], r["exception"] is not None) for r in error_records]
+    assert lines[-2][0].startswith("Health check failed for client ") and lines[-2][0].endswith(": TypeError: bug")
+    assert lines[-1] == ("Health check exception details:", True)
+    assert error_records[-1]["function"] == "health_check"
+
+
+class _BrokenSession:
+    async def exec(self, *args, **kwargs):
+        raise TypeError("bug")
+
+
+async def test_a_bug_in_the_database_check_reports_it_unhealthy(error_records):
+    result = await health_checks.check_database_health(_BrokenSession())
+    assert (result.status, result.error, result.stats) == ("unhealthy", "Server side error", None)
+    assert [(r["message"], type(r["exception"].value).__name__) for r in error_records] == [
+        ("Health check: database check failed: TypeError('bug')", "TypeError")]

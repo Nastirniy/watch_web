@@ -49,6 +49,7 @@ from app.backend.services.media.storyboards import (
     extract_storyboard,
     plan_storyboard,
 )
+from app.backend.utils.containment import contained
 from app.backend.utils.logging_config import get_logger
 
 _logger = get_logger("media_worker")
@@ -158,33 +159,35 @@ class MediaWorker:
         target = media.resolve_poster_path(self.storage_root)
         renew = asyncio.create_task(self._renew_lease_loop(media.id))
         try:
-            if target is None:
-                raise PosterError("row is not a video")
-            _logger.info(f"poster job media={media.id} attempt={media.poster_attempts} source={source.name}")
-            metadata = None
-            if media.duration_seconds is None or media.playback_type is None:
-                metadata = await asyncio.to_thread(self._probe, source, media.mime_type)
-            if has_no_video_stream({"video_codec": media.video_codec, "audio_codec": media.audio_codec, **(metadata or {})}):
-                # Only audio in the file: no frame to extract, now or after any number of retries
+            # A job failure of the worker loop (PosterError, OSError, anything from ffmpeg): recorded on the row below
+            with contained(f"poster job media={media.id}", log=False) as guard:
+                if target is None:
+                    raise PosterError("row is not a video")
+                _logger.info(f"poster job media={media.id} attempt={media.poster_attempts} source={source.name}")
+                metadata = None
+                if media.duration_seconds is None or media.playback_type is None:
+                    metadata = await asyncio.to_thread(self._probe, source, media.mime_type)
+                if has_no_video_stream({"video_codec": media.video_codec, "audio_codec": media.audio_codec, **(metadata or {})}):
+                    # Only audio in the file: no frame to extract, now or after any number of retries
+                    async with self.session_maker() as session:
+                        owned = await jobs.mark_poster_unsupported(session, media.id, worker=self.name, metadata=metadata or None)
+                    _logger.info(f"poster job media={media.id}: no video stream, unsupported{'' if owned else ' (lease lost)'}")
+                    return False
+                await asyncio.to_thread(self.extractor, source, target)
                 async with self.session_maker() as session:
-                    owned = await jobs.mark_poster_unsupported(session, media.id, worker=self.name, metadata=metadata or None)
-                _logger.info(f"poster job media={media.id}: no video stream, unsupported{'' if owned else ' (lease lost)'}")
+                    owned = await jobs.complete_poster(session, media.id, self.name, metadata=metadata or None)
+                if not owned:
+                    _logger.warning(f"poster job media={media.id}: lease lost before completion, result kept on disk")
+                    return False
+                self.jobs_done += 1
+                _logger.info(f"poster ready media={media.id} -> {target.relative_to(self.storage_root).as_posix()}")
+            if guard.error is not None:
+                message = f"{type(guard.error).__name__}: {guard.error}"
+                async with self.session_maker() as session:
+                    new_status = await jobs.fail_poster(session, media.id, self.name, message)
+                self.jobs_failed += 1
+                _logger.error(f"poster job media={media.id} failed ({new_status or 'lease lost'}): {message}")
                 return False
-            await asyncio.to_thread(self.extractor, source, target)
-            async with self.session_maker() as session:
-                owned = await jobs.complete_poster(session, media.id, self.name, metadata=metadata or None)
-            if not owned:
-                _logger.warning(f"poster job media={media.id}: lease lost before completion, result kept on disk")
-                return False
-            self.jobs_done += 1
-            _logger.info(f"poster ready media={media.id} -> {target.relative_to(self.storage_root).as_posix()}")
-        except Exception as exc:  # PosterError, OSError, anything from ffmpeg
-            message = f"{type(exc).__name__}: {exc}"
-            async with self.session_maker() as session:
-                new_status = await jobs.fail_poster(session, media.id, self.name, message)
-            self.jobs_failed += 1
-            _logger.error(f"poster job media={media.id} failed ({new_status or 'lease lost'}): {message}")
-            return False
         finally:
             renew.cancel()
         await self._enqueue_storyboard(media.id)
@@ -196,13 +199,12 @@ class MediaWorker:
         The row is read again in a session of its own: the poster job may have just stored the
         probed duration, and enqueue_storyboard commits (or rolls back) the session it is given.
         """
-        try:
+        # Worker loop: the poster is done either way; the sweep or the reconciliation on start queues it
+        with contained(f"storyboard enqueue media={media_id} failed"):
             async with self.session_maker() as session:
                 media = await session.get(MediaFile, media_id)
                 if media is not None and await storyboard_jobs.enqueue_storyboard(session, media):
                     _logger.info(f"storyboard queued media={media_id}")
-        except Exception as exc:  # worker loop: the poster is done either way; reconciliation on start queues it
-            _logger.error(f"storyboard enqueue media={media_id} failed: {type(exc).__name__}: {exc}")
 
     async def process_storyboard(self, row: VideoStoryboard) -> bool:
         """Render the storyboard of one claimed row and record the outcome. True on success.
@@ -216,38 +218,38 @@ class MediaWorker:
         self._storyboard_cancels.add(cancel)
         renew = asyncio.create_task(self._renew_storyboard_lease_loop(media_id))
         try:
-            async with self.session_maker() as session:
-                media = await session.get(MediaFile, media_id)
-            if media is None or media.duration_seconds is None:
-                raise StoryboardError("video row or its duration is missing")
-            plan = plan_storyboard(media.duration_seconds, settings.storage.storyboard)
-            source = media.resolve_path(self.storage_root)
-            target_dir = self.storage_root / storyboard_relative_dir(media_id)
-            _logger.info(
-                f"storyboard job media={media_id} attempt={row.attempts} step={plan.step_seconds}s "
-                f"frames={plan.frame_count} sheets={plan.sheet_count} source={source.name}"
-            )
-            if cancel.is_set():
-                raise StoryboardCancelled("the worker is stopping")
-            result = await asyncio.to_thread(self.storyboard_extractor, source, target_dir, plan, cancel)
-            async with self.session_maker() as session:
-                owned = await storyboard_jobs.complete_storyboard(session, media_id, self.name, plan, result)
-            if not owned:
-                _logger.warning(f"storyboard job media={media_id}: lease lost before completion, result kept on disk")
-                return False
-            self.jobs_done += 1
-            _logger.info(
-                f"storyboard ready media={media_id} -> {storyboard_relative_dir(media_id)} sheets={result.sheet_count}"
-            )
-            return True
-        except StoryboardCancelled:
-            return await self._give_back_storyboard(media_id)
-        except Exception as exc:  # StoryboardError, OSError, anything from ffmpeg
-            if cancel.is_set():
-                # A process-group stop signal (systemd) reaches ffmpeg too, which may fail just before
-                # the cancel: a run ended by a stop is never a failure of the video
+            # A job failure of the worker loop (StoryboardError, OSError, anything from ffmpeg): recorded below
+            with contained(f"storyboard job media={media_id}", log=False) as guard:
+                async with self.session_maker() as session:
+                    media = await session.get(MediaFile, media_id)
+                if media is None or media.duration_seconds is None:
+                    raise StoryboardError("video row or its duration is missing")
+                plan = plan_storyboard(media.duration_seconds, settings.storage.storyboard)
+                source = media.resolve_path(self.storage_root)
+                target_dir = self.storage_root / storyboard_relative_dir(media_id)
+                _logger.info(
+                    f"storyboard job media={media_id} attempt={row.attempts} step={plan.step_seconds}s "
+                    f"frames={plan.frame_count} sheets={plan.sheet_count} source={source.name}"
+                )
+                if cancel.is_set():
+                    raise StoryboardCancelled("the worker is stopping")
+                result = await asyncio.to_thread(self.storyboard_extractor, source, target_dir, plan, cancel)
+                async with self.session_maker() as session:
+                    owned = await storyboard_jobs.complete_storyboard(session, media_id, self.name, plan, result)
+                if not owned:
+                    _logger.warning(f"storyboard job media={media_id}: lease lost before completion, result kept on disk")
+                    return False
+                self.jobs_done += 1
+                _logger.info(
+                    f"storyboard ready media={media_id} -> {storyboard_relative_dir(media_id)} sheets={result.sheet_count}"
+                )
+                return True
+            # Only a failure gets here. A stop first: StoryboardCancelled, or a process-group stop signal (systemd)
+            # that reached ffmpeg too, which may fail just before the cancel: a run ended by a stop is never a
+            # failure of the video
+            if cancel.is_set() or isinstance(guard.error, StoryboardCancelled):
                 return await self._give_back_storyboard(media_id)
-            message = f"{type(exc).__name__}: {exc}"
+            message = f"{type(guard.error).__name__}: {guard.error}"
             async with self.session_maker() as session:
                 new_status = await storyboard_jobs.fail_storyboard(session, media_id, self.name, message)
             self.jobs_failed += 1
@@ -329,21 +331,17 @@ class MediaWorker:
         enqueue that failed); database only, the filesystem part of the reconciliation runs at start"""
         interval = settings.storage.upload.sweep_interval_seconds
         while not self._stop.is_set():
-            try:
+            with contained("upload sessions sweep failed", level="WARNING"):  # worker loop: the next sweep tries again
                 async with self.session_maker() as session:
                     counts = await uploads.expire_sessions(session, self.storage_root)
                 if counts["expired"] or counts["cleaned"]:
                     _logger.info(f"upload sessions sweep: {counts}")
-            except Exception as exc:
-                _logger.warning(f"upload sessions sweep failed: {exc}")
             if settings.storage.storyboard.enabled:
-                try:
+                with contained("storyboard sweep failed", level="WARNING"):  # worker loop: the next sweep tries again
                     async with self.session_maker() as session:
                         queued = await storyboard_jobs.queue_missing_storyboards(session)
                     if queued:
                         _logger.info(f"storyboard sweep: queued {queued} video(s) without a row")
-                except Exception as exc:  # worker loop: the next sweep tries again
-                    _logger.warning(f"storyboard sweep failed: {exc}")
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=interval)
             except asyncio.TimeoutError:
@@ -353,12 +351,10 @@ class MediaWorker:
         """Every 60 s while events are on: rows of outbox_events past events.retention_seconds go (services/events/
         cleanup.py). Two media workers are safe; a failed run is logged and the next one tries again"""
         while not self._stop.is_set():
-            try:
+            with contained("outbox_events cleanup failed", level="WARNING"):  # worker loop: the next run tries again
                 removed = await events_cleanup.clean(self.session_maker, settings.events.retention_seconds)
                 if removed:
                     _logger.info(f"outbox_events: {removed} row(s) past retention removed")
-            except Exception as exc:  # worker loop: the next run tries again
-                _logger.warning(f"outbox_events cleanup failed: {type(exc).__name__}: {exc}")
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=EVENTS_CLEANUP_SECONDS)
             except asyncio.TimeoutError:
@@ -370,20 +366,17 @@ class MediaWorker:
         async with self.session_maker() as session:
             move_ids = [move.id for move in await move_queue.waiting_moves(session)]
         for move_id in move_ids:
-            try:
+            # Worker loop: one move never stops the others, the next look tries again
+            with contained(f"move {move_id}: check failed", level="WARNING"):
                 async with self.session_maker() as session:
                     await moves.advance(session, move_id)
-            except Exception as exc:  # worker loop: one move never stops the others, the next look tries again
-                _logger.warning(f"move {move_id}: check failed: {type(exc).__name__}: {exc}")
 
     async def _moves_loop(self) -> None:
         """Every moves.check_interval_seconds: check_moves"""
         interval = settings.moves.check_interval_seconds
         while not self._stop.is_set():
-            try:
+            with contained("moves check failed", level="WARNING"):  # worker loop: the next look tries again
                 await self.check_moves()
-            except Exception as exc:  # worker loop: the next look tries again
-                _logger.warning(f"moves check failed: {exc}")
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=interval)
             except asyncio.TimeoutError:
@@ -410,10 +403,10 @@ class MediaWorker:
         interval = settings.storage.poster.heartbeat_seconds
         alive.clear()   # a file of an earlier run of this container says nothing about this one
         while not self._stop.is_set():
-            try:
+            # Worker loop: a heartbeat task that died would restart the container (build_info's ValueError, the alive
+            # file's OSError, the database): the next beat tries again
+            with contained("heartbeat failed", level="WARNING"):
                 await self.write_heartbeat()
-            except Exception as exc:
-                _logger.warning(f"heartbeat failed: {exc}")
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=interval)
             except asyncio.TimeoutError:

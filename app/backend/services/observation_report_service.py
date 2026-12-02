@@ -495,13 +495,14 @@ class ObservationReportService:
             try:
                 cls._write_report(workbook, frequencies, params, units, unit_filters, export_id, coverage, names)
             except BaseException as failure:
-                # close() is XlsxWriter's public way to close its row file, which Windows cannot remove while it is
-                # open; the half file it writes into buf is dropped. The original error is the one raised, an error
-                # of close() becomes its __context__
+                # Cleanup and re-raise: close() is XlsxWriter's public way to close its row file, which Windows
+                # cannot remove while it is open; the half file it writes into buf is dropped. The original error is
+                # the one raised, an error of close() becomes its __cause__
                 try:
                     workbook.close()
-                finally:
-                    raise failure
+                except BaseException as close_failure:
+                    raise failure from close_failure
+                raise
             workbook.close()
         return buf.getvalue()
 

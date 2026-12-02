@@ -25,7 +25,8 @@ user computes the same. It may come with a user.changed or scope.changed of the 
 too.
 
 Rendering belongs to the version (api/v1/models/response/events.py): app/main.py hands the renderer in, because
-services never import api. Every loop catches Exception, logs it and goes on (the allowed broad catch of a worker loop).
+services never import api. Every loop contains an Exception, logs it and goes on (the allowed broad catch of a worker
+loop, utils/containment.py).
 """
 import asyncio
 import json
@@ -54,6 +55,7 @@ from app.backend.services.events.rights import RightsIndex
 from app.backend.services.events.ring import MAX_LATE, Ring, block, cursor_token, parse_cursor, parse_position
 from app.backend.services.events.session_check import live_sessions
 from app.backend.services.media import jobs
+from app.backend.utils.containment import contained
 
 REPORT_SECONDS = 15
 HEARTBEAT_KIND = "events"
@@ -188,12 +190,9 @@ class EventHub:
     async def _loop(self, work: Callable, seconds: float, jitter: float = 0.0) -> None:
         while True:
             await asyncio.sleep(seconds * (1 + random.uniform(-jitter, jitter)) if jitter else seconds)
-            try:
+            # A worker loop: log and go on, the next round tries again (a cancellation passes: the stop)
+            with contained(f"Event hub: {getattr(work, '__name__', work)} failed"):
                 await work()
-            except asyncio.CancelledError:
-                raise
-            except Exception:       # a worker loop: log and go on, the next round tries again
-                logger.exception(f"Event hub: {getattr(work, '__name__', work)} failed")
 
     def drain(self) -> None:
         """The stop: every stream gets close restart with a random retry, new connects are refused. uvicorn runs
@@ -278,7 +277,7 @@ class EventHub:
     def _deliver(self, row: OutboxRow, also: Set[Connection]) -> None:
         """One row to the ring and its connections; a row that cannot be rendered is logged and skipped, never the
         others (the allowed broad catch: the pump goes on)"""
-        try:
+        with contained(f"Event hub: row {row.id} ({row.type}) not delivered"):
             self._lags.append(row.lag_ms)
             targets = set(self._targets(row)) | {connection for connection in also if connection.open}
             body = self.render.event(row, self._refetch_window(len(targets)))
@@ -286,8 +285,6 @@ class EventHub:
             frame = block(self.cursor, body)      # built once, shared by every connection
             for connection in targets:
                 connection.offer(frame, row.conflate_key)
-        except Exception:
-            logger.exception(f"Event hub: row {row.id} ({row.type}) not delivered")
 
     def _refetch_window(self, subscribers: int) -> int:
         """One event never asks the API for more than refetch_rate_per_second: each worker spreads its own clients, so

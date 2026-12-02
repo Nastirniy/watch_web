@@ -1,4 +1,5 @@
 """Resumable uploads: session lifecycle, offsets, ownership, completion, abort and expiry."""
+import asyncio
 import hashlib
 import io
 from datetime import datetime, timedelta, timezone
@@ -390,10 +391,8 @@ async def _media_create_audits(db) -> int:
 
 async def _outcome(awaitable):
     """The result, or the exception the awaitable raised"""
-    try:
-        return await awaitable
-    except Exception as exc:
-        return exc
+    (outcome,) = await asyncio.gather(awaitable, return_exceptions=True)
+    return outcome
 
 
 async def _body(*steps):

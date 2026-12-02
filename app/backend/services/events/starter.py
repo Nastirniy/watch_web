@@ -7,9 +7,9 @@ event_stream_capacity with a long Retry-After, and this process keeps a row of i
 events, details {"down": 1}, the hub's name) every report interval, which /health counts as a worker whose hub is
 down; the hub's first report replaces it.
 
-A start can fail with anything (the database, a migration not yet applied, a bug): the loop catches Exception, logs and
-retries (the allowed broad catch of a worker loop). A repeat of the same kind of failure is one line without a
-traceback. No FastAPI here: app/main.py builds the hub (make_hub) and keeps it.
+A start can fail with anything (the database, a migration not yet applied, a bug): the loop contains an Exception, logs
+and retries (the allowed broad catch of a worker loop, utils/containment.py). A repeat of the same kind of failure is
+one line without a traceback. No FastAPI here: app/main.py builds the hub (make_hub) and keeps it.
 """
 import asyncio
 import json
@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.backend.services.events.hub import HEARTBEAT_KIND, REPORT_SECONDS, EventHub, hub_name
 from app.backend.services.media import jobs
+from app.backend.utils.containment import contained
 
 RETRY_FIRST_SECONDS = 5.0
 RETRY_MAX_SECONDS = 300.0
@@ -71,12 +72,11 @@ class HubStarter:
             await self._remove_down()
 
     async def _attempt(self) -> bool:
-        try:
+        # A start loop: whatever the start failed with is logged (_failed) and retried; a cancellation passes
+        with contained("Event hub start", log=False) as guard:
             hub = await self.make_hub()
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:        # a start loop: whatever the start failed with is logged and retried
-            self._failed(exc)
+        if guard.error is not None:
+            self._failed(guard.error)
             return False
         self.hub = hub
         if self.failures:
@@ -114,24 +114,18 @@ class HubStarter:
                 await self._report_down()
 
     async def _report_down(self) -> None:
-        """Best effort: the database may well be what keeps the hub from starting (a probe: logged at debug)"""
-        try:
+        """Best effort: the database may well be what keeps the hub from starting (a probe: logged at debug; whatever
+        it fails with never stops the API start)"""
+        with contained("Event hub starter: the down row was not written", level="DEBUG"):
             maker = await self.sessions()
             async with maker() as session:
                 await jobs.heartbeat(session, name=self.name, kind=HEARTBEAT_KIND, hostname=socket.gethostname()[:128],
                                      pid=os.getpid(), started_at=self.started_at, jobs_done=0,
                                      jobs_failed=self.failures, details=DOWN_DETAILS)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.debug("Event hub starter: the down row was not written")
 
     async def _remove_down(self) -> None:
-        try:
+        # Best effort as the row (a probe: logged at debug): it ages out of /health in 60 s anyway
+        with contained("Event hub starter: the down row was not removed", level="DEBUG"):
             maker = await self.sessions()
             async with maker() as session:
                 await jobs.remove_heartbeat(session, self.name)
-        except asyncio.CancelledError:
-            raise
-        except Exception:               # best effort as the row: it ages out of /health in 60 s anyway
-            logger.debug("Event hub starter: the down row was not removed")

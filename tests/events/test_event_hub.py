@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from loguru import logger
 
 from app.backend.auth.context import AuthContext, load_auth_context
 from app.backend.auth.scope import Grant, Node, ROOT
@@ -395,6 +396,57 @@ async def test_a_loop_survives_an_error(engine, events_on, monkeypatch):
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+@pytest.fixture
+def error_records():
+    captured = []
+    sink = logger.add(lambda message: captured.append(message.record), level="ERROR", format="{message}")
+    yield captured
+    logger.remove(sink)
+
+
+async def test_a_loop_survives_a_bug_and_logs_it_with_its_traceback(engine, events_on, error_records):
+    """The allowed broad catch of a worker loop (utils/containment.py): one ERROR line per round, the loop goes on"""
+    hub = await hub_of(engine)
+    calls = []
+    failed_twice = asyncio.Event()
+
+    async def buggy():
+        calls.append(1)
+        if len(calls) >= 2:
+            failed_twice.set()
+        raise TypeError("bug")
+
+    task = asyncio.create_task(hub._loop(buggy, 0.001))
+    async with asyncio.timeout(5.0):
+        await failed_twice.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    lines = [(r["message"], r["function"], type(r["exception"].value).__name__) for r in error_records]
+    assert lines[:2] == [("Event hub: buggy failed", "_loop", "TypeError")] * 2
+
+
+async def test_a_row_that_cannot_be_rendered_is_skipped_never_the_others(engine, db, events_on, monkeypatch,
+                                                                         error_records):
+    hub = await hub_of(engine)
+    holder = hub.attach(auth_of(1, grant(ROOT, P.POST_UPDATE)), later(), None)
+    render = hub.render.event
+
+    def buggy_for_move_1(row, refetch_within_ms):
+        if json.loads(row.payload)["move_id"] == 1:
+            raise TypeError("bug")
+        return render(row, refetch_within_ms)
+
+    monkeypatch.setattr(hub.render, "event", buggy_for_move_1)
+    for move_id in (1, 2):
+        await _publish(db, EventType.MOVE_CHANGED, scope=Node.post(7), permission=P.POST_UPDATE, move_id=move_id,
+                       move_status="done")
+    assert await hub.tick() == 2
+    assert [(event, data["move_id"]) for _, _, event, data in queued(holder)[1:]] == [("move.changed", 2)]
+    assert [(r["message"].endswith("(move.changed) not delivered"), r["function"]) for r in error_records] == [
+        (True, "_deliver")]
 
 
 async def test_the_rows_read_at_start_do_not_count_as_lag(engine, db, events_on):
