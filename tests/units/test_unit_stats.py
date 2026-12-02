@@ -85,7 +85,7 @@ async def test_buckets_equal_the_sum_over_the_posts(client, db, headers):
     per_post = [await _stats(client, h, V1.path(PostRoutes.POST_OBSERVATION_STATS, post_id=post.id), **window)
                 for post in (p, q)]
     assert [b["not_archived"] for b in unit["period"]["buckets"]] == [
-        sum(values) for values in zip(*([b["not_archived"] for b in s["period"]["buckets"]] for s in per_post))]
+        sum(values) for values in zip(*([b["not_archived"] for b in s["period"]["buckets"]] for s in per_post), strict=True)]
     assert unit["all_time"]["not_archived"] == sum(s["all_time"]["not_archived"] for s in per_post)
 
 

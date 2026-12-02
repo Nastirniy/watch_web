@@ -187,7 +187,7 @@ async def test_grants_are_checked_at_the_node(db):
     auth = await load_auth_context(db, local)
     check_grant_at(auth, ["user.view", "observation.view"], Node.post(a.id))
     for node in (Node.post(b.id), ROOT):
-        error = refused(lambda: check_grant_at(auth, ["observation.view", "user.view"], node),
+        error = refused(lambda node=node: check_grant_at(auth, ["observation.view", "user.view"], node),
                         AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS)
         assert error.params["missing"] == ["observation.view", "user.view"]
 

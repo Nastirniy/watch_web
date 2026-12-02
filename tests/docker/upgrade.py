@@ -28,11 +28,12 @@ from pathlib import Path
 
 import requests
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from app.backend.api.v1 import V1  # paths from the route enums, CLAUDE.md
+from app.backend.enums.routes import AuthRoutes, PostRoutes, SystemRoutes
+from app.backend.utils.alembic_history import code_head
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from app.backend.api.v1 import V1  # noqa: E402  (paths from the route enums, CLAUDE.md)
-from app.backend.enums.routes import AuthRoutes, PostRoutes, SystemRoutes  # noqa: E402
-from app.backend.utils.alembic_history import code_head  # noqa: E402
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "tests" / "docker" / "compose.test.yml")]
 NGINX = f"http://127.0.0.1:{os.environ.get('E2E_NGINX_PORT', '18089')}"
 LOGIN = {

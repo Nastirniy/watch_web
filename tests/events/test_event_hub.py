@@ -381,14 +381,17 @@ async def test_the_rights_refresh_follows_a_lost_grant(engine, db, events_on):
 async def test_a_loop_survives_an_error(engine, events_on, monkeypatch):
     hub = await hub_of(engine)
     calls = []
+    failed_three_times = asyncio.Event()
 
     async def failing():
         calls.append(1)
+        if len(calls) >= 3:
+            failed_three_times.set()
         raise RuntimeError("boom")
 
     task = asyncio.create_task(hub._loop(failing, 0.001))
-    while len(calls) < 3:
-        await asyncio.sleep(0.005)
+    async with asyncio.timeout(5.0):
+        await failed_three_times.wait()
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

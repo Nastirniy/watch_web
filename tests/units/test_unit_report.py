@@ -20,7 +20,7 @@ def _sheet(response):
     rows = list(openpyxl.load_workbook(io.BytesIO(response.content)).active.iter_rows(values_only=True))
     header_at = next(i for i, row in enumerate(rows) if row[0] == "Користувач")
     header = rows[header_at]
-    data = [dict(zip(header, row)) for row in rows[header_at + 1:]]
+    data = [dict(zip(header, row, strict=True)) for row in rows[header_at + 1:]]
     filters = {row[0]: row[1] for row in rows[:header_at] if row[0] and str(row[0]).endswith(":")}
     return header, data, filters
 

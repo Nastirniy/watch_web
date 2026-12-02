@@ -304,7 +304,10 @@ async def test_role_writes_publish_role_changed_to_role_view_anywhere(client, db
     for route in (RoleRoutes.ROLE_ARCHIVE, RoleRoutes.ROLE_RESTORE, RoleRoutes.ROLE_ARCHIVE):
         assert (await client.post(V1.path(route, role_id=role_id), headers=h)).status_code == 200
     assert (await client.delete(url, headers=h)).status_code == 204
-    changed = lambda rid: ("role.changed", "*", "role.view", None, {"role_id": rid})   # noqa: E731
+
+    def changed(rid):
+        return ("role.changed", "*", "role.view", None, {"role_id": rid})
+
     assert _summary(await _rows(db)) == [changed(role_id)] * 4 + [changed(clone.json()["id"])] + [changed(role_id)] * 4
 
 

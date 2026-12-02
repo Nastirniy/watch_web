@@ -50,7 +50,9 @@ async def scene(db):
 
 
 def combos(s):
-    day = lambda n: NOW.replace(day=n)
+    def day(n):
+        return NOW.replace(day=n)
+
     return {
         "status_and_all_tags": dict(statuses=[ObservationStatus.ACTIVE], tag_ids=s["tags"], tag_match=TagMatch.ALL),
         "status_and_any_tags": dict(statuses=[ObservationStatus.DISAPPEARED], tag_ids=s["tags"]),

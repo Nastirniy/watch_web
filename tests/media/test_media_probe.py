@@ -174,7 +174,10 @@ async def test_probe_missing_all_refreshes_the_size_of_existing_rows(db, session
 @pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
 def test_real_probe_of_a_rotated_and_an_audio_only_file(tmp_path):
     plain, rotated, audio_only = tmp_path / "plain.mp4", tmp_path / "rotated.mp4", tmp_path / "audio.mp4"
-    run = lambda *args: subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *args], check=True, timeout=120)
+
+    def run(*args):
+        return subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *args], check=True, timeout=120)
+
     run("-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=10", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(plain))
     run("-display_rotation", "90", "-i", str(plain), "-c", "copy", str(rotated))
     run("-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "aac", str(audio_only))

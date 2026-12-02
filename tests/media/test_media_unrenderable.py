@@ -1,5 +1,6 @@
 """Media whose thumbnails can never be rendered: images above imgproxy's resolution limit and video files without a
 video stream. Both are unsupported from the start, with a problem that says why, never a link that always fails."""
+import asyncio
 import io
 import subprocess
 
@@ -143,8 +144,9 @@ async def test_a_video_file_without_a_video_stream_is_unsupported(client, db, he
 async def test_an_uploaded_video_file_without_a_video_stream_is_never_queued(client, db, headers, storage, tmp_path):
     user, observation = await _scene(db)
     source = tmp_path / "recording.mp4"
-    subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
-                    "-c:a", "aac", "-f", "mp4", str(source)], check=True, timeout=120)
+    await asyncio.to_thread(
+        subprocess.run, [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                         "-c:a", "aac", "-f", "mp4", str(source)], check=True, timeout=120)
 
     response = await client.post(UPLOAD, data={"observation_id": observation.id, "media_type": "video"},
                                  files={"file": ("recording.mp4", source.read_bytes(), "video/mp4")}, headers=headers(user))

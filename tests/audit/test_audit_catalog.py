@@ -2,10 +2,19 @@
 import re
 from typing import get_args
 
+import pytest
+from sqlalchemy import text as sa_text
+
+from app.backend.auth.scope import Node
 from app.backend.enums.audit import (
     SERVED_ONLY, SWITCHABLE, AuditCategory, AuditEvent, EventSpec, audit_event, event,
 )
-from app.backend.errors.coded import RESERVED_MEMBERS
+from app.backend.errors.coded import RESERVED_MEMBERS, is_optional
+from app.backend.migrations.support.audit_events_v1 import DETAILS_PARAMS, LEGACY_EVENTS, LEGACY_MIGRATE, LEGACY_UNKNOWN
+from app.backend.models.audit import AuditLog
+from app.backend.services import audit as audit_service
+from app.backend.services.audit import create_audit_log
+from app.backend.utils.logging_config import request_id_context
 
 
 def test_codes_are_unique_and_resource_dot_action():
@@ -60,17 +69,6 @@ def test_search_and_dictionary_events():
 
 
 # --- create_audit_log(event=...): category, scope, request id, params ----------------------------------------------
-
-import pytest
-from sqlalchemy import text as sa_text
-
-from app.backend.auth.scope import Node
-from app.backend.errors.coded import is_optional
-from app.backend.migrations.support.audit_events_v1 import DETAILS_PARAMS, LEGACY_EVENTS, LEGACY_MIGRATE, LEGACY_UNKNOWN
-from app.backend.models.audit import AuditLog
-from app.backend.services import audit as audit_service
-from app.backend.services.audit import create_audit_log
-from app.backend.utils.logging_config import request_id_context
 
 REQUEST_ID = "0123456789abcdef0123456789abcdef"
 

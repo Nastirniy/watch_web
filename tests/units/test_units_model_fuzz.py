@@ -10,6 +10,8 @@ delta-debugging loop to get a short reproduction, and everything is summarised b
 seed test also fails on its own mismatches, so -k, -n (xdist) or a deselected summary never hide one.
 Env: FUZZ_SEEDS (default 6; 24+ for a deep run), FUZZ_OPS (default 60), FUZZ_MINIMIZE (default 1), FUZZ_OUT (json report path).
 """
+import asyncio
+import collections
 import io
 import json
 import os
@@ -20,6 +22,7 @@ import time
 import traceback
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import openpyxl
@@ -70,7 +73,6 @@ POSTS_SEARCH = V1.path(SearchRoutes.POSTS)
 NAME_POOL = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]
 UNKNOWN = 99999
 
-import collections
 OUTCOMES = collections.Counter()
 RESULTS = []        # one dict per seed run
 STATS = {"seeds": 0, "ops": 0, "ops_skipped": 0, "light_checks": 0, "heavy_checks": 0, "requests": 0,
@@ -851,7 +853,7 @@ class Sim:
     def next_op(self, index):
         if index < len(self.PRELUDE):
             return self.PRELUDE[index]
-        ops, weights = zip(*self.WEIGHTS)
+        ops, weights = zip(*self.WEIGHTS, strict=True)
         return self.rng.choices(ops, weights)[0]
 
     async def run_random(self, n_ops):
@@ -930,7 +932,7 @@ class Sim:
             self.fail(("light", "scope-groups-state"), f"GET /scope-groups differs from model (model, api): {diff}")
         # (a) no active post / brigade inside an archived group, from the API's own data
         archived_ids = {g for g, v in api_groups.items() if v[2]}
-        for g, (kind, parent, is_deleted, _) in api_groups.items():
+        for g, (_kind, parent, is_deleted, _) in api_groups.items():
             if not is_deleted and parent in archived_ids:
                 self.fail(("a", "active-brigade-in-archived-corps"), f"(a) active brigade {g} in archived corps {parent}")
         plain_archived = {g for g, v in m.groups.items() if v["archived"] and v["kind"] == "group"}
@@ -1387,8 +1389,7 @@ async def test_zz_summary():
         report["distinct"].append(item)
         lines.append(f"- {key} seeds={slot['seeds'][:5]} n={slot['count']} :: {entry['message'][:300]}")
     report["outcomes"] = dict(sorted(OUTCOMES.items()))
-    with open(OUT, "w", encoding="utf-8") as fh:
-        json.dump(report, fh, indent=1, default=str)
+    await asyncio.to_thread(Path(OUT).write_text, json.dumps(report, indent=1, default=str), encoding="utf-8")
     print("FUZZ STATS", STATS)
     print("FUZZ OUTCOMES", json.dumps(report["outcomes"], indent=0))
     print("FUZZ REPORT written to", OUT)

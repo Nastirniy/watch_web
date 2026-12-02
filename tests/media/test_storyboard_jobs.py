@@ -459,12 +459,11 @@ def _one_session_at_a_time(session_maker):
     return session
 
 
-async def _wait_until(condition, timeout: float) -> None:
-    """Re-check a database condition until it holds; fail after the timeout"""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout
-    while not await condition():
-        assert loop.time() < deadline, f"condition not met within {timeout}s"
+async def _wait_until(condition) -> None:
+    """Re-check a database condition until it holds; the caller bounds the wait with asyncio.timeout"""
+    while True:
+        if await condition():
+            return
         await asyncio.sleep(0.01)
 
 
@@ -537,7 +536,8 @@ async def test_a_poster_is_not_delayed_by_a_running_storyboard(
                 return (await session.get(MediaFile, new_video.id)).poster_status == "ready"
 
         # A few idle poll intervals (0.05 s), with headroom for a slow machine
-        await _wait_until(poster_ready, timeout=2.0)
+        async with asyncio.timeout(2.0):
+            await _wait_until(poster_ready)
         assert not release.is_set(), "the poster was done while the storyboard still ran"
         async with sessions() as session:
             assert await sb.storyboard_counts(session) == {"pending": 1, "processing": 1, "ready": 0, "failed": 0}, (
@@ -655,7 +655,8 @@ async def test_a_storyboard_filesystem_fault_at_start_leaves_posters_working(
             async with sessions() as session:
                 return (await session.get(MediaFile, new_video.id)).poster_status == "ready"
 
-        await _wait_until(poster_ready, timeout=WAIT_SECONDS)
+        async with asyncio.timeout(WAIT_SECONDS):
+            await _wait_until(poster_ready)
     finally:
         worker.request_stop()
         await asyncio.wait_for(run, timeout=WAIT_SECONDS)
@@ -692,7 +693,8 @@ async def test_the_sweep_queues_a_video_that_became_eligible_while_running(
             async with sessions() as session:
                 return bool(await jobs.worker_heartbeats(session))
 
-        await _wait_until(heartbeat_written, timeout=WAIT_SECONDS)  # started, the reconcile on start is done
+        async with asyncio.timeout(WAIT_SECONDS):  # started, the reconcile on start is done
+            await _wait_until(heartbeat_written)
         async with sessions() as session:
             assert await session.get(VideoStoryboard, video.id) is None
             media = await session.get(MediaFile, video.id)
@@ -729,7 +731,8 @@ async def test_the_worker_fails_an_abandoned_last_storyboard_attempt_before_it_c
             async with sessions() as session:
                 return bool(await jobs.worker_heartbeats(session))
 
-        await _wait_until(heartbeat_written, timeout=WAIT_SECONDS)  # started, the reconcile on start is done
+        async with asyncio.timeout(WAIT_SECONDS):  # started, the reconcile on start is done
+            await _wait_until(heartbeat_written)
         async with sessions() as session:
             # A worker took it again later and died on the last attempt (ffmpeg took it down)
             await _abandoned(session, video.id, storyboard_settings.max_attempts,
@@ -739,7 +742,8 @@ async def test_the_worker_fails_an_abandoned_last_storyboard_attempt_before_it_c
             async with sessions() as session:
                 return (await session.get(VideoStoryboard, video.id, populate_existing=True)).status == "failed"
 
-        await _wait_until(failed, timeout=2.0)
+        async with asyncio.timeout(2.0):
+            await _wait_until(failed)
     finally:
         worker.request_stop()
         await asyncio.wait_for(run, timeout=WAIT_SECONDS)
@@ -840,7 +844,8 @@ async def test_a_running_storyboard_renews_its_lease(db, session_maker, storyboa
                 row = await session.get(VideoStoryboard, video.id, populate_existing=True)
                 return row.worker == worker.name and row.locked_until > claimed_until
 
-        await _wait_until(lease_moved_forward, timeout=2.0)
+        async with asyncio.timeout(2.0):
+            await _wait_until(lease_moved_forward)
     finally:
         release.set()
         assert await asyncio.wait_for(task, timeout=WAIT_SECONDS) is True
@@ -895,7 +900,8 @@ async def test_stop_cancels_a_running_storyboard_and_gives_it_back(
             async with sessions() as session:
                 return [row.name for row in await jobs.worker_heartbeats(session)] == ["media@test:1"]
 
-        await _wait_until(heartbeat_written, timeout=WAIT_SECONDS)
+        async with asyncio.timeout(WAIT_SECONDS):
+            await _wait_until(heartbeat_written)
         async with sessions() as session:
             row = await session.get(VideoStoryboard, video.id)
             assert (row.status, row.attempts) == ("processing", 2)
@@ -953,7 +959,8 @@ async def test_stop_lets_a_running_poster_finish(
             async with sessions() as session:
                 return (await session.get(VideoStoryboard, long_video.id)).status == "pending"
 
-        await _wait_until(storyboard_given_back, timeout=2.0)
+        async with asyncio.timeout(2.0):
+            await _wait_until(storyboard_given_back)
         assert not run.done(), "the poster still runs"
         release_poster.set()
         await asyncio.wait_for(run, timeout=WAIT_SECONDS)

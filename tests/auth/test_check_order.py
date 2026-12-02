@@ -127,7 +127,7 @@ async def test_user_create_and_move_answer_alike_for_unknown_archived_and_foreig
 
     for call, action, permission in ((create, "create_user", "user.create"), (move, "move_user", "user.update")):
         answers = [await call(caller, post_id) for post_id in outside]
-        for post_id, response in zip(outside, answers):
+        for post_id, response in zip(outside, answers, strict=True):
             assert response.status_code == 403, (action, post_id, response.text)
         bodies = [{key: response.json()[key] for key in ("code", "permission", "action", "missing")} for response in answers]
         assert bodies == [{"code": "permission_required_for_action", "permission": permission, "action": action,

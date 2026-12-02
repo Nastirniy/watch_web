@@ -370,7 +370,7 @@ def _sheet(bands, report_type=ObservationReportType.ALL_FIELDS, **criteria):
 
 
 def _named(header, row):
-    return dict(zip(header, (cell.value for cell in row)))
+    return dict(zip(header, (cell.value for cell in row), strict=True))
 
 
 def test_all_fields_headers_and_widths():
@@ -574,7 +574,7 @@ async def test_filter_rows_name_posts_users_signal_types(client, db, headers):
     assert block["Типи сигналів:"] == f"{signal_type.name} (#{signal_type.id})"
     assert block["Зникнення зафіксував:"] == f"{marker.username_alias} (#{marker.id})"
     (row,) = _data_rows(response, ALL_FIRST_HEADER)
-    row = dict(zip(_HEADERS_ALL_FIELDS, row))
+    row = dict(zip(_HEADERS_ALL_FIELDS, row, strict=True))
     assert row["Код поста"] == post.code
     assert row["Категорія"] == (await db.get(Category, ids["category_id"])).name
     assert row["Статус"] == "Активне" and row["Рівень впевненості"] == "Середній"
@@ -719,7 +719,7 @@ def test_grouped_preset_follows_preset_rules():
     a = _obs(1, datetime(2026, 9, 9, 20, 59, tzinfo=UTC), datetime(2026, 9, 9, 21, 1, tzinfo=UTC))
     b = _obs(2, datetime(2026, 9, 9, 22, 30, tzinfo=UTC), is_deleted=True)
     bands = [_freq(1, a), _freq(2, a, low="200.000", is_deleted=True), _freq(3, b)]
-    for band, group in zip(bands, (1, 2, None)):
+    for band, group in zip(bands, (1, 2, None), strict=True):
         band.link_group = group
     _, top, _, data = _sheet(bands, ObservationReportType("rc_freq_grouped"), include_deleted=True)
     assert ["Сірим курсивом - архівні записи"] in [[v for v in row if v] for row in top]
@@ -737,7 +737,7 @@ async def test_grouped_preset_shows_link_group(client, db, headers):
         db, [("rc", "2400", "2480"), ("rc", "868", "870"), ("video", "5800", "5820")], [("rc", "433", "434")])
     bands = (await db.exec(select(ObservationFrequency).where(
         ObservationFrequency.observation_id == grouped.id).order_by(ObservationFrequency.id))).all()
-    for band, group in zip(bands, (1, 2, 1)):
+    for band, group in zip(bands, (1, 2, 1), strict=True):
         band.link_group = group
         db.add(band)
     await db.commit()

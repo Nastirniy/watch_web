@@ -426,7 +426,7 @@ async def test_unit_archive_cascade_rows(client, db, headers):
 
     posts = await rows_of_event(db, AuditEvent.POST_ARCHIVE)
     assert [r.resource_id for r in posts] == [in_brigade.id, direct.id]
-    for row, post in zip(posts, (in_brigade, direct)):
+    for row, post in zip(posts, (in_brigade, direct), strict=True):
         check_row(row, AuditEvent.POST_ARCHIVE, f"p:{post.id}",
                   {"post_name": post.name, "post_code": post.code, "cascade_group_id": corps_id})
         assert row.details is None

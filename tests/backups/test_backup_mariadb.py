@@ -118,7 +118,7 @@ def test_c1_round_trip_is_byte_exact(cfg, edge, backend):
     ]
     for row in rows:
         q("INSERT INTO edge_types VALUES (:id, :t, :b, :d, :n, :j, :e)",
-          **dict(zip(("id", "t", "b", "d", "n", "j", "e"), row)))
+          **dict(zip(("id", "t", "b", "d", "n", "j", "e"), row, strict=True)))
     before = checksums(EDGE, ["edge_types", "alembic_version"])
     make_backup(cfg, edge, backend)
     q("DELETE FROM edge_types WHERE id = 1")

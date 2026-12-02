@@ -30,10 +30,13 @@ class FakeHub:
         self.stopped = True
 
 
+NO_DATABASE = (RuntimeError("no database"),)
+
+
 class Script:
     """make_hub: fails `failures` times (with the given exceptions, cycled), then returns a FakeHub"""
 
-    def __init__(self, failures: int, errors=(RuntimeError("no database"),)):
+    def __init__(self, failures: int, errors=NO_DATABASE):
         self.failures, self.errors, self.calls = failures, errors, 0
         self.hub = FakeHub()
 

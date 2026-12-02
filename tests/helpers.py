@@ -530,6 +530,9 @@ def nginx_headers(cert: x509.Certificate) -> dict:
         "X-SSL-Client-Fingerprint": hashlib.sha1(cert.public_bytes(serialization.Encoding.DER)).hexdigest(),
     }
 
+STREAM_WAIT_SECONDS = 5.0     # the bound of every wait of OpenStream (start, one chunk, the end of the request)
+
+
 class OpenStream:
     """A streaming response read through the ASGI app directly: httpx's ASGITransport buffers a whole response, so an
     endless stream would hang. The test controls the end of the request (disconnect) and reads the messages."""
@@ -555,7 +558,7 @@ class OpenStream:
     async def _send(self, message):
         await self.sent.put(message)
 
-    async def start(self, timeout: float = 5.0) -> "OpenStream":
+    async def start(self) -> "OpenStream":
         import asyncio
         scope = {
             "type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
@@ -564,29 +567,32 @@ class OpenStream:
             "client": ("127.0.0.1", 50000), "server": ("testserver", 80),
         }
         self.task = asyncio.create_task(self.app(scope, self._receive, self._send))
-        start = await asyncio.wait_for(self.sent.get(), timeout)
+        async with asyncio.timeout(STREAM_WAIT_SECONDS):
+            start = await self.sent.get()
         self.status = start["status"]
         self.response_headers = {k.decode().lower(): v.decode() for k, v in start["headers"]}
         return self
 
-    async def chunk(self, timeout: float = 5.0) -> bytes:
+    async def chunk(self) -> bytes:
         """The next body message (ended is True after the last one)"""
         import asyncio
-        message = await asyncio.wait_for(self.sent.get(), timeout)
+        async with asyncio.timeout(STREAM_WAIT_SECONDS):
+            message = await self.sent.get()
         self.ended = not message.get("more_body", False)
         return message.get("body", b"")
 
-    async def body(self, timeout: float = 5.0) -> bytes:
+    async def body(self) -> bytes:
         """Every chunk until the response ends"""
         parts = []
         while not self.ended:
-            parts.append(await self.chunk(timeout))
+            parts.append(await self.chunk())
         return b"".join(parts)
 
-    async def disconnect(self, timeout: float = 5.0) -> None:
+    async def disconnect(self) -> None:
         import asyncio
         self.gone.set()
-        await asyncio.wait_for(self.task, timeout)
+        async with asyncio.timeout(STREAM_WAIT_SECONDS):
+            await self.task
 
 
 async def open_stream(app, path: str, headers: Dict[str, str], last_event_id: Optional[str] = None) -> OpenStream:

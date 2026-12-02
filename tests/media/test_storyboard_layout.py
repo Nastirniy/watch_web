@@ -122,7 +122,10 @@ def test_sheet_urls_change_with_each_generation(monkeypatch):
     )
     regenerated = storyboard_sheet_url(91, 0, expires, generated_at=generated + timedelta(minutes=5))
     assert regenerated != url
-    signature = lambda u: u.split(settings.storage.imgproxy.public_prefix + "/")[1].split("/")[0]  # noqa: E731
+
+    def signature(u):
+        return u.split(settings.storage.imgproxy.public_prefix + "/")[1].split("/")[0]
+
     assert signature(regenerated) != signature(url), "the signature covers the cache buster"
     assert "/cb:" not in storyboard_sheet_url(91, 0, expires), "no generation time, no cache buster"
 
