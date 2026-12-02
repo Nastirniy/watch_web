@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, List, Optional
 
+from sqlalchemy import false
 from sqlalchemy.sql.selectable import Select
 
 from app.backend.auth.certificates import serial_forms
@@ -58,7 +59,7 @@ class CertificateFilterService(SimpleFilterEngine):
         if home_post_ids is None and (params.corps_ids or params.brigade_ids):
             raise ValueError("corps_ids / brigade_ids need home_post_ids: the route resolves them against the tree")
 
-        query = query.join(User, User.id == UserCertificate.user_id).where(User.is_deleted == False)
+        query = query.join(User, User.id == UserCertificate.user_id).where(User.is_deleted == false())
         if home_post_ids is not None:
             query = query.where(User.post_id.in_(sorted(home_post_ids)))
         query = cls._apply_in_list(query, User.post_id, params.post_ids)

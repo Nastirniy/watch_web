@@ -12,6 +12,7 @@ pick the change up within REGISTRY_CACHE_TTL_SECONDS.
 from typing import List, Optional, Annotated
 
 from fastapi import APIRouter, Depends, Request, Query
+from sqlalchemy import false
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -47,7 +48,7 @@ router = APIRouter(prefix=MediaFormatRoutes.BASE.value, tags=[MediaFormatRoutes.
 async def _check_conflicts(session: AsyncSession, media_type: str, extensions: List[str], aliases: List[str],
                            content_type: str, exclude_id: Optional[int] = None) -> None:
     """Extensions and MIME spellings must be unambiguous across the active, non-deleted formats"""
-    rows = (await session.exec(select(MediaFormat).where(MediaFormat.is_deleted == False))).all()
+    rows = (await session.exec(select(MediaFormat).where(MediaFormat.is_deleted == false()))).all()
     clash = find_conflict(rows, extensions, aliases, content_type, exclude_id=exclude_id)
     if clash is not None:
         raise ApiError(clash[0], **clash[1])
@@ -85,7 +86,7 @@ async def _get_format(session: AsyncSession, format_id: int, include_deleted: bo
     """The format; lock=True locks it as the first statement of the write (utils/row_locks.py)"""
     query = select(MediaFormat).where(MediaFormat.id == format_id)
     if not include_deleted:
-        query = query.where(MediaFormat.is_deleted == False)
+        query = query.where(MediaFormat.is_deleted == false())
     row = await lock_first(session, query) if lock else (await session.exec(query)).first()
     if not row:
         raise ApiError(ErrorCode.MEDIA_FORMAT_NOT_FOUND)

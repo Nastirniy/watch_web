@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 from fastapi import Request
-from sqlalchemy import and_
+from sqlalchemy import and_, false
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -68,7 +68,7 @@ async def get_unit(session: AsyncSession, auth: AuthContext, kind: ScopeGroupKin
     check_visible(auth, unit_id)
     query = select(ScopeGroup).where(ScopeGroup.id == unit_id, ScopeGroup.kind == ScopeGroupKind(kind).value)
     if not include_deleted:
-        query = query.where(ScopeGroup.is_deleted == False)  # noqa: E712
+        query = query.where(ScopeGroup.is_deleted == false())
     group = await lock_first(session, query) if lock else (await session.exec(query)).first()
     if group is None:
         raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
@@ -101,7 +101,7 @@ async def lock_unit(session: AsyncSession, auth: AuthContext, kind: Optional[Sco
     if kind is not None:
         query = query.where(ScopeGroup.kind == ScopeGroupKind(kind).value)
     if not include_deleted:
-        query = query.where(ScopeGroup.is_deleted == False)  # noqa: E712
+        query = query.where(ScopeGroup.is_deleted == false())
     began = await lock_groups(session, auth.tree, [parent_id, *also], started=started)
     unit = await (lock if began else lock_first)(session, query)
     if unit is None:

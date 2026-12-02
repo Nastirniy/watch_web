@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from loguru import logger
-from sqlalchemy import null as sa_null
+from sqlalchemy import false, null as sa_null
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -179,7 +179,7 @@ def _tree_grant_query(lead: tuple, include_archived_roles: bool):
         .outerjoin(RolePermission, RolePermission.role_id == Role.id)
         .outerjoin(Permission, Permission.id == RolePermission.permission_id)
     )
-    return query if include_archived_roles else query.where(Role.is_deleted == False)
+    return query if include_archived_roles else query.where(Role.is_deleted == false())
 
 
 def _system_grant_query(lead: tuple, include_archived_roles: bool):
@@ -191,7 +191,7 @@ def _system_grant_query(lead: tuple, include_archived_roles: bool):
         .outerjoin(RolePermission, RolePermission.role_id == Role.id)
         .outerjoin(Permission, Permission.id == RolePermission.permission_id)
     )
-    return query if include_archived_roles else query.where(Role.is_deleted == False)
+    return query if include_archived_roles else query.where(Role.is_deleted == false())
 
 
 def grant_rows(user_id: int, include_archived_roles: bool = False):

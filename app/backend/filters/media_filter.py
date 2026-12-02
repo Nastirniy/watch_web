@@ -5,7 +5,7 @@ MediaFilterService - Filter service for MediaFile entity
 from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
-from sqlalchemy import and_, case
+from sqlalchemy import and_, case, false
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
@@ -121,7 +121,7 @@ class MediaFilterService(SimpleFilterEngine):
         post_id"""
         query = query.join(Observation, MediaFile.observation_id == Observation.id)
         query = cls._apply_soft_delete(query, params, Observation.post_id, archived_post_ids)
-        query = query.where(Observation.is_deleted == False)
+        query = query.where(Observation.is_deleted == false())
         if access_post_ids is not None:
             query = query.where(Observation.post_id.in_(list(access_post_ids)))
         if unit_condition is not None:   # corps_ids / brigade_ids with placement, on the observation

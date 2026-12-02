@@ -93,7 +93,7 @@ class UserFilterService(SimpleFilterEngine):
                 attached.append(RoleAssignment.scope_group_id.in_(sorted(assigned_nodes.groups)))
         assigned = User.id.in_(
             select(RoleAssignment.user_id).join(Role, Role.id == RoleAssignment.role_id)
-            .where(Role.is_deleted == False, or_(*attached))    # noqa: E712
+            .where(Role.is_deleted == false(), or_(*attached))
         ) if attached else false()
         if params.membership == "home":
             return query.where(home)

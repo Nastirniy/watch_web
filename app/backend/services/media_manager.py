@@ -4,7 +4,7 @@ import hashlib
 import uuid
 from pathlib import Path
 from typing import Optional, Dict, Any, Set
-from sqlalchemy import func
+from sqlalchemy import false, func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 import aiofiles
@@ -120,7 +120,7 @@ class MediaManager:
         duplicate_query = select(MediaFile).where(
             MediaFile.file_hash == file_hash,
             MediaFile.observation_id == observation_id,
-            MediaFile.is_deleted == False
+            MediaFile.is_deleted == false()
         )
         result = await session.exec(duplicate_query)
         duplicate = result.first()

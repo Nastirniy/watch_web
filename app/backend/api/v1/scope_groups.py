@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Path, Query, Request
+from sqlalchemy import false
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -182,10 +183,10 @@ async def get_scope_tree(
             tree.is_archived(above) for above in tree.ancestors(node)[1:])
 
     groups = [g for g in (await session.exec(
-        select(ScopeGroup).where(ScopeGroup.is_deleted == False).order_by(ScopeGroup.name, ScopeGroup.id)  # noqa: E712
+        select(ScopeGroup).where(ScopeGroup.is_deleted == false()).order_by(ScopeGroup.name, ScopeGroup.id)
     )).all() if shown(Node.group(g.id))]
     posts = [p for p in (await session.exec(
-        select(Post).where(Post.is_deleted == False).order_by(Post.name, Post.id)  # noqa: E712
+        select(Post).where(Post.is_deleted == false()).order_by(Post.name, Post.id)
     )).all() if (viewable_posts is None or p.id in viewable_posts) and shown(Node.post(p.id))]
 
     nodes: Dict[int, ScopeTreeGroup] = {

@@ -3,7 +3,7 @@
 Called once from app.backend.models.__init__. Kept outside the model modules
 so that user.py and post.py stay free of cross imports.
 """
-from sqlalchemy import func, inspect, select as sa_select
+from sqlalchemy import false, func, inspect, select as sa_select, true
 from sqlalchemy.orm import column_property
 
 from app.backend.models.user import User, UserSession
@@ -68,7 +68,7 @@ def configure_presence_properties() -> None:
         "user_count",
         column_property(
             sa_select(func.count(User.id))
-            .where(User.post_id == Post.id, User.is_active == True, User.is_deleted == False)
+            .where(User.post_id == Post.id, User.is_active == true(), User.is_deleted == false())
             .correlate_except(User)
             .scalar_subquery()
         ),

@@ -61,7 +61,7 @@ from datetime import datetime
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from loguru import logger
-from sqlalchemy import delete as sa_delete, func
+from sqlalchemy import delete as sa_delete, false, func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -120,7 +120,7 @@ def _refuse_archived(target: User) -> None:
 
 
 async def _live_role(session: AsyncSession, role_id: int) -> Role:
-    role = (await session.exec(select(Role).where(Role.id == role_id, Role.is_deleted == False))).first()  # noqa: E712
+    role = (await session.exec(select(Role).where(Role.id == role_id, Role.is_deleted == false()))).first()
     if role is None:
         raise ApiError(ErrorCode.ROLE_NOT_FOUND, role_id=role_id)
     return role
@@ -137,12 +137,12 @@ async def _check_node_live(session: AsyncSession, node: Node) -> None:
     """Spec section 6 rule 7: an unknown or archived group or post takes no assignment"""
     if node.kind == "group":
         found = (await session.exec(
-            select(ScopeGroup.id).where(ScopeGroup.id == node.id, ScopeGroup.is_deleted == False)  # noqa: E712
+            select(ScopeGroup.id).where(ScopeGroup.id == node.id, ScopeGroup.is_deleted == false())
         )).first()
         if found is None:
             raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     elif node.kind == "post":
-        found = (await session.exec(select(Post.id).where(Post.id == node.id, Post.is_deleted == False))).first()  # noqa: E712
+        found = (await session.exec(select(Post.id).where(Post.id == node.id, Post.is_deleted == false()))).first()
         if found is None:
             raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=node.id)
 
@@ -173,8 +173,8 @@ async def _check_not_last_of_user(session: AsyncSession, target: User, role: Rol
         .where(SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.id != (system_id or 0))
     )
     if not role.is_deleted:
-        tree = tree.where(Role.is_deleted == False)  # noqa: E712
-        system = system.where(Role.is_deleted == False)  # noqa: E712
+        tree = tree.where(Role.is_deleted == false())
+        system = system.where(Role.is_deleted == false())
     if (await session.exec(tree)).one() + (await session.exec(system)).one() == 0:
         raise ApiError(ErrorCode.LAST_ASSIGNMENT_REQUIRED)
 

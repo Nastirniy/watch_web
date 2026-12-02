@@ -5,6 +5,7 @@ import asyncio
 from typing import Dict, Iterable, List, Optional
 
 from fastapi import BackgroundTasks, Request
+from sqlalchemy import false
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -139,7 +140,7 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
     (MediaManager.store_file_from_path, refuse_waiting_move)."""
     if not lock_parents:
         observation = (await session.exec(
-            select(Observation).where(Observation.id == observation_id, Observation.is_deleted == False)
+            select(Observation).where(Observation.id == observation_id, Observation.is_deleted == false())
         )).first()
         if not observation:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)

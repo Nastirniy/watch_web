@@ -1,5 +1,6 @@
 """Accepted media formats: the managed registry, its admin CRUD, GET /media/formats, and 415 / 413 answers."""
 import pytest
+from sqlalchemy import false
 from sqlmodel import select
 
 from app.backend.config import settings
@@ -272,7 +273,7 @@ async def test_seeding_skips_a_default_whose_extension_or_alias_belongs_to_anoth
     await db.commit()
 
     assert await formats.seed_media_formats(db) == 0
-    owners = (await db.exec(select(MediaFormat).where(MediaFormat.is_deleted == False))).all()
+    owners = (await db.exec(select(MediaFormat).where(MediaFormat.is_deleted == false()))).all()
     jpg_owners = [row.content_type for row in owners if ".jpg" in (row.extensions or [])]
     assert jpg_owners == ["image/x-photo"]
     assert "image/jpeg" not in {row.content_type for row in owners}

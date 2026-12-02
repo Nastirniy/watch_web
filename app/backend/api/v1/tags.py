@@ -1,7 +1,7 @@
 from contextlib import nullcontext
 from typing import List, Annotated
 from fastapi import APIRouter, Depends, Request, Query
-from sqlalchemy import func
+from sqlalchemy import false, func
 from sqlmodel import select
 from app.backend.utils.row_locks import lock_first
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -109,7 +109,7 @@ async def get_tag(
     result = await session.exec(
         select(Tag).where(
             Tag.id == tag_id,
-            Tag.is_deleted == False
+            Tag.is_deleted == false()
         )
     )
     tag = result.first()
@@ -138,7 +138,7 @@ async def update_tag(
     current_user = auth.user
     tag = await lock_first(session, select(Tag).where(
         Tag.id == tag_id,
-        Tag.is_deleted == False
+        Tag.is_deleted == false()
     ))
 
     if not tag:
@@ -201,7 +201,7 @@ async def archive_tag(
     """Archive a tag (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{tag_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
-    row = await lock_first(session, select(Tag).where(Tag.id == tag_id, Tag.is_deleted == False))
+    row = await lock_first(session, select(Tag).where(Tag.id == tag_id, Tag.is_deleted == false()))
     if not row:
         raise ApiError(ErrorCode.TAG_NOT_FOUND)
 

@@ -12,6 +12,7 @@ write, after the locks of the move.
 from dataclasses import replace
 from typing import Dict, FrozenSet, Iterable, List, Set, Tuple
 
+from sqlalchemy import false
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -61,8 +62,8 @@ async def _assignments_at(session: AsyncSession, nodes: Iterable[Node]) -> List[
         .join(User, User.id == RoleAssignment.user_id)
         .outerjoin(RolePermission, RolePermission.role_id == Role.id)
         .outerjoin(Permission, Permission.id == RolePermission.permission_id)
-        .where(RoleAssignment.scope_key.in_(keys), Role.is_deleted == False,  # noqa: E712
-               Role.kind == RoleKind.TREE.value, User.is_deleted == False)  # noqa: E712
+        .where(RoleAssignment.scope_key.in_(keys), Role.is_deleted == false(),
+               Role.kind == RoleKind.TREE.value, User.is_deleted == false())
     )).all()
     heads: Dict[int, Tuple[int, str]] = {}
     names: Dict[int, Set[str]] = {}

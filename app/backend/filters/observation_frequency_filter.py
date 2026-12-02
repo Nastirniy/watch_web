@@ -17,7 +17,7 @@ The join to observations goes through its primary key.
 from decimal import Decimal
 from typing import Iterable, List, Optional, Union
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, false, func, or_
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 from sqlalchemy.sql.util import ClauseAdapter
@@ -57,7 +57,7 @@ class ObservationFrequencyFilter:
         """Condition on Observation: at least one active band matches every condition"""
         return Observation.id.in_(
             select(ObservationFrequency.observation_id).where(
-                ObservationFrequency.is_deleted == False,
+                ObservationFrequency.is_deleted == false(),
                 *conditions,
             )
         )
@@ -74,7 +74,7 @@ class ObservationFrequencyFilter:
             select(func.min(ObservationFrequency.frequency_center))
             .where(
                 ObservationFrequency.observation_id == Observation.id,
-                ObservationFrequency.is_deleted == False,
+                ObservationFrequency.is_deleted == false(),
                 *conditions,
             )
             .correlate(Observation)
@@ -85,7 +85,7 @@ class ObservationFrequencyFilter:
     def _shown(include_deleted: bool, archived_post_ids: Optional[Iterable[int]]) -> Optional[ColumnElement]:
         """The archive rule of a band and its observation (None: every band); one rule for rows_query and, with
         include_deleted, observation_has_shown_band"""
-        live = and_(ObservationFrequency.is_deleted == False, Observation.is_deleted == False)
+        live = and_(ObservationFrequency.is_deleted == false(), Observation.is_deleted == false())
         if not include_deleted:
             return live
         if archived_post_ids is not None:
@@ -107,7 +107,7 @@ class ObservationFrequencyFilter:
         if include_deleted:
             shown = ObservationFrequencyFilter._shown(include_deleted, archived_post_ids)
         else:
-            shown = ObservationFrequency.is_deleted == False
+            shown = ObservationFrequency.is_deleted == false()
         if shown is not None:
             conditions = [*conditions, shown]
         band = ObservationFrequency.__table__.alias("band")
@@ -143,5 +143,5 @@ class ObservationFrequencyFilter:
         """Bands of one observation whose access was already checked by the caller"""
         query = select(ObservationFrequency).where(ObservationFrequency.observation_id == observation_id)
         if not include_deleted:
-            query = query.where(ObservationFrequency.is_deleted == False)
+            query = query.where(ObservationFrequency.is_deleted == false())
         return query.order_by(ObservationFrequency.id)

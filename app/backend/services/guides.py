@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict, FrozenSet, Iterable, List, Literal, Optional, Sequence, Tuple
 
-from sqlalchemy import or_
+from sqlalchemy import false, or_
 from sqlmodel import select
 from sqlalchemy.sql.selectable import Select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -195,7 +195,7 @@ async def get_guide(session: AsyncSession, guide_id: int, auth: AuthContext, inc
     for the caller: guide_not_found, one answer for all three."""
     query = select(UserGuide).where(UserGuide.id == guide_id)
     if not include_deleted:
-        query = query.where(UserGuide.is_deleted == False)  # noqa: E712
+        query = query.where(UserGuide.is_deleted == false())
     guide = await lock_first(session, query) if lock else (await session.exec(query)).first()
     if guide is None or not guide_visible(auth, audience_node(guide)):
         raise CodedError(ErrorCode.GUIDE_NOT_FOUND, guide_id=guide_id)
@@ -234,7 +234,7 @@ async def _files_of(session: AsyncSession, guide_ids: List[int],
                     include_deleted: bool) -> Dict[int, List[GuideFileView]]:
     query = select(UserGuideFile).where(UserGuideFile.guide_id.in_(sorted(set(guide_ids))))
     if not include_deleted:
-        query = query.where(UserGuideFile.is_deleted == False)  # noqa: E712
+        query = query.where(UserGuideFile.is_deleted == false())
     found: Dict[int, List[GuideFileView]] = {}
     for row in (await session.exec(query.order_by(UserGuideFile.id))).all():
         found.setdefault(row.guide_id, []).append(file_view(row))
@@ -248,7 +248,7 @@ async def get_guide_file(session: AsyncSession, guide_id: int, file_id: int, inc
     include_deleted: guide_file_not_found."""
     query = select(UserGuideFile).where(UserGuideFile.id == file_id, UserGuideFile.guide_id == guide_id)
     if not include_deleted:
-        query = query.where(UserGuideFile.is_deleted == False)  # noqa: E712
+        query = query.where(UserGuideFile.is_deleted == false())
     row = await lock_rows(session, query) if lock else (await session.exec(query)).first()
     if row is None:
         raise CodedError(ErrorCode.GUIDE_FILE_NOT_FOUND, file_id=file_id)
@@ -275,12 +275,12 @@ async def audience_key(session: AsyncSession, kind: AudienceKind, node_id: int) 
     """The stored key of an audience node; the node must exist and be live, as for an assignment (auth/assignments.py
     rule 7): an unknown or archived post is post_not_found, a group scope_group_not_found"""
     if kind == "post":
-        found = (await session.exec(select(Post.id).where(Post.id == node_id, Post.is_deleted == False))).first()  # noqa: E712
+        found = (await session.exec(select(Post.id).where(Post.id == node_id, Post.is_deleted == false()))).first()
         if found is None:
             raise CodedError(ErrorCode.POST_NOT_FOUND, post_id=node_id)
         return Node.post(node_id).key
     found = (await session.exec(
-        select(ScopeGroup.id).where(ScopeGroup.id == node_id, ScopeGroup.is_deleted == False)  # noqa: E712
+        select(ScopeGroup.id).where(ScopeGroup.id == node_id, ScopeGroup.is_deleted == false())
     )).first()
     if found is None:
         raise CodedError(ErrorCode.SCOPE_GROUP_NOT_FOUND)

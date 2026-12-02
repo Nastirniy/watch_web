@@ -1,7 +1,7 @@
 from contextlib import nullcontext
 from typing import List, Annotated
 from fastapi import APIRouter, Depends, Request, Query
-from sqlalchemy import func
+from sqlalchemy import false, func, true
 from sqlmodel import select
 from app.backend.utils.row_locks import lock_first
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -114,7 +114,7 @@ async def get_category(
     result = await session.exec(
         select(Category).where(
             Category.id == category_id,
-            Category.is_deleted == False
+            Category.is_deleted == false()
         )
     )
     category = result.first()
@@ -143,7 +143,7 @@ async def update_category(
     current_user = auth.user
     category = await lock_first(session, select(Category).where(
         Category.id == category_id,
-        Category.is_deleted == False
+        Category.is_deleted == false()
     ))
 
     if not category:
@@ -206,12 +206,12 @@ async def archive_category(
     """Archive a category (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{category_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
-    row = await lock_first(session, select(Category).where(Category.id == category_id, Category.is_deleted == False))
+    row = await lock_first(session, select(Category).where(Category.id == category_id, Category.is_deleted == false()))
     if not row:
         raise ApiError(ErrorCode.CATEGORY_NOT_FOUND)
 
     signal_type_result = await session.exec(
-        select(SignalType.id).where(SignalType.category_id == category_id, SignalType.is_deleted == False).limit(1)
+        select(SignalType.id).where(SignalType.category_id == category_id, SignalType.is_deleted == false()).limit(1)
     )
     if signal_type_result.first() is not None:
         raise ApiError(ErrorCode.CATEGORY_HAS_SIGNAL_TYPES)
@@ -287,7 +287,7 @@ async def list_category_signal_types(
     category_result = await session.exec(
         select(Category).where(
             Category.id == category_id,
-            Category.is_deleted == False
+            Category.is_deleted == false()
         )
     )
     category = category_result.first()
@@ -297,11 +297,11 @@ async def list_category_signal_types(
 
     query = select(SignalType).where(
         SignalType.category_id == category_id,
-        SignalType.is_deleted == False
+        SignalType.is_deleted == false()
     )
 
     if not include_inactive:
-        query = query.where(SignalType.is_active == True)
+        query = query.where(SignalType.is_active == true())
 
     result = await session.exec(query.order_by(SignalType.sort_order, SignalType.id).offset((page - 1) * page_size).limit(page_size))
     signal_types = result.all()

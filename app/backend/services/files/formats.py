@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple, Union
 
+from sqlalchemy import false, true
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -337,7 +338,7 @@ async def load_registry(session: AsyncSession, use_cache: bool = True) -> Format
     generation = _generation
     rows = (await session.exec(
         select(MediaFormat)
-        .where(MediaFormat.is_deleted == False, MediaFormat.is_active == True)
+        .where(MediaFormat.is_deleted == false(), MediaFormat.is_active == true())
         .order_by(MediaFormat.sort_order, MediaFormat.id)
     )).all()
     registry = FormatRegistry([FormatSpec.from_row(row) for row in rows])

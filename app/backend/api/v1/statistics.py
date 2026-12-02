@@ -7,7 +7,7 @@ from typing import Optional
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func
+from sqlalchemy import false, func, true
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -74,46 +74,46 @@ async def get_statistics(
     # Scope conditions; an empty scope matches nothing
     in_posts = (Post.id.in_(post_ids),) if post_ids is not None else ()
     # An archived post is neither active nor online: post counts cover live posts only
-    live_posts = (*in_posts, Post.is_deleted == False)
+    live_posts = (*in_posts, Post.is_deleted == false())
     in_user_posts = (User.post_id.in_(post_ids),) if post_ids is not None else ()
     in_observation_posts = (Observation.post_id.in_(post_ids),) if post_ids is not None else ()
 
     posts = PostStatistics(
         total=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts)),
-        active=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts, Post.is_active == True)),
+        active=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts, Post.is_active == true())),
         online=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts, Post.online_user_count > 0)),
     )
 
     online_ids = online_user_ids_select()
     users = UserStatistics(
-        total=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == False)),
-        active=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == False, User.is_active == True)),
-        online=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == False, User.id.in_(online_ids))),
-        deleted=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == True)),
+        total=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == false())),
+        active=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == false(), User.is_active == true())),
+        online=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == false(), User.id.in_(online_ids))),
+        deleted=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == true())),
     )
 
     # Observations count by created_at (when they were recorded), not observed_at
     in_period = (Observation.created_at >= date_from, Observation.created_at <= date_to, *in_observation_posts)
     status_rows = (await session.exec(
         select(Observation.status, func.count())
-        .where(*in_period, Observation.is_deleted == False)
+        .where(*in_period, Observation.is_deleted == false())
         .group_by(Observation.status)
     )).all()
     post_rows = (await session.exec(
         select(Post.id, Post.name, func.count(Observation.id))
         .join(Observation, Observation.post_id == Post.id)
-        .where(*in_period, Observation.is_deleted == False)
+        .where(*in_period, Observation.is_deleted == false())
         .group_by(Post.id, Post.name)
         .order_by(func.count(Observation.id).desc())
     )).all()
     observations = ObservationStatistics(
         total_in_period=sum(count for _, count in status_rows),
-        deleted_in_period=await _scalar(session, select(func.count()).select_from(Observation).where(*in_period, Observation.is_deleted == True)),
+        deleted_in_period=await _scalar(session, select(func.count()).select_from(Observation).where(*in_period, Observation.is_deleted == true())),
         by_status={status_value: int(count) for status_value, count in status_rows},
         by_post=[ObservationsByPost(post_id=post_id, post_name=name, count=int(count)) for post_id, name, count in post_rows],
     )
 
-    media_query = select(func.count(), func.coalesce(func.sum(MediaFile.file_size), 0)).where(MediaFile.is_deleted == False)
+    media_query = select(func.count(), func.coalesce(func.sum(MediaFile.file_size), 0)).where(MediaFile.is_deleted == false())
     if post_ids is not None:
         media_query = media_query.join(Observation, Observation.id == MediaFile.observation_id).where(*in_observation_posts)
     media_count, media_size = (await session.exec(media_query)).one()

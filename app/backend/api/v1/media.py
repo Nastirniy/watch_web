@@ -10,6 +10,7 @@ from typing import List, Optional, Annotated
 import httpx
 from fastapi import APIRouter, Depends, status as fapi_status, UploadFile, File, Form, BackgroundTasks, Header, Query, Request
 from fastapi.responses import Response
+from sqlalchemy import false
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -211,7 +212,7 @@ async def get_media_info(
     """Information about a media file, including thumbnail readiness and signed thumbnail URLs."""
     media_query = select(MediaFile).options(selectinload(MediaFile.user)).where(
         MediaFile.id == media_id,
-        MediaFile.is_deleted == False
+        MediaFile.is_deleted == false()
     )
     media_file = (await session.exec(media_query)).first()
     if not media_file:
@@ -535,7 +536,7 @@ async def list_media_for_observation(
 ):
     """List all media files for a specific observation. Users can only list media from their post."""
     observation = (await session.exec(
-        select(Observation).where(Observation.id == request.observation_id, Observation.is_deleted == False)
+        select(Observation).where(Observation.id == request.observation_id, Observation.is_deleted == false())
     )).first()
     if not observation:
         raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
@@ -543,7 +544,7 @@ async def list_media_for_observation(
 
     media_query = select(MediaFile).options(selectinload(MediaFile.user)).where(
         MediaFile.observation_id == request.observation_id,
-        MediaFile.is_deleted == False
+        MediaFile.is_deleted == false()
     )
     return [MediaFileInfo.model_validate(m) for m in (await session.exec(media_query)).all()]
 

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
+from sqlalchemy import false, true
 from sqlalchemy.exc import OperationalError
 from pydantic import Field
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -314,23 +315,23 @@ async def check_database_health(session: AsyncSession) -> DatabaseHealthModel:
 
         # Get basic stats using ORM queries
         active_users_result = await session.exec(
-            select(func.count(User.id)).where(User.is_deleted == False)
+            select(func.count(User.id)).where(User.is_deleted == false())
         )
         active_users = active_users_result.one()
 
         active_posts_result = await session.exec(
-            select(func.count(Post.id)).where(Post.is_active == True)
+            select(func.count(Post.id)).where(Post.is_active == true())
         )
         active_posts = active_posts_result.one()
 
         total_observations_result = await session.exec(
-            select(func.count(Observation.id)).where(Observation.is_deleted == False)
+            select(func.count(Observation.id)).where(Observation.is_deleted == false())
         )
         total_observations = total_observations_result.one()
 
         active_observations_result = await session.exec(
             select(func.count(Observation.id)).where(
-                (Observation.status == ObservationStatus.ACTIVE.value) & (Observation.is_deleted == False)
+                (Observation.status == ObservationStatus.ACTIVE.value) & (Observation.is_deleted == false())
             )
         )
         active_observations = active_observations_result.one()

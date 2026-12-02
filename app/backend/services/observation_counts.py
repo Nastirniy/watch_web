@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Callable, List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import case, func, String
+from sqlalchemy import case, false, func, String
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.functions import FunctionElement
@@ -181,7 +181,7 @@ async def observation_stats(
         raise CodedError(ErrorCode.STATS_PERIOD_OUT_OF_RANGE)
     of_post = [condition]
     if not include_archived:
-        of_post.append(Observation.is_deleted == False)
+        of_post.append(Observation.is_deleted == false())
 
     all_time = {False: 0, True: 0}
     last_24h = {False: 0, True: 0}

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, case, func, or_, update
+from sqlalchemy import and_, case, false, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -77,7 +77,7 @@ def _claimable(now: datetime):
     )
     retry = and_(_expired(now), VideoStoryboard.attempts < settings.storage.storyboard.max_attempts)
     live_video = VideoStoryboard.media_id.in_(
-        select(MediaFile.id).where(MediaFile.is_deleted == False, MediaFile.media_type == MediaType.VIDEO.value)
+        select(MediaFile.id).where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
     )
     return and_(live_video, or_(pending, retry))
 
@@ -332,7 +332,7 @@ async def queue_missing_storyboards(session: AsyncSession) -> int:
     candidates = (await session.exec(
         select(MediaFile.id)
         .where(
-            MediaFile.is_deleted == False,
+            MediaFile.is_deleted == false(),
             MediaFile.media_type == MediaType.VIDEO.value,
             MediaFile.poster_status == PosterStatus.READY.value,
             MediaFile.duration_seconds.is_not(None),
@@ -372,7 +372,7 @@ async def reconcile_storyboards(session: AsyncSession, storage_root: Path, retry
     counts["failed_abandoned"] = await fail_exhausted_storyboards(session)
     counts["queued_missing_rows"] = await queue_missing_storyboards(session)
     live_videos = set((await session.exec(
-        select(MediaFile.id).where(MediaFile.is_deleted == False, MediaFile.media_type == MediaType.VIDEO.value)
+        select(MediaFile.id).where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
     )).all())
     rows = [
         row

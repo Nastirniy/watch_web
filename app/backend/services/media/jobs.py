@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
-from sqlalchemy import and_, func, or_, update
+from sqlalchemy import and_, false, func, or_, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -118,7 +118,7 @@ def _claimable(now: datetime):
     )
     retry = and_(_expired(now), MediaFile.poster_attempts < settings.storage.poster.max_attempts)
     return and_(
-        MediaFile.is_deleted == False,
+        MediaFile.is_deleted == false(),
         MediaFile.media_type == MediaType.VIDEO.value,
         or_(pending, retry),
     )
@@ -334,7 +334,7 @@ async def reconcile_posters(session: AsyncSession, storage_root: Path, retry_fai
     counts["failed_abandoned"] = await fail_exhausted_posters(session)
     videos = (await session.exec(
         select(MediaFile)
-        .where(MediaFile.is_deleted == False, MediaFile.media_type == MediaType.VIDEO.value)
+        .where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
         .execution_options(populate_existing=True)
     )).all()
     for media in videos:
@@ -357,7 +357,7 @@ async def poster_counts(session: AsyncSession, post_ids: Optional[Iterable[int]]
     """Videos by poster status; post_ids limits the count to media of observations of those posts"""
     query = (
         select(MediaFile.poster_status, func.count())
-        .where(MediaFile.is_deleted == False, MediaFile.media_type == MediaType.VIDEO.value)
+        .where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
         .group_by(MediaFile.poster_status)
     )
     if post_ids is not None:

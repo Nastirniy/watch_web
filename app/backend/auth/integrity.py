@@ -18,7 +18,7 @@ holding an active certificate: someone who can log in and act as the administrat
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, List, Set, Tuple, Union
 
-from sqlalchemy import exists, func
+from sqlalchemy import exists, false, func, true
 from sqlalchemy.orm import aliased
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -111,13 +111,13 @@ def administrators_query():
     at_root = (
         select(RoleAssignment.id).join(tree_role, tree_role.id == RoleAssignment.role_id)
         .where(RoleAssignment.user_id == SystemRoleAssignment.user_id,
-               tree_role.builtin_key == BuiltinRole.ADMINISTRATOR.value, tree_role.is_deleted == False,  # noqa: E712
+               tree_role.builtin_key == BuiltinRole.ADMINISTRATOR.value, tree_role.is_deleted == false(),
                RoleAssignment.scope_key == ROOT_KEY)
     )
     conditions = [
-        Role.builtin_key == BuiltinRole.SYSTEM_ADMINISTRATOR.value, Role.is_deleted == False,  # noqa: E712
+        Role.builtin_key == BuiltinRole.SYSTEM_ADMINISTRATOR.value, Role.is_deleted == false(),
         exists(at_root),
-        User.is_active == True, User.is_deleted == False,  # noqa: E712
+        User.is_active == true(), User.is_deleted == false(),
         User.user_type.in_(administrator_types()),
     ]
     if login_requires_client_certificate():

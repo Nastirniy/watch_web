@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request, Query
 from fastapi.responses import Response
 from loguru import logger
 from sqlalchemy.orm import selectinload
-from sqlalchemy import or_
+from sqlalchemy import false, or_
 from sqlalchemy.exc import OperationalError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -105,7 +105,7 @@ async def _validate_and_get_tags(session: AsyncSession, tag_ids: List[int], keep
     so editing an observation never silently drops history.
     Returns a list of Tag instances ready to be associated with an observation.
     """
-    condition = Tag.is_deleted == False
+    condition = Tag.is_deleted == false()
     if keep_ids:
         condition = or_(condition, Tag.id.in_(list(keep_ids)))
     result = await session.exec(
@@ -208,7 +208,7 @@ async def create_observation(
         signal_type_result = await session.exec(
             select(SignalType).where(
                 SignalType.id == observation_data.signal_type_id,
-                SignalType.is_deleted == False
+                SignalType.is_deleted == false()
             )
         )
         signal_type = signal_type_result.first()
@@ -320,7 +320,7 @@ async def update_observation(
         signal_type_result = await session.exec(
             select(SignalType).where(
                 SignalType.id == observation_data.signal_type_id,
-                SignalType.is_deleted == False
+                SignalType.is_deleted == false()
             )
         )
         signal_type = signal_type_result.first()
@@ -394,7 +394,7 @@ async def mark_observation_disappeared(
     current_user = auth.user
     observation = await lock_first(session, select(Observation).where(
         Observation.id == observation_id,
-        Observation.is_deleted == False
+        Observation.is_deleted == false()
     ))
 
     if not observation:

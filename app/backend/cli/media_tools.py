@@ -129,6 +129,7 @@ async def probe_missing(limit: int, refresh: bool = False) -> int:
     refresh (--all) probes every video and audio row again and reads the size of every image again: rows stored
     before sizes were reported as displayed (vertical phone videos, EXIF-rotated photos) get the displayed size.
     """
+    from sqlalchemy import false
     from sqlmodel import select
     from app.backend import database
     from app.backend.enums.general import TIMED_MEDIA_TYPES, MediaType
@@ -144,7 +145,7 @@ async def probe_missing(limit: int, refresh: bool = False) -> int:
     done = failed = 0
     try:
         async with session_maker() as session:
-            query = select(MediaFile).where(MediaFile.is_deleted == False, MediaFile.media_type.in_(sorted(TIMED_MEDIA_TYPES)))
+            query = select(MediaFile).where(MediaFile.is_deleted == false(), MediaFile.media_type.in_(sorted(TIMED_MEDIA_TYPES)))
             if not refresh:
                 query = query.where(MediaFile.playback_type.is_(None))
             rows = (await session.exec(query.order_by(MediaFile.id).limit(limit))).all()
@@ -161,7 +162,7 @@ async def probe_missing(limit: int, refresh: bool = False) -> int:
                       f"size={values.get('width')}x{values.get('height')}")
             if refresh:
                 images = (await session.exec(
-                    select(MediaFile).where(MediaFile.is_deleted == False, MediaFile.media_type == MediaType.IMAGE.value)
+                    select(MediaFile).where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.IMAGE.value)
                     .order_by(MediaFile.id).limit(limit)
                 )).all()
                 for row in images:
