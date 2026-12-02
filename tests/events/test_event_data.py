@@ -24,7 +24,6 @@ from app.backend.enums.routes import MediaRoutes, ObservationRoutes, PostRoutes
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.models.storyboard import VideoStoryboard
 from app.backend.services.media import jobs, storyboard_jobs
-from app.backend.services.media.manager import reset_media_manager
 from app.backend.services.media.posters import PosterError
 from app.backend.services.media.storyboards import StoryboardPlan, StoryboardResult
 from app.backend.services.events.hub import EventHub
@@ -39,15 +38,6 @@ DATA_TYPES = {EventType.OBSERVATION_CHANGED, EventType.MEDIA_CHANGED}
 @pytest.fixture
 def events_on(monkeypatch):
     monkeypatch.setattr(settings.events, "enabled", True)
-
-
-@pytest.fixture
-def storage(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))
-    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path / "_tmp"))
-    reset_media_manager()
-    yield tmp_path
-    reset_media_manager()
 
 
 async def _rows(db, *types: EventType) -> list:

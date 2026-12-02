@@ -16,14 +16,7 @@ from tests.paths import PROJECT_ROOT
 # Temporary entries name the task that removes them.
 ALLOWED_SUPPRESSIONS: Dict[Tuple[str, str], int] = {
     # Task 9: fixture imports between test modules
-    ("tests/api/test_time_zones.py", "noqa:F401"): 1,
-    ("tests/events/test_event_cleanup.py", "noqa:F401"): 1,
-    ("tests/events/test_event_publish.py", "noqa:F401"): 1,
-    ("tests/media/test_upload_archive_cancel.py", "noqa:F401"): 1,
-    ("tests/media/test_upload_filenames_and_temp.py", "noqa:F401"): 1,
     ("tests/pki/test_certificate_routes.py", "noqa:F401"): 1,
-    ("tests/units/test_post_archive.py", "noqa:F401"): 2,
-    ("tests/units/test_queued_moves.py", "noqa:F401"): 1,
 }
 # Modules that may contain any failure with utils.containment.contained (CLAUDE.md, Errors: worker loops, the
 # health report, documented best-effort probes; O1: the model fuzz test; the guard's own tests)

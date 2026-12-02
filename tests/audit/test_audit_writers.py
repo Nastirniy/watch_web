@@ -14,10 +14,8 @@ from app.backend.enums.general import BuiltinRole, SessionRevokeCause, UserType
 from app.backend.enums.routes import (
     AuthRoutes, SearchRoutes, CategoryRoutes, CorpsRoutes, MediaFormatRoutes, MediaRoutes, ObservationRoutes, PostRoutes, RoleRoutes,
     ScopeGroupRoutes, SignalTypeRoutes, TagRoutes, UserRoutes)
-from app.backend.config import settings
 from app.backend.models.audit import AuditLog
 from app.backend.models.observation import SignalType
-from app.backend.services.media.manager import reset_media_manager
 from app.backend.models.role import Permission
 from app.backend.services.unit_history import fill_unit_history
 from tests.helpers import (
@@ -531,15 +529,6 @@ async def test_frequency_writes(client, db, headers):
         (row,) = await rows_of_event(db, event)
         check_row(row, event, node, params)
         assert row.category == AuditCategory.DATA.value and row.resource_id == band_id and row.details is None
-
-
-@pytest.fixture
-def storage(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))
-    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path / "_tmp"))
-    reset_media_manager()
-    yield tmp_path
-    reset_media_manager()
 
 
 async def test_media_writes(client, db, headers, storage):

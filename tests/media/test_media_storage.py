@@ -18,8 +18,7 @@ from app.backend.models.media import MediaFile
 from app.backend.services import media_manager
 from app.backend.services.media_manager import MediaManager
 from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
-from tests.media.test_media_formats import PNG_BYTES
-from tests.media.test_poster_jobs import MP4_BYTES
+from tests.media_helpers import PNG_BYTES, MP4_BYTES
 
 OBSERVATION_FORMATS = FormatRegistry(list(default_formats())).restricted(UploadPurpose.OBSERVATION_MEDIA)
 

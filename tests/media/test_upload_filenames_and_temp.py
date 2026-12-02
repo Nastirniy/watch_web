@@ -12,10 +12,10 @@ from app.backend.models.media import MediaFile
 from app.backend.services.media import uploads
 from tests.helpers import (DOTTED_CAPITAL_I, LRI, RLO, ZWJ, ZWNJ, ZWSP, make_post, make_user,
                           make_dictionary, make_observation)
-from tests.media.test_media_uploads import CREATE, COMPLETE, CHUNK, SESSION, _create_body, make_png, storage  # noqa: F401
+from tests.media_helpers import CREATE, COMPLETE, CHUNK, SESSION, make_create_body, make_png
+from tests.media_helpers import MULTIPART, make_nginx_temp_file, post_nginx_upload, raw_multipart
 
 UPLOAD = V1.path(MediaRoutes.UPLOAD)
-NGINX_UPLOAD = V1.path(MediaRoutes.NGINX_UPLOAD)
 
 
 async def _scene(db, perms=("media.view", "media.create")):
@@ -24,21 +24,6 @@ async def _scene(db, perms=("media.view", "media.create")):
     user = await make_user(db, perms=list(perms), post_id=post.id)
     observation = await make_observation(db, user, post, ids["signal_type_id"])
     return post, user, observation
-
-
-@pytest.fixture
-def temp_dir(tmp_path, monkeypatch):
-    directory = tmp_path / "nginx_uploads"
-    directory.mkdir()
-    monkeypatch.setattr(settings.storage, "enable_nginx", True)
-    monkeypatch.setattr(settings.storage, "nginx_upload_temp_path", str(directory))
-    return directory
-
-
-def _temp_file(directory, name="0000000001", data=None):
-    path = directory / name
-    path.write_bytes(data if data is not None else make_png())
-    return path
 
 
 def _unlink_refused_for(monkeypatch, names):
@@ -54,14 +39,6 @@ def _unlink_refused_for(monkeypatch, names):
 
     monkeypatch.setattr(Path, "unlink", unlink)
     return refused
-
-
-def _nginx_post(client, headers, user, observation, path, filename="photo.png", media_type="image"):
-    return client.post(
-        NGINX_UPLOAD, params={"observation_id": observation.id, "media_type": media_type},
-        headers={"X-File-Name": str(path), "X-Original-Filename": filename, "Content-Type": "image/png", **headers(user)},
-        content=b"",
-    )
 
 
 # ----------------------------------------------------------------- file names
@@ -81,7 +58,7 @@ def test_sanitize_keeps_extension(name, expected_ext, storage):
 async def test_cyrillic_name_through_resumable_upload(client, db, headers, storage):
     post, user, observation = await _scene(db)
     data = make_png(80, 60)
-    created = await client.post(CREATE, json=_create_body(observation.id, data, original_filename="фото.png"), headers=headers(user))
+    created = await client.post(CREATE, json=make_create_body(observation.id, data, original_filename="фото.png"), headers=headers(user))
     assert created.status_code == 201, created.text
     upload_id = created.json()["id"]
     patched = await client.patch(SESSION.format(upload_id=upload_id), content=data, headers={**CHUNK, "Upload-Offset": "0", **headers(user)})
@@ -110,10 +87,10 @@ async def test_cyrillic_name_through_multipart_upload(client, db, headers, stora
 @pytest.mark.asyncio
 async def test_nginx_upload_refuses_paths_outside_the_temp_dir(client, db, headers, storage, temp_dir, tmp_path):
     post, user, observation = await _scene(db)
-    outside = _temp_file(tmp_path, "outside.png")
+    outside = make_nginx_temp_file(tmp_path, "outside.png")
     traversal = temp_dir / ".." / "outside.png"
     for candidate in (outside, traversal, temp_dir / "missing", temp_dir):
-        response = await _nginx_post(client, headers, user, observation, candidate)
+        response = await post_nginx_upload(client, headers, user, observation, candidate)
         assert response.status_code == 400, (candidate, response.text)
         assert response.json()["code"] == "nginx_file_name_invalid"
     assert outside.exists()
@@ -124,8 +101,8 @@ async def test_nginx_upload_accepts_nested_temp_file_and_moves_it(client, db, he
     post, user, observation = await _scene(db)
     nested = temp_dir / "1" / "23"
     nested.mkdir(parents=True)
-    path = _temp_file(nested, "0000000123")
-    response = await _nginx_post(client, headers, user, observation, path)
+    path = make_nginx_temp_file(nested, "0000000123")
+    response = await post_nginx_upload(client, headers, user, observation, path)
     assert response.status_code in (200, 201), response.text
     assert not path.exists()
 
@@ -134,14 +111,14 @@ async def test_nginx_upload_accepts_nested_temp_file_and_moves_it(client, db, he
 async def test_rejected_nginx_upload_removes_the_temp_file(client, db, headers, storage, temp_dir):
     post, user, observation = await _scene(db)
     # content of another type: rejected by the store
-    bad = _temp_file(temp_dir, "0000000002", b"MZ" + b"\x00" * 64)
-    response = await _nginx_post(client, headers, user, observation, bad)
+    bad = make_nginx_temp_file(temp_dir, "0000000002", b"MZ" + b"\x00" * 64)
+    response = await post_nginx_upload(client, headers, user, observation, bad)
     assert response.status_code == 415 and response.json()["code"] == "media_content_type_not_accepted"
     assert not bad.exists()
 
     # declared format refused before the store runs
-    wrong = _temp_file(temp_dir, "0000000003")
-    response = await _nginx_post(client, headers, user, observation, wrong, filename="scan.bmp")
+    wrong = make_nginx_temp_file(temp_dir, "0000000003")
+    response = await post_nginx_upload(client, headers, user, observation, wrong, filename="scan.bmp")
     assert response.status_code == 415
     assert not wrong.exists()
 
@@ -149,14 +126,14 @@ async def test_rejected_nginx_upload_removes_the_temp_file(client, db, headers, 
     other_post = await make_post(db)
     await make_dictionary(db)
     other_user = await make_user(db, perms=["media.view", "media.create"], post_id=other_post.id)
-    foreign = _temp_file(temp_dir, "0000000004")
-    response = await _nginx_post(client, headers, other_user, observation, foreign)
+    foreign = make_nginx_temp_file(temp_dir, "0000000004")
+    response = await post_nginx_upload(client, headers, other_user, observation, foreign)
     assert response.status_code == 403
     assert not foreign.exists()
 
-    missing_observation = _temp_file(temp_dir, "0000000005")
+    missing_observation = make_nginx_temp_file(temp_dir, "0000000005")
     ghost = type("Obs", (), {"id": 999999})()
-    response = await _nginx_post(client, headers, user, ghost, missing_observation)
+    response = await post_nginx_upload(client, headers, user, ghost, missing_observation)
     assert response.status_code == 404
     assert not missing_observation.exists()
 
@@ -174,8 +151,8 @@ async def test_a_file_above_the_format_limit_is_413_from_the_store(client, db, h
     db.add(png)
     await db.commit()
     formats.invalidate_registry_cache()
-    path = _temp_file(temp_dir)
-    response = await _nginx_post(client, headers, user, observation, path)
+    path = make_nginx_temp_file(temp_dir)
+    response = await post_nginx_upload(client, headers, user, observation, path)
     assert response.status_code == 413, response.text
     problem = response.json()
     assert problem["code"] == "media_file_too_large"
@@ -189,13 +166,13 @@ async def test_a_file_above_the_format_limit_is_413_from_the_store(client, db, h
 async def test_a_failing_temp_cleanup_never_replaces_the_outcome(client, db, headers, storage, temp_dir, monkeypatch):
     """An OSError of the unlink in the finally is logged; the answer stays the one the upload earned"""
     post, user, observation = await _scene(db)
-    stored = _temp_file(temp_dir, "0000000006")
-    rejected = _temp_file(temp_dir, "0000000007", b"MZ" + b"\x00" * 64)
+    stored = make_nginx_temp_file(temp_dir, "0000000006")
+    rejected = make_nginx_temp_file(temp_dir, "0000000007", b"MZ" + b"\x00" * 64)
     refused = _unlink_refused_for(monkeypatch, {stored.name, rejected.name})
 
-    ok = await _nginx_post(client, headers, user, observation, stored)
+    ok = await post_nginx_upload(client, headers, user, observation, stored)
     assert ok.status_code in (200, 201), ok.text
-    bad = await _nginx_post(client, headers, user, observation, rejected)
+    bad = await post_nginx_upload(client, headers, user, observation, rejected)
     assert bad.status_code == 415, bad.text
     assert bad.json()["code"] == "media_content_type_not_accepted"
     assert refused == [stored.name, rejected.name]
@@ -285,7 +262,7 @@ async def test_nginx_upload_audit_row_names_the_transport(client, db, headers, s
     from sqlmodel import select
     from app.backend.models.audit import AuditLog
     post, user, observation = await _scene(db)
-    response = await _nginx_post(client, headers, user, observation, _temp_file(temp_dir, "0000000042"))
+    response = await post_nginx_upload(client, headers, user, observation, make_nginx_temp_file(temp_dir, "0000000042"))
     assert response.status_code in (200, 201), response.text
     row = (await db.exec(select(AuditLog).where(AuditLog.event == "media.create"))).one()
     assert row.scope_key == f"p:{observation.post_id}"
@@ -295,7 +272,6 @@ async def test_nginx_upload_audit_row_names_the_transport(client, db, headers, s
 
 # ----------------------------------------------------------------- names a client cannot spell in UTF-8
 
-BOUNDARY = b"filename-probe"
 # The UTF-8 bytes of a lone surrogate (invalid UTF-8), stray high bytes, a name outside the BMP, a bidi override with a
 # zero width joiner, and a name far over the 255 characters of a file name: a file name, never a 500
 RAW_NAMES = {
@@ -305,16 +281,6 @@ RAW_NAMES = {
     "format-chars": ((RLO + "abc" + ZWJ + ".png").encode("utf-8"), ".png"),
     "very-long": (b"x" * 5000 + b".png", ".png"),
 }
-MULTIPART = {"Content-Type": "multipart/form-data; boundary=" + BOUNDARY.decode()}
-
-
-def _raw_multipart(fields: dict, filename: bytes, data: bytes, content_type: bytes) -> bytes:
-    """A multipart body written by hand: httpx cannot send a file name that is not valid UTF-8"""
-    parts = [b"--" + BOUNDARY + b'\r\nContent-Disposition: form-data; name="' + name.encode() + b'"\r\n\r\n'
-             + str(value).encode() + b"\r\n" for name, value in fields.items()]
-    parts.append(b"--" + BOUNDARY + b'\r\nContent-Disposition: form-data; name="file"; filename="' + filename
-                 + b'"\r\nContent-Type: ' + content_type + b"\r\n\r\n" + data + b"\r\n")
-    return b"".join(parts) + b"--" + BOUNDARY + b"--\r\n"
 
 
 @pytest.mark.parametrize("name", [
@@ -340,7 +306,7 @@ async def test_a_raw_file_name_through_the_multipart_upload(client, db, headers,
     from app.backend.services.files.names import sanitize_filename
     post, user, observation = await _scene(db)
     filename, extension = RAW_NAMES[key]
-    body = _raw_multipart({"observation_id": observation.id, "media_type": "image"}, filename, make_png(), b"image/png")
+    body = raw_multipart({"observation_id": observation.id, "media_type": "image"}, filename, make_png(), b"image/png")
     response = await client.post(UPLOAD, content=body, headers={**MULTIPART, **headers(user)})
     assert response.status_code == 200, response.text
     media = await db.get(MediaFile, response.json()["media_file_id"])
@@ -354,7 +320,7 @@ async def test_a_lone_surrogate_in_a_resumable_upload_is_422(client, db, headers
     """JSON may escape a lone surrogate: pydantic refuses it as string_unicode before anything is stored"""
     import json
     post, user, observation = await _scene(db)
-    body = json.dumps(_create_body(observation.id, make_png(), original_filename="PLACEHOLDER")).encode()
+    body = json.dumps(make_create_body(observation.id, make_png(), original_filename="PLACEHOLDER")).encode()
     for raw in (b'"a\\udc80.png"', b'"a\xed\xb2\x80.png"'):
         response = await client.post(CREATE, content=body.replace(b'"PLACEHOLDER"', raw),
                                      headers={"Content-Type": "application/json", **headers(user)})
@@ -370,7 +336,7 @@ async def test_a_raw_file_name_through_the_nginx_upload(client, db, headers, sto
     from app.backend.services.files.names import sanitize_filename
     post, user, observation = await _scene(db)
     filename, extension = RAW_NAMES[key]
-    response = await _nginx_post(client, headers, user, observation, _temp_file(temp_dir), filename=filename)
+    response = await post_nginx_upload(client, headers, user, observation, make_nginx_temp_file(temp_dir), filename=filename)
     assert response.status_code == 200, response.text
     media = await db.get(MediaFile, response.json()["media_file_id"])
     assert media.original_filename.endswith(extension) and len(media.original_filename) <= 200

@@ -9,7 +9,8 @@ from app.backend.enums.routes import MediaRoutes, MediaFormatRoutes
 from app.backend.api.v1 import V1
 from app.backend.models.media_format import MediaFormat
 from app.backend.services.files import formats
-from tests.helpers import give, make_admin, make_dictionary, make_observation, make_post, make_user
+from tests.helpers import give, make_admin, make_post, make_user
+from tests.media_helpers import PNG_BYTES, make_media_scene
 
 UPLOAD = V1.path(MediaRoutes.UPLOAD)
 NGINX_UPLOAD = V1.path(MediaRoutes.NGINX_UPLOAD)
@@ -19,9 +20,6 @@ CREATE = V1.path(MediaFormatRoutes.CREATE)
 BY_ID = V1.path(MediaFormatRoutes.FORMAT_BY_ID)
 ARCHIVE = V1.path(MediaFormatRoutes.FORMAT_ARCHIVE)
 RESTORE = V1.path(MediaFormatRoutes.FORMAT_RESTORE)
-
-PNG_BYTES = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"
-             + b"\x90wS\xde" + b"\x00\x00\x00\x00IEND\xaeB`\x82")
 
 
 # ----------------------------------------------------------------- registry
@@ -46,19 +44,11 @@ async def test_seeded_registry_is_limited_and_consistent(db):
     assert await formats.seed_media_formats(db) == 0
 
 
-async def _scene(db, perms=("media.view", "media.create")):
-    post = await make_post(db)
-    ids = await make_dictionary(db)
-    user = await make_user(db, perms=list(perms), post_id=post.id)
-    observation = await make_observation(db, user, post, ids["signal_type_id"])
-    return user, observation
-
-
 # ----------------------------------------------------------------- public endpoint
 
 @pytest.mark.asyncio
 async def test_formats_endpoint(client, db, headers):
-    user, _ = await _scene(db)
+    user, _ = await make_media_scene(db)
     denied = await client.get(FORMATS)
     assert denied.status_code == 401
     response = await client.get(FORMATS, headers=headers(user))
@@ -77,7 +67,7 @@ async def test_formats_endpoint(client, db, headers):
 
 @pytest.mark.asyncio
 async def test_upload_rejects_formats_outside_the_registry(client, db, headers):
-    user, observation = await _scene(db)
+    user, observation = await make_media_scene(db)
     data = {"observation_id": observation.id, "media_type": "image"}
 
     bmp = await client.post(UPLOAD, data=data, files={"file": ("scan.bmp", b"BM" + b"\x00" * 64, "image/bmp")}, headers=headers(user))
@@ -104,7 +94,7 @@ async def test_upload_rejects_formats_outside_the_registry(client, db, headers):
 
 @pytest.mark.asyncio
 async def test_upload_respects_per_format_size_limit_and_deactivation(client, db, headers):
-    user, observation = await _scene(db)
+    user, observation = await make_media_scene(db)
     data = {"observation_id": observation.id, "media_type": "image"}
     png = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/png"))).one()
 
@@ -129,7 +119,7 @@ async def test_nginx_upload_checks_declared_format_before_the_temp_file(client, 
     monkeypatch.setattr(settings.storage, "nginx_upload_temp_path", str(tmp_path))
     temp_file = tmp_path / "0000000001"
     temp_file.write_bytes(b"not read")
-    user, observation = await _scene(db)
+    user, observation = await make_media_scene(db)
     response = await client.post(
         NGINX_UPLOAD, params={"observation_id": observation.id, "media_type": "video"},
         headers={"X-File-Name": str(temp_file), "X-Original-Filename": "clip.avi", **headers(user)},
@@ -321,7 +311,7 @@ async def test_registry_read_before_an_invalidate_is_not_cached(db):
 
 @pytest.mark.asyncio
 async def test_lowered_ceiling_caps_every_limit(client, db, headers, monkeypatch):
-    user, observation = await _scene(db)
+    user, observation = await make_media_scene(db)
     mp4 = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "video/mp4"))).one()
     mp4.max_file_size_bytes = 5 * formats.GB
     await db.commit()

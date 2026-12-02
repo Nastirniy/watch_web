@@ -105,7 +105,7 @@ async def test_upload_writes_its_media_row_as_the_worker_left_it(client, db, hea
     from app.backend.services.media.manager import reset_media_manager
     from app.backend.enums.routes import MediaRoutes
     from sqlmodel import select
-    from tests.media.test_poster_jobs import MP4_BYTES
+    from tests.media_helpers import MP4_BYTES
 
     monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))
     monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path / "_tmp"))

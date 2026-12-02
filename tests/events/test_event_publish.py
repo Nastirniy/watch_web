@@ -17,9 +17,8 @@ from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
 from tests.helpers import make_admin, make_group, make_post, make_user
 from tests.events.test_event_hub import TextRenderer, auth_of, grant, later, queued
-from tests.media.test_media_uploads import storage  # noqa: F401
 from tests.units.test_queued_moves import DATA, _move_body, _scene, _waiting_move
-from tests.media.test_upload_archive_cancel import _observation, _open_session
+from tests.media_helpers import make_upload_observation, open_upload_session
 
 pytestmark = pytest.mark.raw_moves      # requests as written (tests/conftest.py _FormClient)
 
@@ -328,5 +327,5 @@ async def test_a_refused_archive_publishes_nothing(client, db, headers, events_o
 async def test_upload_progress_is_no_event(client, db, headers, storage, events_on):
     admin = await make_admin(db)
     post = await make_post(db)
-    await _open_session(client, headers, admin, await _observation(db, admin, post), DATA, 10)
+    await open_upload_session(client, headers, admin, await make_upload_observation(db, admin, post), DATA, 10)
     assert await _rows(db) == []

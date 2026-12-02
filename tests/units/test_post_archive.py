@@ -24,9 +24,9 @@ from tests.helpers import (
     ACCESS_ALL, ADMIN_TRUE, make_admin, make_dictionary, make_media, make_observation, make_post, make_user, observation_payload,
 )
 from tests.migrations.test_column_bounds import _run_downgrade
-from tests.media.test_media_uploads import CHUNK, _create_body, make_png, storage  # noqa: F401
+from tests.media_helpers import CHUNK, make_create_body, make_png
 from tests.migrations.test_migrations import HEAD, run_migrate
-from tests.media.test_upload_filenames_and_temp import _nginx_post, _temp_file, temp_dir  # noqa: F401
+from tests.media_helpers import post_nginx_upload, make_nginx_temp_file
 from tests.users.test_username_validation import make_certificate
 
 # Everything a post member does with the data of a post
@@ -305,7 +305,7 @@ def _observation_writes(scene: Scene) -> dict:
         "upload": ("POST", V1.path(MediaRoutes.UPLOAD), {
             "data": {"observation_id": str(scene.observation.id), "media_type": "image"},
             "files": {"file": ("photo.png", make_png(), "image/png")}}),
-        "resumable_create": ("POST", V1.path(MediaRoutes.UPLOADS), {"json": _create_body(scene.observation.id, make_png())}),
+        "resumable_create": ("POST", V1.path(MediaRoutes.UPLOADS), {"json": make_create_body(scene.observation.id, make_png())}),
     }
 
 
@@ -363,8 +363,8 @@ async def test_the_same_writes_work_again_after_restore(client, db, headers, sto
 async def test_nginx_upload_into_an_archived_post_answers_post_archived(client, db, headers, storage, temp_dir):
     scene = await _scene(db)
     await _set_archived(db, scene.post)
-    body = _temp_file(temp_dir)
-    _is_post_archived(await _nginx_post(client, headers, scene.access_all, scene.observation, body), scene.post)
+    body = make_nginx_temp_file(temp_dir)
+    _is_post_archived(await post_nginx_upload(client, headers, scene.access_all, scene.observation, body), scene.post)
     assert not body.exists(), "the refused body file is removed"
 
 
@@ -372,7 +372,7 @@ async def test_nginx_upload_into_an_archived_post_answers_post_archived(client, 
 async def test_completing_an_upload_into_an_archived_post_answers_post_archived(client, db, headers, storage):
     scene = await _scene(db)
     data = make_png()
-    created = await client.post(V1.path(MediaRoutes.UPLOADS), json=_create_body(scene.observation.id, data), headers=headers(scene.access_all))
+    created = await client.post(V1.path(MediaRoutes.UPLOADS), json=make_create_body(scene.observation.id, data), headers=headers(scene.access_all))
     assert created.status_code == 201, created.text
     upload_id = created.json()["id"]
     session_path = V1.path(MediaRoutes.UPLOAD_SESSION, upload_id=upload_id)
@@ -394,7 +394,7 @@ async def test_completing_an_upload_into_an_archived_post_answers_post_archived(
 async def test_a_closed_upload_session_of_an_archived_post_answers_410_not_post_archived(client, db, headers, storage):
     scene = await _scene(db)
     data = make_png()
-    created = await client.post(V1.path(MediaRoutes.UPLOADS), json=_create_body(scene.observation.id, data), headers=headers(scene.access_all))
+    created = await client.post(V1.path(MediaRoutes.UPLOADS), json=make_create_body(scene.observation.id, data), headers=headers(scene.access_all))
     upload_id = created.json()["id"]
     aborted = await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_ABORT, upload_id=upload_id), headers=headers(scene.access_all))
     assert aborted.status_code == 200, aborted.text

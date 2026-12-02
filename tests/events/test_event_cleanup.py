@@ -6,7 +6,6 @@ from sqlalchemy import insert, select
 
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.services.events.cleanup import clean, oldest_row_age_seconds
-from tests.media.test_media_uploads import storage  # noqa: F401
 
 
 async def _insert(engine, ids, age_seconds: int) -> None:

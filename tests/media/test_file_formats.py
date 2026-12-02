@@ -169,7 +169,7 @@ async def test_a_leading_dot_name_is_stored_like_it_is_declared(db, tmp_path):
     from app.backend.api.shared.helpers.upload_helper import check_declared_format, validation_config_for
     from app.backend.services.media_manager import MediaManager
     from tests.helpers import make_dictionary, make_observation, make_post, make_user
-    from tests.media.test_media_formats import PNG_BYTES
+    from tests.media_helpers import PNG_BYTES
 
     registry = await formats.observation_registry(db)
     spec = check_declared_format(registry, "image", ".png")
@@ -234,7 +234,7 @@ async def test_a_forbidden_type_written_before_the_rule_never_accepts(client, db
     from loguru import logger
 
     from app.backend.enums.routes import MediaRoutes
-    from tests.media.test_media_formats import _scene
+    from tests.media_helpers import make_media_scene
 
     db.add(MediaFormat(media_type="image", content_type="image/svg+xml", label="SVG", extensions=[".svg"],
                        aliases=["Image/SVG+XML; charset=utf-8"], max_file_size_bytes=formats.MB))
@@ -260,7 +260,7 @@ async def test_a_forbidden_type_written_before_the_rule_never_accepts(client, db
     assert any("image/svg+xml" in line for line in refused) and any("text/html" in line for line in refused)
 
     formats.invalidate_registry_cache()
-    user, observation = await _scene(db)
+    user, observation = await make_media_scene(db)
     data = {"observation_id": observation.id, "media_type": "image"}
     for declared in ("image/svg+xml", "application/octet-stream"):
         response = await client.post(V1.path(MediaRoutes.UPLOAD), data=data, headers=headers(user),
@@ -275,13 +275,13 @@ async def test_a_format_that_accepts_nothing_is_left_out_of_the_public_list(clie
     """A legacy image/svg+xml row (forbidden content type, forbidden alias): GET /media/formats and Accept-Post leave
     it out, the administration list shows the row as it is"""
     from app.backend.enums.routes import MediaRoutes
-    from tests.media.test_media_formats import _scene
+    from tests.media_helpers import make_media_scene
 
     db.add(MediaFormat(media_type="image", content_type="image/svg+xml", label="SVG", extensions=[".svg"],
                        aliases=["text/html"], max_file_size_bytes=formats.MB))
     await db.commit()
     formats.invalidate_registry_cache()
-    user, _ = await _scene(db)
+    user, _ = await make_media_scene(db)
     listed = await client.get(V1.path(MediaRoutes.FORMATS), headers=headers(user))
     assert listed.status_code == 200, listed.text
     assert all(item["content_type"] != "image/svg+xml" for item in listed.json()["formats"]["image"])

@@ -4,7 +4,6 @@ Images are rendered on demand (nothing stored), videos depend on the poster
 job state, audio is unsupported. Behind nginx the API answers with
 X-Accel-Redirect; without nginx it proxies the renderer, which is stubbed here.
 """
-import base64
 
 import httpx
 import pytest
@@ -15,18 +14,13 @@ from app.backend.api.v1 import V1
 from app.backend.services.media import renderer
 from app.backend.services.media.renderer import Rendered
 from tests.helpers import make_post, make_user, make_admin, make_dictionary, make_observation, make_media
+from tests.media_helpers import decode_source
 
 VIEW = ["media.view"]
 
 
 def thumb_url(media_id: int) -> str:
     return V1.path(MediaRoutes.MEDIA_THUMBNAIL, media_id=media_id)
-
-
-def decode_source(accel_path: str) -> str:
-    """local:/// source encoded in the last path segment of an imgproxy path"""
-    segment = accel_path.rsplit("/", 1)[1].split(".")[0]
-    return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)).decode()
 
 
 @pytest.fixture

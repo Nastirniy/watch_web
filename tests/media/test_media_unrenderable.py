@@ -11,7 +11,6 @@ from app.backend.enums.routes import MediaRoutes
 from app.backend.api.v1 import V1
 from app.backend.models.media import MediaFile
 from app.backend.services.media import jobs, renderer, urls
-from app.backend.services.media.manager import reset_media_manager
 from app.backend.services.media.posters import resolve_binary
 from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
@@ -30,15 +29,6 @@ def share_url(media_id: int) -> str:
 
 def info_url(media_id: int) -> str:
     return V1.path(MediaRoutes.MEDIA_INFO, media_id=media_id)
-
-
-@pytest.fixture
-def storage(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))
-    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path / "_tmp"))
-    reset_media_manager()
-    yield tmp_path
-    reset_media_manager()
 
 
 async def _scene(db, perms=("media.view", "media.create")):

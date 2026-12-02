@@ -26,6 +26,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.database import get_session
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.services.files.formats import seed_media_formats, invalidate_registry_cache
+from app.backend.services.media.manager import reset_media_manager
 from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
 from app.backend.models.user import UserSession
@@ -341,3 +342,21 @@ def pki(tmp_path, monkeypatch) -> PkiEnv:
 @pytest.fixture
 def production(monkeypatch):
     monkeypatch.setattr(settings.app, "environment", AppEnvironment.PRODUCTION.value)
+
+
+@pytest.fixture
+def storage(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))
+    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path / "_tmp"))
+    reset_media_manager()
+    yield tmp_path
+    reset_media_manager()
+
+
+@pytest.fixture
+def temp_dir(tmp_path, monkeypatch):
+    directory = tmp_path / "nginx_uploads"
+    directory.mkdir()
+    monkeypatch.setattr(settings.storage, "enable_nginx", True)
+    monkeypatch.setattr(settings.storage, "nginx_upload_temp_path", str(directory))
+    return directory

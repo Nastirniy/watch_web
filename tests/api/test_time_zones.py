@@ -21,7 +21,6 @@ from app.backend.filters.observation_report_filter import ObservationReportCrite
 from app.backend.models.observation import Observation
 from app.main import fastapi_app
 from tests.helpers import make_dictionary, make_observation, make_post, make_user, observation_payload
-from tests.media.test_media_uploads import storage  # noqa: F401  fixture
 
 CREATE = V1.path(ObservationRoutes.CREATE)
 OBSERVATION = V1.path(ObservationRoutes.OBSERVATION_BY_ID)

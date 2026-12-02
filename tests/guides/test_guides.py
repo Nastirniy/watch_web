@@ -776,11 +776,11 @@ async def test_an_upload_above_the_format_limit_is_413(client, db, headers, stor
 async def test_a_raw_file_name_of_a_guide_file(client, db, headers, storage, raw):
     """Any bytes in the part's file name: 201 with the name the sanitiser leaves, never a 500"""
     from app.backend.services.files.names import sanitize_filename
-    from tests.media.test_upload_filenames_and_temp import MULTIPART, _raw_multipart
+    from tests.media_helpers import MULTIPART, raw_multipart
 
     admin = await make_admin(db)
     guide = await _create(client, headers, admin)
-    response = await client.post(files_path(guide["id"]), content=_raw_multipart({}, raw, PDF, b"application/pdf"),
+    response = await client.post(files_path(guide["id"]), content=raw_multipart({}, raw, PDF, b"application/pdf"),
                                  headers={**MULTIPART, **headers(admin)})
     assert response.status_code == 201, response.text
     name = response.json()["file_name"]

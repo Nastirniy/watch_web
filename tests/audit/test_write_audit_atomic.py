@@ -27,7 +27,6 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.models.media_format import MediaFormat
 from app.backend.models.upload_session import UploadSession
-from app.backend.services.media.manager import reset_media_manager
 from app.backend.models.observation import Category, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role
@@ -37,7 +36,7 @@ from app.backend.models.user import User
 from app.backend.models.user_guide import UserGuide
 from tests.paths import BACKEND_DIR
 from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post, make_role, make_user
-from tests.media.test_poster_jobs import MP4_BYTES
+from tests.media_helpers import MP4_BYTES
 from tests.users.test_username_validation import make_certificate
 
 
@@ -343,15 +342,6 @@ async def test_a_failed_audit_row_stores_no_user_and_no_certificate(client, db, 
 # ---------------------------------------------------------------------------------------------------- media writes
 # These routes do not fit a Case: an upload session is audited with resource_id None, and an upload stores a file,
 # which no transaction can take back.
-
-@pytest.fixture
-def storage(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))
-    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path / "_tmp"))
-    reset_media_manager()
-    yield tmp_path
-    reset_media_manager()
-
 
 async def _media_scene(db):
     post = await make_post(db)

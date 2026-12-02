@@ -14,9 +14,7 @@ from app.backend.services.media.posters import PosterError, is_near_black
 from app.backend.services.media_manager import MediaManager
 from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
-
-# The first bytes of an MP4 file: enough for the MIME detection and the header check of an upload
-MP4_BYTES = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + bytes(200)
+from tests.media_helpers import MP4_BYTES
 
 
 async def _videos(db, count: int):

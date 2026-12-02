@@ -15,44 +15,16 @@ from app.backend.enums.routes import BrigadeRoutes, MediaRoutes, ObservationRout
 from app.backend.errors.coded import CodedError
 from app.backend.models.audit import AuditLog
 from app.backend.models.observation import Observation
-from app.backend.models.upload_session import UploadSession
 from app.backend.services.media.manager import get_media_manager
-from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post
-from tests.media.test_media_uploads import CHUNK, _create_body, make_png, storage  # noqa: F401
-
-CREATE = V1.path(MediaRoutes.UPLOADS)
-
-
-async def _observation(db, admin, post):
-    ids = await make_dictionary(db)
-    return await make_observation(db, admin, post, ids["signal_type_id"])
-
-
-async def _open_session(client, headers, admin, observation, data, sent: int):
-    """An upload session of the observation with `sent` bytes received; its id"""
-    created = await client.post(CREATE, json=_create_body(observation.id, data), headers=headers(admin))
-    assert created.status_code == 201, created.text
-    upload_id = created.json()["id"]
-    if sent:
-        chunk = await client.patch(V1.path(MediaRoutes.UPLOAD_SESSION, upload_id=upload_id), content=data[:sent],
-                                   headers={**CHUNK, "Upload-Offset": "0", **headers(admin)})
-        assert chunk.status_code == 204, chunk.text
-    return upload_id
-
-
-async def _stored(db, upload_id) -> UploadSession:
-    return (await db.exec(select(UploadSession).where(UploadSession.id == upload_id)
-                          .execution_options(populate_existing=True))).one()
-
-
-def _part(storage, upload_id):
-    return storage / "_tmp" / "uploads" / f"{upload_id}.part"
+from tests.helpers import make_admin, make_group, make_post
+from tests.media_helpers import CHUNK, make_create_body, make_png
+from tests.media_helpers import CREATE, make_upload_observation, open_upload_session, stored_upload, upload_part_path
 
 
 async def _assert_cancelled(client, headers, db, storage, admin, upload_id, data, code):
-    row = await _stored(db, upload_id)
+    row = await stored_upload(db, upload_id)
     assert (row.status, row.error, row.writer_token) == ("aborted", code, None)
-    assert not _part(storage, upload_id).exists(), "the part file is removed after the commit"
+    assert not upload_part_path(storage, upload_id).exists(), "the part file is removed after the commit"
     state = await client.get(V1.path(MediaRoutes.UPLOAD_SESSION, upload_id=upload_id), headers=headers(admin))
     assert state.json()["status"] == "aborted" and state.json()["error"] == code, state.text
     chunk = await client.patch(V1.path(MediaRoutes.UPLOAD_SESSION, upload_id=upload_id), content=data[10:20],
@@ -66,11 +38,11 @@ async def _assert_cancelled(client, headers, db, storage, admin, upload_id, data
 async def test_an_observation_archive_cancels_its_uploads(client, db, headers, storage):
     admin = await make_admin(db)
     post = await make_post(db)
-    observation, other = await _observation(db, admin, post), await _observation(db, admin, post)
+    observation, other = await make_upload_observation(db, admin, post), await make_upload_observation(db, admin, post)
     data = make_png(200, 150)
-    pending = await _open_session(client, headers, admin, observation, data, 10)
-    fresh = await _open_session(client, headers, admin, observation, data, 0)
-    elsewhere = await _open_session(client, headers, admin, other, data, 10)
+    pending = await open_upload_session(client, headers, admin, observation, data, 10)
+    fresh = await open_upload_session(client, headers, admin, observation, data, 0)
+    elsewhere = await open_upload_session(client, headers, admin, other, data, 10)
 
     archived = await client.post(V1.path(ObservationRoutes.OBSERVATION_ARCHIVE, observation_id=observation.id),
                                  headers=headers(admin))
@@ -78,27 +50,27 @@ async def test_an_observation_archive_cancels_its_uploads(client, db, headers, s
 
     for upload_id in (pending, fresh):
         await _assert_cancelled(client, headers, db, storage, admin, upload_id, data, "observation_not_found")
-    assert (await _stored(db, elsewhere)).status == "open" and _part(storage, elsewhere).exists()
+    assert (await stored_upload(db, elsewhere)).status == "open" and upload_part_path(storage, elsewhere).exists()
     aborts = (await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.UPLOAD_SESSION_ABORT.code))).all()
     assert sorted(row.params["upload_id"] for row in aborts) == sorted([pending, fresh])
 
     # A new session for the archived observation: 404 as before
-    refused = await client.post(CREATE, json=_create_body(observation.id, data), headers=headers(admin))
+    refused = await client.post(CREATE, json=make_create_body(observation.id, data), headers=headers(admin))
     assert refused.status_code == 404 and refused.json()["code"] == "observation_not_found", refused.text
 
 
 async def test_a_post_archive_cancels_the_uploads_of_its_observations(client, db, headers, storage):
     admin = await make_admin(db)
     post, other_post = await make_post(db), await make_post(db)
-    observation, other = await _observation(db, admin, post), await _observation(db, admin, other_post)
+    observation, other = await make_upload_observation(db, admin, post), await make_upload_observation(db, admin, other_post)
     data = make_png(200, 150)
-    pending = await _open_session(client, headers, admin, observation, data, 10)
-    elsewhere = await _open_session(client, headers, admin, other, data, 10)
+    pending = await open_upload_session(client, headers, admin, observation, data, 10)
+    elsewhere = await open_upload_session(client, headers, admin, other, data, 10)
 
     archived = await client.post(V1.path(PostRoutes.POST_ARCHIVE, post_id=post.id), headers=headers(admin))
     assert archived.status_code == 200, archived.text
     await _assert_cancelled(client, headers, db, storage, admin, pending, data, "post_archived")
-    assert (await _stored(db, elsewhere)).status == "open"
+    assert (await stored_upload(db, elsewhere)).status == "open"
 
 
 @pytest.mark.parametrize("cascade", [True, False])
@@ -107,9 +79,9 @@ async def test_a_unit_archive_cancels_uploads_only_when_it_archives_the_posts(cl
     corps = await make_group(db, kind="corps")
     brigade = await make_group(db, parent_id=corps.id, kind="brigade")
     post = await make_post(db, group_id=brigade.id)
-    observation = await _observation(db, admin, post)
+    observation = await make_upload_observation(db, admin, post)
     data = make_png(200, 150)
-    pending = await _open_session(client, headers, admin, observation, data, 10)
+    pending = await open_upload_session(client, headers, admin, observation, data, 10)
 
     archived = await client.post(V1.path(BrigadeRoutes.BRIGADE_ARCHIVE, brigade_id=brigade.id),
                                  params={"cascade": str(cascade).lower()}, headers=headers(admin))
@@ -117,7 +89,7 @@ async def test_a_unit_archive_cancels_uploads_only_when_it_archives_the_posts(cl
     if cascade:
         await _assert_cancelled(client, headers, db, storage, admin, pending, data, "post_archived")
     else:
-        assert (await _stored(db, pending)).status == "open", "the post moved, nothing was archived"
+        assert (await stored_upload(db, pending)).status == "open", "the post moved, nothing was archived"
 
 
 async def _archive_directly(db, observation):
@@ -131,19 +103,19 @@ async def _archive_directly(db, observation):
 async def test_chunk_and_complete_refuse_an_archived_observation(client, db, headers, storage):
     admin = await make_admin(db)
     post = await make_post(db)
-    observation = await _observation(db, admin, post)
+    observation = await make_upload_observation(db, admin, post)
     data = make_png(200, 150)
-    partial = await _open_session(client, headers, admin, observation, data, 10)
-    full = await _open_session(client, headers, admin, observation, data, len(data))
+    partial = await open_upload_session(client, headers, admin, observation, data, 10)
+    full = await open_upload_session(client, headers, admin, observation, data, len(data))
     await _archive_directly(db, observation)
 
     chunk = await client.patch(V1.path(MediaRoutes.UPLOAD_SESSION, upload_id=partial), content=data[10:],
                                headers={**CHUNK, "Upload-Offset": "10", **headers(admin)})
     assert chunk.status_code == 404 and chunk.json()["code"] == "observation_not_found", chunk.text
-    assert (await _stored(db, partial)).received_bytes == 10
+    assert (await stored_upload(db, partial)).received_bytes == 10
     complete = await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_COMPLETE, upload_id=full), headers=headers(admin))
     assert complete.status_code == 404 and complete.json()["code"] == "observation_not_found", complete.text
-    assert (await _stored(db, full)).status == "open"
+    assert (await stored_upload(db, full)).status == "open"
 
 
 async def test_the_media_insert_refuses_an_archived_observation(db, storage, tmp_path):
@@ -151,7 +123,7 @@ async def test_the_media_insert_refuses_an_archived_observation(db, storage, tmp
     nothing: the insert transaction locks the observation and finds it archived"""
     admin = await make_admin(db)
     post = await make_post(db)
-    observation = await _observation(db, admin, post)
+    observation = await make_upload_observation(db, admin, post)
     await _archive_directly(db, observation)
     source = tmp_path / "photo.png"
     source.write_bytes(make_png())
@@ -192,10 +164,10 @@ def _write_of(seen, marker):
 async def test_create_begins_with_the_post_and_the_observation(client, db, headers, storage, engine):
     admin = await make_admin(db)
     post = await make_post(db)
-    observation = await _observation(db, admin, post)
+    observation = await make_upload_observation(db, admin, post)
     seen, stop = _statements(engine)
     try:
-        created = await client.post(CREATE, json=_create_body(observation.id, make_png()), headers=headers(admin))
+        created = await client.post(CREATE, json=make_create_body(observation.id, make_png()), headers=headers(admin))
     finally:
         stop()
     assert created.status_code == 201, created.text
@@ -208,9 +180,9 @@ async def test_complete_begins_with_the_observation_and_the_insert_with_the_pare
                                                                                     engine):
     admin = await make_admin(db)
     post = await make_post(db)
-    observation = await _observation(db, admin, post)
+    observation = await make_upload_observation(db, admin, post)
     data = make_png(200, 150)
-    upload_id = await _open_session(client, headers, admin, observation, data, len(data))
+    upload_id = await open_upload_session(client, headers, admin, observation, data, len(data))
     seen, stop = _statements(engine)
     try:
         done = await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_COMPLETE, upload_id=upload_id),

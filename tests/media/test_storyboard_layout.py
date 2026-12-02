@@ -21,7 +21,7 @@ from app.backend.services.media.storyboards import (
     plan_storyboard,
 )
 from app.backend.services.media.urls import storyboard_sheet_url
-from tests.media.test_media_thumbnails import decode_source
+from tests.media_helpers import decode_source
 
 
 def test_step_adapts_to_duration():
