@@ -46,7 +46,7 @@ import requests
 from PIL import Image, ImageDraw, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from app.backend.enums.routes import AuthRoutes, MediaRoutes  # noqa: E402
+from app.backend.enums.routes import AuthRoutes, MediaRoutes
 
 Image.MAX_IMAGE_PIXELS = None     # this script builds and opens images above Pillow's decompression bomb limit
 

@@ -227,7 +227,7 @@ def test_status_prints_tag_services_and_schema(project):
     assert result.returncode == 0, result.stderr
     out = result.stdout
     assert f"WATCH_WEB_TAG={TAG_OLD}" in out
-    assert f"api" in out and f"watch-web:{TAG_OLD}" in out and "healthy" in out
+    assert "api" in out and f"watch-web:{TAG_OLD}" in out and "healthy" in out
     assert "database_revision=037_outbox_events" in out and "code_head=037_outbox_events" in out
     assert "INFO: Loaded configuration" not in out
     assert "imgproxy image id matches" in out

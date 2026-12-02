@@ -121,11 +121,11 @@ class MediaManager:
         if not duplicate:
             return None
 
-        # Confirm the file physically exists — a DB record without a file is not a usable duplicate
+        # Confirm the file physically exists - a DB record without a file is not a usable duplicate
         if not duplicate.resolve_path(self.storage_path).exists():
             _logger.warning(
                 f"Duplicate hash {file_hash} found in DB (media {duplicate.id}) "
-                f"but file is missing on disk — ignoring as duplicate"
+                f"but file is missing on disk - ignoring as duplicate"
             )
             return None
 
@@ -342,7 +342,7 @@ class MediaManager:
             await session.commit()
             await session.refresh(media_file)
 
-            # -- Move file from Nginx temp to final storage — if this fails, delete the DB record --
+            # -- Move file from Nginx temp to final storage - if this fails, delete the DB record --
             try:
                 await self._move_file_to_storage(source, full_file_path)
             except Exception as e:

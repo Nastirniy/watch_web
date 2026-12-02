@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
 
-import app.backend.models  # noqa: F401  (every table, for create_all)
+import app.backend.models
 from app.backend.api.shared.event_stream import EventStreamResponse
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.events import render_v1

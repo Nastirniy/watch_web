@@ -1,0 +1,28 @@
+# pre-commit install   (once per clone, after the tree is lint-clean)
+# The ruff rev equals the ruff pin in requirements-dev.txt (tests/infra/test_lint.py checks it): never autoupdate it alone.
+exclude: ^(app/backend/migrations/versions/|tests/fixtures/|api-contract/)
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+  - repo: local
+    hooks:
+      - id: hadolint
+        name: hadolint (Dockerfile lint, image pinned)
+        language: docker_image
+        entry: ghcr.io/hadolint/hadolint:v2.12.0 hadolint
+        files: (^|/)Dockerfile$
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]

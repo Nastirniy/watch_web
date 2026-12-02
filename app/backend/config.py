@@ -503,7 +503,7 @@ class Settings(BaseSettings):
             if os.path.exists(path):
                 config_file = path
                 break
-        
+
         if config_file:
             with open(config_file, "r") as f:
                 config_data = toml.load(f)

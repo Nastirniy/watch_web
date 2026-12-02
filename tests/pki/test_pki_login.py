@@ -15,7 +15,7 @@ from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
-from tests.helpers import make_admin, make_certificate, make_certificate_row, nginx_headers, openssl_rfc2253  # noqa: F401
+from tests.helpers import make_admin, make_certificate, make_certificate_row, nginx_headers, openssl_rfc2253
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
 REFRESH = V1.path(AuthRoutes.REFRESH)

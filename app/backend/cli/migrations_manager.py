@@ -41,21 +41,21 @@ def get_alembic_config():
 async def init_migrations():
     """Initialize migrations - create first migration from current models"""
     _logger.info("Initializing migrations...")
-    
+
     # Ensure database exists
     await create_database_if_not_exists()
-    
+
     alembic_cfg = get_alembic_config()
-    
+
     try:
         # Create initial migration
         command.revision(alembic_cfg, autogenerate=True, message="Initial migration")
         _logger.info("Initial migration created successfully")
-        
+
         # Apply the migration
         command.upgrade(alembic_cfg, "head")
         _logger.info("Initial migration applied successfully")
-        
+
     except Exception as e:
         _logger.error(f"Failed to initialize migrations: {e}")
         raise
@@ -92,15 +92,15 @@ def create_revision(message: str = None):
     """Create new migration from model changes"""
     if not message:
         message = input("Enter migration message: ").strip()
-    
+
     if not message:
         _logger.error("Migration message is required")
         return
-    
+
     _logger.info(f"Creating migration: {message}")
-    
+
     alembic_cfg = get_alembic_config()
-    
+
     try:
         command.revision(alembic_cfg, autogenerate=True, message=message)
         _logger.info("Migration created successfully")
@@ -112,9 +112,9 @@ def create_revision(message: str = None):
 def downgrade_migration(revision: str = "-1"):
     """Downgrade to previous or specific migration"""
     _logger.info(f"Downgrading to: {revision}")
-    
+
     alembic_cfg = get_alembic_config()
-    
+
     try:
         command.downgrade(alembic_cfg, revision)
         _logger.info("Migration downgraded successfully")
@@ -126,7 +126,7 @@ def downgrade_migration(revision: str = "-1"):
 def show_current():
     """Show current migration"""
     alembic_cfg = get_alembic_config()
-    
+
     try:
         command.current(alembic_cfg)
     except Exception as e:
@@ -137,7 +137,7 @@ def show_current():
 def show_history():
     """Show migration history"""
     alembic_cfg = get_alembic_config()
-    
+
     try:
         command.history(alembic_cfg)
     except Exception as e:
@@ -148,7 +148,7 @@ def show_history():
 async def run_seed():
     """Run database seeding"""
     _logger.info("Running database seeding...")
-    
+
     try:
         await seed_database()
         _logger.info("Database seeding completed successfully")
@@ -164,36 +164,36 @@ def main():
     """Main CLI interface"""
     parser = argparse.ArgumentParser(description="Database Migration Management")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
-    
+
     # Init command
     subparsers.add_parser("init", help="Initialize migrations")
-    
+
     # Migrate command
     subparsers.add_parser("migrate", help="Apply all pending migrations")
-    
+
     # Revision command
     revision_parser = subparsers.add_parser("revision", help="Create new migration")
     revision_parser.add_argument("-m", "--message", help="Migration message")
-    
-    # Downgrade command  
+
+    # Downgrade command
     downgrade_parser = subparsers.add_parser("downgrade", help="Downgrade migration")
     downgrade_parser.add_argument("revision", nargs="?", default="-1", help="Revision to downgrade to")
-    
+
     # Current command
     subparsers.add_parser("current", help="Show current migration")
-    
+
     # History command
     subparsers.add_parser("history", help="Show migration history")
-    
+
     # Seed command
     subparsers.add_parser("seed", help="Run database seeding")
-    
+
     args = parser.parse_args()
-    
+
     if not args.command:
         parser.print_help()
         return
-    
+
     try:
         if args.command == "init":
             asyncio.run(init_migrations())
@@ -211,7 +211,7 @@ def main():
             asyncio.run(run_seed())
         else:
             parser.print_help()
-            
+
     except Exception as e:
         _logger.error(f"Command failed: {e}")
         sys.exit(1)

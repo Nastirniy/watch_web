@@ -269,7 +269,7 @@ async def create_user(
         )
         publish_user_changed(session, user.id, home_scope(user))
         await session.commit()
-        
+
         _logger.info(f"User {current_user.username} created user {user_data.username} ({user.user_type}), "
                      f"certificate_id={certificate_id}")
 

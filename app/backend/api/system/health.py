@@ -158,7 +158,7 @@ async def health_check(
             environment=settings.app.environment,
             timezone=settings.timezone.timezone,
             database=DatabaseHealthModel(
-                status=ServiceHealthStatus.ERROR.value, 
+                status=ServiceHealthStatus.ERROR.value,
                 error="Service health check failed. Contact system administrator."
             ),
             services=ServicesHealthModel(

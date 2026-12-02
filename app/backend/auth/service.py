@@ -67,7 +67,7 @@ class AuthService:
         expire = now + timedelta(minutes=settings.security.access_token_expire_minutes)
         if not_after is not None:
             expire = min(expire, session_lifetimes.utc(not_after))
-        
+
         payload = {
             "sub": str(user_id),
             "exp": expire,
@@ -76,13 +76,13 @@ class AuthService:
             "type": "access",
             "jti": secrets.token_urlsafe(32)  # JWT ID for token revocation
         }
-        
+
         if session_id:
             payload["sid"] = session_id
-            
+
         if additional_claims:
             payload.update(additional_claims)
-        
+
         return jwt.encode(payload, settings.security.secret_key, algorithm=settings.security.algorithm)
 
     @staticmethod
@@ -101,10 +101,10 @@ class AuthService:
             "type": "refresh",
             "jti": jti or session_lifetimes.new_refresh_jti()
         }
-        
+
         if session_id:
             payload["sid"] = session_id
-        
+
         return jwt.encode(payload, settings.security.secret_key, algorithm=settings.security.algorithm)
 
     @staticmethod
@@ -140,11 +140,11 @@ class AuthService:
                 algorithms=[settings.security.algorithm],
                 options={"leeway": settings.security.jwt_leeway_seconds}
             )
-            
+
             if payload.get("type") != token_type:
                 _logger.warning(f"Invalid token type: expected {token_type}, got {payload.get('type')}")
                 return None
-                
+
             return payload
         except JWTError as e:
             _logger.warning(f"Token verification failed: {str(e)}")

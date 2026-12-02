@@ -21,7 +21,7 @@ from tests.pki_helpers import legacy_root, make_leaf, pem
 from tests.pki.test_certificate_routes import (
     _post_admin, audit_rows, loaded_package, problem_code, rows_of, upload,
 )
-from tests.pki.test_pki_login import _login, nginx_headers  # noqa: F401
+from tests.pki.test_pki_login import _login, nginx_headers
 from app.backend.enums.routes import AuthRoutes
 
 LOGIN = V1.path(AuthRoutes.LOGIN)

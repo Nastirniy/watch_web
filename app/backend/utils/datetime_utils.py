@@ -17,7 +17,7 @@ def _get_timezone(timezone_name: str):
     """
     if timezone_name.upper() == 'UTC':
         return timezone.utc
-    
+
     try:
         return ZoneInfo(timezone_name)
     except ZoneInfoNotFoundError:
@@ -46,11 +46,11 @@ def assume_utc(value: Optional[datetime]) -> Optional[datetime]:
 def get_default_timezone_datetime(dt: Optional[datetime] = None) -> datetime:
     """
     Handle datetime with timezone support based on project settings.
-    
+
     Args:
         dt: Optional datetime. If provided, use it as-is (raw).
             If None, use current time in configured timezone.
-    
+
     Returns:
         datetime: The processed datetime value
     """
@@ -58,7 +58,7 @@ def get_default_timezone_datetime(dt: Optional[datetime] = None) -> datetime:
         # Use current time with configured timezone
         tz = _get_timezone(settings.timezone.timezone)
         return datetime.now(tz).astimezone(timezone.utc)
-    
+
     # If datetime is provided, use it as raw without modification
     return dt
 
@@ -66,18 +66,18 @@ def get_default_timezone_datetime(dt: Optional[datetime] = None) -> datetime:
 def localize_datetime_to_timezone(dt: datetime, timezone_name: str) -> datetime:
     """
     Convert a datetime to a specific timezone.
-    
+
     Args:
         dt: The datetime to convert
         timezone_name: Target timezone name (e.g., 'UTC', 'Europe/Kyiv')
-    
+
     Returns:
         datetime: The datetime converted to the target timezone
     """
     if dt.tzinfo is None:
         # If naive datetime, assume it's in UTC
         dt = dt.replace(tzinfo=timezone.utc)
-    
+
     target_tz = _get_timezone(timezone_name)
     return dt.astimezone(target_tz)
 
@@ -85,10 +85,10 @@ def localize_datetime_to_timezone(dt: datetime, timezone_name: str) -> datetime:
 def get_current_time_in_timezone(timezone_name: str) -> datetime:
     """
     Get current time in the specified timezone.
-    
+
     Args:
         timezone_name: Target timezone name
-        
+
     Returns:
         datetime: Current time in the specified timezone
     """
@@ -99,16 +99,16 @@ def get_current_time_in_timezone(timezone_name: str) -> datetime:
 def is_timezone_valid(timezone_name: str) -> bool:
     """
     Check if a timezone name is valid.
-    
+
     Args:
         timezone_name: Timezone name to validate
-        
+
     Returns:
         bool: True if timezone is valid, False otherwise
     """
     if timezone_name.upper() == 'UTC':
         return True
-        
+
     try:
         ZoneInfo(timezone_name)
         return True

@@ -174,15 +174,15 @@ class SecurityValidators:
         """Validate filename for security"""
         if not cls.PATTERNS['filename'].match(filename):
             raise invalid(FieldErrorCode.FILENAME_INVALID)
-        
+
         # Check for path traversal
         if '..' in filename or '/' in filename or '\\' in filename:
             raise invalid(FieldErrorCode.FILENAME_TRAVERSAL)
-        
+
         # Check length
         if len(filename) > 255:
             raise invalid(FieldErrorCode.FILENAME_TOO_LONG)
-            
+
         return filename
 
     @classmethod
@@ -190,13 +190,13 @@ class SecurityValidators:
         """Validate integer within range"""
         if not isinstance(value, int):
             raise invalid(FieldErrorCode.INTEGER_REQUIRED)
-        
+
         if min_val is not None and value < min_val:
             raise invalid(FieldErrorCode.VALUE_TOO_SMALL, min_value=min_val)
-        
+
         if max_val is not None and value > max_val:
             raise invalid(FieldErrorCode.VALUE_TOO_LARGE, max_value=max_val)
-        
+
         return value
 
     @classmethod
@@ -204,13 +204,13 @@ class SecurityValidators:
         """Validate geographic coordinates"""
         if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
             raise invalid(FieldErrorCode.COORDINATES_NOT_NUMERIC)
-        
+
         if not (-90 <= lat <= 90):
             raise invalid(FieldErrorCode.LATITUDE_OUT_OF_RANGE)
-        
+
         if not (-180 <= lon <= 180):
             raise invalid(FieldErrorCode.LONGITUDE_OUT_OF_RANGE)
-        
+
         return float(lat), float(lon)
 
 

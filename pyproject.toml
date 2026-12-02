@@ -1,0 +1,22 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+extend-exclude = ["venv", "app/backend/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "B", "BLE", "ASYNC", "PLE", "T10", "RUF013", "RUF100", "PGH003", "PGH004"]
+# No `ignore`: findings are fixed in the code (owner, third round). PGH003/PGH004: a suppression always names its code.
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [           # FastAPI defaults; Task 12 step 5 drops the entries Annotated made unneeded
+    "fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body", "fastapi.Header",
+    "fastapi.Cookie", "fastapi.File", "fastapi.Form", "fastapi.Security",
+    "app.backend.auth.require.require",
+    "app.backend.auth.require.require_stream",  # the module that defines it (verified: clears events.py:38)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["F811"]                # temporary: fixture imports between test modules; Task 9 removes them and this table
+
+[tool.ruff.lint.isort]               # used from Task 13
+known-first-party = ["app", "tests"]

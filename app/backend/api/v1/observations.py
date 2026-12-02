@@ -417,7 +417,7 @@ async def mark_observation_disappeared(
     observation.duration_seconds = duration
 
     session.add(observation)
-    
+
     # Create audit log
     await create_audit_log(
         session, AuditEvent.OBSERVATION_DISAPPEAR,
