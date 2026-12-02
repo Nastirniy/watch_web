@@ -23,6 +23,7 @@ place and moves anything else there to _orphaned/<time>/ itself (store._clear_pl
 listed (MissingGuideFile); one whose file sits under _orphaned gets it back, as a media original does, with the
 folders it needs made 0750 as the store makes them.
 """
+import asyncio
 import os
 import shutil
 from dataclasses import dataclass
@@ -234,21 +235,9 @@ def _packages(store: Path, named: set[str], now: datetime) -> list[str]:
     return orphans
 
 
-async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Optional[Path],
-                         now: datetime) -> ReconcileReport:
-    # Files first, rows after: a row is committed before its file or poster lands, so every file listed here has
-    # its row in the snapshot read below (an upload during the walk is never taken for an orphan). A guide file
-    # lands before its row commits: the age of its folder (renamed into place right before the commit) guards it
-    files = list(_media_files(upload_path, now))
-    guide_files = _guide_files(upload_path, now)
-    derived = _derived(upload_path, now)
-    rows = await _rows(session)
-    guide_rows = await _guide_rows(session)
-    referenced = {rel for rel in (_relative(file_path, upload_path) for _, file_path, _ in rows) if rel}
-    stored_names = {stored for _, _, stored in rows}
-    ids = {media_id for media_id, _, _ in rows}
-    # never move a file a row names by its unique stored name, wherever its path says it is
-    orphan_files = sorted(rel for rel in files if rel not in referenced and PurePosixPath(rel).name not in stored_names)
+def _classify_rows(upload_path: Path, rows, guide_rows):
+    """Which rows have their file, which get one back from _orphaned and which are missing: every row is looked
+    up on disk, so the whole pass runs in one thread (never one hop per row)"""
     returned, missing = [], []
     for media_id, file_path, _ in sorted(rows):
         rel = _relative(file_path, upload_path)
@@ -273,8 +262,27 @@ async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Op
             returned.append(copy)
         else:
             missing_guides.append(MissingGuideFile(guide_id=guide_id, file_id=file_id, file_name=file_name))
+    return returned, missing, guide_named, missing_guides
+
+
+async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Optional[Path],
+                         now: datetime) -> ReconcileReport:
+    # Files first, rows after: a row is committed before its file or poster lands, so every file listed here has
+    # its row in the snapshot read below (an upload during the walk is never taken for an orphan). A guide file
+    # lands before its row commits: the age of its folder (renamed into place right before the commit) guards it
+    files = list(_media_files(upload_path, now))
+    guide_files = _guide_files(upload_path, now)
+    derived = _derived(upload_path, now)
+    rows = await _rows(session)
+    guide_rows = await _guide_rows(session)
+    referenced = {rel for rel in (_relative(file_path, upload_path) for _, file_path, _ in rows) if rel}
+    stored_names = {stored for _, _, stored in rows}
+    ids = {media_id for media_id, _, _ in rows}
+    # never move a file a row names by its unique stored name, wherever its path says it is
+    orphan_files = sorted(rel for rel in files if rel not in referenced and PurePosixPath(rel).name not in stored_names)
+    returned, missing, guide_named, missing_guides = await asyncio.to_thread(_classify_rows, upload_path, rows, guide_rows)
     packages = ()
-    if store_dir is not None and store_dir.is_dir():
+    if store_dir is not None and await asyncio.to_thread(store_dir.is_dir):
         named = {Path(d).as_posix() for d in (await session.exec(
             select(UserCertificate.files_dir).where(UserCertificate.files_dir.is_not(None)))).all()}
         packages = tuple(_packages(store_dir, named, now))

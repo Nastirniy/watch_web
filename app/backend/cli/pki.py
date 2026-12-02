@@ -74,6 +74,11 @@ async def _status(session) -> int:
     return 0
 
 
+def _occupied(out: Path) -> bool:
+    """The path exists and is not an empty directory (runs in a thread)"""
+    return out.exists() and (not out.is_dir() or any(out.iterdir()))
+
+
 def _write_private(path: Path, data: bytes) -> None:
     """A new file only the owner reads (0600); an existing one is never overwritten"""
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -93,7 +98,7 @@ async def _issue(session, args) -> int:
         print(f"--days must be 1 to {settings.pki.max_validity_days}", file=sys.stderr)
         return 1
     out = Path(args.out)
-    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+    if await asyncio.to_thread(_occupied, out):
         print(f"{out} must be a new or empty directory (a package is never written over another)", file=sys.stderr)
         return 1
     user = (await session.exec(select(User).where(func.lower(User.username) == args.username.lower()))).first()
@@ -118,7 +123,7 @@ async def _issue(session, args) -> int:
         print(f"certificate not issued: {exc.code.value}", file=sys.stderr)
         return 1
     row = package.certificate
-    out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    await asyncio.to_thread(out.mkdir, mode=0o700, parents=True, exist_ok=True)
     _write_private(out / package.filename, package.p12)
     _write_private(out / PASSWORD_FILE, package.password.encode("utf-8"))
     print(f"certificate {row.id} issued for {user.username}: serial {row.serial}, expires {_text(row.not_after)}")

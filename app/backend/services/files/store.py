@@ -61,7 +61,7 @@ ORPHANED_DIR = "_orphaned"
 async def spool_upload(upload, temp_dir: Path, chunk_size: int = CHUNK_BYTES) -> Path:
     """Copy an uploaded body (Starlette UploadFile) to a new file of temp_dir in chunks; the caller removes it once
     the file is stored or refused. A copy that fails halfway is removed and the error raised."""
-    temp_dir.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(temp_dir.mkdir, parents=True, exist_ok=True)
     suffix = extension_of(sanitize_filename(upload.filename or ""))[:10]
     target = temp_dir / f"upload_{uuid.uuid4().hex}{suffix}"
     try:
@@ -149,7 +149,7 @@ async def vet_guide_file(session: AsyncSession, source: Path, original_name: str
     if spec is None:
         raise UnsupportedMediaFormat(ErrorCode.MEDIA_EXTENSION_NOT_ACCEPTED, document, extension=extension)
 
-    size = source.stat().st_size
+    size = (await asyncio.to_thread(source.stat)).st_size
     if size > spec.effective_limit_bytes:
         raise FileTooLarge(f"File size {size} exceeds the limit of {spec.effective_limit_bytes} bytes",
                            spec.effective_limit_bytes, size)

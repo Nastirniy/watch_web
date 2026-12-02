@@ -4,6 +4,7 @@ The API builds the list of revoked serials, the signer signs it, the API writes 
 CRL, then the CRLs parsed from the files of `extra_crl_paths`) and records the number and dates in
 `certificate_authority_state`.
 """
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -155,7 +156,7 @@ async def crl_status(session: AsyncSession) -> CrlStatus:
     earliest = None
     if settings.pki.crl_path:
         try:
-            earliest = earliest_next_update(Path(settings.pki.crl_path).read_bytes())
+            earliest = earliest_next_update(await asyncio.to_thread(Path(settings.pki.crl_path).read_bytes))
         except FileNotFoundError:
             pass
         except (OSError, ValueError) as exc:

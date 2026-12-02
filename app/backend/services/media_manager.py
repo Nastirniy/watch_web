@@ -59,6 +59,13 @@ class FileValidationConfig(BaseModel):
         return None if v is None else {mime.lower() for mime in v}
 
 
+def _source_size(source: Path) -> Optional[int]:
+    """The size of a regular file, None when the path is missing or not a regular file (runs in a thread)"""
+    if not source.exists() or not source.is_file():
+        return None
+    return source.stat().st_size
+
+
 def _walk_storage(root: Path) -> Optional[tuple[int, int]]:
     """(files, bytes) under root, None when it does not exist (blocking: run it in a thread)"""
     if not root.exists():
@@ -245,14 +252,14 @@ class MediaManager:
             self._active_uploads.add(upload_session_id)
 
             source = Path(source_path)
-            if not source.exists() or not source.is_file():
+            file_size = await asyncio.to_thread(_source_size, source)
+            if file_size is None:
                 _logger.warning(f"Upload source file not found at: {source_path}")
                 raise CodedError(ErrorCode.MEDIA_UPLOAD_SOURCE_MISSING)
 
             config = validation_config or FileValidationConfig()
 
             # -- Size validation (stat, no read) --
-            file_size = source.stat().st_size
             if file_size > config.max_size:
                 raise FileTooLarge(f"File size {file_size} exceeds the limit of {config.max_size} bytes", config.max_size, file_size)
             if file_size == 0:
@@ -299,7 +306,7 @@ class MediaManager:
                 existing_id = await self._check_for_duplicate(session, file_hash, observation_id)
                 if existing_id:
                     _logger.info(f"Duplicate file detected, returning existing ID: {existing_id}")
-                    source.unlink(missing_ok=True)
+                    await asyncio.to_thread(source.unlink, missing_ok=True)
                     return existing_id
 
             # -- Prepare storage path --

@@ -271,3 +271,21 @@ async def test_a_refused_sniffed_type_is_named_as_sniffed(db, tmp_path, monkeypa
         await manager.store_file_from_path(db, 1, str(source), "clip.mkv", "video",
                                            validation_config=validation_config_for(_spec("clip.mkv")))
     assert refused.value.params["content_type"] == "video/webm"
+
+
+def _manager(tmp_path):
+    return MediaManager(storage_path=str(tmp_path / "media"), temp_path=str(tmp_path / "temp"))
+
+
+async def test_store_from_missing_path_is_source_missing(db, tmp_path):
+    with pytest.raises(CodedError) as exc:
+        await _manager(tmp_path).store_file_from_path(db, 1, str(tmp_path / "nope.png"), "nope.png", "image")
+    assert exc.value.code is ErrorCode.MEDIA_UPLOAD_SOURCE_MISSING
+
+
+async def test_store_from_empty_file_is_file_empty(db, tmp_path):
+    path = tmp_path / "empty.png"
+    path.write_bytes(b"")
+    with pytest.raises(CodedError) as exc:
+        await _manager(tmp_path).store_file_from_path(db, 1, str(path), "empty.png", "image")
+    assert exc.value.code is ErrorCode.MEDIA_FILE_EMPTY

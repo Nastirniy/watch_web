@@ -543,6 +543,14 @@ async def check_schema_or_exit() -> Optional[int]:
     return None
 
 
+def _prepare_storage_root() -> Path:
+    storage_root = Path(settings.storage.upload_path)
+    if not storage_root.is_absolute():
+        storage_root = storage_root.resolve()
+    storage_root.mkdir(parents=True, exist_ok=True)
+    return storage_root
+
+
 async def main() -> int:
     from app.backend.database import get_session_maker, close_db
 
@@ -551,10 +559,7 @@ async def main() -> int:
         await close_db()
         return refused
 
-    storage_root = Path(settings.storage.upload_path)
-    if not storage_root.is_absolute():
-        storage_root = storage_root.resolve()
-    storage_root.mkdir(parents=True, exist_ok=True)
+    storage_root = await asyncio.to_thread(_prepare_storage_root)
 
     session_maker = await get_session_maker()
     try:

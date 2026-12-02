@@ -67,10 +67,10 @@ async def create_user(
     cert_data = None
     if cert_path:
         cert_file = Path(cert_path)
-        if not cert_file.exists():
+        if not await asyncio.to_thread(cert_file.exists):
             logger.error(f"Certificate file not found: {cert_path}")
             sys.exit(1)
-        cert_data = cert_file.read_bytes()
+        cert_data = await asyncio.to_thread(cert_file.read_bytes)
         if len(cert_data) == 0:
             logger.error("Certificate file is empty")
             sys.exit(1)
