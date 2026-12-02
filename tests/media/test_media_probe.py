@@ -11,6 +11,8 @@ from app.backend.api.v1 import V1
 from app.backend.models.media import MediaFile
 from app.backend.services.media import probe
 from app.backend.services.media.posters import resolve_binary
+from app.backend.workers import media_worker
+from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
 
 FFMPEG = resolve_binary("ffmpeg", imageio_fallback=True)
@@ -256,3 +258,23 @@ async def test_probe_headers_bug_reaches_the_caller(monkeypatch, probe_environme
     monkeypatch.setattr(upload_helper, "metadata_for", _raises(TypeError("bug")))
     with pytest.raises(TypeError):
         await upload_helper._probe_headers(_video_row())
+
+
+@pytest.fixture
+def worker_probe(monkeypatch, tmp_path):
+    """MediaWorker._probe without ffmpeg: what metadata_for raises is up to the test"""
+    monkeypatch.setattr(media_worker, "resolve_tools", lambda: (None, None))
+    return MediaWorker(None, tmp_path, name="media@test:1", concurrency=4, extractor=lambda source, target: None,
+                       storyboard_extractor=lambda *args: None)
+
+
+def test_worker_probe_unparsable_output_is_empty(monkeypatch, worker_probe, tmp_path):
+    monkeypatch.setattr(media_worker, "metadata_for", _raises(ValueError("Expecting value")))
+    assert worker_probe._probe(tmp_path / "clip.mp4", "video/mp4") == {}
+
+
+def test_worker_probe_bug_reaches_the_poster_job(monkeypatch, worker_probe, tmp_path):
+    """A bug is no missing metadata: it fails the poster job (contained there), never hidden as an empty probe"""
+    monkeypatch.setattr(media_worker, "metadata_for", _raises(TypeError("bug")))
+    with pytest.raises(TypeError):
+        worker_probe._probe(tmp_path / "clip.mp4", "video/mp4")

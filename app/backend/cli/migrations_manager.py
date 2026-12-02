@@ -23,6 +23,8 @@ from pathlib import Path
 
 from alembic.config import Config
 from alembic import command
+from alembic.util import CommandError
+from sqlalchemy.exc import SQLAlchemyError
 from app.backend.bootstrap.seed import seed_database
 from app.backend.database import close_db, create_database_if_not_exists
 from app.backend.utils.logging_config import get_logger
@@ -213,7 +215,10 @@ def main():
         else:
             parser.print_help()
 
-    except Exception as e:
+    except (CommandError, SQLAlchemyError, RuntimeError) as e:
+        # How a command fails: alembic, the database, or a designed start refusal (a RuntimeError or one of its
+        # subclasses: PkiSettingsError, BackupSettingsError, the GET_LOCK failure, the catalog and deployment checks).
+        # Anything else is a bug and shows its traceback (exit 1 as well)
         _logger.error(f"Command failed: {e}")
         sys.exit(1)
 

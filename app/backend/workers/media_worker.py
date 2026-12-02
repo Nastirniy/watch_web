@@ -268,11 +268,13 @@ class MediaWorker:
         return False
 
     def _probe(self, source: Path, mime_type: str) -> dict:
-        """Codec and duration metadata; empty when ffprobe cannot read the file (never fails the poster job)"""
+        """Codec and duration metadata; empty when ffprobe cannot read the file (metadata_for: a PosterError) or its
+        output cannot be parsed (a ValueError, json.JSONDecodeError included): no metadata never fails the poster
+        job. A bug is not caught here: it fails the job (process)"""
         try:
             ffmpeg, ffprobe = resolve_tools()
             return metadata_for(source, mime_type, ffmpeg, ffprobe)
-        except Exception as exc:
+        except ValueError as exc:
             _logger.warning(f"probe failed for {source.name}: {exc}")
             return {}
 

@@ -113,14 +113,16 @@ def extract_frame(source: Path, target: Path, seek_seconds: float, max_width: in
 
 
 def is_near_black(image_path: Path, threshold: int = NEAR_BLACK_LUMINANCE) -> bool:
-    """True when the mean luminance of the frame is below threshold (fade-in, lens cap, black leader)"""
+    """True when the mean luminance of the frame is below threshold (fade-in, lens cap, black leader); False when
+    Pillow cannot read the frame (an OSError, UnidentifiedImageError included) or refuses it (a ValueError, a
+    DecompressionBombError): the frame is kept. A bug is not caught here: it fails the poster job"""
+    from PIL import Image, ImageStat
     try:
-        from PIL import Image, ImageStat
         with Image.open(image_path) as img:
             grey = img.convert("L")
             grey.thumbnail((64, 64))
             return ImageStat.Stat(grey).mean[0] < threshold
-    except Exception:
+    except (OSError, ValueError, Image.DecompressionBombError):
         return False
 
 

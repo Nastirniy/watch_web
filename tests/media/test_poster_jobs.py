@@ -4,12 +4,13 @@ from pathlib import Path
 
 import pytest
 from loguru import logger
+from PIL import Image
 from sqlmodel import select
 
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
 from app.backend.services.media import jobs
-from app.backend.services.media.posters import PosterError
+from app.backend.services.media.posters import PosterError, is_near_black
 from app.backend.services.media_manager import MediaManager
 from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
@@ -326,3 +327,29 @@ async def test_a_bug_in_a_poster_job_fails_that_job_and_the_worker_goes_on(db, s
     assert (await _reload(db, good.id)).poster_status == "ready"
     assert worker.jobs_done == 1 and worker.jobs_failed == 1
     assert [record["message"] for record in lines] == [f"poster job media={buggy.id} failed (pending): TypeError: bug"]
+
+
+# ----------------------------------------------------------------- dark frame check
+
+def _raises(failure):
+    def fail(*args, **kwargs):
+        raise failure
+    return fail
+
+
+def test_a_frame_pillow_cannot_read_is_not_near_black(tmp_path):
+    frame = tmp_path / "frame.jpg"
+    frame.write_bytes(b"not a jpeg")          # UnidentifiedImageError, an OSError
+    assert is_near_black(frame) is False
+
+
+@pytest.mark.parametrize("failure", [Image.DecompressionBombError("too many pixels"), ValueError("bad mode")])
+def test_a_frame_pillow_refuses_is_not_near_black(monkeypatch, tmp_path, failure):
+    monkeypatch.setattr(Image, "open", _raises(failure))
+    assert is_near_black(tmp_path / "frame.jpg") is False
+
+
+def test_a_bug_in_the_dark_frame_check_reaches_the_poster_job(monkeypatch, tmp_path):
+    monkeypatch.setattr(Image, "open", _raises(TypeError("bug")))
+    with pytest.raises(TypeError):
+        is_near_black(tmp_path / "frame.jpg")
