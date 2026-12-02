@@ -57,7 +57,7 @@ async def get_database_backups(
     try:
         catalog = await load_catalog_async(settings.backup, datetime.now(timezone.utc))
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     summary = catalog.summary
     return BackupsResponse(
         summary={

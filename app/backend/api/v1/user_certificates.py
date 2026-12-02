@@ -148,7 +148,7 @@ async def issue_user_certificate(
         package = await issue_certificate(session, user, data.label, validity_days, auth.user.id,
                                           _audit(session, request, auth, AuditEvent.USER_CERTIFICATE_ISSUE, user))
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     _logger.info(f"User {auth.user.username} issued certificate {package.certificate.id} for user {user.username}")
     response.headers["Cache-Control"] = "no-store"
     return package_to_response(package)
@@ -188,7 +188,7 @@ async def upload_user_certificate(
             row = await upload_certificate(session, user, cert_data, form.label, auth.user.id,
                                            _audit(session, request, auth, AuditEvent.USER_CERTIFICATE_UPLOAD, user))
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     _logger.info(f"User {auth.user.username} uploaded certificate {row.id} for user {user.username}")
     return certificate_to_response(row)
 
@@ -209,7 +209,7 @@ async def get_user_certificate_by_id(
     try:
         row = await get_user_certificate(session, user.id, certificate_id)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     return certificate_to_response(row)
 
 
@@ -248,7 +248,7 @@ async def export_user_certificate(
         package = await export_package(
             session, row, _audit(session, request, auth, AuditEvent.USER_CERTIFICATE_EXPORT, user))
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     _logger.info(f"User {auth.user.username} downloaded certificate {row.id} of user {user.username} again")
     response.headers["Cache-Control"] = "no-store"
     return package_to_response(package)
@@ -292,7 +292,7 @@ async def revoke_user_certificate(
             session, await get_user_certificate(session, user.id, certificate_id), reason, auth.user.id,
             _audit(session, request, auth, AuditEvent.USER_CERTIFICATE_REVOKE, user))
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     _logger.info(f"User {auth.user.username} revoked certificate {row.id} of user {user.username} ({reason.value})")
     result = certificate_to_response(row)
     # Read now: publish_crl rolls the session back when it does not publish, which expires the row

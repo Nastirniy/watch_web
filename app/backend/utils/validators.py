@@ -42,19 +42,19 @@ def utc_instant(value: datetime) -> datetime:
     `as_utc` raises OverflowError for such a value, and pydantic turns only ValueError into a validation error."""
     try:
         return as_utc(value)
-    except OverflowError:
-        raise invalid(FieldErrorCode.TIME_OUT_OF_RANGE, earliest=CALENDAR_EARLIEST, latest=CALENDAR_LATEST)
+    except OverflowError as exc:
+        raise invalid(FieldErrorCode.TIME_OUT_OF_RANGE, earliest=CALENDAR_EARLIEST, latest=CALENDAR_LATEST) from exc
 
 
 def observation_utc_instant(value: datetime) -> datetime:
     """The UTC instant of an observation time; outside the calendar it answers as outside the observation bounds"""
     try:
         return as_utc(value)
-    except OverflowError:
+    except OverflowError as exc:
         raise invalid(
             FieldErrorCode.TIME_OUT_OF_RANGE,
             earliest=_iso_z(EARLIEST_OBSERVATION_TIME), latest=_iso_z(_latest_observation_time()),
-        )
+        ) from exc
 
 
 # A datetime a client sends (request body, query parameter, query model): the UTC instant, aware. A value without
@@ -159,8 +159,8 @@ class SecurityValidators:
         try:
             valid = validate_email(email)
             return valid.email
-        except EmailNotValidError:
-            raise invalid(FieldErrorCode.EMAIL_INVALID)
+        except EmailNotValidError as exc:
+            raise invalid(FieldErrorCode.EMAIL_INVALID) from exc
 
     @classmethod
     def validate_ip_address(cls, ip: str) -> str:

@@ -71,7 +71,7 @@ async def _store_post(session: AsyncSession, post: Post, audit) -> None:
     except IntegrityError as e:
         await session.rollback()
         if is_unique_violation(e):  # code is the only unique index of posts
-            raise ApiError(ErrorCode.POST_CODE_TAKEN)
+            raise ApiError(ErrorCode.POST_CODE_TAKEN) from e
         raise
 
 
@@ -112,7 +112,7 @@ async def _check_group(session: AsyncSession, group_id: Optional[int]) -> None:
     try:
         await get_group(session, group_id)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
 
 def _location(group_id: Optional[int]) -> Node:
@@ -236,7 +236,7 @@ async def get_post_observation_stats(
             session, post_id, date_from, date_to, group_by, tz or settings.timezone.timezone, include_archived,
         )
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     return PostObservationStatsResponse.model_validate(stats, from_attributes=True)
 
 

@@ -154,7 +154,7 @@ def load_catalog(cfg: BackupConfig, now: datetime) -> Catalog:
         free_bytes = shutil.disk_usage(directory).free
     except OSError as exc:
         _logger.error(f"Backups: dir {cfg.dir} not readable ({type(exc).__name__}: {exc})")
-        raise CodedError(ErrorCode.BACKUP_DIRECTORY_UNAVAILABLE)
+        raise CodedError(ErrorCode.BACKUP_DIRECTORY_UNAVAILABLE) from exc
     manifests.sort(key=lambda m: m.started_at, reverse=True)
     copies = _copies(cfg)
     entries = tuple(BackupEntry(manifest=m, copied=None if copies is None else copies.get(m.id) == m.sha256)
@@ -186,7 +186,7 @@ async def load_catalog_async(cfg: BackupConfig, now: datetime) -> Catalog:
         _in_flight = (key, _executor.submit(lambda: load_catalog(cfg, now)))
     try:
         return await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(_in_flight[1])), CATALOG_TIMEOUT_SECONDS)
-    except asyncio.TimeoutError:
+    except asyncio.TimeoutError as exc:
         _logger.error(f"Backups: reading {cfg.dir} / {cfg.copy_dir or '-'} took longer than "
                       f"{CATALOG_TIMEOUT_SECONDS} s (a share that does not answer?)")
-        raise CodedError(ErrorCode.BACKUP_DIRECTORY_UNAVAILABLE)
+        raise CodedError(ErrorCode.BACKUP_DIRECTORY_UNAVAILABLE) from exc

@@ -159,7 +159,7 @@ async def archive_unit(request: Request, session: AsyncSession, auth: AuthContex
     try:
         changes = await groups_service.archive_unit(session, auth.tree, unit, cascade)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     if unchecked and (changes.archived_post_ids or changes.moved_post_ids):
         # the request's tree showed no such post, the database held one (committed after the tree was read): the
         # post checks run now, before any audit row; the 403 rolls the request session back
@@ -209,7 +209,7 @@ async def restore_unit(request: Request, session: AsyncSession, auth: AuthContex
         await groups_service.check_new_parent(session, unit.id, unit.parent_id)
         await groups_service.check_placement(session, kind, unit.parent_id)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     await check_node_restore(session, auth, Node.group(unit.id))
     old_values = unit.model_dump()
     unit.is_deleted = False
@@ -255,4 +255,4 @@ async def unit_observation_stats(session: AsyncSession, auth: AuthContext, kind:
         return await observation_stats(session, condition, date_from, date_to, group_by, tz, include_archived,
                                        period_condition=period_condition)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc

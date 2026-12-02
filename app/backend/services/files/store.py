@@ -191,9 +191,9 @@ def _set_aside(root: Path, path: Path) -> None:
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         os.replace(path, destination)
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
         if path.exists() or path.is_symlink():      # the destination's side failed, not a source already gone
-            raise FileExistsError(f"{relative.as_posix()} not moved aside")
+            raise FileExistsError(f"{relative.as_posix()} not moved aside") from exc
         return
     except OSError as exc:
         raise FileExistsError(f"{relative.as_posix()} not moved aside") from exc

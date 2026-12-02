@@ -95,8 +95,8 @@ def check_period(date_from: Optional[datetime], date_to: Optional[datetime], nam
 def _zone(name: str) -> ZoneInfo:
     try:
         return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, OSError):
-        raise CodedError(ErrorCode.UNKNOWN_TIME_ZONE, time_zone=name)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise CodedError(ErrorCode.UNKNOWN_TIME_ZONE, time_zone=name) from exc
 
 
 def _bucket_starts(date_from: datetime, date_to: datetime, group_by: StatsGroupBy, zone: ZoneInfo) -> List[datetime]:
@@ -166,8 +166,8 @@ async def observation_stats(
     date_to = as_utc(date_to) or now
     try:
         date_from = as_utc(date_from) or date_to - DEFAULT_STATS_PERIOD
-    except OverflowError:
-        raise CodedError(ErrorCode.STATS_PERIOD_OUT_OF_RANGE)
+    except OverflowError as exc:
+        raise CodedError(ErrorCode.STATS_PERIOD_OUT_OF_RANGE) from exc
     check_period(date_from, date_to, "date_from / date_to")
     if date_to - date_from > MAX_STATS_PERIOD[group_by]:
         raise CodedError(
@@ -177,8 +177,8 @@ async def observation_stats(
     try:
         edges = _bucket_starts(date_from, date_to, group_by, zone)
         local_edges = [edge.astimezone(zone) for edge in edges]
-    except OverflowError:
-        raise CodedError(ErrorCode.STATS_PERIOD_OUT_OF_RANGE)
+    except OverflowError as exc:
+        raise CodedError(ErrorCode.STATS_PERIOD_OUT_OF_RANGE) from exc
     of_post = [condition]
     if not include_archived:
         of_post.append(Observation.is_deleted == false())

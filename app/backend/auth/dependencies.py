@@ -38,9 +38,9 @@ async def get_token_claims(credentials: Optional[HTTPAuthorizationCredentials] =
         raise ApiError(AuthErrorCode.INVALID_TOKEN)
     try:
         user_id = int(payload["sub"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError) as exc:
         logger.warning("Authentication failed: no valid user id in the token")
-        raise ApiError(AuthErrorCode.INVALID_TOKEN)
+        raise ApiError(AuthErrorCode.INVALID_TOKEN) from exc
     # The login binds every token to its session (sid); a token without one would skip the session checks
     session_id = payload.get("sid")
     if not session_id or not isinstance(session_id, str):

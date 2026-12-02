@@ -127,8 +127,8 @@ def stored_file_response(path: Path, *, content_type: str, filename: str, dispos
     if settings.storage.enable_nginx:
         try:
             relative = path.resolve().relative_to(root).as_posix()
-        except ValueError:
-            raise ApiError(ErrorCode.MEDIA_PATH_UNRESOLVED)
+        except ValueError as exc:
+            raise ApiError(ErrorCode.MEDIA_PATH_UNRESOLVED) from exc
         return Response(content=b"", status_code=200, headers=accel_headers(headers, relative))
 
     size = path.stat().st_size

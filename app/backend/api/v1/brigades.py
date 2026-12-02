@@ -73,7 +73,7 @@ async def _check_corps(session: AsyncSession, brigade_id: Optional[int], corps_i
         await groups_service.check_placement(session, BRIGADE, corps_id)
         await groups_service.check_new_parent(session, brigade_id, corps_id)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
 
 @router.get(

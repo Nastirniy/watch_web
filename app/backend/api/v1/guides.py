@@ -89,14 +89,14 @@ async def _guide_or_404(session: AsyncSession, guide_id: int, auth: AuthContext,
     try:
         return await guides_service.get_guide(session, guide_id, auth, include_deleted, lock=lock)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
 
 async def _audience_key(session: AsyncSession, audience) -> str:
     try:
         return await guides_service.audience_key(session, audience.kind, audience.id)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
 
 @router.get(
@@ -289,7 +289,7 @@ async def _file_or_404(session: AsyncSession, guide_id: int, file_id: int, inclu
     try:
         return await guides_service.get_guide_file(session, guide_id, file_id, include_deleted, lock=lock)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
 
 def _file_problem(exc: Exception, registry: formats.FormatRegistry, spec: formats.FormatSpec) -> ApiError:
@@ -346,13 +346,13 @@ async def upload_guide_file(
         try:
             vetted = await file_store.vet_guide_file(session, spooled, file.filename or "")
         except (FileTooLarge, CodedError) as exc:
-            raise _file_problem(exc, registry, spec)
+            raise _file_problem(exc, registry, spec) from exc
         # The write: the guide row first (an archive of the guide waits, or this answers 404), then the file row
         guide = await _guide_or_404(session, guide_id, auth, lock=True)
         try:
             row = await file_store.store_guide_file(session, guide, vetted, language, auth.user.id)
         except CodedError as exc:
-            raise _file_problem(exc, registry, spec)
+            raise _file_problem(exc, registry, spec) from exc
         # One transaction: the row, its audit row, one commit; when it fails the folder goes too
         try:
             await create_audit_log(

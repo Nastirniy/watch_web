@@ -95,12 +95,12 @@ def read_manifest(folder: Path) -> Manifest:
     path = folder / MANIFEST_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise ManifestError("no manifest")
+    except FileNotFoundError as exc:
+        raise ManifestError("no manifest") from exc
     except (OSError, UnicodeDecodeError) as exc:
-        raise ManifestError(f"manifest not readable ({type(exc).__name__})")
-    except json.JSONDecodeError:
-        raise ManifestError("manifest is not JSON")
+        raise ManifestError(f"manifest not readable ({type(exc).__name__})") from exc
+    except json.JSONDecodeError as exc:
+        raise ManifestError("manifest is not JSON") from exc
     if not isinstance(data, dict):
         raise ManifestError("manifest is not an object")
     if data.get("format_version") != FORMAT_VERSION:
@@ -128,9 +128,9 @@ def read_manifest(folder: Path) -> Manifest:
             file=_text(data["file"], "file"), size_bytes=size, sha256=sha256,
         )
     except KeyError as exc:
-        raise ManifestError(f"manifest misses {exc.args[0]}")
-    except (TypeError, ValueError):
-        raise ManifestError("manifest has a bad value")
+        raise ManifestError(f"manifest misses {exc.args[0]}") from exc
+    except (TypeError, ValueError) as exc:
+        raise ManifestError("manifest has a bad value") from exc
     if manifest.id != folder.name:
         raise ManifestError("manifest of another folder")
     if "/" in manifest.file or "\\" in manifest.file:

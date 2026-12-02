@@ -96,6 +96,6 @@ async def cancel_move(
     try:
         move = await moves.cancel(session, move_id, auth.user.id, client_info(request, auth))
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
     return move_response(await moves.view_of(session, move, auth.tree, with_uploads=False,
                                              show_target=_target_shown(auth, move)))

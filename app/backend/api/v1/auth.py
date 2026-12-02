@@ -145,7 +145,7 @@ async def login(
             certificate_fingerprint=None if development else ssl_fingerprint,
         )
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
     # Both tokens are bound to the session
     access_token, refresh_token, expires_in = AuthService.session_tokens(user.id, user_session)

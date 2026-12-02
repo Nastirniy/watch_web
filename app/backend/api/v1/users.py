@@ -249,7 +249,7 @@ async def create_user(
                     session, user, cert_data, user_data.certificate_label, CertificateSource.UPLOADED, current_user.id)
             except CodedError as exc:
                 await session.rollback()
-                raise ApiError.from_coded(exc)
+                raise ApiError.from_coded(exc) from exc
         certificate_id = certificate_row.id if certificate_row is not None else None
         await session.refresh(user)
 
@@ -279,9 +279,9 @@ async def create_user(
     except (IntegrityError, DataError) as e:
         await session.rollback()
         if is_data_too_long(e):
-            raise ApiError(ErrorCode.DATA_TOO_LONG)
+            raise ApiError(ErrorCode.DATA_TOO_LONG) from e
         if isinstance(e, IntegrityError) and is_unique_violation(e):
-            raise ApiError(ErrorCode.USERNAME_OR_CERTIFICATE_TAKEN)
+            raise ApiError(ErrorCode.USERNAME_OR_CERTIFICATE_TAKEN) from e
         raise
 
 
@@ -555,7 +555,7 @@ async def update_user(
         code = taken_error_code(e)
         if code is None:
             raise
-        raise ApiError(code)
+        raise ApiError(code) from e
 
 
 @router.post(

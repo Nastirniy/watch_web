@@ -427,13 +427,13 @@ async def upload_complete_file(
             refuse_waiting_move=True,
         )
     except FileTooLarge as e:
-        raise too_large(spec, e.actual_bytes)
+        raise too_large(spec, e.actual_bytes) from e
     except UnsupportedMediaFormat as e:
         _logger.warning(f"Upload rejected (format): {e}")
-        raise format_rejected(registry, e)
+        raise format_rejected(registry, e) from e
     except CodedError as e:
         _logger.warning(f"Upload rejected: {e}")
-        raise store_rejected(e)
+        raise store_rejected(e) from e
     finally:
         temp_path.unlink(missing_ok=True)
 
@@ -501,13 +501,13 @@ async def nginx_upload_file(
                 refuse_waiting_move=True,
             )
         except FileTooLarge as e:
-            raise too_large(spec, e.actual_bytes)
+            raise too_large(spec, e.actual_bytes) from e
         except UnsupportedMediaFormat as e:
             _logger.warning(f"Nginx upload rejected (format): {e}")
-            raise format_rejected(registry, e)
+            raise format_rejected(registry, e) from e
         except CodedError as e:
             _logger.warning(f"Nginx upload rejected: {e}")
-            raise store_rejected(e)
+            raise store_rejected(e) from e
     finally:
         # A successful store moved the body file; every other outcome deletes it here at once (nginx deletes it too
         # when the request ends, client_body_in_file_only clean, and a missing file is fine for both). A failed
@@ -585,7 +585,7 @@ async def _proxy_render(url: str) -> Response:
         rendered = await renderer.fetch(url)
     except httpx.HTTPError as exc:
         _logger.error(f"thumbnail renderer unreachable: {exc}")
-        raise ApiError(ErrorCode.THUMBNAIL_RENDERER_UNAVAILABLE)
+        raise ApiError(ErrorCode.THUMBNAIL_RENDERER_UNAVAILABLE) from exc
     if rendered.status_code != 200:
         _logger.error(f"thumbnail renderer returned {rendered.status_code} for {url}")
         raise ApiError(ErrorCode.THUMBNAIL_RENDERER_ERROR)

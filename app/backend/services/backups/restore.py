@@ -365,7 +365,7 @@ def _find(cfg: BackupConfig, ref: str) -> tuple[Path, Manifest]:
         return folder, require_dump(folder, read_manifest(folder))
     except ManifestError as exc:
         _logger.error(f"Backups: {ref}: {exc.reason}")
-        raise RestoreRefused("not_found")
+        raise RestoreRefused("not_found") from exc
 
 
 def _checked(cfg: BackupConfig, ref: str, db: DatabaseConfig) -> tuple[Path, Manifest]:
@@ -404,7 +404,7 @@ def _check_space(cfg: BackupConfig, backend: RestoreBackend, db: DatabaseConfig,
         free = shutil.disk_usage(cfg.datadir).free
     except OSError as exc:
         _logger.error(f"Backups: datadir {cfg.datadir} not usable for the space check ({type(exc).__name__})")
-        raise RestoreRefused("space_unknown")
+        raise RestoreRefused("space_unknown") from exc
     need = int(backend.schema_size(db.name) * SPACE_FACTOR) + cfg.min_free_mb * 2 ** 20
     if free < need:
         _logger.error(f"Backups: {free} bytes free in the MariaDB datadir, {need} needed for the copy")
@@ -423,7 +423,7 @@ def _carry(backend: RestoreBackend, db: str, incoming: str, now: datetime) -> Ca
         return backend.carry_over(db, incoming, now)
     except CarryOverUnsupported as exc:
         _logger.error(f"Backups: cannot carry the final state over: {exc}")
-        raise RestoreRefused("backup_too_old")
+        raise RestoreRefused("backup_too_old") from exc
 
 
 def _merge(first: CarryOverResult, second: CarryOverResult) -> CarryOverResult:

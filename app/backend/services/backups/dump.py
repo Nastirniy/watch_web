@@ -206,7 +206,7 @@ def _copy(folder: Path, copy_dir: Path, manifest: Manifest) -> None:
     except OSError as exc:
         _logger.error(f"Backups: copy of {manifest.id} to {copy_dir} failed ({type(exc).__name__}: {exc})")
         shutil.rmtree(tmp, ignore_errors=True)
-        raise BackupFailure("copy_failed")
+        raise BackupFailure("copy_failed") from exc
     except BackupFailure:
         shutil.rmtree(tmp, ignore_errors=True)
         raise

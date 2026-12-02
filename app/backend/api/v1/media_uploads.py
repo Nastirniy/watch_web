@@ -348,9 +348,9 @@ async def append_upload_chunk(
             headers={**_session_headers(row), "Upload-Offset": str(exc.current_offset)},
             offset=exc.current_offset,
             sent_offset=offset,
-        )
-    except uploads.WriterBusy:
-        raise ApiError(ErrorCode.UPLOAD_WRITER_BUSY, headers=_session_headers(row), offset=offset)
+        ) from exc
+    except uploads.WriterBusy as exc:
+        raise ApiError(ErrorCode.UPLOAD_WRITER_BUSY, headers=_session_headers(row), offset=offset) from exc
     except LookupError:
         await _require_open(session, await uploads.get_session_row(session, upload_id))
         raise
@@ -360,23 +360,23 @@ async def append_upload_chunk(
     except uploads.ChunkTooLarge as exc:
         # append_chunk rolled the session back (which expires the row) and truncated the file to `offset`
         row = await uploads.get_session_row(session, upload_id)
-        raise ApiError.from_coded(exc, headers=_session_headers(row), offset=offset)
+        raise ApiError.from_coded(exc, headers=_session_headers(row), offset=offset) from exc
     except uploads.BytesMissing as exc:
         _logger.warning(f"upload session {upload_id}: the part file holds fewer than the {offset} bytes received; session aborted")
-        raise ApiError.from_coded(exc, headers=_session_headers(await uploads.get_session_row(session, upload_id)))
-    except uploads.WriterLost:
+        raise ApiError.from_coded(exc, headers=_session_headers(await uploads.get_session_row(session, upload_id))) from exc
+    except uploads.WriterLost as exc:
         # The request stalled past the writer's stale time and another one took the session (or it ended):
         # this chunk is not counted and the part file was left to the other request
         _logger.warning(f"upload session {upload_id}: chunk at {offset} not stored, the writer lost the session")
         row = await _require_open(session, await uploads.get_session_row(session, upload_id))
-        raise ApiError(ErrorCode.UPLOAD_CHUNK_NOT_STORED, headers=_session_headers(row), offset=int(row.received_bytes))
+        raise ApiError(ErrorCode.UPLOAD_CHUNK_NOT_STORED, headers=_session_headers(row), offset=int(row.received_bytes)) from exc
     except (ClientDisconnect, OSError) as exc:
         # The transfer broke (client gone) or the disk refused the bytes: append_chunk truncated the part
         # file back to `offset` (when it still held the session), so the client resends from the session's
         # offset. Anything else is a bug: a plain 500.
         _logger.warning(f"upload session {upload_id}: chunk at {offset} not stored: {exc!r}")
         row = await uploads.get_session_row(session, upload_id)
-        raise ApiError(ErrorCode.UPLOAD_CHUNK_NOT_STORED, headers=_session_headers(row), offset=int(row.received_bytes))
+        raise ApiError(ErrorCode.UPLOAD_CHUNK_NOT_STORED, headers=_session_headers(row), offset=int(row.received_bytes)) from exc
 
     row = await uploads.get_session_row(session, upload_id)
     return Response(status_code=fapi_status.HTTP_204_NO_CONTENT, headers={**_session_headers(row), "Upload-Offset": str(new_offset)})
@@ -515,10 +515,10 @@ async def _store_claimed(session: AsyncSession, row: UploadSession, token: str) 
         )
     except FileTooLarge as e:
         await _abort_claimed(session, await _rolled_back(session, upload_id), token, ErrorCode.MEDIA_FILE_TOO_LARGE, str(e))
-        raise too_large(spec, e.actual_bytes)
+        raise too_large(spec, e.actual_bytes) from e
     except UnsupportedMediaFormat as e:
         await _abort_claimed(session, await _rolled_back(session, upload_id), token, e.code, str(e))
-        raise format_rejected(registry, e)
+        raise format_rejected(registry, e) from e
     except CodedError as e:
         row = await _rolled_back(session, upload_id)
         if e.code == ErrorCode.MEDIA_UPLOADS_BUSY:
@@ -527,7 +527,7 @@ async def _store_claimed(session: AsyncSession, row: UploadSession, token: str) 
             row = await uploads.get_session_row(session, upload_id)
         else:
             row = await _abort_claimed(session, row, token, e.code, str(e))
-        raise store_rejected(e, headers=_session_headers(row))
+        raise store_rejected(e, headers=_session_headers(row)) from e
 
     if not await uploads.finish_completion(session, upload_id, token, media_file_id):
         # Only after COMPLETION_STALE_SECONDS: another complete took the session over meanwhile

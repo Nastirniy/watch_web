@@ -55,7 +55,7 @@ async def _group_or_404(session: AsyncSession, auth: AuthContext, group_id: int,
     try:
         return await groups_service.get_group(session, group_id, include_deleted, lock=lock)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
 
 async def _check_parent(session: AsyncSession, group_id: Optional[int], parent_id: Optional[int],
@@ -65,7 +65,7 @@ async def _check_parent(session: AsyncSession, group_id: Optional[int], parent_i
         await groups_service.check_new_parent(session, group_id, parent_id)
         await groups_service.check_placement(session, kind, parent_id)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
 
 def _check_parent_rights(auth: AuthContext, group_id: Optional[int], parent_id: Optional[int],
@@ -357,7 +357,7 @@ async def archive_scope_group(
     try:
         await groups_service.check_empty(session, group.id)
     except CodedError as exc:
-        raise ApiError.from_coded(exc)
+        raise ApiError.from_coded(exc) from exc
 
     old_values = group.model_dump()
     group.is_deleted = True

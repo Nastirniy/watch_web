@@ -74,9 +74,9 @@ async def admit_move(request: Request, session: AsyncSession, auth: AuthContext,
                                  client_info(request, auth))
     except CodedError as exc:
         if exc.code is not ErrorCode.MOVE_PENDING:
-            raise ApiError.from_coded(exc)
+            raise ApiError.from_coded(exc) from exc
         await run_due_move(session, exc.params["move_id"])
-        raise move_pending(exc.params["move_id"])
+        raise move_pending(exc.params["move_id"]) from exc
 
 
 def _own_session(session: AsyncSession) -> AsyncSession:

@@ -277,8 +277,8 @@ class MediaManager:
             # -- Media type validation --
             try:
                 media_type_enum = MediaType(media_type.lower())
-            except ValueError:
-                raise UnsupportedMediaFormat(ErrorCode.MEDIA_TYPE_UNKNOWN, media_type)
+            except ValueError as exc:
+                raise UnsupportedMediaFormat(ErrorCode.MEDIA_TYPE_UNKNOWN, media_type) from exc
 
             # -- Content type from the bytes (first 8KB, libmagic): never from the name --
             mime_type = await asyncio.to_thread(detect_content_type, source)
