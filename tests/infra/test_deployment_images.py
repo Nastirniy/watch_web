@@ -60,11 +60,10 @@ DOCKERFILE = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
 
 def test_python_base_image_is_pinned_by_digest():
-    match = re.search(r"^ARG PYTHON_BASE_IMAGE=(\S+)$", DOCKERFILE, re.M)
-    assert match, "ARG PYTHON_BASE_IMAGE missing"
+    match = re.search(r"^FROM (\S+)$", DOCKERFILE, re.M)
+    assert match, "FROM missing"
     assert re.fullmatch(r"python:3\.13-slim@sha256:[0-9a-f]{64}", match.group(1)), match.group(1)
-    assert re.search(r"^FROM \$\{PYTHON_BASE_IMAGE\}$", DOCKERFILE, re.M)
-    assert DOCKERFILE.index("ARG PYTHON_BASE_IMAGE") < DOCKERFILE.index("FROM ${PYTHON_BASE_IMAGE}")
+    assert "PYTHON_BASE_IMAGE" not in DOCKERFILE
 
 
 def test_migrate_tool_service():

@@ -396,7 +396,7 @@ compressed, 4 api workers, events on), following this runbook; the build on the 
   unique index or constraint (the old release's writes may fail on it).
 - **No migration in a release that must roll back to a build from before the schema check** (the first release with
   release.sh).
-- **Base image**: `ARG PYTHON_BASE_IMAGE` in the Dockerfile pins `python:3.13-slim` by digest. To update:
+- **Base image**: the `FROM` line of the Dockerfile pins `python:3.13-slim` by digest. To update:
   `docker pull python:3.13-slim`, `docker image inspect python:3.13-slim --format '{{index .RepoDigests 0}}'`, put the
   digest there, commit, build, test.
 - **One image, one tag**: never `docker build -t watch-web:<tag>` by hand for a server, never edit a running

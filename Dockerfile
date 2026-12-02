@@ -9,9 +9,9 @@
 
 # The base image, pinned by the digest of its multi-platform index (python:3.13-slim on 2026-11-26). To move to a
 # newer base: docker pull python:3.13-slim, then docker image inspect python:3.13-slim --format
-# '{{index .RepoDigests 0}}', put the digest here and commit (RELEASE.md, "Release rules for developers").
-ARG PYTHON_BASE_IMAGE=python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
-FROM ${PYTHON_BASE_IMAGE}
+# '{{index .RepoDigests 0}}', put the digest in the FROM line below and commit (RELEASE.md, "Release rules for
+# developers").
+FROM python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

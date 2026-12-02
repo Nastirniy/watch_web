@@ -1,0 +1,8 @@
+# hadolint configuration (the pre-commit hook). Every entry is an owner decision (2026-12-02); a new one needs the
+# same. Checked by tests/infra/test_lint.py.
+ignored:
+  # Pinning Debian package versions breaks the build within weeks: Debian removes superseded versions from its
+  # repositories after security updates. The base image is pinned by digest; the packages follow it.
+  - DL3008
+  # The same for Alpine packages (tests/docker/events_load, a test tool image).
+  - DL3018

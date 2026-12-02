@@ -106,6 +106,14 @@ def test_ruff_configuration_has_no_rule_exceptions():
     assert tracked == ""                                                       # pyproject.toml is the only config
 
 
+def test_hadolint_exceptions_are_listed():
+    import yaml
+
+    config = yaml.safe_load((PROJECT_ROOT / ".hadolint.yaml").read_text(encoding="utf-8"))
+    assert set(config) == {"ignored"}
+    assert config["ignored"] == ["DL3008", "DL3018"]
+
+
 def test_broad_containment_only_where_allowed():
     users, suppressors = set(), set()
     for rel, text in _tracked_python_files():
