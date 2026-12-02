@@ -655,7 +655,9 @@ async def _observation_params(session: AsyncSession, observation: Observation) -
     """Params of an observation event: the post name and signal type code as they are now (one small read of the two
     columns; create has both rows loaded and names them itself)"""
     post_name, signal_type_code = (await session.exec(
-        select(Post.name, SignalType.code).where(Post.id == observation.post_id, SignalType.id == observation.signal_type_id)
+        select(Post.name, SignalType.code)
+        .join(SignalType, SignalType.id == observation.signal_type_id)
+        .where(Post.id == observation.post_id)
     )).one()
     return {"post_name": post_name, "observation_id": observation.id, "signal_type_code": signal_type_code}
 
