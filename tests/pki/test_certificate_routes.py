@@ -10,22 +10,25 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import pkcs12
-from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node, ROOT
 from app.backend.config import settings
-from app.backend.enums.general import CertificateSource, Permissions, UserType
+from app.backend.enums.general import CertificateSource, Permissions
 from app.backend.enums.routes import AuthRoutes, CertificateRoutes, UserRoutes
-from app.backend.models.audit import AuditLog
-from app.backend.models.role import Role
 from app.backend.models.user import User
-from app.backend.models.user_certificate import UserCertificate
 from app.backend.pki.authority import is_signed_by, sha256_fingerprint
 from tests.helpers import (
     assign, give, issue, make_admin, make_certificate_row, make_group, make_post, make_role, make_user)
-from tests.pki_helpers import legacy_root, make_leaf, pem
-from tests.pki.test_pki_login import CYRILLIC_CN, _login, nginx_headers  # noqa: F401
+from tests.pki_helpers import legacy_root, make_leaf, pem, CYRILLIC_CN, login_headers_of
+from tests.pki_helpers import (
+    certificate_audit_rows,
+    certificate_rows_of,
+    loaded_package,
+    make_post_administrator,
+    post_certificate_file,
+    problem_code_of,
+)
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
 ME = V1.path(AuthRoutes.ME)
@@ -37,10 +40,6 @@ def certificates_url(user_id: int) -> str:
     return V1.path(UserRoutes.USER_CERTIFICATES, user_id=user_id)
 
 
-def upload_url(user_id: int) -> str:
-    return V1.path(UserRoutes.USER_CERTIFICATE_UPLOAD, user_id=user_id)
-
-
 def certificate_url(user_id: int, certificate_id: int) -> str:
     return V1.path(UserRoutes.USER_CERTIFICATE_BY_ID, user_id=user_id, certificate_id=certificate_id)
 
@@ -49,40 +48,10 @@ def export_url(user_id: int, certificate_id: int) -> str:
     return V1.path(UserRoutes.USER_CERTIFICATE_EXPORT, user_id=user_id, certificate_id=certificate_id)
 
 
-async def upload(client, headers, caller, user, data: bytes, label: str = "Office PC"):
-    return await client.post(upload_url(user.id), headers=headers(caller),
-                             files={"file": ("cert.pem", data, "application/x-pem-file")}, data={"label": label})
-
-
-def loaded_package(body: dict):
-    return pkcs12.load_pkcs12(base64.b64decode(body["p12_base64"]), body["password"].encode())
-
-
-async def rows_of(db, user_id: int) -> list:
-    """The certificate rows of the user as stored now (the routes write them through their own sessions)"""
-    result = await db.exec(select(UserCertificate).where(UserCertificate.user_id == user_id)
-                           .order_by(UserCertificate.id).execution_options(populate_existing=True))
-    return result.all()
-
-
-async def audit_rows(db, action: str) -> list:
-    result = await db.exec(select(AuditLog).where(AuditLog.resource_type == "user_certificate",
-                                                  AuditLog.action == action).order_by(AuditLog.id))
-    return result.all()
-
-
-async def builtin_role(db, user_type: UserType) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == user_type.value))).one()
-
-
 async def archive(db, user: User) -> None:
     user.is_deleted = True
     db.add(user)
     await db.commit()
-
-
-def problem_code(response) -> str:
-    return response.json()["code"]
 
 
 def field_error(response) -> dict:
@@ -119,10 +88,10 @@ async def test_issue_returns_the_package_once(client, db, headers, pki):
     validity = cert.not_valid_after_utc - cert.not_valid_before_utc
     assert validity == timedelta(days=settings.pki.validity_days, minutes=5)
 
-    (row,) = await rows_of(db, user.id)
+    (row,) = await certificate_rows_of(db, user.id)
     assert row.source == CertificateSource.ISSUED.value and row.files_dir == f"{user.id}/{row.id}" and row.ca_issued
 
-    (audit,) = await audit_rows(db, "issue")
+    (audit,) = await certificate_audit_rows(db, "issue")
     assert audit.resource_id == row.id and audit.user_id == admin.id
     assert audit.params["certificate_label"] == "Laptop" and audit.params["certificate_serial"] == row.serial
     assert audit.params["sha256_fingerprint"] == sha256_fingerprint(cert) and audit.params["not_after"]
@@ -144,7 +113,7 @@ async def test_issued_certificate_logs_in_through_nginx(client, db, headers, pki
     user = await make_user(db)
     r = await issue(client, headers, admin, user)
     assert r.status_code == 201, r.text
-    me = await client.get(ME, headers=await _login(client, loaded_package(r.json()).cert.certificate))
+    me = await client.get(ME, headers=await login_headers_of(client, loaded_package(r.json()).cert.certificate))
     assert me.status_code == 200 and me.json()["username"] == user.username
 
 
@@ -174,7 +143,7 @@ async def test_cyrillic_label_logs_in_through_nginx(client, db, headers, pki, pr
     assert loaded.cert.friendly_name == CYRILLIC_CN.encode("utf-8")
     assert body["certificate"]["label"] == CYRILLIC_CN
     assert body["filename"] == f"certificate-{body['certificate']['id']}.p12"
-    me = await client.get(ME, headers=await _login(client, loaded.cert.certificate))
+    me = await client.get(ME, headers=await login_headers_of(client, loaded.cert.certificate))
     assert me.status_code == 200 and me.json()["username"] == user.username
 
 
@@ -187,8 +156,8 @@ async def test_failed_issue_leaves_no_directory(client, db, headers, pki, monkey
 
     monkeypatch.setattr("app.backend.api.v1.user_certificates.create_audit_log", failing_audit)
     r = await issue(client, headers, admin, user)
-    assert r.status_code == 500 and problem_code(r) == "internal_error"
-    assert await rows_of(db, user.id) == []
+    assert r.status_code == 500 and problem_code_of(r) == "internal_error"
+    assert await certificate_rows_of(db, user.id) == []
     user_dir = pki.store_dir / str(user.id)
     assert user_dir.is_dir() and list(user_dir.iterdir()) == []
 
@@ -199,12 +168,12 @@ async def test_issue_without_pki_or_signer(client, db, headers, pki, monkeypatch
     with monkeypatch.context() as patch:
         patch.setattr(settings.pki, "signer_socket", "")
         r = await issue(client, headers, admin, user)
-        assert r.status_code == 503 and problem_code(r) == "certificate_authority_not_configured"
+        assert r.status_code == 503 and problem_code_of(r) == "certificate_authority_not_configured"
 
     pki.signer_down()
     r = await issue(client, headers, admin, user)
-    assert r.status_code == 503 and problem_code(r) == "certificate_authority_unavailable"
-    assert await rows_of(db, user.id) == []
+    assert r.status_code == 503 and problem_code_of(r) == "certificate_authority_unavailable"
+    assert await certificate_rows_of(db, user.id) == []
     assert not (pki.store_dir / str(user.id)).exists()
 
 
@@ -213,16 +182,16 @@ async def test_issue_to_an_archived_user_is_404(client, db, headers, pki):
     user = await make_user(db)
     await archive(db, user)
     r = await issue(client, headers, admin, user)
-    assert r.status_code == 404 and problem_code(r) == "user_not_found"
-    r = await upload(client, headers, admin, user, pem(make_leaf(pki.ca)[0]))
-    assert r.status_code == 404 and problem_code(r) == "user_not_found"
-    assert await rows_of(db, user.id) == []
+    assert r.status_code == 404 and problem_code_of(r) == "user_not_found"
+    r = await post_certificate_file(client, headers, admin, user, pem(make_leaf(pki.ca)[0]))
+    assert r.status_code == 404 and problem_code_of(r) == "user_not_found"
+    assert await certificate_rows_of(db, user.id) == []
 
 
 async def test_issue_to_an_unknown_user_is_404(client, db, headers, pki):
     admin = await make_admin(db)
     r = await client.post(certificates_url(999999), json={"label": "Laptop"}, headers=headers(admin))
-    assert r.status_code == 404 and problem_code(r) == "user_not_found"
+    assert r.status_code == 404 and problem_code_of(r) == "user_not_found"
 
 
 async def test_label_and_validity_errors(client, db, headers, pki):
@@ -235,10 +204,10 @@ async def test_label_and_validity_errors(client, db, headers, pki):
     assert error["code"] == "validity_days_too_long" and error["max_days"] == 730
     error = field_error(await issue(client, headers, admin, user, validity_days=0))
     assert error["code"] == "greater_than_equal"
-    error = field_error(await upload(client, headers, admin, user, pem(make_leaf(pki.ca)[0]), label=""))
+    error = field_error(await post_certificate_file(client, headers, admin, user, pem(make_leaf(pki.ca)[0]), label=""))
     assert error["code"] == "certificate_label_invalid"
     assert (await issue(client, headers, admin, user, label="x" * 64, validity_days=730)).status_code == 201
-    assert await rows_of(db, user.id) != []
+    assert await certificate_rows_of(db, user.id) != []
 
 
 # ------------------------------------------------------------------ upload
@@ -247,7 +216,7 @@ async def test_upload_route(client, db, headers, pki, monkeypatch):
     admin = await make_admin(db)
     user = await make_user(db)
     ours, _ = make_leaf(pki.ca, label="Our CN")
-    r = await upload(client, headers, admin, user, pem(ours))
+    r = await post_certificate_file(client, headers, admin, user, pem(ours))
     assert r.status_code == 201, r.text
     record = r.json()
     assert record["source"] == "uploaded" and record["ca_issued"] is True and record["label"] == "Office PC"
@@ -255,26 +224,26 @@ async def test_upload_route(client, db, headers, pki, monkeypatch):
     assert record["created_by"] == admin.id
 
     foreign, _ = make_leaf(legacy_root(), label="Foreign CN")
-    r = await upload(client, headers, admin, user, foreign.public_bytes(serialization.Encoding.DER), label="DER")
+    r = await post_certificate_file(client, headers, admin, user, foreign.public_bytes(serialization.Encoding.DER), label="DER")
     assert r.status_code == 201 and r.json()["ca_issued"] is False
 
-    r = await upload(client, headers, admin, user, pem(ours))
-    assert r.status_code == 400 and problem_code(r) == "certificate_taken"
+    r = await post_certificate_file(client, headers, admin, user, pem(ours))
+    assert r.status_code == 400 and problem_code_of(r) == "certificate_taken"
 
     expired, _ = make_leaf(pki.ca, days=1, now=datetime.now(timezone.utc) - timedelta(days=10))
-    r = await upload(client, headers, admin, user, pem(expired))
+    r = await post_certificate_file(client, headers, admin, user, pem(expired))
     assert r.status_code == 201 and r.json()["state"] == "expired"
 
-    r = await upload(client, headers, admin, user, b"")
-    assert r.status_code == 400 and problem_code(r) == "certificate_file_empty"
-    r = await upload(client, headers, admin, user, b"not a certificate")
-    assert r.status_code == 400 and problem_code(r) == "certificate_invalid"
+    r = await post_certificate_file(client, headers, admin, user, b"")
+    assert r.status_code == 400 and problem_code_of(r) == "certificate_file_empty"
+    r = await post_certificate_file(client, headers, admin, user, b"not a certificate")
+    assert r.status_code == 400 and problem_code_of(r) == "certificate_invalid"
     monkeypatch.setattr("app.backend.api.v1.user_certificates.MAX_CERTIFICATE_BYTES", 100)
-    r = await upload(client, headers, admin, user, pem(make_leaf(pki.ca)[0]))
-    assert r.status_code == 413 and problem_code(r) == "certificate_file_too_large" and r.json()["max_bytes"] == 100
+    r = await post_certificate_file(client, headers, admin, user, pem(make_leaf(pki.ca)[0]))
+    assert r.status_code == 413 and problem_code_of(r) == "certificate_file_too_large" and r.json()["max_bytes"] == 100
 
-    assert len(await rows_of(db, user.id)) == 3
-    uploads = await audit_rows(db, "upload")
+    assert len(await certificate_rows_of(db, user.id)) == 3
+    uploads = await certificate_audit_rows(db, "upload")
     assert len(uploads) == 3 and uploads[0].params["sha256_fingerprint"] == sha256_fingerprint(ours)
     assert uploads[0].params["certificate_label"] == "Office PC"
     assert uploads[0].params["certificate_serial"] == format(ours.serial_number, "x")
@@ -284,7 +253,7 @@ async def test_upload_works_without_pki(client, db, headers):
     admin = await make_admin(db)
     user = await make_user(db)
     cert, _ = make_leaf(legacy_root(), label="Plain")
-    r = await upload(client, headers, admin, user, pem(cert))
+    r = await post_certificate_file(client, headers, admin, user, pem(cert))
     assert r.status_code == 201 and r.json()["ca_issued"] is False
 
 
@@ -304,9 +273,9 @@ async def test_export_counts_and_audits(client, db, headers, pki):
 
     r = await client.post(export_url(user.id, certificate_id), headers=headers(admin))
     assert r.json()["certificate"]["export_count"] == 2
-    (row,) = await rows_of(db, user.id)
+    (row,) = await certificate_rows_of(db, user.id)
     assert row.export_count == 2 and row.last_exported_at is not None
-    exports = await audit_rows(db, "export")
+    exports = await certificate_audit_rows(db, "export")
     assert len(exports) == 2 and exports[0].resource_id == certificate_id and exports[0].user_id == admin.id
     assert exports[0].params["sha256_fingerprint"] == sha256_fingerprint(loaded_package(body).cert.certificate)
     assert issued["password"] not in json.dumps([exports[0].params, exports[0].new_values])
@@ -315,47 +284,42 @@ async def test_export_counts_and_audits(client, db, headers, pki):
 async def test_export_refusals(client, db, headers, pki, monkeypatch):
     admin = await make_admin(db)
     user = await make_user(db)
-    uploaded = (await upload(client, headers, admin, user, pem(make_leaf(pki.ca)[0]))).json()
+    uploaded = (await post_certificate_file(client, headers, admin, user, pem(make_leaf(pki.ca)[0]))).json()
     r = await client.post(export_url(user.id, uploaded["id"]), headers=headers(admin))
-    assert r.status_code == 409 and problem_code(r) == "certificate_not_exportable"
+    assert r.status_code == 409 and problem_code_of(r) == "certificate_not_exportable"
 
     revoked_id = (await issue(client, headers, admin, user, label="Revoked")).json()["certificate"]["id"]
-    row = next(row for row in await rows_of(db, user.id) if row.id == revoked_id)
+    row = next(row for row in await certificate_rows_of(db, user.id) if row.id == revoked_id)
     row.revoked_at = datetime.now(timezone.utc)
     db.add(row)
     await db.commit()
     r = await client.post(export_url(user.id, revoked_id), headers=headers(admin))
-    assert r.status_code == 409 and problem_code(r) == "certificate_not_active"
+    assert r.status_code == 409 and problem_code_of(r) == "certificate_not_active"
 
     gone_id = (await issue(client, headers, admin, user, label="Gone")).json()["certificate"]["id"]
     for path in (pki.store_dir / str(user.id) / str(gone_id)).iterdir():
         path.unlink()
     (pki.store_dir / str(user.id) / str(gone_id)).rmdir()
     r = await client.post(export_url(user.id, gone_id), headers=headers(admin))
-    assert r.status_code == 410 and problem_code(r) == "certificate_files_missing"
+    assert r.status_code == 410 and problem_code_of(r) == "certificate_files_missing"
 
     monkeypatch.setattr(settings.pki, "store_dir", "")
     r = await client.post(export_url(user.id, revoked_id), headers=headers(admin))
-    assert r.status_code == 503 and problem_code(r) == "certificate_authority_not_configured"
-    assert await audit_rows(db, "export") == []
+    assert r.status_code == 503 and problem_code_of(r) == "certificate_authority_not_configured"
+    assert await certificate_audit_rows(db, "export") == []
 
 
 # ------------------------------------------------------------------ who may do what
 
-async def _post_admin(db, node: Node) -> User:
-    user = await make_user(db, user_type=UserType.ADMINISTRATOR)
-    await assign(db, user, await builtin_role(db, UserType.ADMINISTRATOR), node)
-    return user
-
 
 async def test_post_admin_cannot_export(client, db, headers, pki):
     post = await make_post(db)
-    post_admin = await _post_admin(db, Node.post(post.id))
+    post_admin = await make_post_administrator(db, Node.post(post.id))
     user = await make_user(db, post_id=post.id)
     issued = await issue(client, headers, post_admin, user)
     assert issued.status_code == 201, issued.text
     r = await client.post(export_url(user.id, issued.json()["certificate"]["id"]), headers=headers(post_admin))
-    assert r.status_code == 403 and problem_code(r) == "permission_denied"
+    assert r.status_code == 403 and problem_code_of(r) == "permission_denied"
     assert r.json()["missing"] == ["certificate.export"]
 
 
@@ -363,30 +327,30 @@ async def test_post_admin_cannot_export(client, db, headers, pki):
 async def test_delegation_inside_and_outside_scope(client, db, headers, pki):
     east, west = await make_group(db, name="East"), await make_group(db, name="West")
     east_post, west_post = await make_post(db, group_id=east.id), await make_post(db, group_id=west.id)
-    post_admin = await _post_admin(db, Node.group(east.id))
+    post_admin = await make_post_administrator(db, Node.group(east.id))
 
     inside = await make_user(db, post_id=east_post.id)
     r = await issue(client, headers, post_admin, inside)
     assert r.status_code == 201, r.text
     cert, _ = make_leaf(pki.ca, label="Uploaded inside")
-    assert (await upload(client, headers, post_admin, inside, pem(cert))).status_code == 201
+    assert (await post_certificate_file(client, headers, post_admin, inside, pem(cert))).status_code == 201
     listed = await client.get(certificates_url(inside.id), headers=headers(post_admin))
     assert listed.status_code == 200 and len(listed.json()) == 2
 
     outside = await make_user(db, post_id=west_post.id)
     r = await issue(client, headers, post_admin, outside)
-    assert r.status_code == 403 and problem_code(r) == "user_self_only"
+    assert r.status_code == 403 and problem_code_of(r) == "user_self_only"
     r = await client.get(certificates_url(outside.id), headers=headers(post_admin))
-    assert r.status_code == 403 and problem_code(r) == "user_self_only"
+    assert r.status_code == 403 and problem_code_of(r) == "user_self_only"
 
     stronger = await make_user(db, post_id=east_post.id)
     await assign(db, stronger, await make_role(db, [Permissions.AUDIT_VIEW]), ROOT)
     r = await issue(client, headers, post_admin, stronger)
-    assert r.status_code == 403 and problem_code(r) == "target_user_more_privileged"
+    assert r.status_code == 403 and problem_code_of(r) == "target_user_more_privileged"
     assert r.json()["missing"] == ["audit.view"]
-    r = await upload(client, headers, post_admin, stronger, pem(make_leaf(pki.ca)[0]))
-    assert r.status_code == 403 and problem_code(r) == "target_user_more_privileged"
-    assert await rows_of(db, outside.id) == [] and await rows_of(db, stronger.id) == []
+    r = await post_certificate_file(client, headers, post_admin, stronger, pem(make_leaf(pki.ca)[0]))
+    assert r.status_code == 403 and problem_code_of(r) == "target_user_more_privileged"
+    assert await certificate_rows_of(db, outside.id) == [] and await certificate_rows_of(db, stronger.id) == []
 
 
 @pytest.mark.fit_types
@@ -400,7 +364,7 @@ async def test_user_view_without_certificate_view(client, db, headers, pki):
     row = await make_certificate_row(db, user)
     for url in (certificates_url(user.id), certificate_url(user.id, row.id)):
         r = await client.get(url, headers=headers(caller))
-        assert r.status_code == 403 and problem_code(r) == "permission_denied", url
+        assert r.status_code == 403 and problem_code_of(r) == "permission_denied", url
         assert r.json()["missing"] == ["certificate.view"]
 
 
@@ -408,7 +372,7 @@ async def test_own_certificates_need_certificate_view(client, db, headers, pki):
     user = await make_user(db)
     await make_certificate_row(db, user)
     r = await client.get(certificates_url(user.id), headers=headers(user))
-    assert r.status_code == 403 and problem_code(r) == "permission_denied"
+    assert r.status_code == 403 and problem_code_of(r) == "permission_denied"
 
 
 @pytest.mark.fit_types
@@ -422,16 +386,16 @@ async def test_check_order(client, db, headers, pki):
     foreign = await make_user(db, post_id=here.id)
     for url in (certificate_url(foreign.id, 999999), certificates_url(foreign.id)):
         r = await client.get(url, headers=headers(restricted))
-        assert r.status_code == 403 and problem_code(r) == "user_self_only", url
+        assert r.status_code == 403 and problem_code_of(r) == "user_self_only", url
     r = await client.post(export_url(foreign.id, 999999), headers=headers(restricted))
     assert r.status_code == 403
     r = await client.get(certificate_url(foreign.id, 999999), headers=headers(outsider))
-    assert r.status_code == 404 and problem_code(r) == "certificate_not_found"
+    assert r.status_code == 404 and problem_code_of(r) == "certificate_not_found"
 
     gone = await make_user(db, post_id=here.id)
     await archive(db, gone)
     r = await client.get(certificates_url(gone.id), headers=headers(restricted))
-    assert r.status_code == 403 and problem_code(r) == "user_self_only"
+    assert r.status_code == 403 and problem_code_of(r) == "user_self_only"
 
 
 @pytest.mark.fit_types
@@ -444,7 +408,7 @@ async def test_archived_user_needs_user_archive(client, db, headers, pki):
     row = await make_certificate_row(db, user)
     await archive(db, user)
     r = await client.get(certificates_url(user.id), headers=headers(viewer))
-    assert r.status_code == 404 and problem_code(r) == "user_not_found"
+    assert r.status_code == 404 and problem_code_of(r) == "user_not_found"
     r = await client.get(certificate_url(user.id, row.id), headers=headers(admin))
     assert r.status_code == 200 and r.json()["id"] == row.id
 
@@ -457,7 +421,7 @@ async def test_another_users_certificate_is_404(client, db, headers, pki):
     assert r.status_code == 200 and r.json() == issued
     for response in (await client.get(certificate_url(other.id, issued["id"]), headers=headers(admin)),
                      await client.post(export_url(other.id, issued["id"]), headers=headers(admin))):
-        assert response.status_code == 404 and problem_code(response) == "certificate_not_found"
+        assert response.status_code == 404 and problem_code_of(response) == "certificate_not_found"
 
 
 # ------------------------------------------------------------------ lists
@@ -518,7 +482,7 @@ async def test_list_and_filters(client, db, headers, pki):
     assert await listed(viewer, post_ids=[p1.id]) == [soon, later]
     assert await listed(viewer, post_ids=[p1.id, p2.id]) == [soon, later]
     r = await client.get(ALL_CERTIFICATES, params={"post_ids": [p2.id]}, headers=headers(viewer))
-    assert r.status_code == 403 and problem_code(r) == "filter_outside_scope"
+    assert r.status_code == 403 and problem_code_of(r) == "filter_outside_scope"
 
 
 async def test_list_validation(client, db, headers):
@@ -535,7 +499,7 @@ async def test_me_shows_the_session_certificate(client, db, headers, pki, produc
     admin = await make_admin(db)
     user = await make_user(db)
     body = (await issue(client, headers, admin, user)).json()
-    me = await client.get(ME, headers=await _login(client, loaded_package(body).cert.certificate))
+    me = await client.get(ME, headers=await login_headers_of(client, loaded_package(body).cert.certificate))
     assert me.status_code == 200, me.text
     certificate = me.json()["certificate"]
     assert certificate["id"] == body["certificate"]["id"] and certificate["label"] == "Laptop"
@@ -577,14 +541,14 @@ async def test_cli_issue(session_maker, db, pki, tmp_path, monkeypatch):
     assert await pki_cli.run(["issue", "--username", user.username, "--label", "Laptop", "--days", "30",
                               "--out", str(out)]) == 0
 
-    (row,) = await rows_of(db, user.id)
+    (row,) = await certificate_rows_of(db, user.id)
     assert row.created_by is None and row.source == CertificateSource.ISSUED.value and row.label == "Laptop"
     assert sorted(path.name for path in out.iterdir()) == ["Laptop.p12", "password.txt"]
     password = (out / "password.txt").read_text(encoding="utf-8").strip()
     loaded = pkcs12.load_pkcs12((out / "Laptop.p12").read_bytes(), password.encode())
     assert loaded.cert.certificate.not_valid_after_utc - loaded.cert.certificate.not_valid_before_utc == \
         timedelta(days=30, minutes=5)
-    (audit,) = await audit_rows(db, "issue")
+    (audit,) = await certificate_audit_rows(db, "issue")
     assert audit.params["via"] == "cli" and audit.user_id is None and audit.resource_id == row.id
 
     # The files of a former run are never overwritten; unknown users and bad labels issue nothing
@@ -595,6 +559,6 @@ async def test_cli_issue(session_maker, db, pki, tmp_path, monkeypatch):
                               "--out", str(tmp_path / "other")]) == 1
     assert await pki_cli.run(["issue", "--username", user.username, "--label", "Laptop", "--days", "731",
                               "--out", str(tmp_path / "other")]) == 1
-    assert len(await rows_of(db, user.id)) == 1
+    assert len(await certificate_rows_of(db, user.id)) == 1
     # Every run closes the pool while the event loop still runs (no aiomysql "Event loop is closed" at exit)
     assert len(closed) == 5

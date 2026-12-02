@@ -18,8 +18,7 @@ from app.backend.pki.profile import build_client_certificate, normalize_label
 from app.backend.pki.store import (
     CertificateFiles, read_package, remove_certificate_dir, write_atomically, write_certificate_dir,
 )
-from tests.pki_helpers import client_ca, legacy_root, make_leaf, pem, write_ca_files
-from tests.pki.test_pki_login import CYRILLIC_CN
+from tests.pki_helpers import client_ca, legacy_root, make_leaf, pem, write_ca_files, CYRILLIC_CN
 
 NOW = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc)
 

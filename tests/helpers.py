@@ -1,9 +1,11 @@
 """Factories for test data. Every object is created directly in the database."""
+import ast
 import hashlib
 import itertools
 import re
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 from typing import Dict, Iterable, Optional
 
 import httpx
@@ -20,7 +22,7 @@ from app.backend.auth.scope import Node, ROOT
 from app.backend.auth.user_types import USER_TYPES, boundary
 from app.backend.bootstrap.permissions import role_kind_of
 from app.backend.enums.general import BuiltinRole, CertificateSource, Permissions, RoleKind, UserType
-from app.backend.enums.routes import BrigadeRoutes, PostRoutes, ScopeGroupRoutes
+from app.backend.enums.routes import BrigadeRoutes, PostRoutes, ScopeGroupRoutes, UserRoutes
 from app.backend.errors.problems import PROBLEM_JSON
 from app.backend.migrations.support.authz_v2 import LegacyRole, LegacyUser, REMOVED, plan_conversion
 from app.backend.migrations.support.authz_v3 import V2Assignment, V2Role, V2User, plan_v3
@@ -33,6 +35,7 @@ from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.observation import Observation, ObservationFrequency, Category, SignalType, Tag
 from app.backend.models.media import MediaFile
+from tests.paths import APP_DIR
 
 # Control and format characters used by tests, named so that no raw character sits in source
 RLO = chr(0x202E)  # right-to-left override
@@ -606,3 +609,45 @@ def column_width(sheet, column: int) -> Optional[float]:
     """The stored width of a column (1-based) of a sheet openpyxl read: a file may hold equal neighbours as one
     <col min max> range, which openpyxl keys under the first column's letter only"""
     return next((dim.width for dim in sheet.column_dimensions.values() if dim.min <= column <= dim.max), None)
+
+
+CREATE_USER_URL = V1.path(UserRoutes.ROOT)
+USER_URL = V1.path(UserRoutes.USER_BY_ID)
+
+
+def make_certificate_bytes(common_name: str) -> bytes:
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
+    now = datetime.now(timezone.utc)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now).not_valid_after(now + timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )
+    return cert.public_bytes(serialization.Encoding.PEM)
+
+
+async def create_user_with_certificate(client, headers, username: str, user_type: str = "viewer"):
+    return await client.post(
+        CREATE_USER_URL, headers=headers,
+        files={"certificate": ("cert.pem", make_certificate_bytes(f"cn-{username}"), "application/x-pem-file")},
+        data={"username": username, "username_alias": "Alias", "user_type": user_type},
+    )
+
+
+def imported_modules(path: Path, root: Path = APP_DIR.parent):
+    """Absolute names a module imports: relative imports resolved against its package, and for
+    `from package import name` also package.name (the name may be a module: from app.backend.api import v1)"""
+    package = list(path.relative_to(root).with_suffix("").parts[:-1])
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+        if isinstance(node, ast.ImportFrom):
+            base = package[:len(package) - node.level + 1] if node.level else []
+            module = ".".join(base + ([node.module] if node.module else []))
+            yield node.lineno, module
+            for alias in node.names:
+                yield node.lineno, f"{module}.{alias.name}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name

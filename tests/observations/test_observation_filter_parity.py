@@ -14,7 +14,7 @@ from app.backend.filters.observation_frequency_filter import ObservationFrequenc
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Observation
 from tests.helpers import make_dictionary, make_observation, make_post, make_user
-from tests.observations.test_tags_on_observations import attach_tag
+from tests.observations.helpers import attach_tag
 
 NOW = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
 

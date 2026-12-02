@@ -18,10 +18,16 @@ from app.backend.pki.crl import split_pem_crls
 from app.backend.services.crl_publisher import crl_status, publish_crl
 from tests.helpers import assign, issue, make_admin, make_certificate_row, make_post, make_role, make_user
 from tests.pki_helpers import legacy_root, make_leaf, pem
-from tests.pki.test_certificate_routes import (
-    _post_admin, audit_rows, loaded_package, problem_code, rows_of, upload,
+from tests.pki_helpers import (
+    make_post_administrator,
+    certificate_audit_rows,
+    loaded_package,
+    problem_code_of,
+    certificate_rows_of,
+    post_certificate_file,
 )
-from tests.pki.test_pki_login import _login, nginx_headers
+from tests.pki_helpers import login_headers_of
+from tests.helpers import nginx_headers
 from app.backend.enums.routes import AuthRoutes
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
@@ -52,11 +58,11 @@ async def test_revoke_lists_the_serial_on_the_crl(client, db, headers, pki):
     assert r.status_code == 200, r.text
     assert r.json()["state"] == "revoked" and r.json()["id"] == certificate_id
 
-    (row,) = await rows_of(db, user.id)
+    (row,) = await certificate_rows_of(db, user.id)
     assert row.revoked_at is not None and row.revoked_by == admin.id and row.revocation_reason == "key_compromise"
     entry = crl_entries(pki)[cert.serial_number]
     assert entry.extensions.get_extension_for_class(x509.CRLReason).value.reason == x509.ReasonFlags.key_compromise
-    (audit,) = await audit_rows(db, "revoke")
+    (audit,) = await certificate_audit_rows(db, "revoke")
     assert audit.resource_id == certificate_id and audit.user_id == admin.id
     assert audit.params["reason"] == "key_compromise" and audit.params["certificate_serial"] == row.serial
     # Like every certificate audit row: the fingerprint (of the stored certificate) and the expiry
@@ -71,7 +77,7 @@ async def test_revoke_without_a_body_is_unspecified(client, db, headers, pki):
     issued = await issue(client, headers, admin, user)
     r = await client.post(revoke_url(user.id, issued.json()["certificate"]["id"]), headers=headers(admin))
     assert r.status_code == 200, r.text
-    (row,) = await rows_of(db, user.id)
+    (row,) = await certificate_rows_of(db, user.id)
     assert row.revocation_reason == "unspecified"
 
 
@@ -82,8 +88,8 @@ async def test_revoke_twice_is_409(client, db, headers, pki):
     certificate_id = issued.json()["certificate"]["id"]
     assert (await revoke(client, headers, admin, user.id, certificate_id)).status_code == 200
     again = await revoke(client, headers, admin, user.id, certificate_id)
-    assert again.status_code == 409 and problem_code(again) == "certificate_already_revoked"
-    assert len(await audit_rows(db, "revoke")) == 1
+    assert again.status_code == 409 and problem_code_of(again) == "certificate_already_revoked"
+    assert len(await certificate_audit_rows(db, "revoke")) == 1
 
 
 async def test_revoke_unknown_certificate_is_404(client, db, headers, pki):
@@ -92,7 +98,7 @@ async def test_revoke_unknown_certificate_is_404(client, db, headers, pki):
     other = await make_user(db)
     issued = await issue(client, headers, admin, other)
     r = await revoke(client, headers, admin, user.id, issued.json()["certificate"]["id"])
-    assert r.status_code == 404 and problem_code(r) == "certificate_not_found"
+    assert r.status_code == 404 and problem_code_of(r) == "certificate_not_found"
 
 
 async def test_revoke_ends_only_that_devices_sessions(client, db, headers, pki, production):
@@ -102,8 +108,8 @@ async def test_revoke_ends_only_that_devices_sessions(client, db, headers, pki, 
     second = await issue(client, headers, admin, user, label="Second")
     first_cert = loaded_package(first.json()).cert.certificate
     second_cert = loaded_package(second.json()).cert.certificate
-    first_headers = await _login(client, first_cert)
-    second_headers = await _login(client, second_cert)
+    first_headers = await login_headers_of(client, first_cert)
+    second_headers = await login_headers_of(client, second_cert)
     assert (await client.get(ME, headers=first_headers)).status_code == 200
 
     r = await revoke(client, headers, admin, user.id, first.json()["certificate"]["id"])
@@ -111,7 +117,7 @@ async def test_revoke_ends_only_that_devices_sessions(client, db, headers, pki, 
 
     gone = await client.get(ME, headers=first_headers)
     # The session ended with the revocation (end_reason revoked): the ended session answers session_expired
-    assert gone.status_code == 401 and problem_code(gone) == "session_expired"
+    assert gone.status_code == 401 and problem_code_of(gone) == "session_expired"
     assert (await client.get(ME, headers=second_headers)).status_code == 200
     rows = (await db.exec(select(UserSession).where(UserSession.user_id == user.id)
                           .execution_options(populate_existing=True))).all()
@@ -119,25 +125,25 @@ async def test_revoke_ends_only_that_devices_sessions(client, db, headers, pki, 
     assert len(ended) == 1 and (ended[0].end_reason, ended[0].revoke_cause) == ("revoked", "certificate_revoked")
 
     login = await client.post(LOGIN, headers=nginx_headers(first_cert))
-    assert login.status_code == 401 and problem_code(login) == "certificate_revoked"
+    assert login.status_code == 401 and problem_code_of(login) == "certificate_revoked"
 
 
 async def test_revoking_a_foreign_upload_blocks_login_but_not_the_crl(client, db, headers, pki, production):
     admin = await make_admin(db)
     user = await make_user(db)
     leaf, _ = make_leaf(legacy_root(), label="Foreign")
-    uploaded = await upload(client, headers, admin, user, pem(leaf))
+    uploaded = await post_certificate_file(client, headers, admin, user, pem(leaf))
     assert uploaded.status_code == 201 and uploaded.json()["ca_issued"] is False, uploaded.text
     assert (await client.post(LOGIN, headers=nginx_headers(leaf))).status_code == 200
 
     r = await revoke(client, headers, admin, user.id, uploaded.json()["id"], reason="superseded")
     assert r.status_code == 200, r.text
-    (audit,) = await audit_rows(db, "revoke")
+    (audit,) = await certificate_audit_rows(db, "revoke")
     # The row keeps the expiry; the file was not stored, so its fingerprint is not known (never made up)
     assert datetime.fromisoformat(audit.params["not_after"]) == leaf.not_valid_after_utc
     assert "sha256_fingerprint" not in audit.params
     login = await client.post(LOGIN, headers=nginx_headers(leaf))
-    assert login.status_code == 401 and problem_code(login) == "certificate_revoked"
+    assert login.status_code == 401 and problem_code_of(login) == "certificate_revoked"
     # Nothing of ours to publish: no file was written, and an explicit publish lists nothing
     assert not pki.crl_path.exists()
     assert await publish_crl(db) is True
@@ -150,7 +156,7 @@ async def test_revoking_a_legacy_row_works_without_pki(client, db, headers):
     row = await make_certificate_row(db, user, CertificateSource.LEGACY)
     r = await revoke(client, headers, admin, user.id, row.id)
     assert r.status_code == 200 and r.json()["state"] == "revoked", r.text
-    (audit,) = await audit_rows(db, "revoke")
+    (audit,) = await certificate_audit_rows(db, "revoke")
     # A legacy row has only hashes: no serial, no fingerprint, no expiry (left out, never invented or null)
     assert "sha256_fingerprint" not in audit.params and "not_after" not in audit.params
     assert "certificate_serial" not in audit.params and audit.params["certificate_label"] == ""
@@ -187,17 +193,17 @@ async def test_revoke_permissions_and_scope(client, db, headers, pki):
     viewer = await make_user(db)
     await assign(db, viewer, await make_role(db, [Permissions.CERTIFICATE_VIEW, Permissions.USER_VIEW]), ROOT)
     r = await revoke(client, headers, viewer, user.id, certificate_id)
-    assert r.status_code == 403 and problem_code(r) == "permission_denied"
+    assert r.status_code == 403 and problem_code_of(r) == "permission_denied"
     assert r.json()["missing"] == ["certificate.revoke"]
 
-    outsider = await _post_admin(db, Node.post(there.id))
+    outsider = await make_post_administrator(db, Node.post(there.id))
     r = await revoke(client, headers, outsider, user.id, certificate_id)
-    assert r.status_code == 403 and problem_code(r) == "user_self_only"
+    assert r.status_code == 403 and problem_code_of(r) == "user_self_only"
 
-    insider = await _post_admin(db, Node.post(here.id))
+    insider = await make_post_administrator(db, Node.post(here.id))
     r = await revoke(client, headers, insider, user.id, certificate_id)
     assert r.status_code == 200, r.text
-    assert (await rows_of(db, user.id))[0].revoked_by == insider.id
+    assert (await certificate_rows_of(db, user.id))[0].revoked_by == insider.id
 
 
 @pytest.fixture
@@ -244,5 +250,5 @@ async def test_revocation_holds_when_the_crl_cannot_be_written(client, db, heade
     shutil.rmtree(pki.crl_path.parent)
     r = await revoke(client, headers, admin, user.id, issued.json()["certificate"]["id"])
     assert r.status_code == 200 and r.json()["state"] == "revoked", r.text
-    assert (await rows_of(db, user.id))[0].revoked_at is not None
+    assert (await certificate_rows_of(db, user.id))[0].revoked_at is not None
     assert await stale_in_health(client) is True

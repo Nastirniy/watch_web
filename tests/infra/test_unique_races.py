@@ -19,8 +19,7 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.observation import Category, SignalType, Tag
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.user import User
-from tests.helpers import make_admin, make_role, make_user
-from tests.users.test_username_validation import create_user
+from tests.helpers import make_admin, make_role, make_user, create_user_with_certificate
 
 
 @contextmanager
@@ -214,7 +213,7 @@ async def test_user_create_race_answers_taken_and_leaves_one_user(client, db, he
     admin = await make_admin(db)
     await make_user(db, username="racing")
     with blind_select("lower(users.username)") as fired:
-        response = await create_user(client, headers(admin), "racing")
+        response = await create_user_with_certificate(client, headers(admin), "racing")
     assert fired
     assert response.status_code == 400, response.text
     assert response.json()["code"] == "username_or_certificate_taken"
@@ -230,7 +229,7 @@ async def test_user_create_writes_user_and_assignment_in_one_commit(client, db, 
         raise RuntimeError("assignment row refused")
 
     monkeypatch.setattr(users_module, "RoleAssignment", refuse)
-    response = await create_user(client, headers(admin), "halfmade")
+    response = await create_user_with_certificate(client, headers(admin), "halfmade")
     assert response.status_code == 500
     assert (await db.exec(select(User).where(User.username == "halfmade"))).first() is None
 

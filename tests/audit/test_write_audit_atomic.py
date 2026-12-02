@@ -37,7 +37,7 @@ from app.backend.models.user_guide import UserGuide
 from tests.paths import BACKEND_DIR
 from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post, make_role, make_user
 from tests.media_helpers import MP4_BYTES
-from tests.users.test_username_validation import make_certificate
+from tests.helpers import make_certificate_bytes
 
 
 async def _audit_fails(*args, **kwargs):
@@ -334,7 +334,7 @@ async def test_a_failed_audit_row_stores_no_user_and_no_certificate(client, db, 
     response = await client.post(
         V1.path(UserRoutes.ROOT), headers=headers(ids["user"]),
         data={"username": "certuser", "username_alias": "Cert", "user_type": "viewer"},
-        files={"certificate": ("cert.pem", make_certificate("cn-atomic"), "application/x-pem-file")})
+        files={"certificate": ("cert.pem", make_certificate_bytes("cn-atomic"), "application/x-pem-file")})
     assert response.status_code == 500 and response.json()["code"] == "internal_error", response.text
     assert await counts() == before
 

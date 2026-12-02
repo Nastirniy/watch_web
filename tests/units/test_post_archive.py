@@ -27,7 +27,7 @@ from tests.migration_helpers import run_downgrade
 from tests.media_helpers import CHUNK, make_create_body, make_png
 from tests.migration_helpers import HEAD, run_migrate
 from tests.media_helpers import post_nginx_upload, make_nginx_temp_file
-from tests.users.test_username_validation import make_certificate
+from tests.helpers import make_certificate_bytes
 
 # Everything a post member does with the data of a post
 DATA_PERMS = [
@@ -441,7 +441,7 @@ async def test_an_archived_post_cannot_be_assigned(client, db, headers):
 
     created = await client.post(
         V1.path(UserRoutes.ROOT), headers=headers(admin),
-        files={"certificate": ("cert.pem", make_certificate("cn-archived-post"), "application/x-pem-file")},
+        files={"certificate": ("cert.pem", make_certificate_bytes("cn-archived-post"), "application/x-pem-file")},
         data={"username": "on_archived_post", "username_alias": "Alias", "post_id": str(scene.post.id),
               "user_type": "viewer"},
     )

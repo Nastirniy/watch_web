@@ -15,8 +15,8 @@ from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.utils.datetime_utils import assume_utc
 from tests.helpers import make_admin, make_certificate_row, make_user
-from tests.pki_helpers import client_ca, legacy_root, make_leaf, pem
-from tests.pki.test_pki_login import _login, make_certificate, nginx_headers
+from tests.pki_helpers import client_ca, legacy_root, make_leaf, pem, login_headers_of
+from tests.helpers import make_certificate, nginx_headers
 
 CREATE_USER = V1.path(UserRoutes.ROOT)
 USER = V1.path(UserRoutes.USER_BY_ID)
@@ -205,8 +205,8 @@ async def test_session_of_a_revoked_certificate_ends(client, db, headers, produc
     other = make_certificate("cn-session-other", 0x9104)
     row = await make_certificate_row(db, user, cert=cert)
     await make_certificate_row(db, user, cert=other)
-    device = await _login(client, cert)
-    other_device = await _login(client, other)
+    device = await login_headers_of(client, cert)
+    other_device = await login_headers_of(client, other)
     assert (await client.get(ME, headers=device)).status_code == 200
 
     row.revoked_at = datetime.now(timezone.utc)
@@ -238,7 +238,7 @@ async def test_legacy_and_configured_rows_log_in(client, db, headers, production
     assert (configured.label, configured.subject_cn, configured.not_after) == ("", None, None)
 
     for user, cert in ((legacy_user, legacy_cert), (configured_user, configured_cert)):
-        me = await client.get(ME, headers=await _login(client, cert))
+        me = await client.get(ME, headers=await login_headers_of(client, cert))
         assert me.status_code == 200 and me.json()["username"] == user.username, me.text
 
 

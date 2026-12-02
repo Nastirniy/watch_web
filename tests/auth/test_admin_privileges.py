@@ -31,7 +31,7 @@ from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
 from tests.helpers import ADMIN_TRUE, assign, make_admin, make_post, make_role, make_user
-from tests.users.test_username_validation import make_certificate
+from tests.helpers import make_certificate_bytes
 
 ROLES = V1.path(RoleRoutes.ROOT)
 ROLE = V1.path(RoleRoutes.ROLE_BY_ID)
@@ -76,7 +76,7 @@ async def stored_permissions(db, role_id: int) -> list:
 
 
 def certificate_file(common_name: str) -> dict:
-    return {"certificate": ("cert.pem", make_certificate(common_name), "application/x-pem-file")}
+    return {"certificate": ("cert.pem", make_certificate_bytes(common_name), "application/x-pem-file")}
 
 
 def problem(response, status: int, code: str) -> dict:

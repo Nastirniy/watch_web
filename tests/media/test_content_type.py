@@ -152,17 +152,16 @@ async def test_a_malformed_declared_type_keeps_its_415(db):
 
 @pytest.mark.asyncio
 async def test_patch_user_with_a_malformed_content_type_answers_415(client, db, headers):
-    from tests.helpers import make_admin, make_user
-    from tests.users.test_username_validation import USER
+    from tests.helpers import make_admin, make_user, USER_URL
     admin = await make_admin(db)
     target = await make_user(db)
-    response = await client.patch(USER.format(user_id=target.id), content=b"username=x",
+    response = await client.patch(USER_URL.format(user_id=target.id), content=b"username=x",
                                   headers={**headers(admin), "Content-Type": "multipart form-data"})
     assert response.status_code == 415
     assert response.json()["code"] == "form_content_type_required"
     assert "content_type" not in response.json()                # the malformed header is never echoed
-    as_json = await client.patch(USER.format(user_id=target.id), json={"username": "x"}, headers=headers(admin))
+    as_json = await client.patch(USER_URL.format(user_id=target.id), json={"username": "x"}, headers=headers(admin))
     assert as_json.status_code == 415 and as_json.json()["content_type"] == "application/json"
-    ok = await client.patch(USER.format(user_id=target.id), data={"username_alias": "Renamed"},
+    ok = await client.patch(USER_URL.format(user_id=target.id), data={"username_alias": "Renamed"},
                             headers=headers(admin))
     assert ok.status_code == 200, ok.text

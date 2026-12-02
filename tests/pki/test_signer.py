@@ -10,7 +10,7 @@ import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID
 from fastapi.routing import APIRoute
 from loguru import logger
@@ -23,15 +23,10 @@ from app.backend.signer.app import create_app
 from app.backend.signer.settings import SignerSettings
 from tests.paths import PROJECT_ROOT
 from tests.pki_helpers import client_ca, legacy_root, write_ca_files
-from tests.api.test_route_registry import _imported_modules
+from tests.helpers import imported_modules
+from tests.pki_helpers import signer_settings_for, valid_sign_body, public_pem
 
 APP_ROOT = PROJECT_ROOT
-
-
-def public_pem(bits: int) -> str:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=bits)
-    return key.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
 
 
 def ec_public_pem() -> str:
@@ -39,32 +34,20 @@ def ec_public_pem() -> str:
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
 
 
-_RSA_2048 = public_pem(2048)
-
-
-def valid_body() -> dict:
-    return {"public_key_pem": _RSA_2048, "label": "Laptop", "validity_days": 30}
-
-
-def settings_for(tmp_path, **extra) -> SignerSettings:
-    cert_path, key_path = write_ca_files(tmp_path, client_ca())
-    return SignerSettings(ca_cert_path=str(cert_path), ca_key_path=str(key_path), **extra)
-
-
 @pytest.fixture
 async def signer(tmp_path):
-    app = create_app(settings_for(tmp_path))
+    app = create_app(signer_settings_for(tmp_path))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://signer",
                                  headers={SIGNER_PROTOCOL_HEADER: str(SignerProtocol.V1.value)}) as client:
         yield client
 
 
 async def test_sign_client_uses_the_fixed_profile(signer):
-    body = {**valid_body(), "extensions": [{"oid": "2.5.29.19", "ca": True}],
+    body = {**valid_sign_body(), "extensions": [{"oid": "2.5.29.19", "ca": True}],
             "issuer": "CN=Evil", "subject": "CN=bank.example"}
     assert (await signer.post(SignerRoutes.SIGN_CLIENT.value, json=body)).status_code == 422, \
         "a name or an extension in the request is refused"
-    r = await signer.post(SignerRoutes.SIGN_CLIENT.value, json=valid_body())
+    r = await signer.post(SignerRoutes.SIGN_CLIENT.value, json=valid_sign_body())
     assert r.status_code == 200
     cert = x509.load_pem_x509_certificate(r.json()["certificate_pem"].encode())
     assert cert.issuer == client_ca()[0].subject and r.json()["serial"] == format(cert.serial_number, "x")
@@ -79,7 +62,7 @@ async def test_sign_client_uses_the_fixed_profile(signer):
     ({"label": ""}, "label"), ({"label": "a" * 65}, "label"), ({"label": " padded"}, "label"),
     ({"validity_days": 0}, "validity_days"), ({"validity_days": 731}, "validity_days")])
 async def test_client_refusals(signer, change, reason):
-    r = await signer.post(SignerRoutes.SIGN_CLIENT.value, json={**valid_body(), **change})
+    r = await signer.post(SignerRoutes.SIGN_CLIENT.value, json={**valid_sign_body(), **change})
     assert r.status_code == 422 and r.json()["reason"] == reason
     assert r.headers["content-type"].startswith("application/problem+json")
     assert r.json()["title"] == "Signing refused" and r.json()["status"] == 422
@@ -156,7 +139,7 @@ def test_refuses_to_start_on_a_bad_ca(tmp_path):
 
 
 def test_every_route_is_an_enum_member(tmp_path):
-    app = create_app(settings_for(tmp_path))
+    app = create_app(signer_settings_for(tmp_path))
     assert {r.path for r in app.routes if isinstance(r, APIRoute)} == {m.value for m in SignerRoutes}
     assert app.openapi_url is None and app.docs_url is None and app.redoc_url is None
 
@@ -174,7 +157,7 @@ def test_signer_never_imports_app_internals():
             if path in seen:
                 continue
             seen.add(path)
-            for line, name in _imported_modules(path, root=APP_ROOT):
+            for line, name in imported_modules(path, root=APP_ROOT):
                 if not name.startswith("app."):
                     continue
                 if not allowed.match(name):
@@ -192,7 +175,7 @@ async def test_every_signature_is_logged(signer):
     lines = []
     sink = logger.add(lines.append, format="{message}")
     try:
-        await signer.post(SignerRoutes.SIGN_CLIENT.value, json=valid_body())
+        await signer.post(SignerRoutes.SIGN_CLIENT.value, json=valid_sign_body())
         await signer.post(SignerRoutes.SIGN_CRL.value, json=crl_body())
     finally:
         logger.remove(sink)

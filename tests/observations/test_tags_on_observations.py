@@ -1,27 +1,17 @@
 """Archived tags stay attached to observations, are visible, and keep filtering and exports correct."""
 import pytest
-from sqlmodel import select
 
 from app.backend.enums.routes import ObservationRoutes, SearchRoutes, TagRoutes
 from app.backend.api.v1 import V1
-from app.backend.models.observation import Observation, Tag
 from app.backend.services.observation_report_service import _archived_label, _named_id, _build_filter_rows
 from app.backend.enums.general import ObservationReportType, TagMatch
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
 from tests.helpers import make_post, make_user, make_admin, make_dictionary, make_observation
+from tests.observations.helpers import attach_tag
 
 LIST = V1.path(ObservationRoutes.LIST_ALL)
 UPDATE = V1.path(ObservationRoutes.OBSERVATION_BY_ID)
 SEARCH = V1.path(SearchRoutes.OBSERVATIONS)
-
-
-async def attach_tag(db, observation, tag_id):
-    tag = (await db.exec(select(Tag).where(Tag.id == tag_id))).one()
-    loaded = (await db.exec(select(Observation).where(Observation.id == observation.id))).one()
-    await db.refresh(loaded, ["tags"])
-    loaded.tags.append(tag)
-    db.add(loaded)
-    await db.commit()
 
 
 @pytest.mark.asyncio

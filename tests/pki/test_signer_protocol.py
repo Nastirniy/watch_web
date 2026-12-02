@@ -9,7 +9,7 @@ from loguru import logger
 from app.backend.enums.routes import SIGNER_PROTOCOL_HEADER, SignerProtocol, SignerRoutes
 from app.backend.services.signer_client import SignerClient, SignerProtocolMismatch, SignerUnavailable
 from app.backend.signer.app import create_app
-from tests.pki.test_signer import settings_for, valid_body
+from tests.pki_helpers import signer_settings_for, valid_sign_body
 
 V1 = str(SignerProtocol.V1.value)
 
@@ -17,7 +17,7 @@ V1 = str(SignerProtocol.V1.value)
 @pytest.fixture
 async def raw(tmp_path):
     """A client of the signer that sends no protocol header by itself"""
-    app = create_app(settings_for(tmp_path))
+    app = create_app(signer_settings_for(tmp_path))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://signer") as client:
         yield client
 
@@ -31,7 +31,7 @@ def test_the_protocol_is_version_1():
                                      {SIGNER_PROTOCOL_HEADER: ""}])
 @pytest.mark.parametrize("method, path", [("GET", SignerRoutes.HEALTH.value), ("POST", SignerRoutes.SIGN_CLIENT.value)])
 async def test_a_missing_or_unknown_protocol_is_refused(raw, headers, method, path):
-    r = await raw.request(method, path, headers=headers, json=valid_body() if method == "POST" else None)
+    r = await raw.request(method, path, headers=headers, json=valid_sign_body() if method == "POST" else None)
     assert r.status_code == 409
     assert r.json() == {"type": "about:blank", "title": "Protocol not supported", "status": 409,
                         "reason": "protocol_unsupported", "supported": [1]}
@@ -40,13 +40,13 @@ async def test_a_missing_or_unknown_protocol_is_refused(raw, headers, method, pa
 async def test_version_1_is_served(raw):
     r = await raw.get(SignerRoutes.HEALTH.value, headers={SIGNER_PROTOCOL_HEADER: V1})
     assert r.status_code == 200 and r.json()["protocols"] == [1]
-    r = await raw.post(SignerRoutes.SIGN_CLIENT.value, headers={SIGNER_PROTOCOL_HEADER: V1}, json=valid_body())
+    r = await raw.post(SignerRoutes.SIGN_CLIENT.value, headers={SIGNER_PROTOCOL_HEADER: V1}, json=valid_sign_body())
     assert r.status_code == 200
 
 
 async def test_an_extra_request_field_is_refused(raw):
     r = await raw.post(SignerRoutes.SIGN_CLIENT.value, headers={SIGNER_PROTOCOL_HEADER: V1},
-                       json={**valid_body(), "issuer": "CN=Evil"})
+                       json={**valid_sign_body(), "issuer": "CN=Evil"})
     assert r.status_code == 422
 
 
@@ -99,15 +99,16 @@ async def test_issue_answers_503_on_a_protocol_mismatch(client, db, headers, pki
     """A signer of another release: issue answers 503 certificate_authority_unavailable, nothing is stored"""
     from app.backend.services.signer_client import use_signer_transport
     from tests.helpers import make_admin, make_user
-    from tests.pki.test_certificate_routes import issue, problem_code, rows_of
+    from tests.pki.test_certificate_routes import issue
+    from tests.pki_helpers import problem_code_of, certificate_rows_of
     admin = await make_admin(db)
     user = await make_user(db)
     use_signer_transport(Recording(httpx.Response(409, json={
         "type": "about:blank", "title": "Protocol not supported", "status": 409, "reason": "protocol_unsupported",
         "supported": [2]})))
     r = await issue(client, headers, admin, user)
-    assert r.status_code == 503 and problem_code(r) == "certificate_authority_unavailable"
-    assert await rows_of(db, user.id) == []
+    assert r.status_code == 503 and problem_code_of(r) == "certificate_authority_unavailable"
+    assert await certificate_rows_of(db, user.id) == []
 
 
 # ---------------------------------------------------------------- the signer's check command

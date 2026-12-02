@@ -9,7 +9,7 @@ from tests.helpers import (
     ACCESS_ALL, ADMIN_TRUE, assign, make_admin, make_post, make_role, make_user, make_dictionary, make_observation,
     make_media, observation_payload,
 )
-from tests.users.test_username_validation import make_certificate
+from tests.helpers import make_certificate_bytes
 
 MEDIA_PERMS = ["media.view", "media.archive"]
 OBS_PERMS = ["observation.view", "observation.archive"]
@@ -117,7 +117,7 @@ async def test_user_create_and_move_answer_alike_for_unknown_archived_and_foreig
         name = f"new_{who.id}_{post_id}"
         return await client.post(
             V1.path(UserRoutes.ROOT), headers=headers(who),
-            files={"certificate": ("cert.pem", make_certificate(f"cn-{name}"), "application/x-pem-file")},
+            files={"certificate": ("cert.pem", make_certificate_bytes(f"cn-{name}"), "application/x-pem-file")},
             data={"username": name, "username_alias": "New", "user_type": "viewer", "post_id": str(post_id)},
         )
 

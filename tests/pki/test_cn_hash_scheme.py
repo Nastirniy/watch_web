@@ -22,7 +22,9 @@ from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import register_certificate
 from tests.helpers import make_admin
 from tests.migration_helpers import run_downgrade, HEAD, run_migrate
-from tests.pki.test_pki_login import _create_user, _login, make_certificate, openssl_rfc2253, pem
+from tests.pki_helpers import create_certificate_user, login_headers_of, pem
+from tests.helpers import make_certificate, openssl_rfc2253
+from tests.pki_helpers import dev_login_fields
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
 ME = V1.path(AuthRoutes.ME)
@@ -66,15 +68,6 @@ async def _make_scheme_1(db, username: str, name: str) -> None:
     await db.commit()
 
 
-def _dev_login(cert: x509.Certificate, cn: str) -> dict:
-    values = certificate_values(pem(cert))
-    return {
-        "certificate_cn": cn,
-        "certificate_serial": values.serial,
-        "certificate_fingerprint": values.fingerprint,
-    }
-
-
 def multi_cn_certificate(first: str, second: str, serial: int, one_rdn: bool = False) -> x509.Certificate:
     key = ec.generate_private_key(ec.SECP256R1())
     country = x509.NameAttribute(NameOID.COUNTRY_NAME, "UA")
@@ -102,8 +95,8 @@ async def test_hash_cn_keeps_case_and_dashes_and_normalizes_unicode():
 
 @pytest.mark.asyncio
 async def test_names_differing_by_case_and_dashes_are_two_certificates(client, db, headers):
-    await _create_user(client, db, headers, "kyiv-a", make_certificate("Post-Kyiv", 0xA1))
-    await _create_user(client, db, headers, "kyiv-b", make_certificate("postkyiv", 0xA2))
+    await create_certificate_user(client, db, headers, "kyiv-a", make_certificate("Post-Kyiv", 0xA1))
+    await create_certificate_user(client, db, headers, "kyiv-b", make_certificate("postkyiv", 0xA2))
     first, second = await _row(db, "kyiv-a"), await _row(db, "kyiv-b")
     assert first.cn_hash_scheme == second.cn_hash_scheme == 2
     assert first.cn_hash == await hash_cn("Post-Kyiv")
@@ -113,49 +106,49 @@ async def test_names_differing_by_case_and_dashes_are_two_certificates(client, d
 async def test_the_same_name_in_another_certificate_is_another_certificate(client, db, headers, production):
     """Only the certificate (its fingerprint) is unique: two users' devices may carry the same name"""
     first, second = make_certificate("Post-Kyiv", 0xA3), make_certificate("Post-Kyiv", 0xA4)
-    await _create_user(client, db, headers, "same-a", first)
+    await create_certificate_user(client, db, headers, "same-a", first)
     response = await _post_certificate(client, db, headers, "same-b", second)
     assert response.status_code == 200, response.text
     for username, cert in (("same-a", first), ("same-b", second)):
-        me = await client.get(ME, headers=await _login(client, cert))
+        me = await client.get(ME, headers=await login_headers_of(client, cert))
         assert me.status_code == 200 and me.json()["username"] == username
 
 
 @pytest.mark.asyncio
 async def test_a_scheme_1_row_logs_in_and_is_compared_under_its_own_rule(client, db, headers, production):
     old = make_certificate("Old-Name", 0xB1)
-    await _create_user(client, db, headers, "old-scheme", old)
+    await create_certificate_user(client, db, headers, "old-scheme", old)
     await _make_scheme_1(db, "old-scheme", "Old-Name")
-    me = await client.get(ME, headers=await _login(client, old))
+    me = await client.get(ME, headers=await login_headers_of(client, old))
     assert me.status_code == 200 and me.json()["username"] == "old-scheme"
     # the old row stored hash_data("Old-Name"), which "oldname" matches too: the serial and the fingerprint keep the
     # two certificates apart
     other = make_certificate("oldname", 0xB3)
     allowed = await _post_certificate(client, db, headers, "third", other)
     assert allowed.status_code == 200, allowed.text
-    me = await client.get(ME, headers=await _login(client, other))
+    me = await client.get(ME, headers=await login_headers_of(client, other))
     assert me.status_code == 200 and me.json()["username"] == "third"
 
 
 @pytest.mark.asyncio
 async def test_a_scheme_2_row_logs_in_in_production_and_development(client, db, headers, production, monkeypatch):
     cert = make_certificate("New-Name", 0xC1)
-    await _create_user(client, db, headers, "scheme-two", cert)
+    await create_certificate_user(client, db, headers, "scheme-two", cert)
     assert (await _row(db, "scheme-two")).cn_hash_scheme == 2
-    assert (await client.get(ME, headers=await _login(client, cert))).status_code == 200
+    assert (await client.get(ME, headers=await login_headers_of(client, cert))).status_code == 200
     monkeypatch.setattr(settings.app, "environment", AppEnvironment.DEVELOPMENT.value)
-    assert (await client.post(LOGIN, json=_dev_login(cert, "New-Name"))).status_code == 200
-    wrong_case = await client.post(LOGIN, json=_dev_login(cert, "new-name"))
+    assert (await client.post(LOGIN, json=dev_login_fields(cert, "New-Name"))).status_code == 200
+    wrong_case = await client.post(LOGIN, json=dev_login_fields(cert, "new-name"))
     assert wrong_case.status_code == 401, wrong_case.text
 
 
 @pytest.mark.asyncio
 async def test_a_scheme_1_row_logs_in_in_development(client, db, headers, monkeypatch):
     cert = make_certificate("Dev-Old", 0xC2)
-    await _create_user(client, db, headers, "dev-old", cert)
+    await create_certificate_user(client, db, headers, "dev-old", cert)
     await _make_scheme_1(db, "dev-old", "Dev-Old")
     monkeypatch.setattr(settings.app, "environment", AppEnvironment.DEVELOPMENT.value)
-    assert (await client.post(LOGIN, json=_dev_login(cert, "dev-old"))).status_code == 200
+    assert (await client.post(LOGIN, json=dev_login_fields(cert, "dev-old"))).status_code == 200
 
 
 @pytest.mark.asyncio
@@ -163,7 +156,7 @@ async def test_a_new_certificate_of_a_scheme_1_user_is_a_scheme_2_row(client, db
     """A legacy row keeps scheme 1; a new certificate of the same user, even with the same name, is a row of its own
     hashed with hash_cn. Both log in."""
     cert = make_certificate("Moving", 0xC3)
-    await _create_user(client, db, headers, "moving", cert)
+    await create_certificate_user(client, db, headers, "moving", cert)
     await _make_scheme_1(db, "moving", "Moving")
     replacement = make_certificate("Moving", 0xC4)
     await register_certificate(db, await _user(db, "moving"), pem(replacement), None, CertificateSource.UPLOADED, None)
@@ -173,7 +166,7 @@ async def test_a_new_certificate_of_a_scheme_1_user_is_a_scheme_2_row(client, db
     assert (legacy.source, legacy.cn_hash_scheme, legacy.cn_hash) == ("legacy", 1, await hash_data("Moving"))
     assert (new.source, new.cn_hash_scheme, new.cn_hash) == ("uploaded", 2, await hash_cn("Moving"))
     for device in (cert, replacement):
-        me = await client.get(ME, headers=await _login(client, device))
+        me = await client.get(ME, headers=await login_headers_of(client, device))
         assert me.status_code == 200 and me.json()["username"] == "moving"
 
 
@@ -188,8 +181,8 @@ async def test_parse_cn_picks_the_cn_the_certificate_upload_stores():
 @pytest.mark.asyncio
 async def test_a_subject_with_several_names_logs_in(client, db, headers, production):
     cert = multi_cn_certificate("first-cn", "second-cn", 0xD1)
-    await _create_user(client, db, headers, "multi-cn", cert)
-    me = await client.get(ME, headers=await _login(client, cert))
+    await create_certificate_user(client, db, headers, "multi-cn", cert)
+    me = await client.get(ME, headers=await login_headers_of(client, cert))
     assert me.status_code == 200 and me.json()["username"] == "multi-cn"
 
 
@@ -200,8 +193,8 @@ async def test_two_names_in_one_rdn_log_in(client, db, headers, production):
     assert openssl_rfc2253(cert.subject) == "CN=bbb-second+CN=aaa-first,C=UA"
     stored = certificate_values(pem(cert)).cn
     assert stored == "aaa-first" and await parse_cn(openssl_rfc2253(cert.subject)) == stored
-    await _create_user(client, db, headers, "one-rdn", cert)
-    me = await client.get(ME, headers=await _login(client, cert))
+    await create_certificate_user(client, db, headers, "one-rdn", cert)
+    me = await client.get(ME, headers=await login_headers_of(client, cert))
     assert me.status_code == 200 and me.json()["username"] == "one-rdn"
 
 

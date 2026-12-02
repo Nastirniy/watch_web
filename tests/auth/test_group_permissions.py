@@ -9,8 +9,8 @@ from app.backend.config import settings
 from app.backend.enums.general import AppEnvironment, Permissions, UserType
 from app.backend.enums.routes import AuthRoutes
 from tests.helpers import assign, make_group, make_post, make_role, make_user, make_certificate_row
-from tests.pki.test_cn_hash_scheme import _dev_login
-from tests.pki.test_pki_login import make_certificate
+from tests.pki_helpers import dev_login_fields
+from tests.helpers import make_certificate
 
 ME = V1.path(AuthRoutes.ME)
 LOGIN = V1.path(AuthRoutes.LOGIN)
@@ -92,6 +92,6 @@ async def test_login_response_carries_the_same_field(client, db, monkeypatch):
     cert = make_certificate("Group-Perms", 0xD1)
     await make_certificate_row(db, user, cert=cert)
     monkeypatch.setattr(settings.app, "environment", AppEnvironment.DEVELOPMENT.value)
-    r = await client.post(LOGIN, json=_dev_login(cert, "Group-Perms"))
+    r = await client.post(LOGIN, json=dev_login_fields(cert, "Group-Perms"))
     assert r.status_code == 200, r.text
     assert r.json()["group_permissions"] == {str(brigade.id): EXPECTED}
