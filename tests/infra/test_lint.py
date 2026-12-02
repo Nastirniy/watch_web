@@ -13,10 +13,8 @@ from typing import Dict, Iterator, Tuple
 from tests.paths import PROJECT_ROOT
 
 # Every suppression in the code is a decision someone reviewed: (repo-relative path, directive) -> count.
-# Temporary entries name the task that removes them.
-ALLOWED_SUPPRESSIONS: Dict[Tuple[str, str], int] = {
-    # Task 9: fixture imports between test modules
-}
+# The list is empty: a new suppression needs an entry here and a reason.
+ALLOWED_SUPPRESSIONS: Dict[Tuple[str, str], int] = {}
 # Modules that may contain any failure with utils.containment.contained (CLAUDE.md, Errors: worker loops, the
 # health report, documented best-effort probes; O1: the model fuzz test; the guard's own tests)
 CONTAINMENT_USERS = {
@@ -91,7 +89,7 @@ def test_ruff_configuration_has_no_rule_exceptions():
         assert not FORBIDDEN_RUFF_KEYS & set(table)
     assert lint.get("select") == EXPECTED_SELECT
     assert "per-file-ignores" not in ruff
-    assert lint.get("per-file-ignores", {}) in ({}, {"tests/**": ["F811"]})     # Task 9 removes the F811 entry
+    assert "per-file-ignores" not in lint
     assert ruff.get("extend-exclude") == EXPECTED_EXTEND_EXCLUDE
     tracked = subprocess.run(["git", "ls-files", "ruff.toml", ".ruff.toml", "**/ruff.toml", "**/.ruff.toml"],
                              cwd=PROJECT_ROOT, capture_output=True, text=True, check=True).stdout

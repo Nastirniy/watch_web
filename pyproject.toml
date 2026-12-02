@@ -15,8 +15,5 @@ extend-immutable-calls = [           # FastAPI defaults; Task 12 step 5 drops th
     "app.backend.auth.require.require_stream",  # the module that defines it (verified: clears events.py:38)
 ]
 
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = ["F811"]                # temporary: fixture imports between test modules; Task 9 removes them and this table
-
 [tool.ruff.lint.isort]               # used from Task 13
 known-first-party = ["app", "tests"]
