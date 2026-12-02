@@ -34,6 +34,14 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.observation import Observation, ObservationFrequency, Category, SignalType, Tag
 from app.backend.models.media import MediaFile
 
+# Control and format characters used by tests, named so that no raw character sits in source
+RLO = chr(0x202E)  # right-to-left override
+LRI = chr(0x2066)  # left-to-right isolate
+ZWSP = chr(0x200B)  # zero-width space
+ZWNJ = chr(0x200C)  # zero-width non-joiner
+ZWJ = chr(0x200D)  # zero-width joiner
+DOTTED_CAPITAL_I = chr(0x0130)  # lower-cases to two characters
+
 _counter = itertools.count(1)
 # Users whose type the test chose (make_user with user_type, make_admin): assign() and give() never change it
 _EXPLICIT_TYPES: set = set()

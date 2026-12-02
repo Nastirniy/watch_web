@@ -10,7 +10,8 @@ from app.backend.config import settings
 from app.backend.enums.routes import MediaRoutes
 from app.backend.models.media import MediaFile
 from app.backend.services.media import uploads
-from tests.helpers import make_post, make_user, make_dictionary, make_observation
+from tests.helpers import (DOTTED_CAPITAL_I, LRI, RLO, ZWJ, ZWNJ, ZWSP, make_post, make_user,
+                          make_dictionary, make_observation)
 from tests.media.test_media_uploads import CREATE, COMPLETE, CHUNK, SESSION, _create_body, make_png, storage  # noqa: F401
 
 UPLOAD = V1.path(MediaRoutes.UPLOAD)
@@ -301,7 +302,7 @@ RAW_NAMES = {
     "surrogate-bytes": (b"a\xed\xb2\x80.png", ".png"),
     "invalid-utf8": (b"a\x80\xff.png", ".png"),
     "non-bmp": ("radio \U0001f4fb.png".encode("utf-8"), ".png"),
-    "format-chars": ("‮abc‍.png".encode("utf-8"), ".png"),
+    "format-chars": ((RLO + "abc" + ZWJ + ".png").encode("utf-8"), ".png"),
     "very-long": (b"x" * 5000 + b".png", ".png"),
 }
 MULTIPART = {"Content-Type": "multipart/form-data; boundary=" + BOUNDARY.decode()}
@@ -317,8 +318,8 @@ def _raw_multipart(fields: dict, filename: bytes, data: bytes, content_type: byt
 
 
 @pytest.mark.parametrize("name", [
-    "a\udc80.png", "\udcff\ud800.png", "radio \U0001f4fb.png", "‮abc‍⁦.png", "x" * 5000 + ".png",
-    "İstanbul.PNG", "​‌‍.png",
+    "a\udc80.png", "\udcff\ud800.png", "radio \U0001f4fb.png", RLO + "abc" + ZWJ + LRI + ".png", "x" * 5000 + ".png",
+    DOTTED_CAPITAL_I + "stanbul.PNG", ZWSP + ZWNJ + ZWJ + ".png",
 ], ids=["lone-surrogate", "only-surrogates", "non-bmp", "format-chars", "very-long", "dotted-capital-i",
         "only-format-chars"])
 def test_the_sanitiser_never_fails_and_keeps_the_extension(name):

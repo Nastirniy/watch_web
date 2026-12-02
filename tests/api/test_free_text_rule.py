@@ -17,6 +17,7 @@ from app.backend.api.v1.models.request.tags import TagCreate, TagUpdate
 from app.backend.api.v1.models.request.users import UserCreateData, UserUpdateData
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.utils.validators import SecurityValidators
+from tests.helpers import RLO
 
 SQL_WORDS = "Select, create, update, insert, delete, drop, alter, exec, union and script"
 MULTILINE = "Select the post.\nThen create\tthe observation and drop the band."
@@ -70,7 +71,7 @@ def test_script_patterns_and_control_characters_are_refused(model, base, field, 
         model(**{**base, field: "bad\x07text"})
     assert FieldErrorCode.TEXT_CONTROL_CHARACTER.value in _codes(control.value)
     if not multiline:
-        for text in ("two\nlines", "invoice‮txt"):
+        for text in ("two\nlines", "invoice" + RLO + "txt"):
             with pytest.raises(ValidationError) as hidden:
                 model(**{**base, field: text})
             assert FieldErrorCode.TEXT_CONTROL_CHARACTER.value in _codes(hidden.value)

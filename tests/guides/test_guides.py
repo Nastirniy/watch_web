@@ -33,7 +33,7 @@ from app.backend.models.user import User
 from app.backend.services.files import formats as file_formats
 from app.backend.services.files import store as file_store
 from tests.paths import FIXTURE_FILES
-from tests.helpers import builtin_role, make_admin, make_group, make_post, make_user
+from tests.helpers import RLO, ZWJ, builtin_role, make_admin, make_group, make_post, make_user
 
 GUIDE_PERMISSIONS = ("guide.create", "guide.update", "guide.archive")
 
@@ -771,7 +771,7 @@ async def test_an_upload_above_the_format_limit_is_413(client, db, headers, stor
 
 
 @pytest.mark.parametrize("raw", [b"a\xed\xb2\x80.pdf", b"a\x80\xff.pdf", "\U0001f4fb guide.pdf".encode("utf-8"),
-                                 "‮guide‍.pdf".encode("utf-8"), b"g" * 5000 + b".pdf"],
+                                 (RLO + "guide" + ZWJ + ".pdf").encode("utf-8"), b"g" * 5000 + b".pdf"],
                          ids=["surrogate-bytes", "invalid-utf8", "non-bmp", "format-chars", "very-long"])
 async def test_a_raw_file_name_of_a_guide_file(client, db, headers, storage, raw):
     """Any bytes in the part's file name: 201 with the name the sanitiser leaves, never a 500"""
