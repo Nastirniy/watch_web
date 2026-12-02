@@ -27,8 +27,10 @@ RUN apt-get update \
 WORKDIR /srv/app
 
 COPY requirements.txt ./
-# Windows-only packages (pywin32, python-magic-bin, win32_setctime) are skipped on Linux
-RUN grep -v -i -E '^(pywin32|python-magic-bin|win32_setctime)==' requirements.txt > requirements.linux.txt     && pip install -r requirements.linux.txt
+# requirements.txt is the runtime list only (no test or lint tools: requirements-dev.txt is not copied).
+# Its Windows-only packages (pywin32, python-magic-bin, win32_setctime, colorama) carry an environment marker
+# and are skipped on Linux.
+RUN pip install -r requirements.txt
 
 COPY app ./app
 COPY alembic.ini ./
