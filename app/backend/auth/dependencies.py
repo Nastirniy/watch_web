@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Annotated
 from fastapi import Depends, Header, Request
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel import select
@@ -28,7 +28,9 @@ class TokenClaims:
     expires_at: float       # exp of the access token (POSIX seconds): the stream of events closes at it
 
 
-async def get_token_claims(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> TokenClaims:
+async def get_token_claims(
+        credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(security)],
+) -> TokenClaims:
     """The verified access token of the request (FastAPI caches it per request)"""
     if not credentials:
         logger.warning("Authentication failed: No credentials provided")
@@ -55,12 +57,12 @@ async def get_token_claims(credentials: Optional[HTTPAuthorizationCredentials] =
 
 async def get_current_user(
         request: Request,
-        claims: TokenClaims = Depends(get_token_claims),
-        session: AsyncSession = Depends(get_session),
+        claims: Annotated[TokenClaims, Depends(get_token_claims)],
+        session: Annotated[AsyncSession, Depends(get_session)],
         # Set by nginx from the verified client certificate (nginx-proxy.conf), never by the client
-        x_ssl_client_fingerprint: Optional[str] = Header(None, include_in_schema=False),
+        x_ssl_client_fingerprint: Annotated[Optional[str], Header(include_in_schema=False)] = None,
         # A request the user did not cause (API.md, "Background requests"): every check, no touch
-        x_activity: Optional[str] = Header(None, include_in_schema=False),
+        x_activity: Annotated[Optional[str], Header(include_in_schema=False)] = None,
 ) -> User:
     """The authenticated user of the request; the request counts as activity unless it says X-Activity: background"""
     return await _authenticate(request, claims, session, x_ssl_client_fingerprint,
@@ -69,9 +71,9 @@ async def get_current_user(
 
 async def get_stream_user(
         request: Request,
-        claims: TokenClaims = Depends(get_token_claims),
-        session: AsyncSession = Depends(get_session),
-        x_ssl_client_fingerprint: Optional[str] = Header(None, include_in_schema=False),
+        claims: Annotated[TokenClaims, Depends(get_token_claims)],
+        session: Annotated[AsyncSession, Depends(get_session)],
+        x_ssl_client_fingerprint: Annotated[Optional[str], Header(include_in_schema=False)] = None,
 ) -> User:
     """get_current_user for the stream of events: the same checks, never a touch. A stream is not activity"""
     return await _authenticate(request, claims, session, x_ssl_client_fingerprint, touch=False)
@@ -154,18 +156,18 @@ async def _refuse_inactive_account(session: AsyncSession, user: User) -> None:
 
 
 async def get_auth_context(
-        claims: TokenClaims = Depends(get_token_claims),
-        current_user: User = Depends(get_current_user),
-        session: AsyncSession = Depends(get_session)
+        claims: Annotated[TokenClaims, Depends(get_token_claims)],
+        current_user: Annotated[User, Depends(get_current_user)],
+        session: Annotated[AsyncSession, Depends(get_session)]
 ) -> AuthContext:
     """Authenticated user plus permissions, roles, post scope and the session of the token, loaded once per request"""
     return await load_auth_context(session, current_user, session_id=claims.session_id)
 
 
 async def get_stream_auth_context(
-        claims: TokenClaims = Depends(get_token_claims),
-        current_user: User = Depends(get_stream_user),
-        session: AsyncSession = Depends(get_session)
+        claims: Annotated[TokenClaims, Depends(get_token_claims)],
+        current_user: Annotated[User, Depends(get_stream_user)],
+        session: Annotated[AsyncSession, Depends(get_session)]
 ) -> AuthContext:
     """get_auth_context over get_stream_user: the stream of events, no touch"""
     return await load_auth_context(session, current_user, session_id=claims.session_id)

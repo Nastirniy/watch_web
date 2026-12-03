@@ -2,7 +2,7 @@
 
 Usage on a route:
 
-    auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_UPDATE]))
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_UPDATE]))]
 
 Semantics:
 - all:     every listed permission is required
@@ -18,7 +18,7 @@ There is no administrator gate: an administration route requires its own permiss
 """
 import builtins
 from dataclasses import dataclass
-from typing import List, Dict, Optional, Union, Any, Iterable, Tuple
+from typing import List, Dict, Optional, Union, Any, Iterable, Tuple, Annotated
 
 from fastapi import Depends
 from loguru import logger
@@ -68,7 +68,7 @@ class Require:
     def as_dict(self) -> Dict[str, Any]:
         return {"all": list(self.all), "any": list(self.any), "at_root": list(self.at_root)}
 
-    async def __call__(self, auth: AuthContext = Depends(get_auth_context)) -> AuthContext:
+    async def __call__(self, auth: Annotated[AuthContext, Depends(get_auth_context)]) -> AuthContext:
         """A Require is a FastAPI dependency (parameterized dependency): it returns the AuthContext or raises 403"""
         result = self.evaluate(auth)
         if not result.allowed:
@@ -96,7 +96,7 @@ class StreamRequire(Require):
     """require() for the stream of events: the same checks, no touch. A stream is not activity. Still a Require, so
     route_access_map and GET /auth/route-access find the route."""
 
-    async def __call__(self, auth: AuthContext = Depends(get_stream_auth_context)) -> AuthContext:
+    async def __call__(self, auth: Annotated[AuthContext, Depends(get_stream_auth_context)]) -> AuthContext:
         return await super().__call__(auth)
 
 

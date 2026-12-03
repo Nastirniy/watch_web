@@ -6,7 +6,7 @@ to a new version resource by resource. See CLAUDE.md, "Routes and API versions".
 
     V1 = PublishedVersion(APIVersionRoutes.V1, auth, users, ...)      # app/backend/api/v1/__init__.py
     V1.path(PostRoutes.POST_BY_ID, post_id=7)                          # /api/v1/posts/7
-    version: PublishedVersion = Depends(request_version)               # in a route that returns URLs
+    version: Annotated[PublishedVersion, Depends(request_version)]     # in a route that returns URLs
 
 Each version serves its own OpenAPI document and viewers (/api/v1/openapi.json, /docs, /redoc), the way
 FastAPI.setup() serves them for an app: a component name is unique within one version only.
