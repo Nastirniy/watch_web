@@ -4,10 +4,9 @@ from fastapi import APIRouter, Depends, Request, Query
 from sqlalchemy import false, func
 from sqlmodel import select
 from app.backend.utils.row_locks import lock_first
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
-from app.backend.database import get_session
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.auth.access_control import AccessControlService
 from app.backend.models.observation import Tag
 from app.backend.auth.context import AuthContext
@@ -37,8 +36,8 @@ router = APIRouter(prefix=TagRoutes.BASE.value, tags=[TagRoutes.tag()])
 )
 async def list_tags(
         filters: Annotated[TagFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))]
 ):
     AccessControlService.check_include_deleted(auth, filters, Permissions.TAG_ARCHIVE)
     query = select(Tag)
@@ -57,8 +56,8 @@ async def list_tags(
 async def create_tag(
         request: Request,
         tag_data: TagCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_CREATE]))]
 ):
     current_user = auth.user
     existing_result = await session.exec(
@@ -103,8 +102,8 @@ async def create_tag(
 )
 async def get_tag(
         tag_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))]
 ):
     result = await session.exec(
         select(Tag).where(
@@ -132,8 +131,8 @@ async def update_tag(
         request: Request,
         tag_id: int,
         tag_data: TagUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_UPDATE]))]
 ):
     current_user = auth.user
     tag = await lock_first(session, select(Tag).where(
@@ -195,8 +194,8 @@ async def update_tag(
 async def archive_tag(
         request: Request,
         tag_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_ARCHIVE]))]
 ):
     """Archive a tag (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{tag_id}/restore. Already archived or unknown: 404."""
@@ -231,8 +230,8 @@ async def archive_tag(
 async def restore_tag(
         request: Request,
         tag_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_ARCHIVE]))]
 ):
     """Restore an archived tag (is_deleted=false). Not archived: 409."""
     current_user = auth.user
