@@ -70,7 +70,7 @@ def create_app(settings: SignerSettings) -> FastAPI:
             content={"type": "about:blank", "title": "Signing refused", "status": 422, "reason": exc.reason},
         )
 
-    @app.post(SignerRoutes.SIGN_CLIENT.value, response_model=SignClientResponse)
+    @app.post(SignerRoutes.SIGN_CLIENT.value)
     def sign_client(body: SignClientRequest) -> SignClientResponse:
         public_key = _public_key(body.public_key_pem)
         if normalize_label(body.label) != body.label:
@@ -84,7 +84,7 @@ def create_app(settings: SignerSettings) -> FastAPI:
         return SignClientResponse(
             certificate_pem=cert.public_bytes(serialization.Encoding.PEM).decode("ascii"), serial=serial)
 
-    @app.post(SignerRoutes.SIGN_CRL.value, response_model=SignCrlResponse)
+    @app.post(SignerRoutes.SIGN_CRL.value)
     def sign_crl(body: SignCrlRequest) -> SignCrlResponse:
         if body.crl_number < 1:
             raise SigningRefused("crl_number")
@@ -97,7 +97,7 @@ def create_app(settings: SignerSettings) -> FastAPI:
         logger.info("signed crl number={} entries={}", body.crl_number, len(entries))
         return SignCrlResponse(crl_pem=crl.public_bytes(serialization.Encoding.PEM).decode("ascii"))
 
-    @app.get(SignerRoutes.HEALTH.value, response_model=SignerHealthResponse)
+    @app.get(SignerRoutes.HEALTH.value)
     def health() -> SignerHealthResponse:
         return SignerHealthResponse(
             subject=ca_cert.subject.rfc4514_string(), not_after=ca_cert.not_valid_after_utc,

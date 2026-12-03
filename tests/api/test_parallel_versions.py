@@ -48,7 +48,7 @@ def _tags_module() -> SimpleNamespace:
     ) -> dict:
         return {"version": version.version.value, "self": version.path(TagRoutes.LIST_ALL)}
 
-    @router.post(TagRoutes.CREATE.value, response_model=TagResponse)
+    @router.post(TagRoutes.CREATE.value)
     async def create_tag(
             auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_CREATE]))],
     ) -> TagResponse:

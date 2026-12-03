@@ -99,7 +99,6 @@ async def log_search(
 # =============================================================================
 @router.get(
     SearchRoutes.OBSERVATIONS.value,
-    response_model=SearchResponse[ObservationWithMedia],
     summary="Search observations",
     description="Search observations with typed filters. All params visible in docs.",
     responses=problems(
@@ -144,7 +143,6 @@ async def search_observations(
 # =============================================================================
 @router.get(
     SearchRoutes.USERS.value,
-    response_model=SearchResponse[UserResponse],
     summary="Search users",
     description="Search users with typed filters. post_ids, group_ids, corps_ids and brigade_ids keep the nodes within "
                 "the caller's rights and drop the others, as on GET /users (403 filter_outside_scope when a field has "
@@ -190,7 +188,6 @@ async def search_users(
 # =============================================================================
 @router.get(
     SearchRoutes.POSTS.value,
-    response_model=SearchResponse[PostResponse],
     summary="Search posts",
     description="Search posts with typed filters. include_deleted needs post.archive held anywhere and shows archived "
                 "posts only where post.archive is in effect. group_ids, corps_ids and brigade_ids keep the groups the "
@@ -232,7 +229,6 @@ async def search_posts(
 # =============================================================================
 @router.get(
     SearchRoutes.ROLES.value,
-    response_model=SearchResponse[RoleResponse],
     summary="Search roles",
     description="Search roles with typed filters.",
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
@@ -264,7 +260,6 @@ async def search_roles(
 # =============================================================================
 @router.get(
     SearchRoutes.CATEGORIES.value,
-    response_model=SearchResponse[CategoryResponse],
     summary="Search categories",
     description="Search categories with typed filters.",
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
@@ -295,7 +290,6 @@ async def search_categories(
 # =============================================================================
 @router.get(
     SearchRoutes.SIGNAL_TYPES.value,
-    response_model=SearchResponse[SignalTypeResponse],
     summary="Search signal types",
     description="Search signal types with typed filters.",
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
@@ -326,7 +320,6 @@ async def search_signal_types(
 # =============================================================================
 @router.get(
     SearchRoutes.TAGS.value,
-    response_model=SearchResponse[TagResponse],
     summary="Search tags",
     description="Search tags with typed filters.",
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
@@ -357,7 +350,6 @@ async def search_tags(
 # =============================================================================
 @router.get(
     SearchRoutes.MEDIA.value,
-    response_model=SearchResponse[MediaFileInfo],
     summary="Search media files",
     description="Search media files with typed filters.",
     responses=problems(
@@ -402,7 +394,6 @@ async def search_media(
 
 @router.get(
     SearchRoutes.MEDIA_FORMATS.value,
-    response_model=SearchResponse[MediaFormatResponse],
     summary="Search media formats",
     description="Search accepted upload formats with typed filters.",
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
