@@ -17,8 +17,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import is_unique_violation
-from app.backend.database import get_session
 from app.backend.utils.row_locks import lock_first
 from app.backend.auth.access_control import AccessControlService
 from app.backend.models.media_format import MediaFormat
@@ -100,8 +100,8 @@ async def _get_format(session: AsyncSession, format_id: int, include_deleted: bo
 )
 async def list_media_formats(
         filters: Annotated[MediaFormatFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW]))]
 ):
     """Accepted file formats (media and documents) with filters; include_deleted (archived rows too) requires media_format.archive."""
     AccessControlService.check_include_deleted(auth, filters, Permissions.MEDIA_FORMAT_ARCHIVE)
@@ -122,8 +122,11 @@ async def list_media_formats(
 async def create_media_format(
         request: Request,
         data: MediaFormatCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_CREATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_CREATE])),
+        ]
 ):
     """Add an accepted file format (media and documents). Creating an archived content_type again restores it with the new values, which needs
     media_format.archive as well (as POST /{format_id}/restore does): 403 permission_denied without it."""
@@ -173,8 +176,8 @@ async def create_media_format(
 )
 async def get_media_format(
         format_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW]))]
 ):
     """One format; archived rows are visible to holders of media_format.archive so they can be restored."""
     row = await _get_format(session, format_id, include_deleted=auth.has_anywhere(Permissions.MEDIA_FORMAT_ARCHIVE))
@@ -195,8 +198,11 @@ async def update_media_format(
         request: Request,
         format_id: int,
         data: MediaFormatUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_UPDATE])),
+        ]
 ):
     """Partial update. Archived formats answer 404 until restored (POST /{format_id}/restore)."""
     current_user = auth.user
@@ -244,8 +250,11 @@ async def update_media_format(
 async def archive_media_format(
         request: Request,
         format_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_ARCHIVE])),
+        ]
 ):
     """Archive a format (is_deleted=true): it stops being accepted immediately, uploaded files are untouched.
     Undo with POST /{format_id}/restore or by creating the same content_type again. Already archived or unknown: 404."""
@@ -278,8 +287,11 @@ async def archive_media_format(
 async def restore_media_format(
         request: Request,
         format_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_ARCHIVE])),
+        ]
 ):
     """Restore an archived format (is_deleted=false): it is accepted again. Its extensions and aliases must not
     collide with a live format (400). Not archived: 409."""

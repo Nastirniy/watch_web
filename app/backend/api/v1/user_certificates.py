@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Form, Path, Query, Request, Response, st
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.openapi_docs import with_headers
@@ -32,7 +33,6 @@ from app.backend.auth.context import AuthContext
 from app.backend.auth.privileges import check_target_user
 from app.backend.auth.require import require
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import CertificateState, Permissions
 from app.backend.enums.media_types import ContentType
@@ -101,10 +101,11 @@ def _audit(session: AsyncSession, request: Request, auth: AuthContext, event: Au
     responses=problems(*_OWNER_PROBLEMS),
 )
 async def list_user_certificates(
+        *,
         user_id: Annotated[int, Path(ge=1)],
-        state: Optional[CertificateState] = Query(default=None, description="Only certificates in this state"),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW])),
+        state: Annotated[Optional[CertificateState], Query(description="Only certificates in this state")] = None,
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CERTIFICATE_VIEW]))],
 ):
     """The certificates of a user, oldest first, revoked and expired ones included (state is computed when read).
     A user sees their own only with certificate.view covering them; GET /auth/me shows the certificate of the
@@ -130,8 +131,11 @@ async def issue_user_certificate(
         response: Response,
         user_id: Annotated[int, Path(ge=1)],
         data: CertificateIssueRequest,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE])),
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE])),
+        ],
 ):
     """Issue a client certificate for the user: the server generates the key, the signing service signs the
     certificate (CN = label, clientAuth, validity_days from now), and the answer carries the .p12 and its password
@@ -168,8 +172,11 @@ async def upload_user_certificate(
         user_id: Annotated[int, Path(ge=1)],
         # A form model holding a file: FastAPI would document it as urlencoded without the media type
         form: Annotated[CertificateUploadForm, Form(media_type=ContentType.MULTIPART_FORM_DATA.value)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE])),
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE])),
+        ],
 ):
     """Register a certificate file (PEM or DER) the user logs in with (source uploaded), with its plain values and
     the hashes the login matches. ca_issued when it is signed by the client CA of this server. An expired file is
@@ -201,8 +208,8 @@ async def upload_user_certificate(
 async def get_user_certificate_by_id(
         user_id: Annotated[int, Path(ge=1)],
         certificate_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW])),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CERTIFICATE_VIEW]))],
 ):
     """One certificate of the user; a certificate of another user answers 404 certificate_not_found"""
     user = await _certificate_owner(session, auth, user_id)
@@ -230,8 +237,11 @@ async def export_user_certificate(
         response: Response,
         user_id: Annotated[int, Path(ge=1)],
         certificate_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_EXPORT])),
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_EXPORT])),
+        ],
 ):
     """Download the stored package of an issued certificate again (the same .p12 and password as when it was
     issued; Cache-Control: no-store). POST because every download is counted (export_count, last_exported_at) and
@@ -263,12 +273,16 @@ async def export_user_certificate(
     ),
 )
 async def revoke_user_certificate(
+        *,
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
         certificate_id: Annotated[int, Path(ge=1)],
         data: Optional[CertificateRevokeRequest] = None,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_REVOKE])),
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_REVOKE])),
+        ],
 ):
     """Revoke a certificate for good: the login with it is refused (401 certificate_revoked) and the live sessions
     bound to it end in the same transaction (the user's other devices keep working). A certificate this server issued

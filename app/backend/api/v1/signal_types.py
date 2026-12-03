@@ -5,11 +5,10 @@ from fastapi import APIRouter, Depends, Request, Query
 from sqlalchemy import false, func
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.utils.row_locks import lock_first
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
-from app.backend.database import get_session
 from app.backend.auth.access_control import AccessControlService
 from app.backend.models.observation import Category, SignalType, Observation
 from app.backend.auth.context import AuthContext
@@ -39,8 +38,8 @@ router = APIRouter(prefix=SignalTypeRoutes.BASE.value, tags=[SignalTypeRoutes.ta
 )
 async def list_signal_types(
         filters: Annotated[SignalTypeFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))]
 ):
     AccessControlService.check_include_deleted(auth, filters, Permissions.SIGNAL_TYPE_ARCHIVE)
     query = select(SignalType)
@@ -61,8 +60,11 @@ async def list_signal_types(
 async def create_signal_type(
         request: Request,
         signal_type_data: SignalTypeCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_CREATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_CREATE])),
+        ]
 ):
     current_user = auth.user
     # Validate category if provided
@@ -129,8 +131,8 @@ async def create_signal_type(
 )
 async def get_signal_type(
         signal_type_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))]
 ):
     result = await session.exec(
         select(SignalType).where(
@@ -158,8 +160,11 @@ async def update_signal_type(
         request: Request,
         signal_type_id: int,
         signal_type_data: SignalTypeUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_UPDATE])),
+        ]
 ):
     current_user = auth.user
     signal_type = await lock_first(session, select(SignalType).where(
@@ -235,8 +240,11 @@ async def update_signal_type(
 async def archive_signal_type(
         request: Request,
         signal_type_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_ARCHIVE])),
+        ]
 ):
     """Archive a signal type (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{signal_type_id}/restore. Already archived or unknown: 404."""
@@ -280,8 +288,11 @@ async def archive_signal_type(
 async def restore_signal_type(
         request: Request,
         signal_type_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_ARCHIVE])),
+        ]
 ):
     """Restore an archived signal type (is_deleted=false). Not archived: 409."""
     current_user = auth.user

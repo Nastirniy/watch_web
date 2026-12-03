@@ -3,11 +3,10 @@ from typing import List, Annotated
 from fastapi import APIRouter, Depends, Request, Query
 from sqlalchemy import false, func, true
 from sqlmodel import select
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.utils.row_locks import lock_first
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
-from app.backend.database import get_session
 from app.backend.auth.access_control import AccessControlService
 from app.backend.models.observation import Category, SignalType
 from app.backend.auth.context import AuthContext
@@ -39,8 +38,8 @@ router = APIRouter(prefix=CategoryRoutes.BASE.value, tags=[CategoryRoutes.tag()]
 )
 async def list_categories(
         filters: Annotated[CategoryFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW]))]
 ):
     AccessControlService.check_include_deleted(auth, filters, Permissions.CATEGORY_ARCHIVE)
     query = select(Category)
@@ -59,8 +58,8 @@ async def list_categories(
 async def create_category(
         request: Request,
         category_data: CategoryCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_CREATE]))]
 ):
     current_user = auth.user
     existing_result = await session.exec(
@@ -108,8 +107,8 @@ async def create_category(
 )
 async def get_category(
         category_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW]))]
 ):
     result = await session.exec(
         select(Category).where(
@@ -137,8 +136,8 @@ async def update_category(
         request: Request,
         category_id: int,
         category_data: CategoryUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_UPDATE]))]
 ):
     current_user = auth.user
     category = await lock_first(session, select(Category).where(
@@ -200,8 +199,8 @@ async def update_category(
 async def archive_category(
         request: Request,
         category_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_ARCHIVE]))]
 ):
     """Archive a category (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{category_id}/restore. Already archived or unknown: 404."""
@@ -242,8 +241,8 @@ async def archive_category(
 async def restore_category(
         request: Request,
         category_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_ARCHIVE]))]
 ):
     """Restore an archived category (is_deleted=false). Not archived: 409."""
     current_user = auth.user
@@ -277,12 +276,13 @@ async def restore_category(
     responses=problems(ErrorCode.CATEGORY_NOT_FOUND, *GUARDED),
 )
 async def list_category_signal_types(
+        *,
         category_id: int,
-        page: int = Query(default=1, ge=1, le=MAX_PAGE, description="Page number"),
-        page_size: int = Query(default=50, ge=1, le=200, description="Items per page"),
+        page: Annotated[int, Query(ge=1, le=MAX_PAGE, description="Page number")] = 1,
+        page_size: Annotated[int, Query(ge=1, le=200, description="Items per page")] = 50,
         include_inactive: bool = False,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.SIGNAL_TYPE_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.SIGNAL_TYPE_VIEW]))]
 ):
     category_result = await session.exec(
         select(Category).where(

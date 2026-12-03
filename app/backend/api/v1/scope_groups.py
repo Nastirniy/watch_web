@@ -6,6 +6,7 @@ from sqlalchemy import false
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
@@ -26,7 +27,6 @@ from app.backend.auth.move_access import move_requirements
 from app.backend.auth.privileges import check_move, check_node_restore
 from app.backend.auth.require import require
 from app.backend.auth.scope import Node, ROOT
-from app.backend.database import get_session
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveCancelCause, MoveNodeKind, Permissions, ScopeGroupKind
 from app.backend.enums.routes import ScopeGroupRoutes
@@ -99,8 +99,8 @@ def _check_parent_rights(auth: AuthContext, group_id: Optional[int], parent_id: 
 )
 async def list_scope_groups(
         filters: Annotated[ScopeGroupFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
 ):
     """List scope groups with filters: the groups inside the subtrees where the caller holds scope_group.view (every
     group with it at the root). Archived ones only with include_deleted (requires scope_group.archive), and only
@@ -127,9 +127,9 @@ async def list_scope_groups(
 async def create_scope_group(
         request: Request,
         data: ScopeGroupCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(
-            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(
+            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_CREATE]))]
 ):
     """Create a group under parent_id (null: directly under the root). Names are unique within a parent; groups
     nest at most 6 levels deep. A parent outside the caller's scope_group.view answers 404 like an unknown one;
@@ -165,8 +165,8 @@ async def create_scope_group(
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def get_scope_tree(
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
 ):
     """The part of the scope tree the caller sees, for the scope picker: the subtrees where the caller holds
     scope_group.view, with the posts where post.view is in effect. The top level holds the topmost nodes the caller
@@ -209,8 +209,8 @@ async def get_scope_tree(
 )
 async def get_scope_group(
         group_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
 ):
     """Get a scope group by ID. An archived group, and a group outside the subtrees where the caller holds
     scope_group.view, answer 404 like an unknown one."""
@@ -229,10 +229,10 @@ async def update_scope_group(
         request: Request,
         group_id: Annotated[int, Path(ge=1)],
         data: ScopeGroupUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(
-            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(
+            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Rename, describe or move a group (parent_id null: directly under the root). Only the fields sent change.
     A group cannot move into its own subtree, and the moved subtree must still fit 6 levels. Archived, or outside
@@ -342,9 +342,9 @@ async def update_scope_group(
 async def archive_scope_group(
         request: Request,
         group_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(
-            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(
+            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))]
 ):
     """Archive a group (is_deleted=true). Only an empty group: no active subgroup and no active post (409
     scope_group_not_empty). Already archived, unknown or outside the caller's scope_group.view: 404. scope_group.archive
@@ -383,9 +383,9 @@ async def archive_scope_group(
 async def restore_scope_group(
         request: Request,
         group_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(
-            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(
+            all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))]
 ):
     """Restore an archived group (is_deleted=false) under its former parent. Unknown: 404, and 404 when the
     parent is archived (restore the parent first); outside the caller's scope_group.view: 404. scope_group.archive
