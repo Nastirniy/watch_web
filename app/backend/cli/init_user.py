@@ -121,7 +121,7 @@ async def create_user(
                     session, user, cert_data, label, CertificateSource.UPLOADED, None)
             except CodedError as exc:
                 await session.rollback()
-                logger.error(f"Certificate refused: {exc.code.title}")
+                logger.error(f"Certificate refused: {exc.code.problem_title}")
                 sys.exit(1)
             logger.info("Certificate registered:")
             logger.info(f"  Label:   {certificate.label}")

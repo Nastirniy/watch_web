@@ -55,6 +55,10 @@ class EventSpec(NamedTuple):
 
 
 class EventType(str, Enum):
+    # Set on each member by __new__ (annotations only: no members)
+    version: int
+    params: Dict[str, Any]
+
     MOVE_CHANGED = ("move.changed", EventSpec(1, {"move_id": int, "move_status": MOVE_STATUSES}))
     SCOPE_CHANGED = ("scope.changed", EventSpec(1, {}))
     # A valid token of a session came with another client certificate (the audit row session.certificate_mismatch):

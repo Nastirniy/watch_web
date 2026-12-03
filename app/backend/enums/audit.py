@@ -92,6 +92,8 @@ _COUNTS = dict(kept_schema=str, revocation_count=int, added_certificate_count=in
 class AuditEvent(Enum):
     """Audit events: X = ("code", event(category, title, **params))"""
 
+    _spec: EventSpec   # set on each member by __new__ (an annotation only: no member)
+
     def __new__(cls, value: str, spec: EventSpec):
         member = object.__new__(cls)
         member._value_ = value
@@ -265,9 +267,9 @@ class AuditEvent(Enum):
 SERVED_ONLY: FrozenSet[AuditEvent] = frozenset({AuditEvent.LEGACY_UNKNOWN, AuditEvent.LEGACY_MIGRATE})
 
 
+_EVENTS: Dict[str, AuditEvent] = {member.code: member for member in AuditEvent}
+
+
 def audit_event(code: str) -> Optional[AuditEvent]:
     """The catalog event of a stored code, None for a code the catalog does not have"""
-    try:
-        return AuditEvent(code)
-    except ValueError:
-        return None
+    return _EVENTS.get(code)

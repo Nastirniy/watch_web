@@ -75,7 +75,7 @@ def problem_type_uri(request: Request, code: str) -> str:
 def problem_body(request: Request, code: ProblemType, params: Dict[str, Any]) -> Dict[str, Any]:
     return jsonable_encoder({
         "type": problem_type_uri(request, code.value),
-        "title": code.title,
+        "title": code.problem_title,
         "status": code.status,
         "detail": code.render(params),
         "instance": request.url.path,

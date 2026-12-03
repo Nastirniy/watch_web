@@ -89,13 +89,14 @@ class FieldSpec(NamedTuple):
     params: Dict[str, Any]
 
 
-def problem(status: int, title: str, detail: Optional[str] = None, **params: Any) -> ProblemSpec:
+def problem(status: int, title: str, detail: Optional[str] = None, /, **params: object) -> ProblemSpec:
     """status and title of a problem type; detail is a template over params (defaults to the title).
-    A param typed Optional[...] may be left out; every other param is required at every raise."""
+    A param typed Optional[...] may be left out; every other param is required at every raise.
+    status, title and detail are positional only: a shared dict of params (`**_ACCESS`) never fills them."""
     return ProblemSpec(status, title, detail or title, params)
 
 
-def field(detail: str, **params: Any) -> FieldSpec:
+def field(detail: str, /, **params: object) -> FieldSpec:
     return FieldSpec(detail, params)
 
 
@@ -108,13 +109,20 @@ def placeholders(template: str) -> set:
 
 
 class ProblemType(str, Enum):
-    """str Enum of problem types: X = ("code", problem(status, title, detail, **params))"""
+    """str Enum of problem types: X = ("code", problem(status, title, detail, **params)).
+    The title of the type is `problem_title` (`title` would shadow str.title); the body member stays `title`."""
+
+    # Set on each member by __new__ (annotations only: no members)
+    status: int
+    problem_title: str
+    detail_template: str
+    params: Dict[str, Any]
 
     def __new__(cls, value: str, spec: ProblemSpec):
         member = str.__new__(cls, value)
         member._value_ = value
         member.status = spec.status
-        member.title = spec.title
+        member.problem_title = spec.title
         member.detail_template = spec.detail
         member.params = spec.params
         return member
@@ -126,6 +134,10 @@ class ProblemType(str, Enum):
 
 class FieldCode(str, Enum):
     """Base of field error codes (items of a validation_error): X = ("code", field(detail, **params))"""
+
+    # Set on each member by __new__ (annotations only: no members)
+    detail_template: str
+    params: Dict[str, Any]
 
     def __new__(cls, value: str, spec: FieldSpec):
         member = str.__new__(cls, value)
@@ -628,10 +640,9 @@ PROBLEM_ENUMS = (AuthErrorCode, AccessErrorCode, ErrorCode)
 ALL_CODE_ENUMS = PROBLEM_ENUMS + (FieldErrorCode,)
 
 
+_PROBLEM_TYPES: Dict[str, ProblemType] = {member.value: member for cls in PROBLEM_ENUMS for member in cls}
+
+
 def problem_type(code: str) -> Optional[ProblemType]:
-    for cls in PROBLEM_ENUMS:
-        try:
-            return cls(code)
-        except ValueError:
-            continue
-    return None
+    """The problem type of a code, None for a code the catalog does not have"""
+    return _PROBLEM_TYPES.get(code)

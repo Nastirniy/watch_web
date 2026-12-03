@@ -60,7 +60,7 @@ async def list_problem_types(request: Request) -> HTMLResponse:
         for code in cls:
             link = request.url_for("get_problem_type", code=code.value).path
             rows.append(f"<tr><td><a href=\"{link}\"><code>{code.value}</code></a></td><td>{code.status}</td>"
-                        f"<td>{html.escape(code.title)}</td></tr>")
+                        f"<td>{html.escape(code.problem_title)}</td></tr>")
     body = (f"<h1>Problem types</h1><p class=\"muted\">Every error of the API is an RFC 9457 problem "
             f"(<code>application/problem+json</code>). <code>code</code> is the localization key of exactly one "
             f"message; <code>type</code> points to its page here.</p>"
@@ -83,7 +83,7 @@ async def get_problem_type(code: str, request: Request) -> HTMLResponse:
     index = request.url_for("list_problem_types").path
     body = (f"<p><a href=\"{index}\">Problem types</a></p><h1><code>{problem.value}</code></h1>"
             f"<table><tbody><tr><th>status</th><td>{problem.status}</td></tr>"
-            f"<tr><th>title</th><td>{html.escape(problem.title)}</td></tr>"
+            f"<tr><th>title</th><td>{html.escape(problem.problem_title)}</td></tr>"
             f"<tr><th>detail</th><td><code>{html.escape(problem.detail_template)}</code></td></tr></tbody></table>"
             f"<h2>Params (extension members)</h2><table><thead><tr><th>name</th><th>type</th><th>present</th></tr></thead>"
             f"<tbody>{params}</tbody></table><h2>Answered by</h2><ul>{route_list}</ul>")

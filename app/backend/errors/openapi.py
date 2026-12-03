@@ -16,7 +16,7 @@ tests/api/test_openapi.py checks the document; tests/conftest.py checks that eve
 the app answer is declared on its operation.
 """
 from functools import lru_cache
-from typing import Annotated, Any, Dict, List, Literal, Optional, Set, Union, get_args, get_origin
+from typing import Annotated, Any, Dict, List, Literal, Optional, Set, Type, Union, get_args, get_origin
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
@@ -109,7 +109,7 @@ def _example(code: ProblemType) -> Dict[str, Any]:
         detail = code.render(params)
     except (KeyError, IndexError, ValueError):
         detail = code.detail_template
-    return {"type": f"https://example.org/problems/{code.value}", "title": code.title, "status": code.status,
+    return {"type": f"https://example.org/problems/{code.value}", "title": code.problem_title, "status": code.status,
             "detail": detail, "instance": f"{APIVersionRoutes.V1.value}/...", "code": code.value, **params}
 
 
@@ -120,11 +120,11 @@ def _problem_schema_extra(code: ProblemType):
     return extra
 
 
-def _problem_model(code: ProblemType) -> type:
+def _problem_model(code: ProblemType) -> Type[BaseModel]:
     fields: Dict[str, Any] = {
         "type": (str, Field(description="URI of the problem type; dereference it for its documentation",
                             json_schema_extra={"format": "uri"})),
-        "title": (Literal[code.title], Field(description="Summary of the problem type")),
+        "title": (Literal[code.problem_title], Field(description="Summary of the problem type")),
         "status": (Literal[code.status], Field(description="HTTP status code")),
         "detail": (str, Field(description="Explanation of this occurrence", examples=[code.detail_template])),
         "instance": (str, Field(description="Path of the request that failed")),
@@ -135,12 +135,12 @@ def _problem_model(code: ProblemType) -> type:
         fields[name] = (annotation, None) if is_optional(annotation) else (annotation, ...)
     model = create_model(schema_name(code), __config__=ConfigDict(extra="forbid", json_schema_extra=_problem_schema_extra(code)),
                          **fields)
-    model.__doc__ = f"{code.title} (HTTP {code.status}). Problem type {code.value}."
+    model.__doc__ = f"{code.problem_title} (HTTP {code.status}). Problem type {code.value}."
     return model
 
 
 @lru_cache(maxsize=None)
-def problem_models() -> Dict[ProblemType, type]:
+def problem_models() -> Dict[ProblemType, Type[BaseModel]]:
     return {code: _problem_model(code) for cls in PROBLEM_ENUMS for code in cls}
 
 
@@ -180,7 +180,7 @@ def problems(*codes: ProblemType) -> Responses:
         group = sorted(by_status[status], key=lambda c: c.value)
         models = tuple(problem_models()[code] for code in group)
         model = models[0] if len(models) == 1 else Annotated[Union[models], Field(discriminator="code")]
-        responses[status] = {"description": "; ".join(f"`{code.value}`: {code.title}" for code in group), "model": model}
+        responses[status] = {"description": "; ".join(f"`{code.value}`: {code.problem_title}" for code in group), "model": model}
     return responses
 
 
@@ -213,7 +213,7 @@ def operation_problems(operation: Dict[str, Any]) -> Dict[str, List[str]]:
 
 # ============================================================ the OpenAPI document
 
-def _add_component(schemas: Dict[str, Any], model: type) -> None:
+def _add_component(schemas: Dict[str, Any], model: Type[BaseModel]) -> None:
     model_schema = model.model_json_schema(ref_template="#/components/schemas/{model}", mode="serialization")
     for name, definition in model_schema.pop("$defs", {}).items():
         schemas.setdefault(name, definition)

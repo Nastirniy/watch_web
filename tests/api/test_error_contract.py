@@ -75,9 +75,9 @@ def test_one_title_per_problem_type_and_one_text_per_field_code():
     titles = {}
     for cls in PROBLEM_ENUMS:
         for member in cls:
-            assert member.title not in titles, f"{member.value} repeats the title of {titles.get(member.title)}"
-            titles[member.title] = member.value
-            assert not placeholders(member.title), f"{member.value}: the title is fixed per problem type (RFC 9457 3.1.3)"
+            assert member.problem_title not in titles, f"{member.value} repeats the title of {titles.get(member.problem_title)}"
+            titles[member.problem_title] = member.value
+            assert not placeholders(member.problem_title), f"{member.value}: the title is fixed per problem type (RFC 9457 3.1.3)"
             assert 400 <= member.status <= 599, member
     details = {}
     for member in FieldErrorCode:
