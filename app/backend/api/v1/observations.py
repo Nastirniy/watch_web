@@ -11,8 +11,8 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.utils.row_locks import lock_first, start_write
 from app.backend.utils.logging_config import request_id_context
 from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
@@ -130,8 +130,8 @@ async def _validate_and_get_tags(session: AsyncSession, tag_ids: List[int], keep
 )
 async def list_observations(
         filters: Annotated[ObservationFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
 ):
     """List observations with the ids of their media. Every filter is an optional query parameter.
 
@@ -170,8 +170,11 @@ async def list_observations(
 async def create_observation(
         request: Request,
         observation_data: ObservationCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_CREATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_CREATE])),
+        ]
 ):
     """
     Create new observation.
@@ -286,8 +289,11 @@ async def update_observation(
         request: Request,
         observation_id: int,
         observation_data: ObservationUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
+        ]
 ):
     """
     Update existing observation (tags included).
@@ -383,8 +389,11 @@ async def mark_observation_disappeared(
         request: Request,
         observation_id: int,
         disappeared_data: ObservationDisappeared,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
+        ]
 ):
     """
     Mark observation as disappeared.
@@ -438,8 +447,8 @@ async def mark_observation_disappeared(
 
 @router.get(ObservationRoutes.REPORT_TYPES.value, response_model=List[ReportTypeChoice], responses=problems(*GUARDED))
 async def get_report_types(
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
 ):
     """
     Returns available observation report types for web UI select/dropdown.
@@ -523,8 +532,8 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
 async def generate_observation_report(
         request: Request,
         params: ObservationReportParams,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE]))]
 ):
     """
     Generate an Excel (.xlsx) report for observations (observation.view and export.create).
@@ -744,8 +753,11 @@ async def _set_observation_archived(
 async def archive_observation(
         request: Request,
         observation_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
+        ]
 ):
     """Archive an observation (is_deleted=true). observation.view and observation.archive in effect at its post;
     owner or observation.manage_any in effect there.
@@ -771,8 +783,11 @@ async def archive_observation(
 async def restore_observation(
         request: Request,
         observation_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
+        ]
 ):
     """Restore an archived observation (is_deleted=false). Same rules as archive (an archived post: post.archive
     in effect at it). Not archived: 409."""
@@ -816,9 +831,9 @@ async def _audit_frequency(
 )
 async def list_observation_frequencies(
         observation_id: int,
-        params: ObservationFrequencyListParams = Depends(),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW]))
+        params: Annotated[ObservationFrequencyListParams, Depends()],
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
 ):
     """Bands of one observation. Archived bands and bands of an archived observation need include_deleted=true
     (requires observation.archive) and observation.archive in effect at the observation's post."""
@@ -847,8 +862,11 @@ async def add_observation_frequency(
         request: Request,
         observation_id: int,
         frequency_data: ObservationFrequencyCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
+        ]
 ):
     """Add a band to an observation. observation.view and observation.update in effect at its post; owner or
     observation.manage_any in effect there.
@@ -881,8 +899,11 @@ async def update_observation_frequency(
         observation_id: int,
         frequency_id: int,
         frequency_data: ObservationFrequencyUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
+        ]
 ):
     """Change fields of one band. Same access rules as adding one. Archived band or observation: 404.
     When frequency_min or frequency_max changes and frequency_center is not sent, the center is recalculated."""
@@ -967,8 +988,11 @@ async def archive_observation_frequency(
         request: Request,
         observation_id: int,
         frequency_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
+        ]
 ):
     """Archive a band (is_deleted=true): it leaves the observation response, lists, filters and reports.
     Owner or observation.manage_any, observation.view and observation.archive in effect at the post. Already
@@ -989,8 +1013,11 @@ async def restore_observation_frequency(
         request: Request,
         observation_id: int,
         frequency_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
+        ]
 ):
     """Restore an archived band. Same rules as archive. Not archived: 409."""
     return await _set_frequency_archived(request, session, auth, observation_id, frequency_id, archived=False)

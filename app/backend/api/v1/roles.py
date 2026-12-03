@@ -7,8 +7,8 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
 from datetime import datetime, timezone
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique_violation_as
-from app.backend.database import get_session
 from app.backend.models.role import Role, Permission, RolePermission
 from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.system_role_assignment import SystemRoleAssignment
@@ -67,8 +67,8 @@ async def _role_response(session: AsyncSession, role: Role) -> RoleResponse:
 )
 async def list_roles(
         filters: Annotated[RoleFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
 ):
     """List roles with filters. include_deleted=true (archived roles too) requires role.archive."""
     current_user = auth.user
@@ -96,8 +96,8 @@ async def list_roles(
 async def create_role(
         request: Request,
         role_data: RoleCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_CREATE]))]
 ):
     """Create new role of a kind (tree or system). permission_ids name permissions of the kind's level only (409
     permission_level_mismatch) and only permissions the caller holds (403 grant_exceeds_own_permissions)."""
@@ -147,8 +147,8 @@ async def create_role(
     responses=problems(*GUARDED),
 )
 async def list_all_permissions(
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
 ):
     """List every permission of the catalog with its level (system: assignable only at the root)"""
     current_user = auth.user
@@ -169,8 +169,8 @@ async def list_all_permissions(
 )
 async def get_role(
         role_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
 ):
     """Get a role by id, archived roles included"""
     role = await get_role_or_404(session, role_id, include_deleted=True)
@@ -192,8 +192,8 @@ async def update_role(
         request: Request,
         role_id: Annotated[int, Path(ge=1)],
         role_update: RoleUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))]
 ):
     """Update role and optionally replace all permissions. Archived roles answer 404 until restored (POST /{role_id}/restore).
 
@@ -291,8 +291,8 @@ async def update_role(
 async def archive_role(
         request: Request,
         role_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_ARCHIVE]))]
 ):
     """Archive a role (is_deleted=true). Nothing is removed: user assignments and permissions stay in the database.
 
@@ -338,8 +338,8 @@ async def archive_role(
 async def restore_role(
         request: Request,
         role_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_ARCHIVE]))]
 ):
     """Restore an archived role (is_deleted=false): it grants its permissions again and can be assigned. Not archived: 409.
     The role's permissions apply again at every node it is assigned at (assignments of archived users included), so the
@@ -384,8 +384,8 @@ async def clone_role(
         request: Request,
         role_id: Annotated[int, Path(ge=1)],
         role_data: RoleClone,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_CREATE]))]
 ):
     """Create a custom role with the permissions of an existing one (a built-in role is the usual source).
 
@@ -434,8 +434,8 @@ async def clone_role(
 async def delete_role(
         request: Request,
         role_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_DELETE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_DELETE]))]
 ):
     """PERMANENTLY delete a role. This is the only hard delete in the API and cannot be undone.
 
@@ -530,8 +530,8 @@ async def delete_role(
 )
 async def list_role_permissions(
         role_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
 ):
     """List all permissions assigned to a role"""
     current_user = auth.user
@@ -569,8 +569,8 @@ async def add_role_permission(
         request: Request,
         role_id: Annotated[int, Path(ge=1)],
         permission_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))]
 ):
     """Grant one permission to a role (idempotent). Returns the role's permissions.
     A built-in role gets permissions only by seeding (409 builtin_role_permissions_fixed). The permission applies at
@@ -635,8 +635,8 @@ async def remove_role_permission(
         request: Request,
         role_id: Annotated[int, Path(ge=1)],
         permission_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))]
 ):
     """Revoke one permission from a role. Returns the role's remaining permissions.
     Only a permission the caller holds can be revoked (403); a built-in role keeps its permissions (409)."""

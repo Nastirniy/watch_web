@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, status
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.shared.helpers.scope_group_helper import (
@@ -36,7 +37,6 @@ from app.backend.auth.privileges import check_move
 from app.backend.auth.require import require
 from app.backend.auth.scope import Node
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveNodeKind, Permissions, ScopeGroupKind, StatsGroupBy, UnitPlacement
 from app.backend.enums.routes import BrigadeRoutes
@@ -83,8 +83,8 @@ async def _check_corps(session: AsyncSession, brigade_id: Optional[int], corps_i
 )
 async def list_brigades(
         filters: Annotated[BrigadeFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
 ):
     """List brigades with filters (corps_ids: the brigades of any of the corps): the brigades inside the subtrees where
     the caller holds scope_group.view. Archived ones only with include_deleted (requires scope_group.archive), and only
@@ -110,8 +110,11 @@ async def list_brigades(
 async def create_brigade(
         request: Request,
         data: BrigadeCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_CREATE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_CREATE])),
+        ]
 ):
     """Create a brigade in a corps: scope_group.create covering the corps (403 permission_required_for_action).
     The corps unknown, archived or outside the caller's scope_group.view: 404; corps_id of a brigade or a plain
@@ -145,8 +148,8 @@ async def create_brigade(
 )
 async def get_brigade(
         brigade_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
 ):
     """Get a brigade by ID. Archived, another kind of group, or outside the caller's scope_group.view: 404 like an
     unknown one."""
@@ -166,9 +169,12 @@ async def update_brigade(
         request: Request,
         brigade_id: Annotated[int, Path(ge=1)],
         data: BrigadeUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE])),
+        ],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Rename, describe or move a brigade; only the fields sent change. Archived, another kind of group, or outside
     the caller's scope_group.view: 404. scope_group.update must cover its corps (403 permission_required_for_action,
@@ -281,11 +287,18 @@ async def update_brigade(
     ),
 )
 async def archive_brigade(
+        *,
         request: Request,
         brigade_id: Annotated[int, Path(ge=1)],
-        cascade: bool = Query(False, description="Archive the posts of the brigade too; without it they move into its corps"),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))
+        cascade: Annotated[
+            bool,
+            Query(description="Archive the posts of the brigade too; without it they move into its corps"),
+        ] = False,
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE])),
+        ]
 ):
     """Archive a brigade (is_deleted=true); the answer is the brigade. scope_group.archive must cover its corps.
     Without cascade its active posts move into its corps, which needs post.update and post.view covering the brigade
@@ -310,8 +323,11 @@ async def archive_brigade(
 async def restore_brigade(
         request: Request,
         brigade_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[
+            AuthContext,
+            Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE])),
+        ]
 ):
     """Restore an archived brigade (is_deleted=false) in its corps: the brigade only; its archived posts are
     listed with include_deleted (GET /{brigade_id}/posts) and restored one by one. scope_group.archive must cover its
@@ -331,8 +347,8 @@ async def restore_brigade(
 async def list_brigade_posts(
         brigade_id: Annotated[int, Path(ge=1)],
         filters: Annotated[PostFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.POST_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.POST_VIEW]))]
 ):
     """The posts of a brigade where post.view is in effect, with the post filters. Archived posts only with
     include_deleted (requires post.archive), and only where post.archive is in effect. The brigade: 404 as on
@@ -358,15 +374,33 @@ async def list_brigade_posts(
     ),
 )
 async def get_brigade_observation_stats(
+        *,
         brigade_id: Annotated[int, Path(ge=1)],
-        placement: UnitPlacement = Query(UnitPlacement.RECORDED, description="recorded: the observations created while their post was in the brigade; current: the observations of the posts in it now (archived posts left out)"),
-        date_from: Optional[UtcDatetime] = Query(None, description="Period start, created_at (default: date_to minus 30 days; naive values are UTC)"),
-        date_to: Optional[UtcDatetime] = Query(None, description="Period end, created_at (default: now)"),
-        group_by: StatsGroupBy = Query(StatsGroupBy.DAY, description="Bucket size: hour (period up to 31 days) or day (up to 366 days)"),
-        tz: Optional[str] = Query(None, max_length=64, description="IANA time zone of the buckets (default: server time zone setting)"),
-        include_archived: bool = Query(False, description="Count archived observations separately; counts only, so observation.view is enough"),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW]))
+        placement: Annotated[
+            UnitPlacement,
+            Query(
+                description="recorded: the observations created while their post was in the brigade; current: the observations of the posts in it now (archived posts left out)",
+            ),
+        ] = UnitPlacement.RECORDED,
+        date_from: Annotated[
+            Optional[UtcDatetime],
+            Query(description="Period start, created_at (default: date_to minus 30 days; naive values are UTC)"),
+        ] = None,
+        date_to: Annotated[Optional[UtcDatetime], Query(description="Period end, created_at (default: now)")] = None,
+        group_by: Annotated[
+            StatsGroupBy,
+            Query(description="Bucket size: hour (period up to 31 days) or day (up to 366 days)"),
+        ] = StatsGroupBy.DAY,
+        tz: Annotated[
+            Optional[str],
+            Query(max_length=64, description="IANA time zone of the buckets (default: server time zone setting)"),
+        ] = None,
+        include_archived: Annotated[
+            bool,
+            Query(description="Count archived observations separately; counts only, so observation.view is enough"),
+        ] = False,
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
 ):
     """Observation counters of a brigade by created_at, as for a post: all time, last 24 hours, and the period per
     hour or per day with every bucket included; not_archived and archived never overlap. Only the posts where
