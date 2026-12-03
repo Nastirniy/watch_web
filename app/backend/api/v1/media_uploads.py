@@ -9,15 +9,15 @@ Permissions match the one-shot upload routes: media.view + media.create in
 effect at the observation's post. A session belongs to the user who opened it;
 media.manage_any may operate on the sessions of the posts where it is in effect.
 """
-from typing import List, Optional
+from typing import List, Optional, Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response, status as fapi_status
 from starlette.requests import ClientDisconnect
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.enums.general import Permissions, UploadTransport
 from app.backend.enums.media_types import ContentType
 from app.backend.enums.routes import MediaRoutes
@@ -174,11 +174,15 @@ async def _require_open(session: AsyncSession, row: UploadSession) -> UploadSess
 
 @router.get(MediaRoutes.UPLOADS.value, response_model=List[UploadSessionResponse], responses=problems(*GUARDED))
 async def list_upload_sessions(
-    status: Optional[str] = Query(None, description="open, completing, completed, aborted or expired; default all"),
-    observation_id: Optional[int] = Query(None),
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(UPLOAD_REQUIRE),
-    version: PublishedVersion = Depends(request_version),
+    *,
+    status: Annotated[
+        Optional[str],
+        Query(description="open, completing, completed, aborted or expired; default all"),
+    ] = None,
+    observation_id: Annotated[Optional[int], Query()] = None,
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
+    version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Your upload sessions. Use it after a page reload to find what to resume.
 
@@ -206,9 +210,9 @@ async def create_upload_session(
     request: Request,
     response: Response,
     body: UploadSessionCreate,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(UPLOAD_REQUIRE),
-    version: PublishedVersion = Depends(request_version),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
+    version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Open a resumable upload. Format, declared Content-Type and size are checked here, before any byte is sent.
     An unknown or archived observation: 404 observation_not_found; an observation of an archived post: 409
@@ -262,9 +266,9 @@ async def create_upload_session(
 async def get_upload_session(
     upload_id: str,
     response: Response,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(UPLOAD_REQUIRE),
-    version: PublishedVersion = Depends(request_version),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
+    version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Current offset and status. Ask this after every failed chunk and continue from received_bytes."""
     row = await _expire_if_due(session, await _owned_session(session, auth, upload_id))
@@ -275,8 +279,8 @@ async def get_upload_session(
 @router.head(MediaRoutes.UPLOAD_SESSION.value, include_in_schema=False)
 async def head_upload_session(
     upload_id: str,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(UPLOAD_REQUIRE),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
 ):
     """Same as GET but headers only (tus style): Upload-Offset, Upload-Length, Upload-Status."""
     row = await _expire_if_due(session, await _owned_session(session, auth, upload_id))
@@ -301,11 +305,15 @@ async def head_upload_session(
     },
 )
 async def append_upload_chunk(
+    *,
     request: Request,
     upload_id: str,
-    upload_offset: Optional[str] = Header(None, description="Bytes the server already has: must equal received_bytes of the session"),
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(UPLOAD_REQUIRE),
+    upload_offset: Annotated[
+        Optional[str],
+        Header(description="Bytes the server already has: must equal received_bytes of the session"),
+    ] = None,
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
 ):
     """
     Append one chunk. Headers: Upload-Offset (must equal the session's received_bytes),
@@ -401,8 +409,8 @@ async def complete_upload_session(
     request: Request,
     upload_id: str,
     background_tasks: BackgroundTasks,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(UPLOAD_REQUIRE),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
 ):
     """
     Turn a fully received session into a media file: size, optional sha256, format and content checks,
@@ -547,9 +555,9 @@ async def _store_claimed(session: AsyncSession, row: UploadSession, token: str) 
 async def abort_upload_session(
     request: Request,
     upload_id: str,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(UPLOAD_REQUIRE),
-    version: PublishedVersion = Depends(request_version),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
+    version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Give up on an open session and delete the received bytes. Completed sessions cannot be aborted (409), nor a
     session while a complete stores its file (409)."""

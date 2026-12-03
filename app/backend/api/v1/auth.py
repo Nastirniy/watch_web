@@ -1,8 +1,7 @@
-from typing import Optional
+from typing import Optional, Annotated
 from fastapi import APIRouter, Depends, Header, Request
-from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.database import get_session
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.auth.service import AuthService
 from app.backend.auth.sessions import (
     RefreshReuse, begin_session_write, certificate_matches, claim_refresh, live_clause, live_session, refresh_reuse,
@@ -62,14 +61,15 @@ _logger = get_auth_logger()
     ),
 )
 async def login(
+        *,
         request: Request,
         login_data: Optional[LoginRequest] = None,
-        session: AsyncSession = Depends(get_session),
+        session: SessionDep,
         # Set by nginx from the verified client certificate (production), never by the client
-        x_ssl_client_verify: Optional[str] = Header(None, include_in_schema=False),
-        x_ssl_client_dn: Optional[str] = Header(None, include_in_schema=False),
-        x_ssl_client_fingerprint: Optional[str] = Header(None, include_in_schema=False),
-        x_ssl_client_serial: Optional[str] = Header(None, include_in_schema=False),
+        x_ssl_client_verify: Annotated[Optional[str], Header(include_in_schema=False)] = None,
+        x_ssl_client_dn: Annotated[Optional[str], Header(include_in_schema=False)] = None,
+        x_ssl_client_fingerprint: Annotated[Optional[str], Header(include_in_schema=False)] = None,
+        x_ssl_client_serial: Annotated[Optional[str], Header(include_in_schema=False)] = None,
 ):
     """Authenticate user with PKI certificate using SSL headers or JSON data for development"""
     client_ip = request.client.host if request.client else None
@@ -174,10 +174,10 @@ async def login(
 async def refresh_token(
         request: Request,
         refresh_request: RefreshRequest,
-        session: AsyncSession = Depends(get_session),
+        session: SessionDep,
         # Set by nginx from the verified client certificate (nginx-proxy.conf), never by the client
-        x_ssl_client_fingerprint: Optional[str] = Header(None, include_in_schema=False),
-        x_activity: Optional[str] = Header(None, include_in_schema=False),
+        x_ssl_client_fingerprint: Annotated[Optional[str], Header(include_in_schema=False)] = None,
+        x_activity: Annotated[Optional[str], Header(include_in_schema=False)] = None,
 ):
     """Refresh the access token with the refresh token. A refresh token works once: the answer carries a new access
     token and the next refresh token, and the token presented is used from then on. A refresh is activity: it moves
@@ -312,8 +312,8 @@ async def refresh_token(
 )
 async def logout(
         request: Request,
-        auth: AuthContext = Depends(require()),
-        session: AsyncSession = Depends(get_session)
+        auth: Annotated[AuthContext, Depends(require())],
+        session: SessionDep
 ):
     """End the session of the access token (no body: the token names its session)"""
     current_user = auth.user
@@ -336,8 +336,8 @@ async def logout(
 
 @router.get(AuthRoutes.ME.value, response_model=UserInfoResponse)
 async def get_current_user_info(
-        auth: AuthContext = Depends(require()),
-        session: AsyncSession = Depends(get_session)
+        auth: Annotated[AuthContext, Depends(require())],
+        session: SessionDep
 ):
     """The current user and what the web client builds its interface from: user_type (pages), permissions (menu),
     assignments, root_permissions and post_permissions (buttons at a post: root_permissions plus its entry), and
@@ -355,8 +355,8 @@ async def get_current_user_info(
     response_model=UserSessionsResponse,
 )
 async def get_user_sessions(
-        auth: AuthContext = Depends(require()),
-        session: AsyncSession = Depends(get_session)
+        auth: Annotated[AuthContext, Depends(require())],
+        session: SessionDep
 ):
     """The caller's live sessions (online or idle), newest first, with their address and user agent in clear (the
     caller's own sessions are never masked)"""
@@ -374,7 +374,7 @@ async def get_user_sessions(
 @router.post(AuthRoutes.CHECK_PERMISSION.value, response_model=PermissionCheckResponse)
 async def check_permission(
         check: PermissionCheckRequest,
-        auth: AuthContext = Depends(require())
+        auth: Annotated[AuthContext, Depends(require())]
 ):
     """Evaluate a permission requirement for the current user without calling the guarded route: held anywhere (what
     route reachability checks), or with post_id in effect at that post (an unknown post id: only the root counts)"""
@@ -385,8 +385,8 @@ async def check_permission(
 @router.get(AuthRoutes.ROUTE_ACCESS.value, response_model=RouteAccessResponse)
 async def get_route_access(
         request: Request,
-        auth: AuthContext = Depends(require()),
-        version: PublishedVersion = Depends(request_version),
+        auth: Annotated[AuthContext, Depends(require())],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Routes of this API version the current user may call. Generated from route metadata; routes the user
     cannot call are not listed."""

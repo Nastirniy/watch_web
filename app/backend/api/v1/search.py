@@ -10,7 +10,7 @@ from sqlalchemy import func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.database import get_session
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.auth.context import AuthContext
 from app.backend.auth.access_control import AccessControlService
 from app.backend.enums.audit import AuditEvent
@@ -109,8 +109,8 @@ async def log_search(
 async def search_observations(
     request: Request,
     params: Annotated[ObservationFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.OBSERVATION_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[ObservationWithMedia]:
     # Scope of GET /observations/list-all: observation.view, archived rows where observation.archive is in effect
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
@@ -154,8 +154,8 @@ async def search_observations(
 async def search_users(
     request: Request,
     params: Annotated[UserFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[UserResponse]:
     # Scope of GET /users: user.view at the home post, the caller always, archived users where user.archive applies
     archived = AccessControlService.archived_scope(auth, params, Permissions.USER_ARCHIVE)
@@ -201,8 +201,8 @@ async def search_users(
 async def search_posts(
     request: Request,
     params: Annotated[PostFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[PostResponse]:
     # Scope of GET /posts: post.view, archived posts where post.archive is in effect; the group filters narrowed (the
     # audit row records the request as asked)
@@ -240,8 +240,8 @@ async def search_posts(
 async def search_roles(
     request: Request,
     params: Annotated[RoleFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.ROLE_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[RoleResponse]:
     AccessControlService.check_include_deleted(auth, params, Permissions.ROLE_ARCHIVE)
     query = select(Role)
@@ -272,8 +272,8 @@ async def search_roles(
 async def search_categories(
     request: Request,
     params: Annotated[CategoryFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.CATEGORY_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[CategoryResponse]:
     AccessControlService.check_include_deleted(auth, params, Permissions.CATEGORY_ARCHIVE)
     query = select(Category)
@@ -303,8 +303,8 @@ async def search_categories(
 async def search_signal_types(
     request: Request,
     params: Annotated[SignalTypeFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[SignalTypeResponse]:
     AccessControlService.check_include_deleted(auth, params, Permissions.SIGNAL_TYPE_ARCHIVE)
     query = select(SignalType)
@@ -334,8 +334,8 @@ async def search_signal_types(
 async def search_tags(
     request: Request,
     params: Annotated[TagFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[TagResponse]:
     AccessControlService.check_include_deleted(auth, params, Permissions.TAG_ARCHIVE)
     query = select(Tag)
@@ -367,8 +367,8 @@ async def search_tags(
 async def search_media(
     request: Request,
     params: Annotated[MediaFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[MediaFileInfo]:
     # Scope of GET /media/: media.view, the scope filters narrowed to it (403 filter_outside_scope when a field has
     # none inside), archived media where media.archive is in effect; the audit row records the request as asked
@@ -410,8 +410,8 @@ async def search_media(
 async def search_media_formats(
     request: Request,
     params: Annotated[MediaFormatFilterParams, Query()],
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW])),
-    session: AsyncSession = Depends(get_session)
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW]))],
+    session: SessionDep
 ) -> SearchResponse[MediaFormatResponse]:
     AccessControlService.check_include_deleted(auth, params, Permissions.MEDIA_FORMAT_ARCHIVE)
     query = select(MediaFormat)

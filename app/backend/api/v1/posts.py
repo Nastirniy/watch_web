@@ -6,8 +6,8 @@ from sqlmodel import select
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import is_unique_violation
-from app.backend.database import get_session
 from app.backend.utils.row_locks import lock, lock_first
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.shared.helpers.scope_group_helper import lock_groups
@@ -81,8 +81,8 @@ async def _store_post(session: AsyncSession, post: Post, audit) -> None:
 )
 async def list_posts(
         filters: Annotated[PostFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW]))]
 ):
     """List posts with filters
 
@@ -130,8 +130,8 @@ def _location(group_id: Optional[int]) -> Node:
 async def create_post(
         request: Request,
         post_data: PostCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_CREATE]))]
 ):
     """Create new post. post.view and post.create must be held at the target group (or above it); a post directly
     under the root needs both at the root (403 permission_required_for_action, action create_post)."""
@@ -175,8 +175,8 @@ async def create_post(
 )
 async def get_post(
         post_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW]))]
 ):
     """Get post by ID
 
@@ -211,14 +211,29 @@ async def get_post(
     ),
 )
 async def get_post_observation_stats(
+        *,
         post_id: int,
-        date_from: Optional[UtcDatetime] = Query(None, description="Period start, created_at (default: date_to minus 30 days; naive values are UTC)"),
-        date_to: Optional[UtcDatetime] = Query(None, description="Period end, created_at (default: now)"),
-        group_by: StatsGroupBy = Query(StatsGroupBy.DAY, description="Bucket size: hour (period up to 31 days) or day (up to 366 days)"),
-        tz: Optional[str] = Query(None, max_length=64, description="IANA time zone of the buckets (default: server time zone setting)"),
-        include_archived: bool = Query(False, description="Count archived observations separately; counts only, so observation.archive is not needed"),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW, Permissions.OBSERVATION_VIEW]))
+        date_from: Annotated[
+            Optional[UtcDatetime],
+            Query(description="Period start, created_at (default: date_to minus 30 days; naive values are UTC)"),
+        ] = None,
+        date_to: Annotated[Optional[UtcDatetime], Query(description="Period end, created_at (default: now)")] = None,
+        group_by: Annotated[
+            StatsGroupBy,
+            Query(description="Bucket size: hour (period up to 31 days) or day (up to 366 days)"),
+        ] = StatsGroupBy.DAY,
+        tz: Annotated[
+            Optional[str],
+            Query(max_length=64, description="IANA time zone of the buckets (default: server time zone setting)"),
+        ] = None,
+        include_archived: Annotated[
+            bool,
+            Query(
+                description="Count archived observations separately; counts only, so observation.archive is not needed",
+            ),
+        ] = False,
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.OBSERVATION_VIEW]))]
 ):
     """Observation counters of a post by created_at: all time, last 24 hours, and the period
     per hour or per day with every bucket included. not_archived and archived never overlap.
@@ -254,9 +269,9 @@ async def update_post(
         request: Request,
         post_id: int,
         post_data: PostUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_UPDATE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_UPDATE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Update post by ID. post.view (403 post_access_denied) and post.update (403 post_write_denied) must be in effect
     at the post; a move (group_id) also needs post.update and post.view covering both the old and the new location
@@ -431,8 +446,8 @@ async def _set_post_archived(
 async def archive_post(
         request: Request,
         post_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_ARCHIVE]))]
 ):
     """Archive a post (is_deleted=true). post.view and post.archive must be in effect at the post.
 
@@ -460,8 +475,8 @@ async def archive_post(
 async def restore_post(
         request: Request,
         post_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_ARCHIVE]))]
 ):
     """Restore an archived post (is_deleted=false): role assignments made on it apply again.
     post.view and post.archive must be in effect at the post through a group or the root (a grant on the archived
