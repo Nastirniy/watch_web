@@ -139,7 +139,7 @@ class AuthService:
 
             return payload
         except jwt.PyJWTError as e:
-            _logger.warning(f"Token verification failed: {str(e)}")
+            _logger.warning(f"Token verification failed: {type(e).__name__}")
             return None
 
     @staticmethod

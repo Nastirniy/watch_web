@@ -1,8 +1,11 @@
 """JWT behaviour of AuthService, pinned without a JWT library: the compatibility token was signed by the previous library
 (HS256), so a token issued before the library changed must keep verifying."""
+import base64
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from loguru import logger
 
 from app.backend.auth.service import AuthService
 from app.backend.config import settings
@@ -47,7 +50,8 @@ def test_refresh_token_is_not_an_access_token(compat_secret):
     assert AuthService.verify_token(AuthService.create_refresh_token(7, session_id="s"), "access") is None
 
 
-def test_other_algorithm_is_refused(compat_secret, monkeypatch):
+def test_other_algorithm_is_refused(monkeypatch):
+    monkeypatch.setattr(settings.security, "secret_key", "k" * 64)  # HS512 asks for a key of at least 64 bytes
     monkeypatch.setattr(settings.security, "algorithm", "HS512")
     token = AuthService.create_access_token(7)
     monkeypatch.setattr(settings.security, "algorithm", "HS256")
@@ -57,3 +61,18 @@ def test_other_algorithm_is_refused(compat_secret, monkeypatch):
 def test_claims_have_the_registered_types(compat_secret):
     claims = token_claims(AuthService.create_access_token(7, session_id="s"))
     assert claims["sub"] == "7" and all(isinstance(claims[k], int) for k in ("exp", "iat", "nbf"))
+
+
+def test_failure_log_names_only_the_error_class(compat_secret):
+    def segment(data):
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+
+    attacker = "x\nFAKE_LOG_LINE Login successful"
+    token = ".".join([segment({"alg": "HS256", "typ": "JWT", "crit": [attacker]}), segment({"sub": "7"}), "AAAA"])
+    records = []
+    sink = logger.add(lambda message: records.append(message.record["message"]), level="WARNING", format="{message}")
+    try:
+        assert AuthService.verify_token(token, "access") is None
+    finally:
+        logger.remove(sink)
+    assert records and all("\n" not in text and "FAKE_LOG_LINE" not in text for text in records)
