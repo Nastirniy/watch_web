@@ -34,6 +34,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.media_helper import if_none_match_of, stored_file_response
 from app.backend.api.shared.helpers.upload_helper import check_guide_format, format_rejected, store_rejected, too_large
@@ -53,7 +54,6 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import require
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions
@@ -106,9 +106,9 @@ async def _audience_key(session: AsyncSession, audience) -> str:
 )
 async def list_guides(
         filters: Annotated[GuideFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require()),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require())],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """The guides the caller sees with their files, by sort_order then title: those without an audience, and
     those whose audience node lies on one path with the caller's home post or with a node of the caller's tree
@@ -128,9 +128,9 @@ async def list_guides(
 async def create_guide(
         request: Request,
         data: GuideCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.GUIDE_CREATE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_CREATE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Add a guide (without files). audience: an unknown or archived post or group answers 404."""
     key = await _audience_key(session, data.audience) if data.audience is not None else None
@@ -164,9 +164,9 @@ async def create_guide(
 async def get_guide(
         guide_id: int,
         params: Annotated[GuideReadParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require()),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require())],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """One guide with its files. A guide whose audience the caller is not in: 404, as an unknown one. An archived
     guide only with include_deleted (requires guide.archive), which also lists its archived files; otherwise 404."""
@@ -186,9 +186,9 @@ async def update_guide(
         request: Request,
         guide_id: int,
         data: GuideUpdate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.GUIDE_UPDATE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_UPDATE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Change the fields sent. description: null clears it; audience: null makes the guide for everyone, left out
     keeps it (an unknown or archived node: 404). An archived guide: 404 (restore it first)."""
@@ -253,9 +253,9 @@ async def _set_archived(request: Request, session: AsyncSession, auth: AuthConte
 async def archive_guide(
         request: Request,
         guide_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.GUIDE_ARCHIVE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Archive a guide (is_deleted=true). Nothing is removed: its files stay, the guide is hidden from lists unless
     include_deleted=true. Undo with POST /{guide_id}/restore. Already archived, unknown or not for the caller: 404."""
@@ -271,9 +271,9 @@ async def archive_guide(
 async def restore_guide(
         request: Request,
         guide_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.GUIDE_ARCHIVE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Restore an archived guide (is_deleted=false). Unknown or not for the caller: 404. Not archived: 409."""
     guide = await _guide_or_404(session, guide_id, auth, include_deleted=True, lock=True)
@@ -319,13 +319,14 @@ def _file_params(guide: UserGuide, row: UserGuideFile) -> dict:
     ),
 )
 async def upload_guide_file(
+        *,
         request: Request,
         guide_id: int,
-        file: UploadFile = File(..., description="The document, of a format of media type document"),
-        language: Optional[str] = Form(None, max_length=LANGUAGE_MAX, description=LANGUAGE_DESCRIPTION),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.GUIDE_UPDATE])),
-        version: PublishedVersion = Depends(request_version),
+        file: Annotated[UploadFile, File(description="The document, of a format of media type document")],
+        language: Annotated[Optional[str], Form(max_length=LANGUAGE_MAX, description=LANGUAGE_DESCRIPTION)] = None,
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_UPDATE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Add a file to a guide (multipart: file, optional language). The file must be of a document format: the
     extension, the declared Content-Type and the bytes are checked (415 with Accept-Post), its size against the
@@ -393,8 +394,8 @@ async def download_guide_file(
         guide_id: int,
         file_id: int,
         params: Annotated[GuideReadParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require()),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require())],
 ):
     """Download a file of a guide as an attachment under its file name (nginx serves it via X-Accel-Redirect;
     otherwise the API, with Range support). An archived file, or a file of an archived guide, only with
@@ -452,9 +453,9 @@ async def archive_guide_file(
         request: Request,
         guide_id: int,
         file_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.GUIDE_ARCHIVE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Archive a file of a guide (is_deleted=true): it stays on disk, is left out of the guide's files and its
     download answers 404, unless include_deleted. Undo with POST .../restore. Already archived or unknown: 404; a
@@ -472,9 +473,9 @@ async def restore_guide_file(
         request: Request,
         guide_id: int,
         file_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.GUIDE_ARCHIVE])),
-        version: PublishedVersion = Depends(request_version),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
+        version: Annotated[PublishedVersion, Depends(request_version)],
 ):
     """Restore an archived file of a guide (is_deleted=false). Not archived: 409. A file of an archived guide, or of
     a guide the caller does not see: 404 guide_not_found."""

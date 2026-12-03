@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.database import get_session
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.storyboard import VideoStoryboard
@@ -95,8 +95,8 @@ _logger = get_api_logger()
 @router.get(MediaRoutes.FORMATS.value, response_model=MediaFormatsResponse, responses=problems(*GUARDED))
 async def get_media_formats(
     response: Response,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ):
     """Accepted upload formats (active rows of media_formats): Content-Type, extensions and size limit per media type. Also sent as Accept-Post."""
     registry = await formats.observation_registry(session)
@@ -116,8 +116,8 @@ async def get_media_formats(
 )
 async def list_media_files(
     filters: Annotated[MediaFilterParams, Query()],
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ):
     """List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.
 
@@ -142,8 +142,8 @@ async def list_media_files(
 
 @router.get(MediaRoutes.STORAGE_STATISTICS.value, response_model=StorageStatisticsResponse, responses=problems(*GUARDED))
 async def get_storage_statistics(
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_MONITOR]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_MONITOR]))]
 ):
     """Get storage statistics and health information (media.monitor)"""
     return await get_media_manager().get_storage_statistics(session)
@@ -155,8 +155,8 @@ async def get_storage_statistics(
 
 @router.get(MediaRoutes.POSTERS_STATUS.value, response_model=PosterStatusResponse, responses=problems(*GUARDED))
 async def get_poster_status(
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_MONITOR]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_MONITOR]))]
 ):
     """Poster queue depth by status and the media worker heartbeats (media.monitor)."""
     counts = await jobs.poster_counts(session)
@@ -176,8 +176,11 @@ async def get_poster_status(
 async def reconcile_posters(
     request: Request,
     body: PosterReconcileRequest,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(at_root=[Permissions.MEDIA_VIEW, Permissions.MEDIA_UPDATE, Permissions.MEDIA_MONITOR]))
+    session: SessionDep,
+    auth: Annotated[
+        AuthContext,
+        Depends(require(at_root=[Permissions.MEDIA_VIEW, Permissions.MEDIA_UPDATE, Permissions.MEDIA_MONITOR])),
+    ]
 ):
     """Re-queue videos whose poster is missing on disk or untracked; optionally retry failed ones. Acts on every post,
     so media.view, media.update and media.monitor must all be in effect at the root (403 permission_denied, the
@@ -206,8 +209,8 @@ async def reconcile_posters(
 )
 async def get_media_info(
     media_id: int,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ):
     """Information about a media file, including thumbnail readiness and signed thumbnail URLs."""
     media_query = select(MediaFile).options(selectinload(MediaFile.user)).where(
@@ -240,8 +243,8 @@ async def get_media_info(
 async def download_media_file(
     request: Request,
     media_id: int,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ):
     """Download the original as an attachment (nginx serves it via X-Accel-Redirect; otherwise the API, with Range
     support). ETag and Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304
@@ -270,8 +273,8 @@ async def download_media_file(
 async def stream_media_file(
     request: Request,
     media_id: int,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ):
     """Serve the original inline (video and audio players). Same transport as download, with Range support. ETag and
     Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304 without the file,
@@ -337,8 +340,8 @@ async def _set_media_archived(request: Request, session: AsyncSession, auth: Aut
 async def archive_media_file(
     request: Request,
     media_id: int,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_ARCHIVE]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_ARCHIVE]))]
 ):
     """Archive a media file (is_deleted=true): hidden from its observation and from lists, the file stays on disk
     and stays linked to the observation so it can be restored. Regular users may only archive files they uploaded
@@ -360,8 +363,8 @@ async def archive_media_file(
 async def restore_media_file(
     request: Request,
     media_id: int,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_ARCHIVE]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_ARCHIVE]))]
 ):
     """Restore an archived media file (is_deleted=false). Same ownership rules as archive. Not archived: 409."""
     return await _set_media_archived(request, session, auth, media_id, archived=False)
@@ -387,11 +390,11 @@ async def restore_media_file(
 async def upload_complete_file(
     request: Request,
     background_tasks: BackgroundTasks,
-    observation_id: int = Form(...),
-    media_type: str = Form(...),
-    file: UploadFile = File(...),
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_CREATE])),
+    observation_id: Annotated[int, Form()],
+    media_type: Annotated[str, Form()],
+    file: Annotated[UploadFile, File()],
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_CREATE]))],
 ):
     """
     Multipart upload. The body is spooled to a temp file in 1 MB chunks and hashed
@@ -455,14 +458,15 @@ async def upload_complete_file(
     ),
 )
 async def nginx_upload_file(
+    *,
     request: Request,
     background_tasks: BackgroundTasks,
-    observation_id: int = Query(..., description="Observation ID to attach file to"),
-    media_type: str = Query(..., description="Media type: image, video or audio (see GET /media/formats)"),
-    x_file_name: Optional[str] = Header(None, include_in_schema=False),  # set by nginx, never by the client
-    x_original_filename: Optional[str] = Header(None, include_in_schema=False),
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_CREATE])),
+    observation_id: Annotated[int, Query(description="Observation ID to attach file to")],
+    media_type: Annotated[str, Query(description="Media type: image, video or audio (see GET /media/formats)")],
+    x_file_name: Annotated[Optional[str], Header(include_in_schema=False)] = None,  # set by nginx, never by the client
+    x_original_filename: Annotated[Optional[str], Header(include_in_schema=False)] = None,
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_CREATE]))],
 ):
     """
     Upload via nginx offloading (client_body_in_file_only): nginx writes the raw body to a temp
@@ -531,8 +535,8 @@ async def nginx_upload_file(
 )
 async def list_media_for_observation(
     request: ListAttachedMediaRequest,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW]))
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ):
     """List all media files for a specific observation. Users can only list media from their post."""
     observation = (await session.exec(
@@ -613,11 +617,18 @@ async def _proxy_render(url: str) -> Response:
     },
 )
 async def get_media_thumbnail(
+    *,
     media_id: int,
-    size: ThumbnailSize = Query(ThumbnailSize.MEDIUM, description="Bounding box: small, medium, large or preview"),
-    format: ThumbnailFormat = Query(ThumbnailFormat.AUTO, description="auto picks WebP when the client accepts it"),
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW])),
+    size: Annotated[
+        ThumbnailSize,
+        Query(description="Bounding box: small, medium, large or preview"),
+    ] = ThumbnailSize.MEDIUM,
+    format: Annotated[
+        ThumbnailFormat,
+        Query(description="auto picks WebP when the client accepts it"),
+    ] = ThumbnailFormat.AUTO,
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
 ):
     """
     Thumbnail or preview of a media file, rendered on demand.
@@ -665,8 +676,8 @@ async def get_media_thumbnail(
 async def get_media_storyboard(
     request: Request,
     media_id: int,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW])),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
 ):
     """
     WebVTT of a video's seek previews: one cue per frame, each pointing at a tile of a signed sheet URL (#xywh).
@@ -744,8 +755,8 @@ async def share_media_thumbnail(
     request: Request,
     media_id: int,
     body: ShareLinkRequest,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW])),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
 ):
     """Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token."""
     media_file = await get_media_or_404(session, media_id)
@@ -784,8 +795,8 @@ async def share_media_thumbnail(
 )
 async def regenerate_thumbnail(
     media_id: int,
-    session: AsyncSession = Depends(get_session),
-    auth: AuthContext = Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_UPDATE])),
+    session: SessionDep,
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_UPDATE]))],
 ):
     """Video: delete the poster and queue extraction again. Images are rendered on demand, nothing to regenerate.
     Needs media.view and media.update in effect at the post of the media (media.update at the root for media

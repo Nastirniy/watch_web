@@ -7,10 +7,10 @@ from sqlalchemy.exc import IntegrityError, DataError
 from sqlmodel import select
 from datetime import datetime, timezone
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique_violation_as
 from app.backend.utils.db_errors import is_data_too_long
 from app.backend.api.shared.helpers.post_helper import refuse_archived_post
-from app.backend.database import get_session
 from app.backend.utils.row_locks import lock as lock_row, lock_all, lock_first
 from app.backend.models.user import User, UserSession
 from app.backend.models.role import Role
@@ -121,8 +121,8 @@ def _username_taken(username: str, exclude_user_id: Optional[int] = None):
 )
 async def list_users(
         filters: Annotated[UserFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
 ):
     """
     List users with filters.
@@ -172,8 +172,8 @@ async def list_users(
 async def create_user(
         request: Request,
         user_data: Annotated[UserCreateForm, Form()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_CREATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_CREATE]))]
 ):
     """
     Create a new user, optionally with a certificate file the user logs in with
@@ -351,8 +351,8 @@ async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[s
 )
 async def get_user(
         user_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
 ):
     """Get user by ID - visible to the user itself and to callers with user.view in effect at the user's home post
     (at the root for a user without one); an archived user also needs user.archive there"""
@@ -383,8 +383,8 @@ async def update_user(
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
         update_data: Annotated[UserUpdateForm, Form()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
 ):
     """
     Update user fields - all fields are optional
@@ -569,8 +569,8 @@ async def update_user(
 async def archive_user(
         request: Request,
         user_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_ARCHIVE]))]
 ):
     """Archive a user (is_deleted=true): deactivates the account and invalidates its sessions.
 
@@ -641,8 +641,8 @@ async def archive_user(
 async def restore_user(
         request: Request,
         user_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_ARCHIVE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_ARCHIVE]))]
 ):
     """Restore an archived user (is_deleted=false, is_active=true): the account can log in again. Not archived: 409.
     Needs user.view covering the user (403 user_self_only, as GET /users/{user_id}), user.archive covering the user
@@ -682,11 +682,15 @@ async def restore_user(
     responses=problems(ErrorCode.USER_NOT_FOUND, AccessErrorCode.USER_SELF_ONLY, *GUARDED),
 )
 async def list_user_sessions(
+        *,
         user_id: Annotated[int, Path(ge=1)],
-        include_ended: bool = Query(False, description="Also list ended sessions, with end_reason and revoke_cause"),
-        limit: int = Query(50, ge=1, le=500, description="Newest first"),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW]))
+        include_ended: Annotated[
+            bool,
+            Query(description="Also list ended sessions, with end_reason and revoke_cause"),
+        ] = False,
+        limit: Annotated[int, Query(ge=1, le=500, description="Newest first")] = 50,
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
 ):
     """Login sessions of a user, newest first. status is computed when read: online (a request within
     security.online_threshold_seconds), idle (live, client quiet) or ended; a session past its absolute end or
@@ -722,8 +726,8 @@ async def list_user_sessions(
 async def end_user_sessions(
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
 ):
     """Revoke every live session of a user (revoke_cause ended_by_admin); the account stays as it is and can log
     in again. The caller's own session ends too when user_id is the caller. Archived users: 404.
@@ -759,8 +763,8 @@ async def end_user_session(
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
         session_id: Annotated[str, Path(max_length=128)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
 ):
     """Revoke one live session of a user (revoke_cause ended_by_admin). Ended already: 409 with its end_reason.
     Archived users: 404. Needs user.view covering the user (403 user_self_only, as GET /users/{user_id}), user.update
@@ -811,8 +815,8 @@ async def end_user_session(
 )
 async def list_user_assignments(
         user_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
 ):
     """The role assignments of a user, by id: the role and the node it applies to (root, group or post, with its
     name; the application name at the root), assignments of archived roles included (role.is_deleted: they grant
@@ -847,8 +851,8 @@ async def create_user_assignment(
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
         data: AssignmentCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
 ):
     """Give the user a tree role at a node of the scope tree: scope {kind: root} or {kind: group | post, id}. The
     role applies to the node and everything below it, posts added later included. A system role is given through
@@ -900,8 +904,8 @@ async def delete_user_assignment(
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
         assignment_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
 ):
     """Remove one role assignment of the user (the link row; the role stays). The audit log keeps a full copy of the
     removed row.
@@ -945,8 +949,8 @@ async def delete_user_assignment(
 )
 async def list_user_system_assignments(
         user_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
 ):
     """The system role assignments of a user, by id, those of archived roles included (role.is_deleted: they grant
     nothing until the role is restored). Visibility as GET /{user_id}/assignments: user.view must cover the user (403
@@ -973,8 +977,8 @@ async def create_user_system_assignment(
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
         data: SystemAssignmentCreate,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW], at_root=[Permissions.USER_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW], at_root=[Permissions.USER_UPDATE]))]
 ):
     """Give the user a system role: it acts on the whole system, without a node.
 
@@ -1020,8 +1024,8 @@ async def delete_user_system_assignment(
         request: Request,
         user_id: Annotated[int, Path(ge=1)],
         assignment_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.USER_VIEW], at_root=[Permissions.USER_UPDATE]))
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW], at_root=[Permissions.USER_UPDATE]))]
 ):
     """Remove one system role assignment of the user (the role stays). The audit log keeps a full copy of the
     removed row.
