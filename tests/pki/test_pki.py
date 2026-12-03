@@ -18,7 +18,7 @@ from app.backend.pki.profile import build_client_certificate, normalize_label
 from app.backend.pki.store import (
     CertificateFiles, read_package, remove_certificate_dir, write_atomically, write_certificate_dir,
 )
-from tests.pki_helpers import client_ca, legacy_root, make_leaf, pem, write_ca_files, CYRILLIC_CN
+from tests.pki_helpers import client_ca, ed25519_ca, legacy_root, make_leaf, pem, write_ca_files, CYRILLIC_CN
 
 NOW = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc)
 
@@ -171,6 +171,21 @@ def test_check_ca_refusals(tmp_path):
         load_ca_certificate(str(tmp_path / "missing.crt"))
     assert err.value.reason == "unreadable"
     assert load_ca_certificate(str(cert_path)) == ca[0]
+
+
+def test_check_ca_refuses_a_ca_without_an_rsa_key(tmp_path):
+    """The client CA signs with RSA (pki/profile.py): a CA certificate with another key type is refused, alone (the
+    API start reads only the certificate) and with a key"""
+    ed_cert, _ = ed25519_ca()
+    for key in (None, client_ca()[1]):
+        with pytest.raises(CaCheckError) as err:
+            check_ca(ed_cert, key)
+        assert err.value.reason == "key_type"
+    path = tmp_path / "ed25519.crt"
+    path.write_bytes(pem(ed_cert))
+    with pytest.raises(CaCheckError) as err:
+        load_ca_certificate(str(path))
+    assert err.value.reason == "key_type"
 
 
 def test_is_signed_by():

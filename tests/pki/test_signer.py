@@ -22,7 +22,7 @@ from app.backend.signer.__main__ import bind_unix_socket, main
 from app.backend.signer.app import create_app
 from app.backend.signer.settings import SignerSettings
 from tests.paths import PROJECT_ROOT
-from tests.pki_helpers import client_ca, legacy_root, write_ca_files
+from tests.pki_helpers import client_ca, ed25519_ca, legacy_root, write_ca_files
 from tests.helpers import imported_modules
 from tests.pki_helpers import signer_settings_for, valid_sign_body, public_pem
 
@@ -217,6 +217,20 @@ def test_cli_sign_crl_for_another_ca(tmp_path):
     assert [entry.serial_number for entry in crl] == [0x0A1B]
     assert crl.next_update_utc.strftime("%Y-%m-%d") == next_update
     assert crl.extensions.get_extension_for_class(x509.CRLNumber).value.crl_number == 1
+
+
+def test_a_ca_without_an_rsa_key_is_refused_by_serve_and_sign_crl(tmp_path, capsys):
+    """An Ed25519 CA certificate with an RSA key: the service refuses to start, sign-crl refuses with its line"""
+    cert_path, key_path = write_ca_files(tmp_path, (ed25519_ca()[0], legacy_root()[1]))
+    with pytest.raises(CaCheckError) as raised:
+        create_app(SignerSettings(ca_cert_path=str(cert_path), ca_key_path=str(key_path)))
+    assert raised.value.reason == "key_type"
+    next_update = (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%d")
+    out = tmp_path / "root.crl"
+    code = main(["sign-crl", "--ca-cert", str(cert_path), "--ca-key", str(key_path), "--next-update", next_update,
+                 "--out", str(out), "--serial", "0a1b"])
+    assert code == 1 and not out.exists()
+    assert "signer: the CA is not usable: key_type" in capsys.readouterr().err
 
 
 def test_cli_sign_crl_never_leaves_a_partial_file(tmp_path, monkeypatch):

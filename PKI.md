@@ -215,8 +215,9 @@ docker compose exec api python -m app.backend.cli.pki status
 The API does not wait for the signer: it starts without it, answers 503 `certificate_authority_unavailable` on
 issue until the signer is there, and publishes the CRL at start when the file is missing or half of its validity has
 passed (skipped with a warning when the signer does not answer). The signer refuses to start when the certificate is
-not a CA (`not_a_ca`), its `keyUsage` lacks `keyCertSign` or `cRLSign` (`key_usage`), the key does not match
-(`key_mismatch`), the files cannot be read (`unreadable`) or the key password is missing or wrong (`key_password`).
+not a CA (`not_a_ca`), its `keyUsage` lacks `keyCertSign` or `cRLSign` (`key_usage`), its key is not RSA
+(`key_type`; the API refuses to start on such a certificate too), the key does not match (`key_mismatch`), the files
+cannot be read (`unreadable`) or the key password is missing or wrong (`key_password`).
 
 ### The first administrator
 

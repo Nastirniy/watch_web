@@ -101,7 +101,10 @@ def _load_any_authority(cert_path: str, key_path: str, password: str):
         raise CaCheckError("key_password") from None
     if not isinstance(key, rsa.RSAPrivateKey):
         raise CaCheckError("unreadable")
-    if key.public_key().public_numbers() != cert.public_key().public_numbers():
+    public_key = cert.public_key()
+    if not isinstance(public_key, rsa.RSAPublicKey):
+        raise CaCheckError("key_type")
+    if key.public_key().public_numbers() != public_key.public_numbers():
         raise CaCheckError("key_mismatch")
     return cert, key
 

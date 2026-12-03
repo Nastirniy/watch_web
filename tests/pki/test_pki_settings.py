@@ -8,7 +8,7 @@ from app.backend.config import PkiConfig
 from app.backend.enums.routes import CertificateRoutes
 from app.backend.services.crl_publisher import publish_crl
 from tests.helpers import make_user
-from tests.pki_helpers import client_ca, make_leaf, pem, write_ca_files
+from tests.pki_helpers import client_ca, ed25519_ca, make_leaf, pem, write_ca_files
 
 AUTHORITY = V1.path(CertificateRoutes.AUTHORITY)
 
@@ -37,6 +37,13 @@ def test_bad_ca_certificate_refuses_to_start(tmp_path):
     leaf.write_bytes(pem(make_leaf(client_ca())[0]))
     with pytest.raises(PkiSettingsError, match="ca_cert_path"):
         check_pki_settings(configured(tmp_path, ca_cert_path=str(leaf)))
+
+
+def test_ca_certificate_without_an_rsa_key_refuses_to_start(tmp_path):
+    ed_cert = tmp_path / "ed25519.crt"
+    ed_cert.write_bytes(pem(ed25519_ca()[0]))
+    with pytest.raises(PkiSettingsError, match=r"^pki\.ca_cert_path is not a usable CA certificate \(key_type\)$"):
+        check_pki_settings(configured(tmp_path, ca_cert_path=str(ed_cert)))
 
 
 def test_unwritable_folders_refuse_to_start(tmp_path):

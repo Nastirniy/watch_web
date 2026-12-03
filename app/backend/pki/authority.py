@@ -8,7 +8,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 
 class CaCheckError(Exception):
-    """A CA file is not usable; `reason` is one of unreadable, not_a_ca, key_mismatch, key_usage, key_password"""
+    """A CA file is not usable; `reason` is one of unreadable, not_a_ca, key_type, key_mismatch, key_usage,
+    key_password"""
 
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -30,7 +31,11 @@ def check_ca(cert: x509.Certificate, key: Optional[rsa.RSAPrivateKey] = None) ->
     # A CA without keyUsage is unrestricted; one that has it must allow both signatures
     if usage is not None and not (usage.key_cert_sign and usage.crl_sign):
         raise CaCheckError("key_usage")
-    if key is not None and key.public_key().public_numbers() != cert.public_key().public_numbers():
+    public_key = cert.public_key()
+    # The client CA signs with RSA (pki/profile.py, the signer): a CA certificate with another key type is refused
+    if not isinstance(public_key, rsa.RSAPublicKey):
+        raise CaCheckError("key_type")
+    if key is not None and key.public_key().public_numbers() != public_key.public_numbers():
         raise CaCheckError("key_mismatch")
 
 
