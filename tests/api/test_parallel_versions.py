@@ -5,6 +5,7 @@ router, no re-publishing. Each version has its own OpenAPI document (operation i
 unique within a version), each handler builds URLs of its own version, /auth/route-access lists the routes of
 the caller's version only.
 """
+from typing import Annotated
 from enum import Enum
 from types import SimpleNamespace
 
@@ -42,14 +43,14 @@ def _tags_module() -> SimpleNamespace:
 
     @router.get(TagRoutes.LIST_ALL.value)
     async def list_tags(  # same function name as the v1 handler
-            version: PublishedVersion = Depends(request_version),
-            auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW])),
+            version: Annotated[PublishedVersion, Depends(request_version)],
+            auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))],
     ) -> dict:
         return {"version": version.version.value, "self": version.path(TagRoutes.LIST_ALL)}
 
     @router.post(TagRoutes.CREATE.value, response_model=TagResponse)
     async def create_tag(
-            auth: AuthContext = Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_CREATE])),
+            auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_CREATE]))],
     ) -> TagResponse:
         return TagResponse(id=1, label="new")
 

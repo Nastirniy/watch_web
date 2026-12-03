@@ -3,8 +3,8 @@ from typing import Annotated, List
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import select
-from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.query.certificates import CertificateFilterParams
 from app.backend.api.v1.models.response.certificates import (
     CertificateAuthorityResponse, CertificateResponse, CrlInfo, certificate_to_response,
@@ -13,7 +13,6 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import require
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import CertificateRoutes
@@ -38,8 +37,8 @@ _LIST_RIGHTS = (Permissions.CERTIFICATE_VIEW, Permissions.USER_VIEW)
 )
 async def list_certificates(
         filters: Annotated[CertificateFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.CERTIFICATE_VIEW])),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.CERTIFICATE_VIEW]))],
 ):
     """The certificates of non-archived users whose home post is where both certificate.view and user.view are in
     effect (users without a home post: with both at the root), revoked and expired ones included. post_ids,
@@ -60,8 +59,8 @@ async def list_certificates(
     responses=problems(ErrorCode.CERTIFICATE_AUTHORITY_NOT_CONFIGURED),
 )
 async def get_certificate_authority(
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require()),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require())],
 ):
     """The client certificate authority: its certificate and the state of the published CRL. 503 when the server
     has no PKI configured."""

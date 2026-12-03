@@ -1,10 +1,10 @@
 """GET /events/stream: the stream of events to the web client (API.md, "Real-time events")"""
 from random import randint
-from typing import Optional
+from typing import Optional, Annotated
 
 from fastapi import APIRouter, Depends, Header, Request, Response
-from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.event_stream import EventStreamResponse
 from app.backend.api.shared.openapi_docs import empty_response
 from app.backend.api.v1.models.response.events import StreamMessage
@@ -12,7 +12,6 @@ from app.backend.auth.context import AuthContext
 from app.backend.auth.dependencies import TokenClaims, get_token_claims
 from app.backend.auth.require import require_stream
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.routes import EventRoutes
 from app.backend.errors.openapi import problems
@@ -34,10 +33,10 @@ router = APIRouter(prefix=EventRoutes.BASE.value, tags=[EventRoutes.tag()])
 )
 async def stream_events(
         request: Request,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require_stream()),
-        claims: TokenClaims = Depends(get_token_claims),
-        last_event_id: Optional[str] = Header(None, alias="Last-Event-ID"),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require_stream())],
+        claims: Annotated[TokenClaims, Depends(get_token_claims)],
+        last_event_id: Annotated[Optional[str], Header(alias="Last-Event-ID")] = None,
 ):
     """The stream of events: a hint that something on screen changed, never data and never history. Everything works
     without it; refetch through the REST routes when an event says so. Any authenticated user; one stream per tab,

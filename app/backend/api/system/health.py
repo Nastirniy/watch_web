@@ -1,10 +1,9 @@
-from fastapi import APIRouter, Depends, Request
-from sqlmodel.ext.asyncio.session import AsyncSession
+from fastapi import APIRouter, Request
 import asyncio
 from loguru import logger
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.build_info import build_info
-from app.backend.database import get_session
 from app.backend.config import settings
 from app.backend.enums.general import ServiceHealthStatus, ServiceUptimeStatus
 from app.backend.enums.routes import SystemRoutes
@@ -58,7 +57,7 @@ def _check_rate(limiter, client_host: str) -> None:
     responses=problems(AccessErrorCode.HEALTH_HOST_NOT_ALLOWED, ErrorCode.HEALTH_RATE_LIMITED,
                        ErrorCode.SERVICE_NOT_READY),
 )
-async def health_ready(request: Request, session: AsyncSession = Depends(get_session)):
+async def health_ready(request: Request, session: SessionDep):
     """Whether this process may take requests: the database answers and the schema admits this release
     (RELEASE.md). 200 with the release and the schema revision, or 503 service_not_ready with reason_code
     database_unreachable | schema_out_of_range. Cached 10 s. The event hub, PKI and backups do not count
@@ -82,7 +81,7 @@ async def health_ready(request: Request, session: AsyncSession = Depends(get_ses
 )
 async def health_check(
     request: Request,
-    session: AsyncSession = Depends(get_session)
+    session: SessionDep
 ):
     """
     Health check endpoint with rate limiting and host restrictions

@@ -4,8 +4,8 @@ the device fields (services/audit/query.py visibility_of)."""
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Path, Query
-from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.query.audit import AuditFilterParams
 from app.backend.api.v1.models.response.audit import (
     AuditEntryResponse, AuditEventResponse, audit_entries_to_response, audit_entry_to_response,
@@ -14,7 +14,6 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import Require, require
-from app.backend.database import get_session
 from app.backend.enums.audit import SWITCHABLE, AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions
@@ -51,8 +50,8 @@ def narrow_scope_filters(auth: AuthContext, visibility: AuditVisibility,
             responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED))
 async def list_audit_entries(
         filters: Annotated[AuditFilterParams, Query()],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(any=READERS)),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(any=READERS))],
 ):
     """Audit entries, newest first; the next page: before_id = the id of the last entry. params of each entry are
     typed by its event; legacy.unknown is a row written before the event catalog.
@@ -70,7 +69,7 @@ async def list_audit_entries(
 
 @router.get(AuditRoutes.EVENTS.value, response_model=List[AuditEventResponse], responses=problems(*GUARDED))
 async def list_audit_events(
-        auth: AuthContext = Depends(require(any=READERS)),
+        auth: Annotated[AuthContext, Depends(require(any=READERS))],
 ):
     """The event catalog: every code with its category and whether the category can be switched off"""
     return [AuditEventResponse(code=event.code, category=event.category, switchable=event.category in SWITCHABLE,
@@ -81,8 +80,8 @@ async def list_audit_events(
             responses=problems(ErrorCode.AUDIT_ENTRY_NOT_FOUND, AccessErrorCode.AUDIT_ENTRY_ACCESS_DENIED, *GUARDED))
 async def get_audit_entry(
         audit_id: Annotated[int, Path(ge=1)],
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(any=READERS)),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(any=READERS))],
 ):
     """One audit entry; one that exists outside the caller's scope (audit.view_scope) answers 403"""
     visibility = visibility_of(auth)

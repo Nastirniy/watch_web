@@ -1,17 +1,18 @@
 """Database and backup status, read-only. Backups are made and restored on the host by cli/db_backup.py (the
 db-backup tool service, BACKUPS.md); the API only reads the backup directories (mounted read-only)."""
+from typing import Annotated
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.response.database import (
     BackupResponse, BackupsResponse, DatabaseStatusResponse, PreviousStateResponse,
 )
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import require
 from app.backend.config import settings
-from app.backend.database import get_session
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import DatabaseRoutes
@@ -27,8 +28,8 @@ router = APIRouter(prefix=DatabaseRoutes.BASE.value, tags=[DatabaseRoutes.tag()]
 
 @router.get(DatabaseRoutes.STATUS.value, response_model=DatabaseStatusResponse, responses=problems(*GUARDED))
 async def get_database_status(
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.DATABASE_VIEW])),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.DATABASE_VIEW]))],
 ):
     """The database server (version, uptime, connections) and the schema (migration revision, size, tables)"""
     return DatabaseStatusResponse.model_validate(await database_status(session), from_attributes=True)
@@ -49,8 +50,8 @@ async def _previous_states(session: AsyncSession) -> list:
     responses=problems(ErrorCode.BACKUPS_NOT_CONFIGURED, ErrorCode.BACKUP_DIRECTORY_UNAVAILABLE, *GUARDED),
 )
 async def get_database_backups(
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.BACKUP_VIEW])),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.BACKUP_VIEW]))],
 ):
     """The backups in the backup directory, newest first, whether each has an off-host copy, the summary (newest
     good backup, stale, the last run) and the schemas a restore kept for undo"""

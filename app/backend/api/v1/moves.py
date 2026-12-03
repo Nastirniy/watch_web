@@ -4,9 +4,11 @@ A move is made on its own resource (PUT /posts/{id}, PATCH /scope-groups/{id}, P
 and cancel the operation it left. Who sees it: the permissions a move needs, in effect at the node, or the user who
 asked (they must learn how it ended, whatever they lost meanwhile). Anyone else gets 404 like an unknown id.
 """
+from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.move_helper import run_due_move
 from app.backend.api.v1.models.response.moves import MoveResponse, move_response
@@ -15,7 +17,6 @@ from app.backend.auth.context import AuthContext
 from app.backend.auth.move_access import move_requirements, view_requirements
 from app.backend.auth.require import require
 from app.backend.auth.scope import Node
-from app.backend.database import get_session
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveNodeKind, MoveStatus
 from app.backend.enums.routes import MoveRoutes
@@ -49,8 +50,8 @@ async def _visible_move(session: AsyncSession, auth: AuthContext, move_id: int) 
 @router.get(MoveRoutes.MOVE_BY_ID.value, response_model=MoveResponse, responses=problems(ErrorCode.MOVE_NOT_FOUND))
 async def get_move(
         move_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require()),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require())],
 ):
     """The state of a move: status (waiting, done, cancelled, failed), node, target, requested_at, waiting_seconds,
     and while it waits the uploads below the node: per upload upload_id, post_id, received_bytes, total_bytes,
@@ -80,8 +81,8 @@ async def get_move(
 async def cancel_move(
         request: Request,
         move_id: int,
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require()),
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require())],
 ):
     """Cancel a waiting move: nothing moves, new uploads below the node are accepted at once, running uploads go on
     undisturbed. The user who asked, or anyone who could make the same move (the permissions of the move covering

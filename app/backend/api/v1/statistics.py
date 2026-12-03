@@ -3,7 +3,7 @@
 Figures over the posts where statistics.view is in effect (every post when it is held at the root): posts in the
 scope, users whose home post is in the scope, observations and media of those posts.
 """
-from typing import Optional
+from typing import Optional, Annotated
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
@@ -11,7 +11,7 @@ from sqlalchemy import false, func, true
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.database import get_session
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import StatisticsRoutes
 from app.backend.models.post import Post
@@ -53,10 +53,17 @@ async def _scalar(session: AsyncSession, query) -> int:
     responses=problems(ErrorCode.PERIOD_REVERSED, ErrorCode.STATS_PERIOD_OUT_OF_RANGE, *GUARDED),
 )
 async def get_statistics(
-        date_from: Optional[UtcDatetime] = Query(None, description="Period start, observations by created_at (default: date_to minus 30 days)"),
-        date_to: Optional[UtcDatetime] = Query(None, description="Period end, observations by created_at (default: now)"),
-        session: AsyncSession = Depends(get_session),
-        auth: AuthContext = Depends(require(all=[Permissions.STATISTICS_VIEW]))
+        *,
+        date_from: Annotated[
+            Optional[UtcDatetime],
+            Query(description="Period start, observations by created_at (default: date_to minus 30 days)"),
+        ] = None,
+        date_to: Annotated[
+            Optional[UtcDatetime],
+            Query(description="Period end, observations by created_at (default: now)"),
+        ] = None,
+        session: SessionDep,
+        auth: Annotated[AuthContext, Depends(require(all=[Permissions.STATISTICS_VIEW]))]
 ):
     """Application statistics over the posts where statistics.view is in effect (post_ids; null: every post)"""
     now = datetime.now(timezone.utc)
