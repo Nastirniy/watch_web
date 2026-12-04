@@ -75,12 +75,12 @@ async def legacy_holder_rows(session: AsyncSession, role_id: int) -> List[Dict[s
     after the cleanup revision)"""
     if not await session.run_sync(_has_table, LEGACY_ROLE_HOLDERS):
         return []
-    rows = await session.execute(
-        sa.text(f"SELECT * FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id ORDER BY id"), {"role_id": role_id})
+    rows = await session.exec(
+        sa.text(f"SELECT * FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id ORDER BY id"), params={"role_id": role_id})
     return [dict(row._mapping) for row in rows]
 
 
 async def delete_legacy_holder_rows(session: AsyncSession, role_id: int) -> None:
     if await session.run_sync(_has_table, LEGACY_ROLE_HOLDERS):
-        await session.execute(
-            sa.text(f"DELETE FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id"), {"role_id": role_id})
+        await session.exec(
+            sa.text(f"DELETE FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id"), params={"role_id": role_id})

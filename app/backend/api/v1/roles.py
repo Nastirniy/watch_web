@@ -503,11 +503,11 @@ async def delete_role(
     }
 
     # Core statements on purpose: no ORM cascade (no lazy loads in an async session), every row is removed explicitly
-    await session.execute(sa_delete(RolePermission).where(RolePermission.role_id == role_id))
-    await session.execute(sa_delete(RoleAssignment).where(RoleAssignment.role_id == role_id))
-    await session.execute(sa_delete(SystemRoleAssignment).where(SystemRoleAssignment.role_id == role_id))
+    await session.exec(sa_delete(RolePermission).where(RolePermission.role_id == role_id))
+    await session.exec(sa_delete(RoleAssignment).where(RoleAssignment.role_id == role_id))
+    await session.exec(sa_delete(SystemRoleAssignment).where(SystemRoleAssignment.role_id == role_id))
     await delete_legacy_holder_rows(session, role_id)
-    await session.execute(sa_delete(Role).where(Role.id == role_id))
+    await session.exec(sa_delete(Role).where(Role.id == role_id))
     await create_audit_log(
         session, AuditEvent.ROLE_DELETE,
         params={"role_name": old_values["name"], "role_kind": old_values["kind"]},
