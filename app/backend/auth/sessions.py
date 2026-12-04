@@ -276,7 +276,7 @@ async def claim_refresh(session: AsyncSession, session_id: str, user_id: int, pr
     claim rolls it back, and the token stays usable.
     """
     next_jti = new_refresh_jti()
-    result = await session.execute(
+    result = await session.exec(
         update(UserSession)
         .execution_options(synchronize_session=False)
         .where(

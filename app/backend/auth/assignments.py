@@ -243,7 +243,7 @@ async def delete_assignment(session: AsyncSession, auth: AuthContext, target: Us
     target_was_admin = anchor and await holds_admin_at_root(session, target.id)
     session.expunge(assignment)
     # A core statement: no ORM cascade or relationship bookkeeping in the async session
-    await session.execute(sa_delete(RoleAssignment).where(RoleAssignment.id == assignment_id))
+    await session.exec(sa_delete(RoleAssignment).where(RoleAssignment.id == assignment_id))
     if anchor:
         await check_admin_kept(session, auth, held_before, target_was_admin)
     logger.info(f"User {auth.user.username} removes assignment {assignment_id} ({removed['scope_key']}) of user {target.id}")
@@ -380,7 +380,7 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
         if node.key in held:
             session.expunge(row)
             # A core statement, like the assignment API: no ORM cascade in the async session
-            await session.execute(sa_delete(RoleAssignment).where(RoleAssignment.id == row.id))
+            await session.exec(sa_delete(RoleAssignment).where(RoleAssignment.id == row.id))
             replaced.append({"before": before, "merged_into": held[node.key]})
             continue
         row.role_id = new_base.id
@@ -397,7 +397,7 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
                 SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.role_id == role.id))).all():
             system_removed.append(row.model_dump())
             session.expunge(row)
-            await session.execute(sa_delete(SystemRoleAssignment).where(SystemRoleAssignment.id == row.id))
+            await session.exec(sa_delete(SystemRoleAssignment).where(SystemRoleAssignment.id == row.id))
     system_added: List[SystemRoleAssignment] = []
     for role in added_roles:
         exists = (await session.exec(select(SystemRoleAssignment.id).where(
