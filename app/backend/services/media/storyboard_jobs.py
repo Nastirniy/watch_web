@@ -93,7 +93,7 @@ async def fail_exhausted_storyboards(session: AsyncSession, now: Optional[dateti
     ids = list((await session.exec(select(VideoStoryboard.media_id).where(*exhausted).with_for_update())).all())
     count = 0
     if ids:
-        result = await session.execute(
+        result = await session.exec(
             update(VideoStoryboard)
             .execution_options(synchronize_session=False)
             .where(VideoStoryboard.media_id.in_(ids), *exhausted)
@@ -127,7 +127,7 @@ async def claim_next_storyboard(
         )).first()
         if candidate is None:
             return None
-        result = await session.execute(
+        result = await session.exec(
             update(VideoStoryboard)
             .execution_options(synchronize_session=False)
             .where(VideoStoryboard.media_id == candidate, _claimable(now))
@@ -156,7 +156,7 @@ def _owned(media_id: int, worker: str):
 
 async def renew_storyboard_lease(session: AsyncSession, media_id: int, worker: str, lease_seconds: Optional[int] = None) -> bool:
     lease = timedelta(seconds=lease_seconds or settings.storage.storyboard.lease_seconds)
-    result = await session.execute(
+    result = await session.exec(
         update(VideoStoryboard)
         .execution_options(synchronize_session=False)
         .where(_owned(media_id, worker))
@@ -181,7 +181,7 @@ async def complete_storyboard(
     """
     now = now or utcnow()
     frame_count = min(plan.frame_count, result.sheet_count * plan.columns * plan.rows)
-    outcome = await session.execute(
+    outcome = await session.exec(
         update(VideoStoryboard)
         .execution_options(synchronize_session=False)
         .where(_owned(media_id, worker))
@@ -234,7 +234,7 @@ async def fail_storyboard(
     else:
         new_status = StoryboardJobStatus.PENDING.value
         locked_until = now + backoff_for(row.attempts)
-    result = await session.execute(
+    result = await session.exec(
         update(VideoStoryboard)
         .execution_options(synchronize_session=False)
         .where(_owned(media_id, worker))
@@ -251,7 +251,7 @@ async def release_storyboard(session: AsyncSession, media_id: int, worker: str) 
 
     False when this worker no longer owns the job.
     """
-    result = await session.execute(
+    result = await session.exec(
         update(VideoStoryboard)
         .execution_options(synchronize_session=False)
         .where(_owned(media_id, worker))
@@ -268,7 +268,7 @@ async def release_storyboard(session: AsyncSession, media_id: int, worker: str) 
 
 async def release_storyboard_claims(session: AsyncSession, worker: str) -> int:
     """Return every job this worker still holds to pending (graceful shutdown)"""
-    result = await session.execute(
+    result = await session.exec(
         update(VideoStoryboard)
         .execution_options(synchronize_session=False)
         .where(VideoStoryboard.worker == worker, VideoStoryboard.status == StoryboardJobStatus.PROCESSING.value)

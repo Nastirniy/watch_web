@@ -93,7 +93,7 @@ async def release_poster_hold(session: AsyncSession, media_id: int, commit: bool
 
     Only the untouched hold is released; a job a worker took after the hold ran out goes on as it is.
     """
-    await session.execute(
+    await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
@@ -136,7 +136,7 @@ async def fail_exhausted_posters(session: AsyncSession, now: Optional[datetime] 
     ids = list((await session.exec(select(MediaFile.id).where(*exhausted).with_for_update())).all())
     count = 0
     if ids:
-        result = await session.execute(
+        result = await session.exec(
             update(MediaFile)
             .execution_options(synchronize_session=False)
             .where(MediaFile.id.in_(ids), *exhausted)
@@ -164,7 +164,7 @@ async def claim_next_poster(
         )).first()
         if candidate is None:
             return None
-        result = await session.execute(
+        result = await session.exec(
             update(MediaFile)
             .execution_options(synchronize_session=False)
             .where(MediaFile.id == candidate, _claimable(now))
@@ -185,7 +185,7 @@ async def claim_next_poster(
 
 async def renew_lease(session: AsyncSession, media_id: int, worker: str, lease_seconds: Optional[int] = None) -> bool:
     lease = timedelta(seconds=lease_seconds or settings.storage.poster.lease_seconds)
-    result = await session.execute(
+    result = await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
@@ -204,7 +204,7 @@ async def complete_poster(
 ) -> bool:
     """Mark ready (optionally storing probed metadata). False when this worker no longer owns the job (lease lost)."""
     now = now or utcnow()
-    result = await session.execute(
+    result = await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
@@ -240,7 +240,7 @@ async def mark_poster_unsupported(
         owned = (MediaFile.poster_status == PosterStatus.PENDING.value,)
     else:
         owned = (MediaFile.poster_worker == worker, MediaFile.poster_status == PosterStatus.PROCESSING.value)
-    result = await session.execute(
+    result = await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(MediaFile.id == media_id, *owned)
@@ -284,7 +284,7 @@ async def fail_poster(
     else:
         new_status = PosterStatus.PENDING.value
         locked_until = now + backoff_for(row.poster_attempts)
-    result = await session.execute(
+    result = await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
@@ -302,7 +302,7 @@ async def fail_poster(
 
 async def release_claims(session: AsyncSession, worker: str) -> int:
     """Return every job this worker still holds to pending (graceful shutdown)"""
-    result = await session.execute(
+    result = await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(MediaFile.poster_worker == worker, MediaFile.poster_status == PosterStatus.PROCESSING.value)

@@ -210,7 +210,7 @@ async def cancel_pending(session: AsyncSession, rows: Iterable[UploadSession], c
     cancelled = [row for row in rows if _cancellable(row, now)]
     if not cancelled:
         return []
-    await session.execute(
+    await session.exec(
         update(UploadSession)
         .execution_options(synchronize_session=False)
         .where(UploadSession.id.in_([row.id for row in cancelled]), _endable(now))
@@ -295,7 +295,7 @@ def _holds_completion(token: str):
 async def _update(session: AsyncSession, upload_id: str, now: datetime, *conditions, commit: bool = True, **values) -> bool:
     """One conditional UPDATE of the session row, committed (commit=False: the caller commits); True when the row
     matched"""
-    result = await session.execute(
+    result = await session.exec(
         update(UploadSession)
         .execution_options(synchronize_session=False)
         .where(UploadSession.id == upload_id, *conditions)
