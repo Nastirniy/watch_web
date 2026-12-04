@@ -65,7 +65,7 @@ async def test_catalog_check_refuses_a_level_changed_without_migration(db):
 
 async def test_catalog_check_refuses_a_builtin_role_out_of_sync(db):
     role = await builtin_role(db, BuiltinRole.AUDITOR)
-    await db.execute(RolePermission.__table__.delete().where(RolePermission.role_id == role.id))
+    await db.exec(RolePermission.__table__.delete().where(RolePermission.role_id == role.id))
     await db.commit()
     with pytest.raises(RuntimeError, match="auditor"):
         await check_authorization_catalog(db)

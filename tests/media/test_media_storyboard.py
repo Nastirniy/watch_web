@@ -157,7 +157,7 @@ async def test_the_answer_follows_the_row_the_route_loaded(client, db, headers, 
     real = media_routes.get_observation_from_media
 
     async def requeued_meanwhile(session, media_file):
-        await session.execute(
+        await session.exec(
             update(VideoStoryboard).where(VideoStoryboard.media_id == media_file.id).values(status="pending")
         )
         return await real(session, media_file)

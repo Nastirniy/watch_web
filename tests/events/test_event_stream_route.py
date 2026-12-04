@@ -138,8 +138,8 @@ async def test_a_stream_does_not_touch_the_session(client, db, headers, hub, ses
     async with session_maker():     # stores the login session
         pass
     then = datetime.now(timezone.utc) - timedelta(minutes=5)
-    await db.execute(update(UserSession).where(UserSession.id == claims["sid"])
-                     .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
+    await db.exec(update(UserSession).where(UserSession.id == claims["sid"])
+                  .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
     await db.commit()
     stream = await open_stream(fastapi_app, STREAM, token)
     await stream.chunk()

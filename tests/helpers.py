@@ -310,7 +310,7 @@ async def _fit_type(db: AsyncSession, user: User) -> None:
         f"test fit_types to widen it")
     fitting = next(t for t in USER_TYPES
                    if tree <= boundary(t, RoleKind.TREE) and system <= boundary(t, RoleKind.SYSTEM))
-    await db.execute(User.__table__.update().where(User.id == user.id).values(user_type=fitting.value))
+    await db.exec(User.__table__.update().where(User.id == user.id).values(user_type=fitting.value))
     user.user_type = fitting.value
 
 
@@ -332,7 +332,7 @@ async def _convert_v3(db: AsyncSession, user: User, written: list, v2_type: str)
             db.add(row)
     for role_id, removed in plan.role_permissions_removed.items():
         ids = (await db.exec(select(Permission.id).where(Permission.name.in_(sorted(removed))))).all()
-        await db.execute(RolePermission.__table__.delete().where(
+        await db.exec(RolePermission.__table__.delete().where(
             RolePermission.role_id == role_id, RolePermission.permission_id.in_(ids)))
     splits = {}
     for split in plan.split_roles:
@@ -343,7 +343,7 @@ async def _convert_v3(db: AsyncSession, user: User, written: list, v2_type: str)
         await _grant(db, row, split.permissions)
         splits[split.name] = row
     if plan.moved_assignment_ids:
-        await db.execute(RoleAssignment.__table__.delete().where(RoleAssignment.id.in_(plan.moved_assignment_ids)))
+        await db.exec(RoleAssignment.__table__.delete().where(RoleAssignment.id.in_(plan.moved_assignment_ids)))
     for planned in plan.system_assignments:
         role_id = splits[planned.role].id if isinstance(planned.role, str) else planned.role
         db.add(SystemRoleAssignment(user_id=planned.user_id, role_id=role_id))

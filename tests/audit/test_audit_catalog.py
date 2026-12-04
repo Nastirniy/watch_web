@@ -129,7 +129,7 @@ async def test_a_row_without_params_stores_sql_null(db):
     row = await create_audit_log(db, AuditEvent.SEARCH_TAGS, params={"result_count": 1})
     empty = await create_audit_log(db, AuditEvent.MEDIA_ARCHIVE)
     await db.commit()
-    found = (await db.execute(sa_text("select id from audit_logs where params is null"))).all()
+    found = (await db.exec(sa_text("select id from audit_logs where params is null"))).all()
     assert {row_id for (row_id,) in found} == {empty.id}
     assert row.id not in {row_id for (row_id,) in found}
 

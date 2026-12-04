@@ -145,7 +145,7 @@ async def test_admin_role_gains_permissions_only_by_seeding(client, db, headers)
     admin = await make_admin(db)
     role = await builtin_role(db)
     audit_view = await permission_id(db, "audit.view")
-    await db.execute(RolePermission.__table__.delete().where(
+    await db.exec(RolePermission.__table__.delete().where(
         RolePermission.role_id == role.id, RolePermission.permission_id == audit_view))
     await db.commit()
 

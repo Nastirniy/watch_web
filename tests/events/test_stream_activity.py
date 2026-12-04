@@ -28,8 +28,8 @@ async def _session_of(session_maker, token_headers) -> UserSession:
 async def _age(db, session_id: str, minutes: int = 5) -> datetime:
     """The session's last activity lies this far back, older than the touch interval, its end 30 minutes after it"""
     then = datetime.now(timezone.utc) - timedelta(minutes=minutes)
-    await db.execute(update(UserSession).where(UserSession.id == session_id)
-                     .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
+    await db.exec(update(UserSession).where(UserSession.id == session_id)
+                  .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
     await db.commit()
     return then
 
@@ -94,8 +94,8 @@ async def test_a_background_request_is_authorized_like_any_other(client, db, hea
     row = await _session_of(session_maker, token)
     # an idle session past its end: session_expired with the header too
     then = datetime.now(timezone.utc) - timedelta(hours=2)
-    await db.execute(update(UserSession).where(UserSession.id == row.id)
-                     .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
+    await db.exec(update(UserSession).where(UserSession.id == row.id)
+                  .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
     await db.commit()
     answer = await client.get(ME, headers={**token, **BACKGROUND})
     assert answer.status_code == 401 and answer.json()["code"] == "session_expired", answer.text

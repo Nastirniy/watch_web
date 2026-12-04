@@ -206,13 +206,13 @@ async def test_release_and_reconcile(db, tmp_path):
     assert await jobs.release_claims(db, "w1") == 1
     assert (await _reload(db, ready.id)).poster_status == "pending"
 
-    await db.execute(
+    await db.exec(
         MediaFile.__table__.update().where(MediaFile.id == ready.id).values(poster_status="ready")
     )
-    await db.execute(
+    await db.exec(
         MediaFile.__table__.update().where(MediaFile.id == untracked.id).values(poster_status=None)
     )
-    await db.execute(
+    await db.exec(
         MediaFile.__table__.update().where(MediaFile.id == failed.id).values(poster_status="failed", poster_attempts=3)
     )
     await db.commit()
@@ -226,7 +226,7 @@ async def test_release_and_reconcile(db, tmp_path):
     poster = (await _reload(db, ready.id)).resolve_poster_path(tmp_path)
     poster.parent.mkdir(parents=True)
     poster.write_bytes(b"x")
-    await db.execute(MediaFile.__table__.update().where(MediaFile.id == ready.id).values(poster_status="ready"))
+    await db.exec(MediaFile.__table__.update().where(MediaFile.id == ready.id).values(poster_status="ready"))
     await db.commit()
     assert (await jobs.reconcile_posters(db, tmp_path))["requeued_missing"] == 0
 

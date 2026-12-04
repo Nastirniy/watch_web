@@ -43,7 +43,7 @@ async def test_seed_creates_and_resyncs_builtin_roles(db):
     viewer, operator = await builtin(db, "viewer"), await builtin(db, "operator")
     db.add(RolePermission(role_id=viewer.id, permission_id=await permission_id(db, "user.update")))
     dropped = await permission_id(db, "media.create")
-    await db.execute(RolePermission.__table__.delete().where(
+    await db.exec(RolePermission.__table__.delete().where(
         RolePermission.role_id == operator.id, RolePermission.permission_id == dropped))
     operator.display_name = "changed"
     operator.is_deleted = True
@@ -60,7 +60,7 @@ async def test_seed_creates_and_resyncs_builtin_roles(db):
 
 async def test_seed_claims_a_role_named_like_a_key(db):
     custom = await make_role(db, ["tag.view"], name="analyst_old")
-    await db.execute(Role.__table__.update().where(Role.id == (await builtin(db, "analyst")).id).values(builtin_key=None))
+    await db.exec(Role.__table__.update().where(Role.id == (await builtin(db, "analyst")).id).values(builtin_key=None))
     await db.commit()
     await seed_roles_and_permissions(db)
     analyst = await builtin(db, "analyst")

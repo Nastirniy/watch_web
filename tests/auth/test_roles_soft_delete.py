@@ -122,7 +122,7 @@ async def test_permanent_delete_preconditions_and_effect(client, db, headers):
 
     # unassign the active holder, archive the other one: its assignment row will be removed by the delete (it keeps
     # another assignment, R38)
-    await db.execute(RoleAssignment.__table__.delete().where(
+    await db.exec(RoleAssignment.__table__.delete().where(
         RoleAssignment.user_id == holder.id, RoleAssignment.role_id == role.id))
     archived_holder.is_deleted = True
     db.add(archived_holder)
@@ -212,17 +212,17 @@ async def test_permanent_delete_removes_legacy_holder_rows(client, db, headers):
     holder, other = await make_user(db), await make_user(db)
     role = await make_role(db, ["tag.view"], name="legacy_archived")
     kept = await make_role(db, ["tag.view"], name="legacy_kept")
-    await db.execute(text(LEGACY_HOLDERS_DDL))
-    await db.execute(text("INSERT INTO user_roles_v1 (id, user_id, role_id, assigned_at) VALUES"
-                          " (5, :holder, :role, '2026-01-01 00:00:00'), (6, :other, :kept, '2026-01-02 00:00:00')"),
-                     {"holder": holder.id, "other": other.id, "role": role.id, "kept": kept.id})
+    await db.exec(text(LEGACY_HOLDERS_DDL))
+    await db.exec(text("INSERT INTO user_roles_v1 (id, user_id, role_id, assigned_at) VALUES"
+                       " (5, :holder, :role, '2026-01-01 00:00:00'), (6, :other, :kept, '2026-01-02 00:00:00')"),
+                  params={"holder": holder.id, "other": other.id, "role": role.id, "kept": kept.id})
     await db.commit()
     assert (await client.post(ARCHIVE.format(role_id=role.id), headers=headers(admin))).status_code == 200
 
     deleted = await client.delete(ROLE.format(role_id=role.id), headers=headers(admin))
     assert deleted.status_code == 204, deleted.text
 
-    left = (await db.execute(text("SELECT id, role_id FROM user_roles_v1 ORDER BY id"))).all()
+    left = (await db.exec(text("SELECT id, role_id FROM user_roles_v1 ORDER BY id"))).all()
     assert [tuple(row) for row in left] == [(6, kept.id)]
     log = (await db.exec(select(AuditLog).where(
         AuditLog.resource_type == "role", AuditLog.resource_id == role.id, AuditLog.action == "delete"))).one()
