@@ -462,7 +462,12 @@ class MediaWorker:
                 row = None
                 if media is None and self._storyboard_slot_free():
                     row = await self._claim_storyboard()
-                if media is None and row is None:
+                if media is not None:
+                    task = asyncio.create_task(self._run_and_release(media, semaphore))
+                elif row is not None:
+                    self._storyboards_running += 1
+                    task = asyncio.create_task(self._run_storyboard_and_release(row, semaphore))
+                else:
                     semaphore.release()
                     try:
                         await asyncio.wait_for(self._stop.wait(), timeout=idle_delay)
@@ -471,11 +476,6 @@ class MediaWorker:
                     idle_delay = min(idle_delay * 1.5, cfg.idle_poll_interval_seconds)
                     continue
                 idle_delay = cfg.poll_interval_seconds
-                if media is not None:
-                    task = asyncio.create_task(self._run_and_release(media, semaphore))
-                else:
-                    self._storyboards_running += 1
-                    task = asyncio.create_task(self._run_storyboard_and_release(row, semaphore))
                 self._running.add(task)
                 task.add_done_callback(self._running.discard)
         finally:

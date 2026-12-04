@@ -25,7 +25,7 @@ class PendingMove(SQLModel, table=True):
         Index("ix_pending_moves_node", "node_kind", "node_id"),
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     node_kind: str = Field(max_length=8)                    # MoveNodeKind
     node_id: int
     target_group_id: Optional[int] = Field(default=None)    # null: directly under the root

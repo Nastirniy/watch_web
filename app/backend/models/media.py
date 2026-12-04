@@ -18,7 +18,7 @@ POSTER_DIR = "_derived/posters"
 class MediaFile(SQLModel, table=True):
     __tablename__ = "media_files"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     observation_id: Optional[int] = Field(default=None, foreign_key="observations.id", index=True)
     user_id: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
 
