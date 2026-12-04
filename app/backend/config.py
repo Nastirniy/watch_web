@@ -478,8 +478,8 @@ def _warn_unknown_settings(values: dict, fields: dict, prefix: str = "") -> None
 
 class Settings(BaseSettings):
     app: AppConfig = Field(default_factory=AppConfig)
-    database: DatabaseConfig = Field(default_factory=DatabaseConfig)
-    security: SecurityConfig = Field(default_factory=SecurityConfig)
+    database: DatabaseConfig   # no default: the password has none
+    security: SecurityConfig   # no default: the token secret has none
     server: ServerConfig = Field(default_factory=ServerConfig)
     admin: AdminConfig = Field(default_factory=AdminConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
@@ -515,13 +515,13 @@ class Settings(BaseSettings):
         env_prefix = "MYSETTINGS_"
         for key, value in os.environ.items():
             if key.startswith(env_prefix):
-                path = key[len(env_prefix):].lower().split("__")
+                setting_path = key[len(env_prefix):].lower().split("__")
                 current = config_data
-                for part in path[:-1]:
+                for part in setting_path[:-1]:
                     if part not in current:
                         current[part] = {}
                     current = current[part]
-                current[path[-1]] = value
+                current[setting_path[-1]] = value
 
         _warn_unknown_settings(config_data, dict(self.__annotations__))
 
