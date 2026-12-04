@@ -10,7 +10,9 @@ import re
 import httpx
 import pytest
 import pytest_asyncio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import websocket_request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError, WebSocketRequestValidationError
 from fastapi.responses import StreamingResponse
 from httpx import AsyncClient, ASGITransport
 from pydantic import BaseModel, field_validator
@@ -22,7 +24,9 @@ from app.backend.enums.errors import (
 )
 from app.backend.enums.routes import APIVersionRoutes, PostRoutes, SystemRoutes
 from app.backend.api.v1 import V1
-from app.backend.errors.handlers import UnhandledErrorMiddleware, register_error_handlers
+from app.backend.errors.handlers import (
+    UnhandledErrorMiddleware, http_error_handler, register_error_handlers, validation_error_handler,
+)
 from app.backend.request_id import RequestIdMiddleware
 from app.backend.errors.coded import FIELD_MEMBERS, RESERVED_MEMBERS, invalid, is_optional
 from app.backend.errors.problems import PROBLEM_JSON, ApiError
@@ -336,6 +340,28 @@ def test_unhandled_errors_are_answered_by_the_outermost_middleware_but_the_reque
     """A middleware added after register_error_handlers() would sit outside it: its errors would get Starlette's
     plain-text 500 without an error_id. Only RequestIdMiddleware is outside: the 500 carries the request id too"""
     assert [m.cls for m in fastapi_app.user_middleware[:2]] == [RequestIdMiddleware, UnhandledErrorMiddleware]
+
+
+def test_each_exception_class_has_its_own_handler_and_none_takes_every_exception():
+    """The two handlers of the app, each for its own class, next to FastAPI's websocket default; never a handler of
+    Exception (UnhandledErrorMiddleware answers those, once)"""
+    assert fastapi_app.exception_handlers == {
+        StarletteHTTPException: http_error_handler,
+        RequestValidationError: validation_error_handler,
+        WebSocketRequestValidationError: websocket_request_validation_exception_handler,
+    }
+    assert Exception not in fastapi_app.exception_handlers
+
+
+@pytest.mark.asyncio
+async def test_a_handler_given_another_exception_raises_it_again():
+    """The handlers take any Exception (Starlette's handler type) and answer only their own class"""
+    request = Request({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b""})
+    other = RuntimeError("not mine")
+    for handler in (http_error_handler, validation_error_handler):
+        with pytest.raises(RuntimeError) as raised:
+            await handler(request, other)
+        assert raised.value is other
 
 
 @pytest.mark.asyncio

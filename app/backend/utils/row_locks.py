@@ -13,13 +13,14 @@ first: the plain reads that check it then start after the previous writer commit
 
 MySQL takes the same path (it never raises 1020, the locks serialise the writes there as well).
 """
-from typing import Iterable, List, Optional, Type, TypeVar
+from typing import Iterable, List, Optional, Type, TypeVar, Union
 
-from sqlalchemy import inspect
-from sqlalchemy.orm import Mapper
-from sqlmodel import SQLModel, select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
+
+from app.backend.models.post import Post
+from app.backend.models.scope_group import ScopeGroup
 
 T = TypeVar("T")
 
@@ -55,15 +56,18 @@ async def lock_all(session: AsyncSession, query: SelectOfScalar[T], shared: bool
     return list((await session.exec(locking(query, shared))).all())
 
 
-async def lock_ids(session: AsyncSession, table: Type[SQLModel], ids: Iterable[int]) -> None:
+# The tables locked by id in batches (the moves: scope groups top down, then their posts); a new one joins here
+IdLockedTable = Union[Type[Post], Type[ScopeGroup]]
+
+
+async def lock_ids(session: AsyncSession, table: IdLockedTable, ids: Iterable[int]) -> None:
     """These rows locked by primary key, really in id order (point lookups, no gap locks): the order several writers
-    can agree on. Inside a write that began with lock_first. The table's primary key is one column (a ValueError
-    otherwise), read from its mapper: the same SQL as `select(table.id)`, typed for any table."""
-    mapper: Mapper[SQLModel] = inspect(table)
-    (key,) = mapper.primary_key
+    can agree on. Inside a write that began with lock_first. An ORM statement over the model's column: the session
+    flushes its pending changes before the lock (autoflush), as for every other lock here."""
+    key = col(table.id)
     ordered = sorted(set(ids))
     for start in range(0, len(ordered), LOCK_BATCH):
-        await lock_all(session, select(key).with_hint(mapper.local_table, "FORCE INDEX (PRIMARY)", "mysql")
+        await lock_all(session, select(key).with_hint(table, "FORCE INDEX (PRIMARY)", "mysql")
                        .where(key.in_(ordered[start:start + LOCK_BATCH])).order_by(key))
 
 

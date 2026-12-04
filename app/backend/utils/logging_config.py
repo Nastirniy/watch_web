@@ -5,11 +5,14 @@ Centralized logging configuration for the Radio Monitoring System
 import sys
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 from loguru import logger
 from contextvars import ContextVar
 
 from app.backend.enums.general import AppEnvironment
+
+if TYPE_CHECKING:
+    from loguru import Record   # a type of loguru's stubs only, absent at runtime
 
 # Context variables for request tracking
 request_id_context: ContextVar[Optional[str]] = ContextVar('request_id', default=None)
@@ -158,11 +161,12 @@ class LoggingConfig:
                 original_line = record.lineno
 
                 # Use loguru's patch feature to override record values for display
-                logger.patch(lambda r: r.update(
-                    name=original_name,
-                    function=original_func or "unknown",
-                    line=original_line or 0
-                )).opt(exception=record.exc_info).log(level, message)
+                def at_origin(r: "Record") -> None:
+                    r["name"] = original_name
+                    r["function"] = original_func or "unknown"
+                    r["line"] = original_line or 0
+
+                logger.patch(at_origin).opt(exception=record.exc_info).log(level, message)
 
         # Create handler instance
         intercept_handler = UvicornInterceptHandler()

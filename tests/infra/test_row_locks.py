@@ -8,7 +8,8 @@ import pytest
 from sqlmodel import select
 
 from app.backend.models.observation import Tag
-from app.backend.utils.row_locks import lock, lock_first, start_write
+from app.backend.models.scope_group import ScopeGroup
+from app.backend.utils.row_locks import lock, lock_first, lock_ids, start_write
 
 
 @pytest.mark.asyncio
@@ -47,6 +48,18 @@ async def test_a_write_cannot_begin_after_a_change(db):
         await lock_first(db, select(Tag))
     await db.rollback()
     assert (await db.exec(select(Tag).where(Tag.name == "pending"))).first() is None
+
+
+@pytest.mark.asyncio
+async def test_lock_ids_is_an_orm_statement_that_flushes_first(db):
+    """lock_ids runs the model's ORM statement like every other lock: a pending row of the session is flushed
+    before the lock (a Core statement over the table would skip the autoflush)"""
+    pending = ScopeGroup(name="pending group")
+    db.add(pending)
+    assert pending.id is None
+    await lock_ids(db, ScopeGroup, [1])
+    assert pending.id is not None
+    await db.rollback()
 
 
 def test_a_shared_lock_is_lock_in_share_mode_on_mysql():

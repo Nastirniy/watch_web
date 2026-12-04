@@ -65,12 +65,17 @@ def problem_response(request: Request, code: ProblemType, params: Dict[str, Any]
     return ProblemResponse(status_code=code.status, content=problem_body(request, code, params), headers=_headers(code.status, headers))
 
 
-async def validation_error_handler(request: Request, exc: RequestValidationError) -> ProblemResponse:
+# Each handler takes any Exception, as Starlette types a handler, and answers only the class it is registered for
+async def validation_error_handler(request: Request, exc: Exception) -> ProblemResponse:
+    if not isinstance(exc, RequestValidationError):
+        raise exc
     errors = [pydantic_item(error) for error in exc.errors()]
     return problem_response(request, ErrorCode.VALIDATION_ERROR, {"error_count": len(errors), "errors": errors})
 
 
-async def http_error_handler(request: Request, exc: StarletteHTTPException) -> Response:
+async def http_error_handler(request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, StarletteHTTPException):
+        raise exc
     headers = getattr(exc, "headers", None)
     if exc.status_code in (204, 304):
         return Response(status_code=exc.status_code, headers=headers)
@@ -133,9 +138,7 @@ class UnhandledErrorMiddleware:
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    # FastAPI's exception_handler (it calls add_exception_handler): Starlette types a handler as taking any
-    # Exception, which a handler of one exception class is not
-    app.exception_handler(RequestValidationError)(validation_error_handler)
-    app.exception_handler(StarletteHTTPException)(http_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(StarletteHTTPException, http_error_handler)
     # Outermost but for RequestIdMiddleware (main.py): an error of any other middleware is answered too
     app.add_middleware(UnhandledErrorMiddleware)

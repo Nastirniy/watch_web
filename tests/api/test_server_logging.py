@@ -47,6 +47,32 @@ def test_uvicorn_messages_reach_the_app_log_when_started_from_main():
         result.stdout + result.stderr
 
 
+ORIGIN_SCRIPT = """
+import logging
+from loguru import logger
+from app.backend.utils.logging_config import LoggingConfig
+
+LoggingConfig()._setup_uvicorn_logging()
+seen = []
+logger.add(lambda message: seen.append((message.record["name"], message.record["function"], message.record["line"])),
+           level="INFO")
+
+def probe_function():
+    logging.getLogger("uvicorn.error").info("probe")
+
+probe_function()
+print("SEEN=" + repr(seen))
+"""
+
+
+def test_an_intercepted_uvicorn_message_keeps_its_origin():
+    """A record of uvicorn's loggers reaches loguru with the logger name, function and line it came from"""
+    result = _run(ORIGIN_SCRIPT)
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = ORIGIN_SCRIPT.splitlines().index('    logging.getLogger("uvicorn.error").info("probe")') + 1
+    assert f"SEEN=[('uvicorn.error', 'probe_function', {line})]" in result.stdout, result.stdout + result.stderr
+
+
 SECRET = "refresh-token-that-must-stay-out-of-the-log"
 
 # The real app (its logging, error handling and middleware) under a real uvicorn server, without the lifespan (no

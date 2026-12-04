@@ -19,6 +19,7 @@ files = [
     "app/backend/enums", "app/backend/utils", "app/backend/bootstrap",
 ]
 follow_imports = "silent"           # modules outside `files` give their types; their own errors are Task 17
+check_untyped_defs = true           # the bodies of functions without annotations are checked too
 warn_unused_ignores = true
 warn_redundant_casts = true
 enable_error_code = ["ignore-without-code"]

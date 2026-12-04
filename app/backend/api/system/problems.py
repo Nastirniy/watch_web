@@ -7,7 +7,7 @@ Public and outside the versions: it describes the API, never data. Not part of t
 same catalog is there as component schemas (see errors/openapi.py).
 """
 import html
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -70,7 +70,7 @@ async def list_problem_types(request: Request) -> HTMLResponse:
 
 @router.get(SystemRoutes.PROBLEM_BY_CODE.value, response_class=HTMLResponse)
 async def get_problem_type(code: str, request: Request) -> HTMLResponse:
-    problem: ProblemType = problem_type(code)
+    problem: Optional[ProblemType] = problem_type(code)
     if problem is None:
         raise ApiError(ErrorCode.PROBLEM_TYPE_NOT_FOUND)
     params = "".join(

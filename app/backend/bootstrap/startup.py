@@ -1,8 +1,10 @@
 """Startup of the API: schema check, migrate and seed once, serialised across the uvicorn workers."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from typing import Optional
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.backend.bootstrap.schema_range import Role, SchemaOutOfRange, SchemaVerdict, check_schema
 from app.backend.bootstrap.seed import seed_database
@@ -32,27 +34,28 @@ class _SchemaLock:
     Other dialects (sqlite in tests) have no such lock and skip it.
     """
 
-    def __init__(self):
-        self._conn = None
+    def __init__(self) -> None:
+        self._conn: Optional[AsyncConnection] = None    # the connection that holds the lock (mysql only)
 
     async def __aenter__(self):
         engine = await get_engine()
         if engine.dialect.name != "mysql":
             return self
-        self._conn = await engine.connect()
+        conn = await engine.connect()
         try:
-            await self._wait_for_lock()
+            await self._wait_for_lock(conn)
         except BaseException:
-            await self._conn.close()
-            self._conn = None
+            await conn.close()
             raise
+        self._conn = conn
         _logger.info("Schema lock acquired; running migrations and seeding")
         return self
 
-    async def _wait_for_lock(self):
+    @staticmethod
+    async def _wait_for_lock(conn: AsyncConnection) -> None:
         waited = 0
         while True:
-            acquired = (await self._conn.execute(
+            acquired = (await conn.execute(
                 text("SELECT GET_LOCK(:name, :timeout)"),
                 {"name": SCHEMA_LOCK_NAME, "timeout": SCHEMA_LOCK_POLL_SECONDS},
             )).scalar()
@@ -61,7 +64,7 @@ class _SchemaLock:
             if acquired is None:  # an error in the server (out of memory, the thread killed), not a timeout
                 raise RuntimeError(f"GET_LOCK of schema lock {SCHEMA_LOCK_NAME} failed")
             waited += SCHEMA_LOCK_POLL_SECONDS
-            holder = (await self._conn.execute(
+            holder = (await conn.execute(
                 text("SELECT IS_USED_LOCK(:name)"), {"name": SCHEMA_LOCK_NAME},
             )).scalar()
             _logger.info(f"Schema lock {SCHEMA_LOCK_NAME} is held by connection {holder} (migrating); "
