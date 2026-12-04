@@ -317,7 +317,7 @@ async def admit(session: AsyncSession, node: Node, target_group_id: Optional[int
 async def _end_waiting(session: AsyncSession, move_id: int, status: MoveStatus, error: Optional[str] = None) -> bool:
     """waiting -> status, one conditional UPDATE; True when this call ended it. The first statement of its write, or
     after the locks of a run: a plain read before it would meet a row changed since (MariaDB error 1020)."""
-    result = await session.execute(
+    result = await session.exec(
         update(PendingMove)
         .execution_options(synchronize_session=False)
         .where(PendingMove.id == move_id, PendingMove.status == MoveStatus.WAITING.value)

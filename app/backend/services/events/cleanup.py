@@ -23,10 +23,10 @@ T = OutboxEvent.__table__.c
 
 async def _boundary(session, retention_seconds: int) -> int:
     connection = await session.connection()
-    first = (await session.execute(
+    first = (await session.exec(
         select(T.id).where(T.occurred_at >= cutoff(connection, retention_seconds)).order_by(T.id).limit(1))).scalar()
     if first is None:
-        first = (await session.execute(select(func.coalesce(func.max(T.id), 0)))).scalar()
+        first = (await session.exec(select(func.coalesce(func.max(T.id), 0)))).scalar()
     await session.commit()
     return int(first or 0)
 
@@ -39,7 +39,7 @@ async def clean(session_maker: async_sessionmaker, retention_seconds: int, batch
         while True:
             # occurred_at too: a late commit below the boundary is young, and the hubs may not have read it yet
             connection = await session.connection()
-            ids = [int(row_id) for row_id in (await session.execute(
+            ids = [int(row_id) for row_id in (await session.exec(
                 select(T.id).where(T.id < boundary, T.occurred_at < cutoff(connection, retention_seconds))
                 .order_by(T.id).limit(batch))).scalars()]
             # The read ends before the DELETE: a DELETE after a plain read in one transaction answers 1020 under
@@ -47,7 +47,7 @@ async def clean(session_maker: async_sessionmaker, retention_seconds: int, batch
             await session.commit()
             if not ids:
                 return removed
-            result = await session.execute(delete(OutboxEvent.__table__).where(T.id.in_(ids)))
+            result = await session.exec(delete(OutboxEvent.__table__).where(T.id.in_(ids)))
             await session.commit()
             removed += result.rowcount or 0
             if len(ids) < batch:
@@ -63,5 +63,5 @@ def oldest_age_query(connection):
 async def oldest_row_age_seconds(session) -> Optional[int]:
     """Seconds since the oldest row was written, by the database clock; None for an empty table (/health)"""
     connection = await session.connection()
-    age = (await session.execute(oldest_age_query(connection))).scalar()
+    age = (await session.exec(oldest_age_query(connection))).scalar()
     return None if age is None else max(0, int(age)) // 1000

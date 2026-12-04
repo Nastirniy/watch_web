@@ -108,7 +108,7 @@ async def fill_unit_history(session: AsyncSession, dry_run: bool = False, chunk_
             new_rows = [{"group_id": unit_id, "created_at": created_at, "observation_id": observation_id}
                         for observation_id, created_at in chunk for unit_id in units.values()]
             if new_rows and not dry_run:
-                await session.execute(insert(ObservationUnit), new_rows)
+                await session.exec(insert(ObservationUnit), params=new_rows)
             for unit_id in units.values():
                 per_unit[unit_id] += len(chunk)
             filled += len(chunk)
