@@ -211,6 +211,8 @@ docs/superpowers/
 .remember/
 .superpowers/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Local scripts of the old single-root certificate setup (PKI.md describes the current one)
 create_cert.sh

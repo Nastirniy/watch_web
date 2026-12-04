@@ -20,10 +20,12 @@ venv/Scripts/python -m pytest                         # in-memory SQLite, no MyS
 ```
 
 Development checks: `pip install -r requirements-dev.txt` installs ruff (the linter, configured in `pyproject.toml`,
-lint only, no formatter) and pre-commit. Run `pre-commit install` once per clone, when every open branch is lint-clean;
+lint only, no formatter), mypy and pre-commit. Run `pre-commit install` once per clone, when every open branch is lint-clean;
 the hooks then run ruff, hadolint (needs Docker) and file hygiene checks on each commit. `tests/infra/test_lint.py` is
 part of the suite: it fails on any ruff finding, on a ruff version that differs from the pinned one and on any
-suppression (`noqa`, `type: ignore`) that is not a listed decision.
+suppression (`noqa`, `type: ignore`) that is not a listed decision. `python -m mypy` (no arguments) type-checks the
+packages listed in `[tool.mypy] files` of `pyproject.toml`; `tests/infra/test_types.py` fails on any finding, on a
+mypy version that differs from the pinned one and on a configuration switch that turns checks off.
 
 The API applies migrations and seeds the admin account on start. Migration commands:
 `python -m app.backend.cli.migrations_manager {migrate,revision,current,history,downgrade,seed}`.

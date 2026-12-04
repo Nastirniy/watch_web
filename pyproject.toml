@@ -9,3 +9,16 @@ select = ["E4", "E7", "E9", "F", "W", "B", "BLE", "ASYNC", "PLE", "T10", "RUF013
 
 [tool.ruff.lint.isort]               # used from Task 13
 known-first-party = ["app", "tests"]
+
+[tool.mypy]
+python_version = "3.13"
+platform = "linux"                  # the production platform; it acts on sys.platform checks only, not os.name
+plugins = ["pydantic.mypy"]
+files = [
+    "app/backend/pki", "app/backend/signer", "app/backend/errors",
+    "app/backend/enums", "app/backend/utils", "app/backend/bootstrap",
+]
+follow_imports = "silent"           # modules outside `files` give their types; their own errors are Task 17
+warn_unused_ignores = true
+warn_redundant_casts = true
+enable_error_code = ["ignore-without-code"]
