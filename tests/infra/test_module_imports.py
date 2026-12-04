@@ -3,11 +3,20 @@ modules no other test imports (CLI, worker, signer). The list comes from the fil
 the same tests."""
 import ast
 import importlib
+import subprocess
+import sys
 from typing import List
 
 import pytest
 
 from tests.paths import APP_DIR, BACKEND_DIR, PROJECT_ROOT
+
+# Imported first, alone, in a fresh interpreter: inside the suite every module is already loaded, so an import cycle
+# that leaves a module half initialised shows only cold (utils/row_locks.py <- models <- auth/sessions.py)
+COLD_IMPORTS = [
+    "app.backend.utils.row_locks",
+    "app.backend.services.scope_groups",
+]
 
 # Run code at import by design: the alembic environment (needs an alembic context)
 EXCLUDED = {"app.backend.migrations.env"}
@@ -28,6 +37,13 @@ def backend_modules() -> List[str]:
 @pytest.mark.parametrize("name", backend_modules())
 def test_every_backend_module_imports(name):
     importlib.import_module(name)
+
+
+@pytest.mark.parametrize("name", COLD_IMPORTS)
+def test_module_imports_cold(name):
+    result = subprocess.run([sys.executable, "-c", f"import {name}"], cwd=PROJECT_ROOT, capture_output=True,
+                            text=True, check=False, timeout=120)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_models_package_imports_every_model_module():
