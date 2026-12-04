@@ -337,7 +337,8 @@ def _places(user: LegacyUser) -> _Places:
     for post_id, can_write in user.access:
         rows[post_id] = rows.get(post_id, False) or bool(can_write)
     has_posts = user.post_id is not None or bool(rows)
-    rows.pop(user.post_id, None)
+    if user.post_id is not None:
+        rows.pop(user.post_id, None)
     return _Places(
         home=user.post_id,
         write=tuple(sorted(post_id for post_id, can_write in rows.items() if can_write)),

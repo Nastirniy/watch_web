@@ -197,7 +197,7 @@ def plan_v3(roles: Mapping[int, V2Role], assignments: Sequence[V2Assignment], us
 
     for role in sorted(roles.values(), key=lambda r: r.id):
         system, tree = _system_part(role.permissions), _tree_part(role.permissions)
-        if role.builtin_key in BUILTIN_RENAME:
+        if role.builtin_key is not None and role.builtin_key in BUILTIN_RENAME:
             builtin_keys[role.id] = BUILTIN_RENAME[role.builtin_key]
         if role.builtin_key == "post_admin":
             administrator_id = role.id
@@ -230,21 +230,21 @@ def plan_v3(roles: Mapping[int, V2Role], assignments: Sequence[V2Assignment], us
     system_assignments: List[SystemAssignmentPlan] = []
     dropped: List[Dropped] = []
     for assignment in sorted(assignments, key=lambda a: a.id):
-        role = roles.get(assignment.role_id)
-        if role is None:
+        assigned = roles.get(assignment.role_id)
+        if assigned is None:
             continue
         at_root = assignment.scope_key == ROOT_KEY
-        if kinds.get(role.id) == SYSTEM:
+        if kinds.get(assigned.id) == SYSTEM:
             moved.append(assignment.id)
             if at_root:
-                system_assignments.append(SystemAssignmentPlan(assignment.user_id, role.id, assignment.id))
+                system_assignments.append(SystemAssignmentPlan(assignment.user_id, assigned.id, assignment.id))
             else:
-                dropped.append(Dropped(assignment.id, _system_part(role.permissions), SYSTEM_BELOW_ROOT))
-        elif role.id in splits:
+                dropped.append(Dropped(assignment.id, _system_part(assigned.permissions), SYSTEM_BELOW_ROOT))
+        elif assigned.id in splits:
             if at_root:
-                system_assignments.append(SystemAssignmentPlan(assignment.user_id, splits[role.id].name, assignment.id))
+                system_assignments.append(SystemAssignmentPlan(assignment.user_id, splits[assigned.id].name, assignment.id))
             else:
-                dropped.append(Dropped(assignment.id, splits[role.id].permissions, SYSTEM_BELOW_ROOT))
+                dropped.append(Dropped(assignment.id, splits[assigned.id].permissions, SYSTEM_BELOW_ROOT))
 
     root_administrators: List[int] = []
     if admin_id is not None:
@@ -276,7 +276,7 @@ def _v3_grants(plan: V3Plan, roles: Mapping[int, V2Role], assignments: Sequence[
     """(assignment id or None, kind, scope key, role permissions, role archived) of the user after the plan"""
     moved = set(plan.moved_assignment_ids)
     splits = {split.name: split for split in plan.split_roles}
-    grants = []
+    grants: List[Tuple[Optional[int], str, str, FrozenSet[str], bool]] = []
     for a in assignments:
         if a.user_id != user_id or a.id in moved or a.role_id not in roles:
             continue
