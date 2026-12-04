@@ -7,7 +7,7 @@ boundary. log_authorization_report logs an error of the data, fixed through the 
 effect than its role holds (ids and permission names only), and an ERROR line without an effective administrator
 (auth/integrity.py).
 """
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
@@ -39,7 +39,7 @@ async def check_authorization_catalog(session: AsyncSession, allow_extra: bool =
             problems.append(f"built-in role {key.value} is missing")
             continue
         held = set((await session.exec(
-            select(Permission.name).join(RolePermission, RolePermission.permission_id == Permission.id)
+            select(Permission.name).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
             .where(RolePermission.role_id == role.id))).all())
         extra = held - spec.permissions
         if allow_extra and extra and role.kind == spec.kind.value and held >= spec.permissions:
@@ -49,10 +49,10 @@ async def check_authorization_catalog(session: AsyncSession, allow_extra: bool =
         if role.kind != spec.kind.value or held != spec.permissions:
             problems.append(f"built-in role {key.value} differs from the code (kind {role.kind}, "
                             f"{len(held ^ spec.permissions)} permissions differ)")
-    for user_type, spec in USER_TYPES.items():
-        for base in spec.base_roles:
-            role = BUILTIN_ROLES[base.role]
-            if not role.permissions <= boundary(user_type, role.kind):
+    for user_type, type_spec in USER_TYPES.items():
+        for base in type_spec.base_roles:
+            base_spec = BUILTIN_ROLES[base.role]
+            if not base_spec.permissions <= boundary(user_type, base_spec.kind):
                 problems.append(f"type {user_type.value}: base role {base.role.value} leaves the boundary")
     if problems:
         raise RuntimeError("Authorization catalog out of step with the code: " + "; ".join(problems))

@@ -14,7 +14,7 @@ class ScopeGroup(SQLModel, table=True):
     __tablename__ = "scope_groups"
     __table_args__ = (UniqueConstraint("parent_key", "name", name="uq_scope_groups_parent_name"),)
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     name: str = Field(max_length=255)
     parent_id: Optional[int] = Field(default=None, foreign_key="scope_groups.id", index=True)
     parent_key: int = Field(default=0)

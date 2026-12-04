@@ -15,6 +15,8 @@ MySQL takes the same path (it never raises 1020, the locks serialise the writes 
 """
 from typing import Iterable, List, Optional, Type, TypeVar
 
+from sqlalchemy import inspect
+from sqlalchemy.orm import Mapper
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
@@ -55,11 +57,14 @@ async def lock_all(session: AsyncSession, query: SelectOfScalar[T], shared: bool
 
 async def lock_ids(session: AsyncSession, table: Type[SQLModel], ids: Iterable[int]) -> None:
     """These rows locked by primary key, really in id order (point lookups, no gap locks): the order several writers
-    can agree on. Inside a write that began with lock_first."""
+    can agree on. Inside a write that began with lock_first. The table's primary key is one column (a ValueError
+    otherwise), read from its mapper: the same SQL as `select(table.id)`, typed for any table."""
+    mapper: Mapper[SQLModel] = inspect(table)
+    (key,) = mapper.primary_key
     ordered = sorted(set(ids))
     for start in range(0, len(ordered), LOCK_BATCH):
-        await lock_all(session, select(table.id).with_hint(table, "FORCE INDEX (PRIMARY)", "mysql")
-                       .where(table.id.in_(ordered[start:start + LOCK_BATCH])).order_by(table.id))
+        await lock_all(session, select(key).with_hint(mapper.local_table, "FORCE INDEX (PRIMARY)", "mysql")
+                       .where(key.in_(ordered[start:start + LOCK_BATCH])).order_by(key))
 
 
 async def lock_first(session: AsyncSession, query: SelectOfScalar[T], shared: bool = False) -> Optional[T]:

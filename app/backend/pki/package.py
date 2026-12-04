@@ -29,6 +29,7 @@ def generate_key(key_size: int) -> rsa.RSAPrivateKey:
 def build_p12(key: rsa.RSAPrivateKey, cert: x509.Certificate, label: str, password: str,
               encryption: P12Encryption) -> bytes:
     """A .p12 with the key and the certificate under `label` as friendly name, and no CA certificate"""
+    mac: hashes.HashAlgorithm
     if encryption == P12Encryption.AES256:
         algorithm, mac = pkcs12.PBES.PBESv2SHA256AndAES256CBC, hashes.SHA256()
     else:

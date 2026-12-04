@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 from sqlalchemy.orm import aliased
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.general import ScopeGroupKind
@@ -27,9 +27,9 @@ async def misplaced_units(session: AsyncSession) -> List[MisplacedUnit]:
     parent = aliased(ScopeGroup)
     rows = (await session.exec(
         select(ScopeGroup.id, ScopeGroup.kind, ScopeGroup.parent_id, parent.kind)
-        .join(parent, parent.id == ScopeGroup.parent_id, isouter=True)
-        .where(ScopeGroup.kind.in_([ScopeGroupKind.CORPS.value, ScopeGroupKind.BRIGADE.value]))
-        .order_by(ScopeGroup.id)
+        .join(parent, col(parent.id) == col(ScopeGroup.parent_id), isouter=True)
+        .where(col(ScopeGroup.kind).in_([ScopeGroupKind.CORPS.value, ScopeGroupKind.BRIGADE.value]))
+        .order_by(col(ScopeGroup.id))
     )).all()
     corps, brigade = ScopeGroupKind.CORPS.value, ScopeGroupKind.BRIGADE.value
     return [

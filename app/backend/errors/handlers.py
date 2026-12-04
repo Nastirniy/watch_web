@@ -133,7 +133,9 @@ class UnhandledErrorMiddleware:
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(RequestValidationError, validation_error_handler)
-    app.add_exception_handler(StarletteHTTPException, http_error_handler)
+    # FastAPI's exception_handler (it calls add_exception_handler): Starlette types a handler as taking any
+    # Exception, which a handler of one exception class is not
+    app.exception_handler(RequestValidationError)(validation_error_handler)
+    app.exception_handler(StarletteHTTPException)(http_error_handler)
     # Outermost but for RequestIdMiddleware (main.py): an error of any other middleware is answered too
     app.add_middleware(UnhandledErrorMiddleware)

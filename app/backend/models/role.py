@@ -31,7 +31,7 @@ class Role(SQLModel, table=True):
 class Permission(SQLModel, table=True):
     __tablename__ = "permissions"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     name: str = Field(unique=True, index=True)
     display_name: str = Field(default="", max_length=255)
     description: str = Field(default="", max_length=1000)
