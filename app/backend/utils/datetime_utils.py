@@ -3,7 +3,7 @@ DateTime utility functions for timezone handling and date operations
 Uses only Python's standard library zoneinfo for consistency
 """
 
-from typing import Optional
+from typing import Optional, overload
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -26,6 +26,12 @@ def _get_timezone(timezone_name: str):
         return timezone.utc
 
 
+@overload
+def as_utc(value: datetime) -> datetime: ...
+@overload
+def as_utc(value: None) -> None: ...
+@overload
+def as_utc(value: Optional[datetime]) -> Optional[datetime]: ...
 def as_utc(value: Optional[datetime]) -> Optional[datetime]:
     """The UTC instant of a datetime: naive values are taken as UTC, aware ones are converted.
 

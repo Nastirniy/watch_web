@@ -25,7 +25,7 @@ def _with_request_id(record) -> None:
 class LoggingConfig:
     """Centralized logging configuration"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.is_configured = False
         self.log_file_path: Optional[str] = None
         self.log_level: str = "INFO"
@@ -90,7 +90,7 @@ class LoggingConfig:
         )
 
         # Add file handler if log path is provided
-        if self.enable_file_logging:
+        if log_file_path is not None:
             # Create log directory if it doesn't exist
             log_path = Path(log_file_path)
             log_path.parent.mkdir(parents=True, exist_ok=True)
