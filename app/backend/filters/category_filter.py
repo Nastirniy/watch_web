@@ -5,6 +5,7 @@ CategoryFilterService - Filter service for Category entity
 from dataclasses import dataclass
 from typing import Optional, Iterable
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.models.observation import Category
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
@@ -40,11 +41,11 @@ class CategoryFilterService(SimpleFilterEngine[CategoryCriteria]):
 
         query = cls._apply_soft_delete(query, params)
 
-        query = cls._apply_exact(query, Category.id, params.id)
-        query = cls._apply_exact(query, Category.name, params.name)
-        query = cls._apply_contains(query, Category.name, params.name_contains)
-        query = cls._apply_exact(query, Category.alias, params.alias)
-        query = cls._apply_contains(query, Category.alias, params.alias_contains)
+        query = cls._apply_exact(query, col(Category.id), params.id)
+        query = cls._apply_exact(query, col(Category.name), params.name)
+        query = cls._apply_contains(query, col(Category.name), params.name_contains)
+        query = cls._apply_exact(query, col(Category.alias), params.alias)
+        query = cls._apply_contains(query, col(Category.alias), params.alias_contains)
 
         query = cls._apply_sorting(query, params)
         query = cls._apply_pagination(query, params)
@@ -61,9 +62,9 @@ class CategoryFilterService(SimpleFilterEngine[CategoryCriteria]):
         """Apply filters without pagination"""
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params)
-        query = cls._apply_exact(query, Category.id, params.id)
-        query = cls._apply_exact(query, Category.name, params.name)
-        query = cls._apply_contains(query, Category.name, params.name_contains)
-        query = cls._apply_exact(query, Category.alias, params.alias)
-        query = cls._apply_contains(query, Category.alias, params.alias_contains)
+        query = cls._apply_exact(query, col(Category.id), params.id)
+        query = cls._apply_exact(query, col(Category.name), params.name)
+        query = cls._apply_contains(query, col(Category.name), params.name_contains)
+        query = cls._apply_exact(query, col(Category.alias), params.alias)
+        query = cls._apply_contains(query, col(Category.alias), params.alias_contains)
         return query

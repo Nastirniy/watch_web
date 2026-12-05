@@ -14,7 +14,8 @@ class OutboxEvent(SQLModel, table=True):
     each one and nothing needs one. Migration 037 creates id as BIGINT UNSIGNED and occurred_at as DATETIME(6)."""
     __tablename__ = "outbox_events"
 
-    id: Optional[int] = Field(default=None, sa_column=Column(
+    # the type of a stored row: None only until the insert's flush
+    id: int = Field(default=None, sa_column=Column(
         BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True))
     type: str = Field(max_length=48)                        # EventType
     v: int = Field(default=1)                               # payload version of the type

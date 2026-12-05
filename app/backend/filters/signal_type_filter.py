@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.models.observation import SignalType
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
@@ -48,16 +49,16 @@ class SignalTypeFilterService(SimpleFilterEngine[SignalTypeCriteria]):
 
         query = cls._apply_soft_delete(query, params)
 
-        query = cls._apply_exact(query, SignalType.id, params.id)
-        query = cls._apply_exact(query, SignalType.code, params.code)
-        query = cls._apply_contains(query, SignalType.code, params.code_contains)
-        query = cls._apply_exact(query, SignalType.name, params.name)
-        query = cls._apply_contains(query, SignalType.name, params.name_contains)
-        query = cls._apply_contains(query, SignalType.description, params.description_contains)
-        query = cls._apply_in_list(query, SignalType.category_id, params.category_ids)
-        query = cls._apply_exact(query, SignalType.is_active, params.is_active)
-        query = cls._apply_range(query, SignalType.sort_order, params.sort_order_from, params.sort_order_to)
-        query = cls._apply_range(query, SignalType.created_at, params.created_at_from, params.created_at_to)
+        query = cls._apply_exact(query, col(SignalType.id), params.id)
+        query = cls._apply_exact(query, col(SignalType.code), params.code)
+        query = cls._apply_contains(query, col(SignalType.code), params.code_contains)
+        query = cls._apply_exact(query, col(SignalType.name), params.name)
+        query = cls._apply_contains(query, col(SignalType.name), params.name_contains)
+        query = cls._apply_contains(query, col(SignalType.description), params.description_contains)
+        query = cls._apply_in_list(query, col(SignalType.category_id), params.category_ids)
+        query = cls._apply_exact(query, col(SignalType.is_active), params.is_active)
+        query = cls._apply_range(query, col(SignalType.sort_order), params.sort_order_from, params.sort_order_to)
+        query = cls._apply_range(query, col(SignalType.created_at), params.created_at_from, params.created_at_to)
 
         query = cls._apply_sorting(query, params)
         query = cls._apply_pagination(query, params)
@@ -74,14 +75,14 @@ class SignalTypeFilterService(SimpleFilterEngine[SignalTypeCriteria]):
         """Apply filters without pagination"""
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params)
-        query = cls._apply_exact(query, SignalType.id, params.id)
-        query = cls._apply_exact(query, SignalType.code, params.code)
-        query = cls._apply_contains(query, SignalType.code, params.code_contains)
-        query = cls._apply_exact(query, SignalType.name, params.name)
-        query = cls._apply_contains(query, SignalType.name, params.name_contains)
-        query = cls._apply_contains(query, SignalType.description, params.description_contains)
-        query = cls._apply_in_list(query, SignalType.category_id, params.category_ids)
-        query = cls._apply_exact(query, SignalType.is_active, params.is_active)
-        query = cls._apply_range(query, SignalType.sort_order, params.sort_order_from, params.sort_order_to)
-        query = cls._apply_range(query, SignalType.created_at, params.created_at_from, params.created_at_to)
+        query = cls._apply_exact(query, col(SignalType.id), params.id)
+        query = cls._apply_exact(query, col(SignalType.code), params.code)
+        query = cls._apply_contains(query, col(SignalType.code), params.code_contains)
+        query = cls._apply_exact(query, col(SignalType.name), params.name)
+        query = cls._apply_contains(query, col(SignalType.name), params.name_contains)
+        query = cls._apply_contains(query, col(SignalType.description), params.description_contains)
+        query = cls._apply_in_list(query, col(SignalType.category_id), params.category_ids)
+        query = cls._apply_exact(query, col(SignalType.is_active), params.is_active)
+        query = cls._apply_range(query, col(SignalType.sort_order), params.sort_order_from, params.sort_order_to)
+        query = cls._apply_range(query, col(SignalType.created_at), params.created_at_from, params.created_at_to)
         return query

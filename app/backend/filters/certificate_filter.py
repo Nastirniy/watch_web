@@ -63,21 +63,21 @@ class CertificateFilterService(SimpleFilterEngine[CertificateCriteria]):
         query = query.join(User, col(User.id) == col(UserCertificate.user_id)).where(not_archived(User))
         if home_post_ids is not None:
             query = query.where(col(User.post_id).in_(sorted(home_post_ids)))
-        query = cls._apply_in_list(query, User.post_id, params.post_ids)
+        query = cls._apply_in_list(query, col(User.post_id), params.post_ids)
 
         if params.state is not None:
             query = query.where(state_clause(CertificateState(params.state)))
         if params.source is not None:
             query = query.where(col(UserCertificate.source) == CertificateSource(params.source).value)
-        query = cls._apply_in_list(query, UserCertificate.user_id, params.user_ids)
-        query = cls._apply_contains(query, UserCertificate.label, params.label_contains)
+        query = cls._apply_in_list(query, col(UserCertificate.user_id), params.user_ids)
+        query = cls._apply_contains(query, col(UserCertificate.label), params.label_contains)
         if params.serial:
             query = query.where(col(UserCertificate.serial).in_(sorted(serial_forms(params.serial))))
-        query = cls._apply_range(query, UserCertificate.revoked_at, params.revoked_from, params.revoked_to)
+        query = cls._apply_range(query, col(UserCertificate.revoked_at), params.revoked_from, params.revoked_to)
         if params.expires_within_days is not None:
             # Not yet expired and expiring within the days (combine with state=active to leave out revoked ones)
             now = datetime.now(timezone.utc)
-            query = cls._apply_range(query, UserCertificate.not_after, now,
+            query = cls._apply_range(query, col(UserCertificate.not_after), now,
                                      now + timedelta(days=params.expires_within_days))
 
         query = cls._apply_sorting(query, params)

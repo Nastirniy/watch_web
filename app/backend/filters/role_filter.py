@@ -65,15 +65,15 @@ class RoleFilterService(SimpleFilterEngine[RoleCriteria]):
     def _apply_fields(cls, query: Select, params: RoleCriteria) -> Select:
         """The conditions of the list and of its count"""
         query = cls._apply_soft_delete(query, params)
-        query = cls._apply_exact(query, Role.id, params.id)
-        query = cls._apply_exact(query, Role.name, params.name)
-        query = cls._apply_contains(query, Role.name, params.name_contains)
-        query = cls._apply_exact(query, Role.display_name, params.display_name)
-        query = cls._apply_contains(query, Role.display_name, params.display_name_contains)
-        query = cls._apply_contains(query, Role.description, params.description_contains)
-        query = cls._apply_range(query, Role.created_at, params.created_at_from, params.created_at_to)
+        query = cls._apply_exact(query, col(Role.id), params.id)
+        query = cls._apply_exact(query, col(Role.name), params.name)
+        query = cls._apply_contains(query, col(Role.name), params.name_contains)
+        query = cls._apply_exact(query, col(Role.display_name), params.display_name)
+        query = cls._apply_contains(query, col(Role.display_name), params.display_name_contains)
+        query = cls._apply_contains(query, col(Role.description), params.description_contains)
+        query = cls._apply_range(query, col(Role.created_at), params.created_at_from, params.created_at_to)
         query = cls._apply_builtin(query, params.is_builtin)
-        query = cls._apply_exact(query, Role.kind, getattr(params.kind, "value", params.kind))
+        query = cls._apply_exact(query, col(Role.kind), getattr(params.kind, "value", params.kind))
         return cls._apply_permissions(query, params.permissions)
 
     @staticmethod

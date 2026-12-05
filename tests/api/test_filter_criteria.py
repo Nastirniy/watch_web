@@ -36,7 +36,7 @@ from app.backend.filters.scope_group_filter import ScopeGroupFilterService
 from app.backend.filters.signal_type_filter import SignalTypeFilterService
 from app.backend.filters.simple_engine import as_criteria
 from app.backend.filters.tag_filter import TagFilterService
-from app.backend.filters.user_filter import UserFilterService
+from app.backend.filters.user_filter import UserCriteria, UserFilterService
 from app.backend.services.audit.query import AuditFilterService
 from app.backend.services.guides import GuideFilterService
 
@@ -94,3 +94,9 @@ def test_a_field_the_service_does_not_know_is_refused():
 
     with pytest.raises(TypeError):
         TagFilterService.criteria(WithUnknownField())
+
+
+def test_neither_criteria_nor_a_query_model_is_refused():
+    """A value of another kind (here the criteria of another service) is a TypeError, never read field by field"""
+    with pytest.raises(TypeError):
+        TagFilterService.criteria(UserCriteria())

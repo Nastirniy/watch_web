@@ -69,7 +69,7 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
         """Archived users only on include_deleted and only where user.archive is in effect (by home post);
         access_post_ids limits to users whose home post is in it (None: every user, users without a home post
         included), caller_id is listed whatever its home post"""
-        query = cls._apply_soft_delete(query, params, User.post_id, archived_post_ids)
+        query = cls._apply_soft_delete(query, params, col(User.post_id), archived_post_ids)
         if access_post_ids is not None:
             in_scope = col(User.post_id).in_(list(access_post_ids))
             query = query.where(or_(in_scope, col(User.id) == caller_id) if caller_id is not None else in_scope)
@@ -105,7 +105,7 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
     @classmethod
     def _apply_user_type(cls, query: Select, params: UserCriteria) -> Select:
         """users.user_type holds the value of the enum (a plain string column)"""
-        return cls._apply_exact(query, User.user_type, params.user_type.value if params.user_type else None)
+        return cls._apply_exact(query, col(User.user_type), params.user_type.value if params.user_type else None)
 
     @classmethod
     def _apply_roles(cls, query: Select, params: UserCriteria) -> Select:
@@ -143,27 +143,27 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
         query = cls._apply_scope(query, params, access_post_ids, archived_post_ids, caller_id)
 
         # ID, unit and role filters
-        query = cls._apply_exact(query, User.id, params.id)
+        query = cls._apply_exact(query, col(User.id), params.id)
         query = cls._apply_membership(query, params, unit_nodes, assigned_nodes)
         query = cls._apply_roles(query, params)
 
         # Username filters
-        query = cls._apply_exact(query, User.username, params.username)
-        query = cls._apply_contains(query, User.username, params.username_contains)
-        query = cls._apply_exact(query, User.username_alias, params.username_alias)
-        query = cls._apply_contains(query, User.username_alias, params.username_alias_contains)
+        query = cls._apply_exact(query, col(User.username), params.username)
+        query = cls._apply_contains(query, col(User.username), params.username_contains)
+        query = cls._apply_exact(query, col(User.username_alias), params.username_alias)
+        query = cls._apply_contains(query, col(User.username_alias), params.username_alias_contains)
 
         # Status
         query = cls._apply_user_type(query, params)
-        query = cls._apply_exact(query, User.is_active, params.is_active)
+        query = cls._apply_exact(query, col(User.is_active), params.is_active)
         if params.is_online is not None:
             online_ids = online_user_ids_select()
             query = query.where(col(User.id).in_(online_ids) if params.is_online else ~col(User.id).in_(online_ids))
 
         # Date ranges (bounds inclusive)
-        query = cls._apply_range(query, User.created_at, params.created_at_from, params.created_at_to)
-        query = cls._apply_range(query, User.last_login_at, params.last_login_from, params.last_login_to)
-        query = cls._apply_range(query, User.last_activity_at, params.last_activity_from, params.last_activity_to)
+        query = cls._apply_range(query, col(User.created_at), params.created_at_from, params.created_at_to)
+        query = cls._apply_range(query, col(User.last_login_at), params.last_login_from, params.last_login_to)
+        query = cls._apply_range(query, col(User.last_activity_at), params.last_activity_from, params.last_activity_to)
         return query
 
     @classmethod

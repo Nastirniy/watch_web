@@ -212,7 +212,13 @@ def canonical_content_type(value: Optional[str]) -> Optional[str]:
     parsed = parse_content_type(value)
     if parsed is None:
         return None
-    return _default_alias_names().get(parsed.essence, parsed.essence)
+    return canonical_essence(parsed.essence)
+
+
+def canonical_essence(essence: str) -> str:
+    """The canonical name of a parsed essence (what normalise_content_type returns): an alias of one default format
+    becomes that format's name, any other essence stays as it is"""
+    return _default_alias_names().get(essence, essence)
 
 
 class UnsupportedMediaFormat(CodedError):

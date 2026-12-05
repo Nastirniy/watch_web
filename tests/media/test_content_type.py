@@ -122,6 +122,19 @@ def test_canonical_content_type(value, canonical):
     assert formats.canonical_content_type(value) == canonical
 
 
+@pytest.mark.parametrize("value", [
+    *sorted({name for spec in formats.default_formats() for name in spec.all_mimes}),
+    "Video/X-Matroska; codecs=avc1", "IMAGE/PJPEG", "image/heic", "application/x-custom+json", "text/plain; q=1",
+])
+def test_canonical_essence_of_a_parsed_essence_is_its_canonical_content_type(value):
+    """The media list's mime_type filter takes the canonical name of the essence it parsed: the same name the value
+    itself gets (a parsed essence parses again to itself)"""
+    essence = formats.normalise_content_type(value)
+    assert essence is not None
+    assert formats.normalise_content_type(essence) == essence
+    assert formats.canonical_essence(essence) == formats.canonical_content_type(value)
+
+
 def test_opaque_types_are_the_vocabulary_members():
     assert formats.OPAQUE_CONTENT_TYPES == {ContentType.OCTET_STREAM, ContentType.BINARY_OCTET_STREAM}
     from app.backend.services.files import sniff

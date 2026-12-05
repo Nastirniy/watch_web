@@ -62,7 +62,7 @@ class UnitFilterService(SimpleFilterEngine[UnitCriteria]):
         if visible_ids is not None:
             query = query.where(col(ScopeGroup.id).in_(sorted(visible_ids)))
         # Archived units only on include_deleted, and only where scope_group.archive is in effect
-        query = cls._apply_soft_delete(query, params, ScopeGroup.id, archived_ids)
-        query = cls._apply_exact(query, ScopeGroup.id, params.id)
-        query = cls._apply_in_list(query, ScopeGroup.parent_id, params.corps_ids)
-        return cls._apply_contains(query, ScopeGroup.name, params.name_contains)
+        query = cls._apply_soft_delete(query, params, col(ScopeGroup.id), archived_ids)
+        query = cls._apply_exact(query, col(ScopeGroup.id), params.id)
+        query = cls._apply_in_list(query, col(ScopeGroup.parent_id), params.corps_ids)
+        return cls._apply_contains(query, col(ScopeGroup.name), params.name_contains)

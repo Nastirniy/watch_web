@@ -5,6 +5,7 @@ MediaFormatFilterService - Filter service for MediaFormat entity
 from dataclasses import dataclass
 from typing import Optional, Iterable
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.enums.general import MediaType
 from app.backend.models.media_format import MediaFormat
@@ -33,12 +34,12 @@ class MediaFormatFilterService(SimpleFilterEngine[MediaFormatCriteria]):
     @classmethod
     def _apply_common(cls, query: Select, params: MediaFormatCriteria) -> Select:
         query = cls._apply_soft_delete(query, params)
-        query = cls._apply_exact(query, MediaFormat.id, params.id)
-        query = cls._apply_exact(query, MediaFormat.media_type, params.media_type)
-        query = cls._apply_exact(query, MediaFormat.content_type, params.content_type.lower() if params.content_type else None)
-        query = cls._apply_contains(query, MediaFormat.content_type, params.content_type_contains)
-        query = cls._apply_contains(query, MediaFormat.label, params.label_contains)
-        query = cls._apply_exact(query, MediaFormat.is_active, params.is_active)
+        query = cls._apply_exact(query, col(MediaFormat.id), params.id)
+        query = cls._apply_exact(query, col(MediaFormat.media_type), params.media_type)
+        query = cls._apply_exact(query, col(MediaFormat.content_type), params.content_type.lower() if params.content_type else None)
+        query = cls._apply_contains(query, col(MediaFormat.content_type), params.content_type_contains)
+        query = cls._apply_contains(query, col(MediaFormat.label), params.label_contains)
+        query = cls._apply_exact(query, col(MediaFormat.is_active), params.is_active)
         return query
 
     @classmethod

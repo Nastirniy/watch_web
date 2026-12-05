@@ -147,7 +147,7 @@ class GuideCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class GuideFilterService(SimpleFilterEngine):
+class GuideFilterService(SimpleFilterEngine[GuideCriteria]):
     """The guide list: in its order (sort_order, then title, then id); sort_by moves title or sort_order first"""
 
     MODEL = UserGuide

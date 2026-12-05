@@ -16,7 +16,7 @@ from app.backend.models.media import MediaFile
 from app.backend.enums.general import MediaType, PosterStatus, ThumbnailStatus, UnitPlacement
 from app.backend.models.observation import Observation
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
-from app.backend.services.files.formats import canonical_content_type, normalise_content_type
+from app.backend.services.files.formats import canonical_essence, normalise_content_type
 from app.backend.utils.columns import mapped_attribute, not_archived
 
 
@@ -70,9 +70,7 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
         essence = normalise_content_type(value)
         if essence is None:
             return query.where(col(MediaFile.mime_type) == value)
-        canonical = canonical_content_type(essence)   # a parsed essence parses again: never None here
-        names = {essence} if canonical is None else {essence, canonical}
-        return query.where(col(MediaFile.mime_type).in_(sorted(names)))
+        return query.where(col(MediaFile.mime_type).in_(sorted({essence, canonical_essence(essence)})))
 
     @staticmethod
     def thumbnail_status_expression() -> ColumnElement:
@@ -125,7 +123,7 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
         archived observation never (the media routes answer 404 for it); the post scope through the observation's
         post_id"""
         query = query.join(Observation, col(MediaFile.observation_id) == col(Observation.id))
-        query = cls._apply_soft_delete(query, params, Observation.post_id, archived_post_ids)
+        query = cls._apply_soft_delete(query, params, col(Observation.post_id), archived_post_ids)
         query = query.where(not_archived(Observation))
         if access_post_ids is not None:
             query = query.where(col(Observation.post_id).in_(list(access_post_ids)))
@@ -136,21 +134,21 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
     @classmethod
     def _apply_fields(cls, query: Select, params: MediaCriteria) -> Select:
         """The conditions on the media row itself, the same for the list and the count"""
-        query = cls._apply_exact(query, MediaFile.id, params.id)
-        query = cls._apply_in_list(query, MediaFile.observation_id, params.observation_ids)
-        query = cls._apply_in_list(query, MediaFile.user_id, params.user_ids)
-        query = cls._apply_contains(query, MediaFile.original_filename, params.original_filename_contains)
-        query = cls._apply_exact(query, MediaFile.media_type, params.media_type)
+        query = cls._apply_exact(query, col(MediaFile.id), params.id)
+        query = cls._apply_in_list(query, col(MediaFile.observation_id), params.observation_ids)
+        query = cls._apply_in_list(query, col(MediaFile.user_id), params.user_ids)
+        query = cls._apply_contains(query, col(MediaFile.original_filename), params.original_filename_contains)
+        query = cls._apply_exact(query, col(MediaFile.media_type), params.media_type)
         query = cls._apply_mime_type(query, params.mime_type)
-        query = cls._apply_exact(query, MediaFile.file_extension, params.file_extension)
-        query = cls._apply_exact(query, MediaFile.file_hash, params.file_hash)
-        query = cls._apply_range(query, MediaFile.file_size, params.file_size_from, params.file_size_to)
-        query = cls._apply_range(query, MediaFile.width, params.width_from, params.width_to)
-        query = cls._apply_range(query, MediaFile.height, params.height_from, params.height_to)
-        query = cls._apply_range(query, MediaFile.duration_seconds, params.duration_from, params.duration_to)
-        query = cls._apply_exact(query, MediaFile.video_codec, params.video_codec)
-        query = cls._apply_exact(query, MediaFile.audio_codec, params.audio_codec)
-        query = cls._apply_range(query, MediaFile.uploaded_at, params.uploaded_at_from, params.uploaded_at_to)
+        query = cls._apply_exact(query, col(MediaFile.file_extension), params.file_extension)
+        query = cls._apply_exact(query, col(MediaFile.file_hash), params.file_hash)
+        query = cls._apply_range(query, col(MediaFile.file_size), params.file_size_from, params.file_size_to)
+        query = cls._apply_range(query, col(MediaFile.width), params.width_from, params.width_to)
+        query = cls._apply_range(query, col(MediaFile.height), params.height_from, params.height_to)
+        query = cls._apply_range(query, col(MediaFile.duration_seconds), params.duration_from, params.duration_to)
+        query = cls._apply_exact(query, col(MediaFile.video_codec), params.video_codec)
+        query = cls._apply_exact(query, col(MediaFile.audio_codec), params.audio_codec)
+        query = cls._apply_range(query, col(MediaFile.uploaded_at), params.uploaded_at_from, params.uploaded_at_to)
         return cls._apply_thumbnail(query, params)
 
     @classmethod

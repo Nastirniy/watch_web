@@ -17,7 +17,7 @@ from app.backend.models.observation import Observation
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_tag_filter import ObservationTagFilter
 from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
-from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine, stored_value
+from app.backend.filters.simple_engine import Column, ListCriteria, SimpleFilterEngine, stored_value
 from app.backend.utils.columns import mapped_attribute
 
 
@@ -88,7 +88,7 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
         )
 
     @classmethod
-    def _sort_expression(cls, name: str, params: ObservationCriteria):
+    def _sort_expression(cls, name: str, params: ObservationCriteria) -> Optional[Column]:
         if name == "frequency_center":
             return ObservationFrequencyFilter.lowest_center(cls._band_conditions(params))
         return super()._sort_expression(name, params)
@@ -121,10 +121,10 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
         if params.last_n_days is not None:
             conditions.append(col(Observation.observed_at) >= cls._get_last_n_days_start(params.last_n_days))
         else:
-            conditions += cls._range_conditions(Observation.observed_at, params.observed_at_from, params.observed_at_to)
-        conditions += cls._range_conditions(Observation.created_at, params.created_at_from, params.created_at_to)
-        conditions += cls._range_conditions(Observation.updated_at, params.updated_at_from, params.updated_at_to)
-        conditions += cls._range_conditions(Observation.disappeared_at,
+            conditions += cls._range_conditions(col(Observation.observed_at), params.observed_at_from, params.observed_at_to)
+        conditions += cls._range_conditions(col(Observation.created_at), params.created_at_from, params.created_at_to)
+        conditions += cls._range_conditions(col(Observation.updated_at), params.updated_at_from, params.updated_at_to)
+        conditions += cls._range_conditions(col(Observation.disappeared_at),
                                             params.disappeared_at_from, params.disappeared_at_to)
 
         if params.is_disappeared is True:
@@ -134,9 +134,9 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
         if params.disappeared_by_ids:
             conditions.append(col(Observation.disappeared_by).in_(params.disappeared_by_ids))
 
-        conditions += cls._range_conditions(Observation.duration_seconds, params.duration_from, params.duration_to)
+        conditions += cls._range_conditions(col(Observation.duration_seconds), params.duration_from, params.duration_to)
         if params.comment_contains:
-            conditions.append(cls._contains_condition(Observation.comment, params.comment_contains))
+            conditions.append(cls._contains_condition(col(Observation.comment), params.comment_contains))
         if params.tag_ids:
             conditions.append(ObservationTagFilter.observation_has_tags(params.tag_ids, params.tag_match))
         return conditions
@@ -152,12 +152,12 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
     ) -> Select:
         """Archive flag, post scope, units, id and every filter, without sorting or pagination"""
         # Soft delete: archived rows only with include_deleted, at archived_post_ids
-        query = cls._apply_soft_delete(query, params, Observation.post_id, archived_post_ids)
+        query = cls._apply_soft_delete(query, params, col(Observation.post_id), archived_post_ids)
         if access_post_ids is not None:
             query = query.where(col(Observation.post_id).in_(list(access_post_ids)))
         if unit_condition is not None:   # corps_ids / brigade_ids with placement (services/units.py)
             query = query.where(unit_condition)
-        query = cls._apply_exact(query, Observation.id, params.id)
+        query = cls._apply_exact(query, col(Observation.id), params.id)
         query = query.where(*cls.observation_conditions(params))
         return cls._apply_frequency_filters(query, params)
 

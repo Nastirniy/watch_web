@@ -123,7 +123,7 @@ def _at_or_below(tree: ScopeTree, group_ids: Iterable[int]) -> ColumnElement:
     return or_(AuditLog.scope_group_id.in_(sorted(groups)), AuditLog.scope_post_id.in_(sorted(posts)))
 
 
-class AuditFilterService(SimpleFilterEngine):
+class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
     """The filters of the audit log list"""
 
     MODEL = AuditLog
