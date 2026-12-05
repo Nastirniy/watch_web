@@ -6,7 +6,7 @@ data, never null. The web refetches through REST (API.md, "Real-time events").
 A new type goes here, into the union of api/v1/models/response/events.py and into the web's switch.
 """
 from enum import Enum
-from typing import Any, Dict, Literal, NamedTuple, Optional
+from typing import Any, Dict, Literal, NamedTuple, Optional, Self
 
 from app.backend.enums.audit import AuditCategory, AuditEvent
 
@@ -87,7 +87,7 @@ class EventType(str, Enum):
     MEDIA_CHANGED = ("media.changed", EventSpec(1, {"media_id": int, "observation_id": int,
                                                     "media_change": MEDIA_CHANGES}))
 
-    def __new__(cls, code: str, spec: EventSpec):
+    def __new__(cls, code: str, spec: EventSpec) -> Self:
         member = str.__new__(cls, code)
         member._value_ = code
         member.version, member.params = spec.version, spec.params

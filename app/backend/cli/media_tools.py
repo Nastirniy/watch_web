@@ -21,6 +21,7 @@ import asyncio
 import re
 import sys
 from pathlib import Path
+from typing import List, Optional
 
 from app.backend.config import settings
 
@@ -209,7 +210,7 @@ def sweep_nginx_temp(max_age_hours: float) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Media maintenance commands")
     sub = parser.add_subparsers(dest="command", required=True)
 

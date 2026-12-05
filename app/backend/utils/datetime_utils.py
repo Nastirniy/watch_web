@@ -4,13 +4,13 @@ Uses only Python's standard library zoneinfo for consistency
 """
 
 from typing import Optional, overload
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.backend.config import settings
 
 
-def _get_timezone(timezone_name: str):
+def _get_timezone(timezone_name: str) -> tzinfo:
     """
     Get timezone object with UTC fallback.
     Uses only standard library zoneinfo for consistency.

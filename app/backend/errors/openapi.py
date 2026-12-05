@@ -16,7 +16,7 @@ tests/api/test_openapi.py checks the document; tests/conftest.py checks that eve
 the app answer is declared on its operation.
 """
 from functools import lru_cache
-from typing import Annotated, Any, Dict, List, Literal, Optional, Set, Type, Union, get_args, get_origin
+from typing import Annotated, Any, Callable, Dict, List, Literal, Optional, Set, Type, Union, get_args, get_origin
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
@@ -113,7 +113,7 @@ def _example(code: ProblemType) -> Dict[str, Any]:
             "detail": detail, "instance": f"{APIVersionRoutes.V1.value}/...", "code": code.value, **params}
 
 
-def _problem_schema_extra(code: ProblemType):
+def _problem_schema_extra(code: ProblemType) -> Callable[[Dict[str, Any], type], None]:
     def extra(schema: Dict[str, Any], cls: type) -> None:
         absent_not_null(schema)
         schema["examples"] = [_example(code)]

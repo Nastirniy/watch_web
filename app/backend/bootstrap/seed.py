@@ -3,7 +3,7 @@ from sqlmodel import select
 
 from app.backend.auth.certificates import CN_SCHEME_CURRENT, hash_cn, hash_data
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
-from app.backend.config import settings
+from app.backend.config import AdminConfig, settings
 from app.backend.database import create_database_if_not_exists, get_session_maker
 from app.backend.enums.general import AppEnvironment
 from app.backend.utils.logging_config import get_database_logger
@@ -11,7 +11,7 @@ from app.backend.utils.logging_config import get_database_logger
 _logger = get_database_logger()
 
 
-def _is_admin_pki_data_valid(admin_config) -> bool:
+def _is_admin_pki_data_valid(admin_config: AdminConfig) -> bool:
     """Check if admin PKI data is complete and appears valid"""
     # Check if all fields are present and non-empty
     if not all([

@@ -6,7 +6,7 @@ this code does not know is refused) and GET /database/status. Reads only the mig
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Mapping, Optional, Sequence, Union
 
 ALEMBIC_INI = Path(__file__).resolve().parents[3] / "alembic.ini"
 
@@ -44,7 +44,7 @@ def _script():
     return ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
 
-def _parents(down_revision) -> tuple[str, ...]:
+def _parents(down_revision: Union[str, Sequence[str], None]) -> tuple[str, ...]:
     if down_revision is None:
         return ()
     if isinstance(down_revision, str):

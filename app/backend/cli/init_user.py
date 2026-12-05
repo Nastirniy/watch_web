@@ -53,7 +53,7 @@ async def create_user(
     cert_path: Optional[str],
     user_type: UserType,
     label: Optional[str] = None,
-):
+) -> None:
     """
     Create a user with the base role of the type at the root and, with cert_path, an uploaded certificate (label:
     its readable name, default the CN).
@@ -174,7 +174,7 @@ def _user_type(value: str) -> UserType:
         sys.exit(1)
 
 
-async def interactive_create(cert_path: Optional[str] = None, label: Optional[str] = None):
+async def interactive_create(cert_path: Optional[str] = None, label: Optional[str] = None) -> None:
     """Interactive mode -- prompts for missing fields."""
     logger.info("=== Create User ===")
     list_types()

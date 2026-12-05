@@ -1,18 +1,22 @@
 """Reads the v2 authorization data for the frozen v3 conversion (migrations/support/authz_v3.py): migration 030 and
 the authz_report command use it on a database at 028 or 029. Core SQL only, reads nothing else; a missing table
 counts as empty (a fresh install before seeding has no roles)."""
-from typing import Dict, List, Tuple
+from typing import Dict, List, Set, Tuple
 
 import sqlalchemy as sa
 
 from app.backend.migrations.support.authz_v3 import V2Assignment, V2Role, V2User
 
 
-def _tables(conn) -> set:
+# What load_v2 reads: roles by id, role assignments, users, every role name
+V2Data = Tuple[Dict[int, V2Role], List[V2Assignment], List[V2User], List[str]]
+
+
+def _tables(conn: sa.Connection) -> Set[str]:
     return set(sa.inspect(conn).get_table_names())
 
 
-def load_v2(conn) -> Tuple[Dict[int, V2Role], List[V2Assignment], List[V2User], List[str]]:
+def load_v2(conn: sa.Connection) -> V2Data:
     """(roles by id with their permission names, role assignments, users with their v2 type, every role name)"""
     tables = _tables(conn)
     if not {"roles", "role_permissions", "permissions", "role_assignments", "users"} <= tables:

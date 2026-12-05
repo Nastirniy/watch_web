@@ -10,12 +10,17 @@ them with openapi-typescript and its tsc shows what the change breaks there (WEB
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # For the type checker only: the app is imported when the files are written, not with this module
+    from app.backend.api.versioning import PublishedVersion
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONTRACT_DIR = REPO_ROOT / "api-contract"
 
 
-def contract_path(version, directory: Path = CONTRACT_DIR) -> Path:
+def contract_path(version: "PublishedVersion", directory: Path = CONTRACT_DIR) -> Path:
     """api-contract/v1/openapi.json for the PublishedVersion of APIVersionRoutes.V1"""
     return directory / version.version.name.lower() / "openapi.json"
 

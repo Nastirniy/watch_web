@@ -16,7 +16,7 @@ schema_compat has no model and no migration of its own: one row (id 1), created 
 means no contract since the baseline. It is in UNMODELLED_TABLES (support/autogenerate.py).
 """
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Protocol
 
 import sqlalchemy as sa
 
@@ -49,6 +49,11 @@ def write_min_code_head(conn: sa.Connection, revision: Optional[str]) -> None:
             id=1, min_code_head=revision, updated_at=datetime.now(timezone.utc).replace(tzinfo=None)))
 
 
-def set_min_code_head(op, revision: Optional[str]) -> None:
+class _Migration(Protocol):
+    """What a migration passes as op (alembic.op, or its Operations): the connection of the migration"""
+    def get_bind(self) -> sa.Connection: ...
+
+
+def set_min_code_head(op: _Migration, revision: Optional[str]) -> None:
     """In a migration: the oldest code head that runs on the schema this revision leaves (None: no contract)"""
     write_min_code_head(op.get_bind(), revision)

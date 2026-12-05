@@ -35,7 +35,7 @@ import io
 import json
 import sys
 from pathlib import Path
-from typing import FrozenSet, List, Optional, Tuple
+from typing import FrozenSet, Iterable, List, Optional, Tuple
 
 import sqlalchemy as sa
 from sqlalchemy.engine import make_url
@@ -44,6 +44,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.backend.auth.scope import ROOT
 from app.backend.migrations.support.authz_v2 import ConversionPlan
 from app.backend.migrations.support.authz_v2_data import LegacyData, describe_plan, load_legacy
+from app.backend.migrations.support.authz_v3_data import V2Data
 
 REVISION = "022_builtin_roles"
 CONVERTED = "023_authorization_v2"
@@ -63,9 +64,11 @@ USERS = sa.table("users", sa.column("id", sa.Integer), sa.column("is_active", sa
                  sa.column("is_deleted", sa.Boolean))
 
 Database = Tuple[Optional[str], Optional[LegacyData], FrozenSet[int]]
+# (revision, the data load_v2 read or None, inactive user ids) for --v3
+V3Database = Tuple[Optional[str], Optional[V2Data], FrozenSet[int]]
 
 
-def _read(conn) -> Database:
+def _read(conn: sa.Connection) -> Database:
     """The revision of the database and, at 022, its legacy data and the users who cannot act (deactivated or
     archived). Read-only: the session refuses writes and the transaction is never committed."""
     if conn.dialect.name == "sqlite":
@@ -82,7 +85,7 @@ def _read(conn) -> Database:
     return version, load_legacy(conn), inactive
 
 
-async def _read_async(url: str):
+async def _read_async(url: str) -> Database:
     engine = create_async_engine(url)
     try:
         async with engine.connect() as conn:
@@ -108,7 +111,7 @@ def _missing_sqlite_file(url: str) -> bool:
         and not Path(parsed.database).is_file()
 
 
-def _list(values) -> str:
+def _list(values: Iterable[str]) -> str:
     return ", ".join(values) if values else "-"
 
 
@@ -167,7 +170,7 @@ def text_report(revision: Optional[str], report: dict) -> str:
 V3_REVISIONS = ("028_no_actor_foreign_keys", "029_authz_v3_schema")
 
 
-def _read_v3(conn):
+def _read_v3(conn: sa.Connection) -> V3Database:
     """(revision, v2 data for the v3 conversion or None, inactive user ids); read-only like _read"""
     from app.backend.migrations.support.authz_v3_data import load_v2
     if conn.dialect.name == "sqlite":
@@ -184,7 +187,7 @@ def _read_v3(conn):
     return version, load_v2(conn), inactive
 
 
-def v3_report(data, inactive) -> dict:
+def v3_report(data: V2Data, inactive: FrozenSet[int]) -> dict:
     """The v3 conversion of the data load_v2 read: per user, before and after"""
     from app.backend.migrations.support.authz_v3 import ALLOWED_GAIN, effective, plan_v3
     roles, assignments, users, taken = data
@@ -219,7 +222,7 @@ def v3_report(data, inactive) -> dict:
     }
 
 
-def v3_text(revision: str, report: dict) -> str:
+def v3_text(revision: Optional[str], report: dict) -> str:
     lines = [f"authz_report --v3: database at {revision}, {len(report['users'])} user(s)",
              f"system administrators after the conversion (active): {len(report['system_administrators'])}"]
     if not report["system_administrators"]:
@@ -238,9 +241,9 @@ def v3_text(revision: str, report: dict) -> str:
     return "\n".join(lines)
 
 
-def read_v3(url: str):
+def read_v3(url: str) -> V3Database:
     if make_url(url).get_dialect().is_async:
-        async def run():
+        async def run() -> V3Database:
             engine = create_async_engine(url)
             try:
                 async with engine.connect() as conn:
@@ -256,7 +259,7 @@ def read_v3(url: str):
         engine.dispose()
 
 
-def main(argv=None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Dry run of migration 023_authorization_v2 on a database at 022")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     parser.add_argument("--url", help="database URL (default: settings.database.url)")
@@ -276,12 +279,12 @@ def main(argv=None) -> int:
         return 2
 
     if args.v3:
-        revision, data, inactive = read_v3(url)
-        if data is None:
+        revision, v2_data, inactive = read_v3(url)
+        if v2_data is None:
             print(f"authz_report: the database is at {revision or 'no alembic revision'}; --v3 reads a database at "
                   f"{' or '.join(V3_REVISIONS)}", file=sys.stderr)
             return 2
-        report = v3_report(data, inactive)
+        report = v3_report(v2_data, inactive)
         print(json.dumps({"revision": revision, **report}, ensure_ascii=False, indent=2) if args.json
               else v3_text(revision, report))
         return 0

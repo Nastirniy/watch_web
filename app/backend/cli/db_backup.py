@@ -63,7 +63,7 @@ def _plain(value):
     raise TypeError(type(value).__name__)
 
 
-def _json(data) -> None:
+def _json(data: object) -> None:
     print(json.dumps(data, default=_plain, indent=2))
 
 
@@ -82,7 +82,7 @@ def _age(seconds: Optional[int]) -> str:
     return f"{hours}h{minutes:02d}m ago"
 
 
-def _kept(backend) -> Optional[list]:
+def _kept(backend: MariaDbBackend) -> Optional[list]:
     try:
         return [{"schema": k.name, "created_at": k.created_at, "size_bytes": k.size_bytes}
                 for k in backend.kept_schemas(settings.database.name)]
@@ -91,7 +91,7 @@ def _kept(backend) -> Optional[list]:
         return None
 
 
-def cmd_create(args) -> int:
+def cmd_create(args: argparse.Namespace) -> int:
     backend = _backend()
     result = create_backup(settings.backup, settings.database, BackupLabel(args.label), copy=not args.no_copy,
                            object_guard=lambda: backend.unsupported_objects(settings.database.name),
@@ -100,7 +100,7 @@ def cmd_create(args) -> int:
     return EXIT_OK
 
 
-def cmd_list(args) -> int:
+def cmd_list(args: argparse.Namespace) -> int:
     now = _now()
     catalog = load_catalog(settings.backup, now)
     if args.json:
@@ -119,7 +119,7 @@ def cmd_list(args) -> int:
     return EXIT_OK
 
 
-def cmd_status(args) -> int:
+def cmd_status(args: argparse.Namespace) -> int:
     catalog = load_catalog(settings.backup, _now())
     kept = _kept(_backend())
     summary = catalog.summary
@@ -139,7 +139,7 @@ def cmd_status(args) -> int:
     return EXIT_OK
 
 
-def cmd_verify(args) -> int:
+def cmd_verify(args: argparse.Namespace) -> int:
     result = verify_backup(settings.backup, settings.database, args.ref, deep=args.deep,
                            backend=_backend() if args.deep else None, skip_space_check=args.skip_space_check)
     words = {True: "ok", False: "mismatch", None: "not checked"}
@@ -171,7 +171,7 @@ def _report(result: RestoreResult) -> None:
           "files and certificate packages without rows are moved aside")
 
 
-def cmd_restore(args) -> int:
+def cmd_restore(args: argparse.Namespace) -> int:
     backend = _backend()
     if not args.yes:
         plan = plan_restore(settings.backup, settings.database, args.ref, backend=backend)
@@ -186,7 +186,7 @@ def cmd_restore(args) -> int:
     return EXIT_OK
 
 
-def cmd_undo(args) -> int:
+def cmd_undo(args: argparse.Namespace) -> int:
     backend = _backend()
     if not args.yes and not _confirm(f"Swap {args.schema or 'the newest kept schema'} back into "
                                      f"{settings.database.name}? Type yes: "):
@@ -197,7 +197,7 @@ def cmd_undo(args) -> int:
     return EXIT_OK
 
 
-def cmd_prune(args) -> int:
+def cmd_prune(args: argparse.Namespace) -> int:
     now = _now()
     verb = "would delete" if args.dry_run else "deleted"
     # one writer at a time: a restore or a create must not lose the schema or folder it is working on

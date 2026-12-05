@@ -11,7 +11,7 @@ prints the same numbers and writes nothing. Safe while the API runs.
 import argparse
 import asyncio
 import sys
-from typing import List
+from typing import List, Optional
 
 from app.backend.services.unit_history import HistoryFill, fill_unit_history
 
@@ -38,7 +38,7 @@ async def fill_history(dry_run: bool) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Unit (corps, brigade) maintenance commands")
     sub = parser.add_subparsers(dest="command", required=True)
 

@@ -6,7 +6,7 @@ Following OWASP security guidelines and industry standards
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Optional
+from typing import Annotated, Any, Optional
 from app.backend.utils.text import unescape_html, unescape_deep
 from app.backend.utils.datetime_utils import as_utc, assume_utc
 from pydantic import AfterValidator, BaseModel, ConfigDict, WrapSerializer, field_validator
@@ -74,14 +74,12 @@ def within_observation_bounds(value: datetime) -> datetime:
 ObservationTime = Annotated[datetime, AfterValidator(observation_utc_instant), AfterValidator(within_observation_bounds)]
 
 
-def _with_offset(value: datetime, handler):
-    # No return annotation: in JSON mode the handler returns the string, and the schema stays the one of datetime
-    return handler(assume_utc(value))
-
-
 # A datetime of a response model: always written with its offset. A value read from the database (naive, UTC) is
 # written as UTC ("Z"); an aware value keeps its offset (observation-stats buckets are in the requested zone).
-ResponseDatetime = Annotated[datetime, WrapSerializer(_with_offset)]
+# A lambda: it has no return annotation, so the schema stays the one of datetime (in JSON mode the handler returns
+# the string; an annotated function would put its return type in the schema), and pydantic's own type for a wrap
+# serializer types its parameters.
+ResponseDatetime = Annotated[datetime, WrapSerializer(lambda value, handler: handler(assume_utc(value)))]
 
 
 class SecurityValidators:
@@ -258,7 +256,7 @@ def _refuse_null(cls, value):
     return value
 
 
-def not_null(*fields: str):
+def not_null(*fields: str) -> "classmethod[Any, [Any], Any]":
     """Field validator for an update model: an explicit null for a NOT NULL column answers 422 `value_null`.
 
     The fields of an update model default to None ("not sent"), and validators do not run on a default, so a None

@@ -28,7 +28,7 @@ The events legacy.unknown and legacy.migrate are served only (SERVED_ONLY): crea
 params stored_event and details of legacy.unknown are never written.
 """
 from enum import Enum
-from typing import Any, Dict, FrozenSet, NamedTuple, Optional
+from typing import Any, Dict, FrozenSet, NamedTuple, Optional, Self
 
 
 class AuditCategory(str, Enum):
@@ -94,7 +94,7 @@ class AuditEvent(Enum):
 
     _spec: EventSpec   # set on each member by __new__ (an annotation only: no member)
 
-    def __new__(cls, value: str, spec: EventSpec):
+    def __new__(cls, value: str, spec: EventSpec) -> Self:
         member = object.__new__(cls)
         member._value_ = value
         member._spec = spec

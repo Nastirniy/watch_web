@@ -19,7 +19,7 @@ services raise CodedError(ErrorCode.X, **params) (errors/coded.py).
 """
 import string
 from enum import Enum
-from typing import Any, Dict, List, Literal, NamedTuple, Optional
+from typing import Any, Dict, List, Literal, NamedTuple, Optional, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -118,7 +118,7 @@ class ProblemType(str, Enum):
     detail_template: str
     params: Dict[str, Any]
 
-    def __new__(cls, value: str, spec: ProblemSpec):
+    def __new__(cls, value: str, spec: ProblemSpec) -> Self:
         member = str.__new__(cls, value)
         member._value_ = value
         member.status = spec.status
@@ -139,7 +139,7 @@ class FieldCode(str, Enum):
     detail_template: str
     params: Dict[str, Any]
 
-    def __new__(cls, value: str, spec: FieldSpec):
+    def __new__(cls, value: str, spec: FieldSpec) -> Self:
         member = str.__new__(cls, value)
         member._value_ = value
         member.detail_template = spec.detail

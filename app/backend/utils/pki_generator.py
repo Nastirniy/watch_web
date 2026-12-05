@@ -1,7 +1,7 @@
 """PKI Certificate Generator for Testing and Admin Seeding"""
 import os
 import hashlib
-from typing import Optional
+from typing import Any, Dict, Optional, Tuple
 from datetime import datetime, timedelta, timezone
 from cryptography import x509
 from cryptography.x509.oid import NameOID
@@ -70,7 +70,7 @@ class PKICertificateGenerator:
         }
 
     @staticmethod
-    def generate_test_certificate(username: str, serial_number: Optional[int] = None):
+    def generate_test_certificate(username: str, serial_number: Optional[int] = None) -> Dict[str, Any]:
         """Generate test certificate for any user"""
         if serial_number is None:
             serial_number = hash(username) % (10**8)  # Generate unique serial from username
@@ -128,7 +128,7 @@ class PKICertificateGenerator:
         }
 
     @staticmethod
-    def save_certificate_files(cert_data: dict, base_path: str, filename: str):
+    def save_certificate_files(cert_data: dict, base_path: str, filename: str) -> Tuple[str, str]:
         """Save certificate and private key to files"""
         os.makedirs(base_path, exist_ok=True)
 

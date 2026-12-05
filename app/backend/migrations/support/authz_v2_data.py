@@ -7,7 +7,7 @@ always agree. SQLAlchemy Core and the standard library only, never application c
 are the 022 schema).
 """
 from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional, Set, Tuple
+from typing import Dict, List, Mapping, Optional, Set, Tuple, Union
 
 import sqlalchemy as sa
 
@@ -47,7 +47,7 @@ class LegacyData:
         return plan_conversion(self.users, self.roles, self.admin_role_id, self.role_names)
 
 
-def load_legacy(conn) -> LegacyData:
+def load_legacy(conn: sa.Connection) -> LegacyData:
     """Reads roles (archived ones included) with their permissions, users with their home post, user_roles and
     user_post_access. A table that is missing (a fresh install never had user_roles) counts as empty."""
     tables = set(sa.inspect(conn).get_table_names())
@@ -89,7 +89,7 @@ def load_legacy(conn) -> LegacyData:
 
 def describe_user(user: LegacyUser, plan: UserPlan, roles: Mapping[int, LegacyRole]) -> dict:
     """One user of the plan: the audit row of migration 023 and an entry of the report (JSON types only)"""
-    def role_name(ref) -> str:
+    def role_name(ref: Union[int, str]) -> str:
         return roles[ref].name if isinstance(ref, int) else ref
 
     return {

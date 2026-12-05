@@ -20,7 +20,7 @@ import asyncio
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -84,7 +84,7 @@ async def _main(apply: bool) -> int:
         await close_db()
 
 
-def main(argv=None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="restore_reconcile", description=__doc__.split("\n\n")[0])
     parser.add_argument("--apply", action="store_true", help="move and delete (default: dry run)")
     args = parser.parse_args(argv)

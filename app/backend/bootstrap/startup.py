@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.backend.bootstrap.schema_range import Role, SchemaOutOfRange, SchemaVerdict, check_schema
 from app.backend.bootstrap.seed import seed_database
@@ -121,7 +121,7 @@ async def run_locked_start(role: Role) -> SchemaVerdict:
     return verdict
 
 
-async def _checked(role: Role, engine) -> SchemaVerdict:
+async def _checked(role: Role, engine: Optional[AsyncEngine]) -> SchemaVerdict:
     try:
         return await check_schema(role, engine)
     except SchemaOutOfRange as refused:
@@ -129,7 +129,7 @@ async def _checked(role: Role, engine) -> SchemaVerdict:
         raise
 
 
-async def _check_authorization(newer_schema: bool = False):
+async def _check_authorization(newer_schema: bool = False) -> None:
     """Permission levels or built-in roles out of step with the code stop the start; grants that leave permissions
     out and a missing system administrator are logged (bootstrap/authorization.py). On a schema newer than this
     code (no seeding), built-in roles may hold permissions a newer release added."""

@@ -31,6 +31,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable, Dict, Optional
 
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlmodel.ext.asyncio.session import AsyncSession
+
 from app.backend.build_info import build_info
 from app.backend.workers import alive
 from app.backend.config import settings
@@ -72,13 +75,13 @@ StoryboardExtractor = Callable[[Path, Path, StoryboardPlan, threading.Event], St
 class MediaWorker:
     def __init__(
         self,
-        session_maker,
+        session_maker: async_sessionmaker[AsyncSession],
         storage_root: Path,
         name: Optional[str] = None,
         extractor: Optional[Extractor] = None,
         concurrency: Optional[int] = None,
         storyboard_extractor: Optional[StoryboardExtractor] = None,
-    ):
+    ) -> None:
         self.concurrency = concurrency or settings.storage.poster.concurrency
         storyboard = settings.storage.storyboard
         if storyboard.enabled and storyboard.slots >= self.concurrency:

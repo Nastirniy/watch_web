@@ -23,6 +23,7 @@ from app.backend.migrations.support.compat import read_min_code_head
 from app.backend.utils.alembic_history import History, history
 
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 # The head on main when the contract began (2026-11-26): revisions after it declare CONTRACT
 BASELINE = "037_outbox_events"
@@ -100,14 +101,14 @@ def read_revision(conn: sa.Connection) -> Optional[str]:
     return conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
 
 
-async def read_state(engine=None) -> tuple[Optional[str], Optional[str]]:
+async def read_state(engine: Optional[AsyncEngine] = None) -> tuple[Optional[str], Optional[str]]:
     """(R, M) of the database"""
     engine = engine or await get_engine()
     async with engine.connect() as conn:
         return await conn.run_sync(lambda sync: (read_revision(sync), read_min_code_head(sync)))
 
 
-async def check_schema(role: Role, engine=None) -> SchemaVerdict:
+async def check_schema(role: Role, engine: Optional[AsyncEngine] = None) -> SchemaVerdict:
     """The verdict for this database; SchemaOutOfRange when this code must not run on it"""
     revision, min_code_head = await read_state(engine)
     result = decide(role, revision, min_code_head)

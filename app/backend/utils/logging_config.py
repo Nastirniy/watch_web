@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from app.backend.enums.general import AppEnvironment
 
 if TYPE_CHECKING:
-    from loguru import Record   # a type of loguru's stubs only, absent at runtime
+    from loguru import Logger, Record   # types of loguru's stubs only, absent at runtime
 
 # Context variables for request tracking
 request_id_context: ContextVar[Optional[str]] = ContextVar('request_id', default=None)
@@ -20,7 +20,7 @@ user_id_context: ContextVar[Optional[int]] = ContextVar('user_id', default=None)
 session_id_context: ContextVar[Optional[str]] = ContextVar('session_id', default=None)
 
 
-def _with_request_id(record) -> None:
+def _with_request_id(record: "Record") -> None:
     """loguru patcher: the X-Request-ID of the current request (request_id.py), "-" outside a request"""
     record["extra"]["request_id"] = request_id_context.get() or "-"
 
@@ -41,7 +41,7 @@ class LoggingConfig:
         log_level: str = "INFO",
         environment: str = AppEnvironment.PRODUCTION.value,
         enable_context: bool = True
-    ):
+    ) -> None:
         """
         Configure logging system
 
@@ -193,7 +193,7 @@ def setup_logging(
     log_file_path: Optional[str] = None,
     log_level: str = "INFO",
     environment: str = AppEnvironment.PRODUCTION.value
-):
+) -> None:
     """
     Setup logging system
 
@@ -209,7 +209,7 @@ def setup_logging(
     )
 
 
-def get_logger(name: Optional[str] = None):
+def get_logger(name: Optional[str] = None) -> "Logger":
     """
     Get logger instance with optional name and context
 
@@ -245,7 +245,48 @@ def get_logger(name: Optional[str] = None):
     return logger
 
 
-def get_contextual_logger(name: Optional[str] = None):
+class ContextualLogger:
+    """A logger that prefixes every message with the context of the current request (get_contextual_logger)"""
+
+    def __init__(self, logger_instance: "Logger") -> None:
+        self._logger = logger_instance
+
+    def _format_message(self, message: str) -> str:
+        """Add context prefix to message if available"""
+        request_id = request_id_context.get()
+        user_id = user_id_context.get()
+        session_id = session_id_context.get()
+
+        if request_id or user_id or session_id:
+            context_parts = []
+            if request_id:
+                context_parts.append(f"req:{request_id}")
+            if user_id:
+                context_parts.append(f"user:{user_id}")
+            if session_id:
+                context_parts.append(f"sess:{session_id[:8]}")
+
+            context_prefix = "[" + " | ".join(context_parts) + "] "
+            return context_prefix + message
+        return message
+
+    def debug(self, message: str) -> None:
+        self._logger.debug(self._format_message(message))
+
+    def info(self, message: str) -> None:
+        self._logger.info(self._format_message(message))
+
+    def warning(self, message: str) -> None:
+        self._logger.warning(self._format_message(message))
+
+    def error(self, message: str) -> None:
+        self._logger.error(self._format_message(message))
+
+    def critical(self, message: str) -> None:
+        self._logger.critical(self._format_message(message))
+
+
+def get_contextual_logger(name: Optional[str] = None) -> ContextualLogger:
     """
     Get logger that always includes current context in messages
 
@@ -257,48 +298,11 @@ def get_contextual_logger(name: Optional[str] = None):
     """
     base_logger = get_logger(name)
 
-    class ContextualLogger:
-        def __init__(self, logger_instance):
-            self._logger = logger_instance
-
-        def _format_message(self, message: str) -> str:
-            """Add context prefix to message if available"""
-            request_id = request_id_context.get()
-            user_id = user_id_context.get()
-            session_id = session_id_context.get()
-
-            if request_id or user_id or session_id:
-                context_parts = []
-                if request_id:
-                    context_parts.append(f"req:{request_id}")
-                if user_id:
-                    context_parts.append(f"user:{user_id}")
-                if session_id:
-                    context_parts.append(f"sess:{session_id[:8]}")
-
-                context_prefix = "[" + " | ".join(context_parts) + "] "
-                return context_prefix + message
-            return message
-
-        def debug(self, message: str):
-            self._logger.debug(self._format_message(message))
-
-        def info(self, message: str):
-            self._logger.info(self._format_message(message))
-
-        def warning(self, message: str):
-            self._logger.warning(self._format_message(message))
-
-        def error(self, message: str):
-            self._logger.error(self._format_message(message))
-
-        def critical(self, message: str):
-            self._logger.critical(self._format_message(message))
-
     return ContextualLogger(base_logger)
 
 
-def set_request_context(request_id: Optional[str] = None, user_id: Optional[int] = None, session_id: Optional[str] = None):
+def set_request_context(request_id: Optional[str] = None, user_id: Optional[int] = None,
+                        session_id: Optional[str] = None) -> None:
     """
     Set request context for logging
 

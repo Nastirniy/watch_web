@@ -91,7 +91,7 @@ def migrate():
         sys.exit(3)  # the one line is logged already
 
 
-def create_revision(message: Optional[str] = None):
+def create_revision(message: Optional[str] = None) -> None:
     """Create new migration from model changes"""
     if not message:
         message = input("Enter migration message: ").strip()
@@ -112,7 +112,7 @@ def create_revision(message: Optional[str] = None):
         raise
 
 
-def downgrade_migration(revision: str = "-1"):
+def downgrade_migration(revision: str = "-1") -> None:
     """Downgrade to previous or specific migration"""
     _logger.info(f"Downgrading to: {revision}")
 

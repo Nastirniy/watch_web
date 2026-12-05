@@ -161,7 +161,7 @@ async def sync_builtin_roles(session: AsyncSession) -> Dict[BuiltinRole, "Role"]
     return roles
 
 
-async def seed_roles_and_permissions(session: AsyncSession):
+async def seed_roles_and_permissions(session: AsyncSession) -> Dict[BuiltinRole, "Role"]:
     """Idempotent: ensure every Permission row from the enum (inserted with its level, display texts refreshed from
     PERMISSION_META; a stored level is never changed here) and every built-in role with exactly its permissions
     (sync_builtin_roles). Renamed permissions are handled by migrations (010_archive_permissions), never here.

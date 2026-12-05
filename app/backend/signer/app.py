@@ -3,8 +3,10 @@ from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from typing import Awaitable, Callable
+
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from loguru import logger
 
 from app.backend.enums.media_types import ContentType
@@ -50,7 +52,7 @@ def create_app(settings: SignerSettings) -> FastAPI:
     app = FastAPI(title="watch_web signer", openapi_url=None, docs_url=None, redoc_url=None)
 
     @app.middleware("http")
-    async def protocol(request: Request, call_next):
+    async def protocol(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         """Strict: a request without X-Signer-Protocol, or with a version this signer does not speak, is refused
         before anything else (RELEASE.md: api and pki-signer run one release tag)"""
         if request.headers.get(SIGNER_PROTOCOL_HEADER, "") not in {str(v) for v in SUPPORTED_PROTOCOLS}:

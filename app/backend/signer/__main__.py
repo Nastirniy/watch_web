@@ -86,7 +86,7 @@ def _init(common_name: str, days: int) -> int:
     return 0
 
 
-def _load_any_authority(cert_path: str, key_path: str, password: str):
+def _load_any_authority(cert_path: str, key_path: str, password: str) -> tuple[x509.Certificate, rsa.RSAPrivateKey]:
     """Certificate and key of the existing root, which may have no extensions (so not load_ca); they must match"""
     try:
         with open(cert_path, "rb") as handle:

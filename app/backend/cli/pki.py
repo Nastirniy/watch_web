@@ -20,7 +20,9 @@ from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import func
+from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
 from app.backend.database import close_db, get_session_maker
@@ -44,11 +46,11 @@ def _text(value: Optional[datetime]) -> str:
     return "never" if value is None else value.strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-async def _count(session, *conditions) -> int:
+async def _count(session: AsyncSession, *conditions: ColumnElement[bool]) -> int:
     return (await session.exec(select(func.count(col(UserCertificate.id))).where(*conditions))).one()
 
 
-async def _status(session) -> int:
+async def _status(session: AsyncSession) -> int:
     now = datetime.now(timezone.utc)
     try:
         ca = load_ca_certificate(settings.pki.ca_cert_path)
@@ -87,7 +89,7 @@ def _write_private(path: Path, data: bytes) -> None:
         handle.write(data)
 
 
-async def _issue(session, args) -> int:
+async def _issue(session: AsyncSession, args: argparse.Namespace) -> int:
     """issue: the checks of the API's request (label, days), then issue_certificate like POST
     /users/{user_id}/certificates, without a caller"""
     label = normalize_label(args.label)
