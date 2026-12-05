@@ -31,6 +31,7 @@ at 022 (or is not an alembic database, or the sqlite file does not exist).
 import argparse
 import asyncio
 import contextlib
+import io
 import json
 import sys
 from pathlib import Path
@@ -130,7 +131,7 @@ NO_ROOT_ADMIN = (
 )
 
 
-def text_report(revision: str, report: dict) -> str:
+def text_report(revision: Optional[str], report: dict) -> str:
     admins = report["root_admins"]
     lines = [f"authz_report: database at {revision}, {len(report['users'])} user(s), "
              f"{len(report['derived_roles'])} derived role(s)",
@@ -262,7 +263,7 @@ def main(argv=None) -> int:
     parser.add_argument("--v3", action="store_true",
                         help="dry run of 030_authorization_v3 on a database at 028 or 029")
     args = parser.parse_args(argv)
-    if not sys.stdout.isatty():
+    if not sys.stdout.isatty() and isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")   # piped or redirected: UTF-8 whatever the console code page
 
     url = args.url

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import func
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.config import settings
 from app.backend.database import close_db, get_session_maker
@@ -45,7 +45,7 @@ def _text(value: Optional[datetime]) -> str:
 
 
 async def _count(session, *conditions) -> int:
-    return (await session.exec(select(func.count(UserCertificate.id)).where(*conditions))).one()
+    return (await session.exec(select(func.count(col(UserCertificate.id))).where(*conditions))).one()
 
 
 async def _status(session) -> int:
@@ -68,8 +68,9 @@ async def _status(session) -> int:
         print(f"signer: not reachable ({type(exc).__name__})")
     active = state_clause(CertificateState.ACTIVE, now)
     print(f"certificates active: {await _count(session, active)}")
-    print(f"certificates expiring within {EXPIRING_DAYS} days: "
-          f"{await _count(session, active, UserCertificate.not_after.is_not(None), UserCertificate.not_after < now + timedelta(days=EXPIRING_DAYS))}")
+    not_after = col(UserCertificate.not_after)
+    expiring = await _count(session, active, not_after.is_not(None), not_after < now + timedelta(days=EXPIRING_DAYS))
+    print(f"certificates expiring within {EXPIRING_DAYS} days: {expiring}")
     print(f"certificates revoked: {await _count(session, state_clause(CertificateState.REVOKED, now))}")
     return 0
 

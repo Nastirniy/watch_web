@@ -265,3 +265,12 @@ def test_space_refusal_is_exit_3(configured, monkeypatch, capsys):
     monkeypatch.setattr(db_backup, "restore_backup", refused)
     assert run(["restore", "latest", "--yes"]) == 3
     assert "refused: space_unknown" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("size_bytes", "shown"), [
+    (0, "0 B"), (1023, "1023 B"), (1024, "1.0 KiB"), (1536, "1.5 KiB"), (1024 ** 2 - 1, "1024.0 KiB"),
+    (1024 ** 2, "1.0 MiB"), (1024 ** 3, "1.0 GiB"), (5 * 1024 ** 4, "5120.0 GiB"),
+])
+def test_sizes_are_shown_in_binary_units(size_bytes, shown):
+    """The size column of list and status: bytes as a whole number, then KiB, MiB and GiB, which has no upper bound"""
+    assert db_backup._size(size_bytes) == shown
