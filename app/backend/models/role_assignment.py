@@ -38,7 +38,7 @@ class RoleAssignment(SQLModel, table=True):
         CheckConstraint("scope_group_id IS NULL OR scope_post_id IS NULL", name="ck_role_assignments_one_scope"),
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     user_id: int = Field(foreign_key="users.id", index=True)
     role_id: int = Field(foreign_key="roles.id", index=True)
     scope_group_id: Optional[int] = Field(default=None, foreign_key="scope_groups.id", index=True)

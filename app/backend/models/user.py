@@ -1,8 +1,10 @@
-from typing import Optional, List, TYPE_CHECKING
+from typing import ClassVar, Optional, List, TYPE_CHECKING
 from datetime import datetime, timezone
 from sqlmodel import Field, SQLModel, Relationship
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Mapped
+
     from app.backend.models.post import Post
     from app.backend.models.observation import Observation
     from app.backend.models.role_assignment import RoleAssignment
@@ -11,7 +13,7 @@ if TYPE_CHECKING:
 class User(SQLModel, table=True):
     __tablename__ = "users"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     # The certificates a user logs in with are rows of user_certificates (models/user_certificate.py, migration 024)
     username: str = Field(unique=True, index=True, max_length=255)
     username_alias: str = Field(max_length=255)
@@ -40,7 +42,12 @@ class User(SQLModel, table=True):
         sa_relationship_kwargs={"foreign_keys": "[Observation.disappeared_by]"}
     )
 
-    # last_activity_at is a column property attached in models/presence_properties.py
+    # last_activity_at and last_login_at are column properties attached in models/presence_properties.py
+    if TYPE_CHECKING:
+        # Their types, for the type checker only (at runtime the mapper holds them; a field here would be a column)
+        last_activity_at: ClassVar[Mapped[Optional[datetime]]]
+        last_login_at: ClassVar[Mapped[Optional[datetime]]]
+
     @property
     def is_online(self) -> bool:
         from app.backend.auth.presence import is_recent

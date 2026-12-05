@@ -1,9 +1,11 @@
-from typing import Optional, List, TYPE_CHECKING
+from typing import ClassVar, Optional, List, TYPE_CHECKING
 from datetime import datetime, timezone
 from sqlalchemy import false
 from sqlmodel import Field, SQLModel, Relationship
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Mapped
+
     from app.backend.models.observation import Observation
     from app.backend.models.user import User
 
@@ -11,7 +13,7 @@ if TYPE_CHECKING:
 class Post(SQLModel, table=True):
     __tablename__ = "posts"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     name: str = Field(max_length=255)
     code: str = Field(unique=True, index=True, max_length=50)
     description: Optional[str] = Field(default=None, max_length=1000)
@@ -31,3 +33,8 @@ class Post(SQLModel, table=True):
     observations: List["Observation"] = Relationship(back_populates="post")
 
     # online_user_count, user_count and last_user_activity_at are column properties attached in models/presence_properties.py
+    if TYPE_CHECKING:
+        # Their types, for the type checker only (at runtime the mapper holds them; a field here would be a column)
+        online_user_count: ClassVar[Mapped[int]]
+        user_count: ClassVar[Mapped[int]]
+        last_user_activity_at: ClassVar[Mapped[Optional[datetime]]]

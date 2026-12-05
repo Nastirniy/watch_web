@@ -12,7 +12,7 @@ class SystemRoleAssignment(SQLModel, table=True):
     __tablename__ = "system_role_assignments"
     __table_args__ = (UniqueConstraint("user_id", "role_id", name="uq_system_role_assignments_user_role"),)
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     user_id: int = Field(foreign_key="users.id", index=True)
     role_id: int = Field(foreign_key="roles.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

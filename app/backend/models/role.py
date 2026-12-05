@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 class Role(SQLModel, table=True):
     __tablename__ = "roles"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     name: str = Field(unique=True, index=True, max_length=100)
     display_name: str = Field(max_length=255)
     description: Optional[str] = Field(default=None, max_length=1000)
@@ -46,7 +46,7 @@ class RolePermission(SQLModel, table=True):
     __tablename__ = "role_permissions"
     __table_args__ = (UniqueConstraint("role_id", "permission_id", name="uq_role_permissions_role_permission"),)
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     role_id: int = Field(foreign_key="roles.id", index=True)
     permission_id: int = Field(foreign_key="permissions.id", index=True)
 

@@ -3,13 +3,15 @@
 Called once from app.backend.models.__init__. Kept outside the model modules
 so that user.py and post.py stay free of cross imports.
 """
-from sqlalchemy import false, func, inspect, select as sa_select, true
+from sqlalchemy import func, inspect, select as sa_select, true
 from sqlalchemy.orm import column_property
+from sqlmodel import col
 
 from app.backend.models.user import User, UserSession
 from app.backend.models.post import Post
 from app.backend.auth.presence import online_cutoff_param
 from app.backend.auth.sessions import live_clause
+from app.backend.utils.columns import not_archived
 
 _configured = False
 
@@ -27,7 +29,7 @@ def configure_presence_properties() -> None:
         "last_activity_at",
         column_property(
             sa_select(func.max(UserSession.last_activity))
-            .where(UserSession.user_id == User.id, live_clause())
+            .where(col(UserSession.user_id) == col(User.id), live_clause())
             .correlate_except(UserSession)
             .scalar_subquery()
         ),
@@ -40,7 +42,7 @@ def configure_presence_properties() -> None:
         "last_login_at",
         column_property(
             sa_select(func.max(UserSession.created_at))
-            .where(UserSession.user_id == User.id)
+            .where(col(UserSession.user_id) == col(User.id))
             .correlate_except(UserSession)
             .scalar_subquery()
         ),
@@ -52,11 +54,11 @@ def configure_presence_properties() -> None:
         column_property(
             sa_select(func.count(func.distinct(UserSession.user_id)))
             .select_from(UserSession)
-            .join(User, User.id == UserSession.user_id)
+            .join(User, col(User.id) == col(UserSession.user_id))
             .where(
-                User.post_id == Post.id,
+                col(User.post_id) == col(Post.id),
                 live_clause(),
-                UserSession.last_activity >= online_cutoff_param(),
+                col(UserSession.last_activity) >= online_cutoff_param(),
             )
             .correlate_except(UserSession, User)
             .scalar_subquery()
@@ -67,8 +69,8 @@ def configure_presence_properties() -> None:
     inspect(Post).add_property(
         "user_count",
         column_property(
-            sa_select(func.count(User.id))
-            .where(User.post_id == Post.id, User.is_active == true(), User.is_deleted == false())
+            sa_select(func.count(col(User.id)))
+            .where(col(User.post_id) == col(Post.id), col(User.is_active) == true(), not_archived(User))
             .correlate_except(User)
             .scalar_subquery()
         ),
@@ -81,8 +83,8 @@ def configure_presence_properties() -> None:
         column_property(
             sa_select(func.max(UserSession.last_activity))
             .select_from(UserSession)
-            .join(User, User.id == UserSession.user_id)
-            .where(User.post_id == Post.id, live_clause())
+            .join(User, col(User.id) == col(UserSession.user_id))
+            .where(col(User.post_id) == col(Post.id), live_clause())
             .correlate_except(UserSession, User)
             .scalar_subquery()
         ),

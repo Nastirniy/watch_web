@@ -22,7 +22,7 @@ class ObservationTag(SQLModel, table=True):
 class Tag(SQLModel, table=True):
     __tablename__ = "tags"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     name: str = Field(max_length=100, index=True, unique=True)
     is_deleted: bool = Field(default=False)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -37,7 +37,7 @@ class Tag(SQLModel, table=True):
 class Category(SQLModel, table=True):
     __tablename__ = "categories"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     name: str = Field(max_length=255, index=True, unique=True)
     alias: str = Field(max_length=255)
     is_deleted: bool = Field(default=False)
@@ -49,7 +49,7 @@ class Category(SQLModel, table=True):
 class SignalType(SQLModel, table=True):
     __tablename__ = "signal_types"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     code: str = Field(unique=True, index=True, max_length=50)
     name: str = Field(max_length=255)
     category_id: Optional[int] = Field(default=None, foreign_key="categories.id", index=True)
@@ -90,7 +90,7 @@ class ObservationFrequency(SQLModel, table=True):
     # Read the generated bandwidth back inside the flush (no lazy load later in async code)
     __mapper_args__ = {"eager_defaults": True}
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     observation_id: int = Field(foreign_key="observations.id")
     kind: str = Field(max_length=20)
     # Optional: bands sharing a number describe one emitter (e.g. RC and video of one drone)
@@ -119,7 +119,7 @@ class Observation(SQLModel, table=True):
         Index("ix_observations_post_deleted_created", "post_id", "is_deleted", "created_at"),
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     user_id: int = Field(foreign_key="users.id", index=True)
     post_id: int = Field(foreign_key="posts.id", index=True)
     signal_type_id: int = Field(foreign_key="signal_types.id", index=True)

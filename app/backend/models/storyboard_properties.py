@@ -4,6 +4,7 @@ Called once from app.backend.models.__init__ (same pattern as presence_propertie
 """
 from sqlalchemy import inspect, select as sa_select
 from sqlalchemy.orm import column_property
+from sqlmodel import col
 
 from app.backend.models.media import MediaFile
 from app.backend.models.storyboard import VideoStoryboard
@@ -21,8 +22,8 @@ def configure_storyboard_properties() -> None:
     inspect(MediaFile).add_property(
         "storyboard_job_status",
         column_property(
-            sa_select(VideoStoryboard.status)
-            .where(VideoStoryboard.media_id == MediaFile.id)
+            sa_select(col(VideoStoryboard.status))
+            .where(col(VideoStoryboard.media_id) == col(MediaFile.id))
             .correlate_except(VideoStoryboard)
             .scalar_subquery()
         ),

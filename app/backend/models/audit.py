@@ -19,7 +19,7 @@ class AuditLog(SQLModel, table=True):
         Index("ix_audit_logs_scope_created", "scope_key", "created_at"),     # scoped reads
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     user_id: Optional[int] = Field(default=None, index=True)   # who acted; no foreign key (migration 028)
     session_id: Optional[str] = Field(default=None, max_length=128, index=True)
 
@@ -53,7 +53,7 @@ class AuditLog(SQLModel, table=True):
 class ExportJob(SQLModel, table=True):
     __tablename__ = "export_jobs"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     user_id: int = Field(foreign_key="users.id", index=True)
     job_type: str = Field(max_length=20, index=True)
 

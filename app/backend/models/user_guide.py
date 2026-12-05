@@ -19,7 +19,7 @@ class UserGuide(SQLModel, table=True):
         Index("ix_user_guides_list", "is_deleted", "sort_order", "title"),
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     title: str = Field(max_length=200)
     description: Optional[str] = Field(default=None, max_length=2000)
     sort_order: int = Field(default=0, sa_column_kwargs={"server_default": "0", "nullable": False})
@@ -41,7 +41,7 @@ class UserGuideFile(SQLModel, table=True):
     """
     __tablename__ = "user_guide_files"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     # The files of one guide (the guide page lists them): ix_user_guide_files_guide_id; on MariaDB it is also the
     # index the foreign key needs
     guide_id: int = Field(foreign_key="user_guides.id", index=True)

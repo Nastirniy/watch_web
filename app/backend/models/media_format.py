@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List
 from datetime import datetime
 from sqlalchemy import BigInteger, Column, JSON
 from sqlmodel import Field, SQLModel
@@ -14,7 +14,7 @@ class MediaFormat(SQLModel, table=True):
     """
     __tablename__ = "media_formats"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     media_type: str = Field(max_length=10, index=True)            # image | video | audio | document
     content_type: str = Field(max_length=100, unique=True)        # canonical Content-Type, lower case
     label: str = Field(max_length=255)

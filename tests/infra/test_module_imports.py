@@ -16,6 +16,9 @@ from tests.paths import APP_DIR, BACKEND_DIR, PROJECT_ROOT
 COLD_IMPORTS = [
     "app.backend.utils.row_locks",
     "app.backend.services.scope_groups",
+    "app.backend.utils.columns",
+    "app.backend.models.presence_properties",
+    "app.backend.filters.simple_engine",
 ]
 
 # Run code at import by design: the alembic environment (needs an alembic context)

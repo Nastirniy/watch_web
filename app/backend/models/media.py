@@ -1,4 +1,4 @@
-from typing import Optional, TYPE_CHECKING
+from typing import ClassVar, Optional, TYPE_CHECKING
 from datetime import datetime
 from pathlib import Path
 from sqlalchemy import BigInteger, Column
@@ -8,6 +8,8 @@ from app.backend.utils.datetime_utils import get_default_timezone_datetime
 from app.backend.enums.general import MediaType, PosterStatus, ThumbnailStatus
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Mapped
+
     from app.backend.models.observation import Observation
     from app.backend.models.user import User
 
@@ -58,6 +60,11 @@ class MediaFile(SQLModel, table=True):
     # Relationships
     observation: Optional["Observation"] = Relationship(back_populates="media_files")
     user: Optional["User"] = Relationship()
+
+    # storyboard_job_status is a column property attached in models/storyboard_properties.py
+    if TYPE_CHECKING:
+        # Its type, for the type checker only (at runtime the mapper holds it; a field here would be a column)
+        storyboard_job_status: ClassVar[Mapped[Optional[str]]]
 
     def resolve_path(self, storage_root: Path) -> Path:
         p = Path(self.file_path)

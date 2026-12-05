@@ -18,7 +18,7 @@ class UserCertificate(SQLModel, table=True):
         Index("ix_user_certificates_crl", "ca_issued", "revoked_at"),
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     user_id: int = Field(foreign_key="users.id", index=True)
     source: str = Field(max_length=16)   # CertificateSource; no DB CHECK, a new source is a new enum value
     # The readable name (CN and .p12 friendly name); empty for legacy and configured rows
@@ -53,7 +53,7 @@ class CertificateAuthorityState(SQLModel, table=True):
     """One row (id 1, inserted by migration 024): the number and dates of the last CRL the API published"""
     __tablename__ = "certificate_authority_state"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
     crl_number: int = Field(default=0, sa_column_kwargs={"server_default": "0", "nullable": False})
     this_update: Optional[datetime] = Field(default=None)
     next_update: Optional[datetime] = Field(default=None)
