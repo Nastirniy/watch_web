@@ -1,7 +1,7 @@
 """Startup of the API: schema check, migrate and seed once, serialised across the uvicorn workers."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from typing import Optional
+from typing import Optional, Self
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
@@ -37,7 +37,7 @@ class _SchemaLock:
     def __init__(self) -> None:
         self._conn: Optional[AsyncConnection] = None    # the connection that holds the lock (mysql only)
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> Self:
         engine = await get_engine()
         if engine.dialect.name != "mysql":
             return self
@@ -70,7 +70,7 @@ class _SchemaLock:
             _logger.info(f"Schema lock {SCHEMA_LOCK_NAME} is held by connection {holder} (migrating); "
                          f"waited {waited}s, still waiting")
 
-    async def __aexit__(self, *exc):
+    async def __aexit__(self, *exc: object) -> None:
         if self._conn is not None:
             try:
                 await self._conn.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": SCHEMA_LOCK_NAME})
@@ -87,7 +87,7 @@ def run_alembic_upgrade() -> None:
     command.upgrade(Config(str(ALEMBIC_INI)), "head")
 
 
-async def initialize_database_with_migrations():
+async def initialize_database_with_migrations() -> None:
     """The start of the api: schema check, then migrate and seed once, serialised across processes"""
     await run_locked_start("api")
 
@@ -139,7 +139,7 @@ async def _check_authorization(newer_schema: bool = False) -> None:
         await log_authorization_report(session)
 
 
-async def _check_unit_structure():
+async def _check_unit_structure() -> None:
     """A corps or brigade in the wrong place stops the start (bootstrap/structure.py)"""
     from app.backend.bootstrap.structure import check_unit_structure
     async with (await get_session_maker())() as session:

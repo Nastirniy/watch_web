@@ -23,6 +23,7 @@ files = [
 follow_imports = "silent"           # modules outside `files` give their types; their own errors are Task 17
 check_untyped_defs = true           # the bodies of functions without annotations are checked too
 disallow_incomplete_defs = true     # a function annotated in part is annotated in full
+disallow_untyped_defs = true        # and every function is annotated
 warn_unused_ignores = true
 warn_redundant_casts = true
 enable_error_code = ["ignore-without-code"]

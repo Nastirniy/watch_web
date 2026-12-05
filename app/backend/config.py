@@ -1,5 +1,5 @@
 import os
-from typing import Optional
+from typing import Any, Optional, Self
 from pydantic import BaseModel, Field, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings
 import toml
@@ -78,14 +78,14 @@ class TimezoneConfig(BaseModel):
 
     @field_validator('timezone')
     @classmethod
-    def validate_timezone(cls, v):
+    def validate_timezone(cls, v: str) -> str:
         # Handle empty string as fallback to default
         if v == "":
             return "UTC"
         return v
 
 
-def _parse_json_sequence(value):
+def _parse_json_sequence(value: object) -> object:
     """Accept a JSON list given as a string (environment overrides) next to real lists from TOML"""
     if isinstance(value, str):
         import json
@@ -113,18 +113,18 @@ class ThumbnailSettings(BaseModel):
 
     @field_validator('small_size', 'medium_size', 'large_size', 'preview_size', mode='before')
     @classmethod
-    def parse_size(cls, v):
+    def parse_size(cls, v: object) -> object:
         # Environment overrides arrive as strings: MYSETTINGS_STORAGE__THUMBNAIL__SMALL_SIZE=[150, 150]
         return _parse_json_sequence(v)
 
     @field_validator('quality')
     @classmethod
-    def validate_quality(cls, v):
+    def validate_quality(cls, v: int) -> int:
         return max(1, min(100, v))
 
     @field_validator('url_ttl_seconds', 'share_max_ttl_seconds')
     @classmethod
-    def validate_ttl(cls, v):
+    def validate_ttl(cls, v: int) -> int:
         return max(60, int(v))
 
     def size_for(self, name: str) -> tuple[int, int]:
@@ -162,17 +162,17 @@ class PosterSettings(BaseModel):
 
     @field_validator('backoff_seconds', mode='before')
     @classmethod
-    def parse_backoff(cls, v):
+    def parse_backoff(cls, v: object) -> object:
         return _parse_json_sequence(v)
 
     @field_validator('frame_position')
     @classmethod
-    def validate_frame_position(cls, v):
+    def validate_frame_position(cls, v: float) -> float:
         return max(0.0, min(1.0, v))
 
     @field_validator('max_attempts', 'concurrency')
     @classmethod
-    def validate_positive(cls, v):
+    def validate_positive(cls, v: int) -> int:
         return max(1, int(v))
 
 
@@ -208,23 +208,23 @@ class StoryboardSettings(BaseModel):
 
     @field_validator('backoff_seconds', mode='before')
     @classmethod
-    def parse_backoff(cls, v):
+    def parse_backoff(cls, v: object) -> object:
         return _parse_json_sequence(v)
 
     @field_validator('slots', 'max_attempts', 'max_frames', 'min_step_seconds', 'tile_width', 'columns', 'rows',
                      'threads', 'timeout_seconds', 'lease_seconds', 'retry_after_seconds')
     @classmethod
-    def validate_positive(cls, v):
+    def validate_positive(cls, v: int) -> int:
         return max(1, int(v))
 
     @field_validator('jpeg_qscale')
     @classmethod
-    def validate_qscale(cls, v):
+    def validate_qscale(cls, v: int) -> int:
         return max(2, min(31, int(v)))
 
     @field_validator('nice', 'min_duration_seconds')
     @classmethod
-    def validate_not_negative(cls, v):
+    def validate_not_negative(cls, v: int) -> int:
         return max(0, int(v))
 
 
@@ -241,7 +241,7 @@ class UploadSettings(BaseModel):
 
     @field_validator('session_ttl_hours', 'max_chunk_bytes', 'recommended_chunk_bytes', 'sweep_interval_seconds')
     @classmethod
-    def validate_positive(cls, v):
+    def validate_positive(cls, v: int) -> int:
         return max(1, int(v))
 
 
@@ -302,7 +302,7 @@ class StorageConfig(BaseModel):
 
     @field_validator('upload_path')
     @classmethod
-    def validate_upload_path(cls, v):
+    def validate_upload_path(cls, v: str) -> str:
         # Ensure upload path is not empty
         if not v.strip():
             return "uploads"
@@ -310,7 +310,7 @@ class StorageConfig(BaseModel):
 
     @field_validator('max_file_size_gb')
     @classmethod
-    def validate_max_file_size(cls, v):
+    def validate_max_file_size(cls, v: int) -> int:
         # Ensure max file size is between 1GB and 1TB
         return max(1, min(1024, v))
 
@@ -337,12 +337,12 @@ class PkiConfig(BaseModel):
 
     @field_validator('extra_crl_paths', mode='before')
     @classmethod
-    def parse_extra_crl_paths(cls, v):
+    def parse_extra_crl_paths(cls, v: object) -> object:
         # Environment overrides arrive as strings: MYSETTINGS_PKI__EXTRA_CRL_PATHS=["/pki/crl/legacy-root.crl"]
         return _parse_json_sequence(v)
 
     @model_validator(mode='after')
-    def validity_within_the_limit(self):
+    def validity_within_the_limit(self) -> Self:
         if self.validity_days > self.max_validity_days:
             raise ValueError(f"pki.validity_days ({self.validity_days}) must be at most pki.max_validity_days "
                              f"({self.max_validity_days})")
@@ -366,19 +366,19 @@ class HealthConfig(BaseModel):
 
     @field_validator('allowed_hosts', mode='before')
     @classmethod
-    def parse_allowed_hosts(cls, v):
+    def parse_allowed_hosts(cls, v: object) -> object:
         # Environment overrides arrive as strings: MYSETTINGS_HEALTH__ALLOWED_HOSTS=["127.0.0.1", "localhost", "::1"]
         return _parse_json_sequence(v)
 
     @field_validator('rate_limit_requests')
     @classmethod
-    def validate_rate_limit_requests(cls, v):
+    def validate_rate_limit_requests(cls, v: int) -> int:
         # Ensure rate limit is between 1 and 1000 requests
         return max(1, min(1000, v))
 
     @field_validator('rate_limit_window_seconds')
     @classmethod
-    def validate_rate_limit_window(cls, v):
+    def validate_rate_limit_window(cls, v: int) -> int:
         # Ensure window is between 10 and 3600 seconds (1 hour)
         return max(10, min(3600, v))
 
@@ -422,7 +422,7 @@ class EventsConfig(BaseModel):
     drain_retry_max_ms: PositiveInt = 60000
 
     @model_validator(mode="after")
-    def replay_fits_the_queue(self):
+    def replay_fits_the_queue(self) -> Self:
         if self.replay_max >= self.queue_max:
             raise ValueError("events.replay_max must stay below events.queue_max: a replay goes through the queue")
         if self.retry_min_ms > self.retry_max_ms:
@@ -492,7 +492,7 @@ class Settings(BaseSettings):
     moves: MovesConfig = Field(default_factory=MovesConfig)
     events: EventsConfig = Field(default_factory=EventsConfig)
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         # Load from TOML first
         config_data = {}
         # Look for config.toml in current directory or app directory

@@ -5,7 +5,7 @@ Centralized logging configuration for the Radio Monitoring System
 import sys
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Union
 from loguru import logger
 from contextvars import ContextVar
 
@@ -133,7 +133,7 @@ class LoggingConfig:
         logger.info(f"Logging configured - Level: {self.log_level}, File: {self.enable_file_logging}")
 
 
-    def _setup_uvicorn_logging(self):
+    def _setup_uvicorn_logging(self) -> None:
         """Setup Uvicorn logging to use Loguru"""
         # Get all uvicorn-related loggers
         uvicorn_loggers = [
@@ -145,8 +145,9 @@ class LoggingConfig:
 
         # Create enhanced Loguru handler for standard logging
         class UvicornInterceptHandler(logging.Handler):
-            def emit(self, record):
+            def emit(self, record: logging.LogRecord) -> None:
                 # Get corresponding Loguru level if it exists
+                level: Union[str, int]
                 try:
                     level = logger.level(record.levelname).name
                 except ValueError:
@@ -319,7 +320,7 @@ def set_request_context(request_id: Optional[str] = None, user_id: Optional[int]
         session_id_context.set(session_id)
 
 
-def clear_request_context():
+def clear_request_context() -> None:
     """Clear request context"""
     request_id_context.set(None)
     user_id_context.set(None)
@@ -327,31 +328,31 @@ def clear_request_context():
 
 
 # Specialized loggers for different components
-def get_auth_logger():
+def get_auth_logger() -> "Logger":
     """Get logger for authentication operations"""
     return get_logger("auth")
 
 
-def get_database_logger():
+def get_database_logger() -> "Logger":
     """Get logger for database operations"""
     return get_logger("database")
 
 
-def get_security_logger():
+def get_security_logger() -> "Logger":
     """Get logger for security events"""
     return get_logger("security")
 
 
-def get_api_logger():
+def get_api_logger() -> "Logger":
     """Get logger for API requests"""
     return get_logger("api")
 
 
-def get_audit_logger():
+def get_audit_logger() -> "Logger":
     """Get logger for audit events"""
     return get_logger("audit")
 
 
-def get_main_logger():
+def get_main_logger() -> "Logger":
     """Get logger for main point"""
     return get_logger("main")

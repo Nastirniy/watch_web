@@ -18,7 +18,7 @@ import asyncio
 import sys
 import argparse
 from pathlib import Path
-from typing import Optional
+from typing import Awaitable, Optional
 
 from loguru import logger
 
@@ -199,7 +199,7 @@ async def interactive_create(cert_path: Optional[str] = None, label: Optional[st
     await create_user(username, username_alias, cert_path, user_type, label)
 
 
-async def _closing_pool(command):
+async def _closing_pool(command: Awaitable[None]) -> None:
     try:
         await command
     finally:
@@ -208,7 +208,7 @@ async def _closing_pool(command):
         await close_db()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Create initial user, optionally with the certificate file it logs in with"
     )

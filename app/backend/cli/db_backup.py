@@ -53,7 +53,7 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _plain(value):
+def _plain(value: object) -> object:
     if isinstance(value, datetime):
         return value.astimezone(timezone.utc).isoformat()
     if isinstance(value, Enum):

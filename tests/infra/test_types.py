@@ -27,4 +27,5 @@ def test_mypy_configuration_turns_nothing_off():
     assert mypy["warn_unused_ignores"] is True
     assert mypy.get("check_untyped_defs") is True,"the bodies of functions without annotations are checked too"
     assert mypy.get("disallow_incomplete_defs") is True, "a function annotated in part leaves the rest Any"
+    assert mypy.get("disallow_untyped_defs") is True, "an unannotated function takes and returns Any"
     assert mypy.get("follow_imports") != "skip", "a skipped import is typed Any"

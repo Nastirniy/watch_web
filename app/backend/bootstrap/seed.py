@@ -47,7 +47,7 @@ def _is_admin_pki_data_valid(admin_config: AdminConfig) -> bool:
     return True
 
 
-async def seed_database():
+async def seed_database() -> None:
     """Seed database with initial data (roles, permissions; admin user in dev only)"""
     # First ensure database exists (migrations should already be applied)
     await create_database_if_not_exists()

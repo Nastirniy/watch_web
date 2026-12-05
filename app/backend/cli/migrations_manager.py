@@ -18,7 +18,7 @@ import asyncio
 import os
 import sys
 import argparse
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 from pathlib import Path
 
 from alembic.config import Config
@@ -29,10 +29,13 @@ from app.backend.bootstrap.seed import seed_database
 from app.backend.database import close_db, create_database_if_not_exists
 from app.backend.utils.logging_config import get_logger
 
+if TYPE_CHECKING:
+    from app.backend.bootstrap.schema_range import SchemaVerdict
+
 _logger = get_logger("migrations")
 
 
-def get_alembic_config():
+def get_alembic_config() -> Config:
     """Get alembic configuration"""
     # Get the project root directory (where alembic.ini is located)
     project_root_dir = Path(__file__).resolve().parents[3]
@@ -41,7 +44,7 @@ def get_alembic_config():
     return alembic_cfg
 
 
-async def init_migrations():
+async def init_migrations() -> None:
     """Initialize migrations - create first migration from current models"""
     _logger.info("Initializing migrations...")
 
@@ -64,7 +67,7 @@ async def init_migrations():
         raise
 
 
-async def migrate_locked():
+async def migrate_locked() -> "SchemaVerdict":
     """The api's start without the api (bootstrap/startup.run_locked_start, role migrate): the schema check, the
     schema lock every api worker takes, upgrade to this release's head, seeding and the start checks. A starting
     api and this command therefore never run alembic at once (RELEASE.md, deploy step 2)."""
@@ -75,7 +78,7 @@ async def migrate_locked():
         await close_db()
 
 
-def migrate():
+def migrate() -> None:
     """Apply all pending migrations (exit 3: this release must not run on the database's schema)"""
     if os.environ.get("WATCH_WEB_ALEMBIC_URL"):
         # A one-off database named by URL (tests, checks; migrations/env.py): plain alembic, no schema check, lock or
@@ -126,7 +129,7 @@ def downgrade_migration(revision: str = "-1") -> None:
         raise
 
 
-def show_current():
+def show_current() -> None:
     """Show current migration"""
     alembic_cfg = get_alembic_config()
 
@@ -137,7 +140,7 @@ def show_current():
         raise
 
 
-def show_history():
+def show_history() -> None:
     """Show migration history"""
     alembic_cfg = get_alembic_config()
 
@@ -148,7 +151,7 @@ def show_history():
         raise
 
 
-async def run_seed():
+async def run_seed() -> None:
     """Run database seeding"""
     _logger.info("Running database seeding...")
 
@@ -163,7 +166,7 @@ async def run_seed():
         await close_db()
 
 
-def main():
+def main() -> None:
     """Main CLI interface"""
     parser = argparse.ArgumentParser(description="Database Migration Management")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")

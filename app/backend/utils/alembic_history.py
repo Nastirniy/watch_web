@@ -6,7 +6,10 @@ this code does not know is refused) and GET /database/status. Reads only the mig
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Mapping, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Mapping, Optional, Sequence, Union
+
+if TYPE_CHECKING:
+    from alembic.script import ScriptDirectory
 
 ALEMBIC_INI = Path(__file__).resolve().parents[3] / "alembic.ini"
 
@@ -38,7 +41,7 @@ class History:
 
 
 @lru_cache(maxsize=1)
-def _script():
+def _script() -> "ScriptDirectory":
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     return ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
@@ -56,7 +59,10 @@ def _parents(down_revision: Union[str, Sequence[str], None]) -> tuple[str, ...]:
 def history() -> History:
     script = _script()
     parents = {revision.revision: _parents(revision.down_revision) for revision in script.walk_revisions()}
-    return History(parents=parents, head=script.get_current_head())
+    head = script.get_current_head()
+    if head is None:
+        raise RuntimeError("the migration scripts have no head")
+    return History(parents=parents, head=head)
 
 
 def known_revisions() -> set[str]:
