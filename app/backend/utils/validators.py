@@ -9,7 +9,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Optional
 from app.backend.utils.text import unescape_html, unescape_deep
 from app.backend.utils.datetime_utils import as_utc, assume_utc
-from pydantic import AfterValidator, BaseModel, ConfigDict, WrapSerializer, field_validator
+from pydantic import (AfterValidator, BaseModel, ConfigDict, GetCoreSchemaHandler, SerializerFunctionWrapHandler,
+                      field_validator)
+from pydantic_core import core_schema
 from email_validator import validate_email, EmailNotValidError
 from app.backend.errors.coded import invalid
 from app.backend.enums.errors import FieldErrorCode
@@ -74,12 +76,24 @@ def within_observation_bounds(value: datetime) -> datetime:
 ObservationTime = Annotated[datetime, AfterValidator(observation_utc_instant), AfterValidator(within_observation_bounds)]
 
 
+def _with_offset(value: datetime, handler: SerializerFunctionWrapHandler) -> object:
+    """The value as UTC when naive, then pydantic's own datetime serialization: a datetime in python mode, the
+    ISO string in JSON mode (hence object)"""
+    return handler(assume_utc(value))
+
+
+class _WrittenWithOffset:
+    """Annotated marker: the datetime schema with _with_offset as its serializer. The core schema is built here, not
+    by WrapSerializer, which reads the serializer's return annotation into a return schema: here there is none, so
+    the OpenAPI schema stays the one of datetime"""
+
+    def __get_pydantic_core_schema__(self, source: object, handler: GetCoreSchemaHandler) -> core_schema.CoreSchema:
+        return core_schema.datetime_schema(serialization=core_schema.wrap_serializer_function_ser_schema(_with_offset))
+
+
 # A datetime of a response model: always written with its offset. A value read from the database (naive, UTC) is
 # written as UTC ("Z"); an aware value keeps its offset (observation-stats buckets are in the requested zone).
-# A lambda: it has no return annotation, so the schema stays the one of datetime (in JSON mode the handler returns
-# the string; an annotated function would put its return type in the schema), and pydantic's own type for a wrap
-# serializer types its parameters.
-ResponseDatetime = Annotated[datetime, WrapSerializer(lambda value, handler: handler(assume_utc(value)))]
+ResponseDatetime = Annotated[datetime, _WrittenWithOffset()]
 
 
 class SecurityValidators:
@@ -235,7 +249,7 @@ class PlainTextModel(BaseModel):
 
     @field_validator("*", mode="after")
     @classmethod
-    def _unescape_plain_text(cls, value):
+    def _unescape_plain_text(cls, value: object) -> object:
         return unescape_deep(value)
 
 
@@ -250,13 +264,13 @@ class SecureBaseModel(PlainTextModel):
     }
 
 
-def _refuse_null(cls, value):
+def _refuse_null(cls: type, value: object) -> object:
     if value is None:
         raise invalid(FieldErrorCode.VALUE_NULL)
     return value
 
 
-def not_null(*fields: str) -> "classmethod[Any, [Any], Any]":
+def not_null(*fields: str) -> "classmethod[Any, [object], object]":
     """Field validator for an update model: an explicit null for a NOT NULL column answers 422 `value_null`.
 
     The fields of an update model default to None ("not sent"), and validators do not run on a default, so a None
