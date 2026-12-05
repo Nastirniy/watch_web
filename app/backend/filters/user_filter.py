@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
 from sqlalchemy import false, or_
 from sqlalchemy.sql.selectable import Select
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.enums.general import UserType
 from app.backend.models.post import Post
@@ -19,6 +19,7 @@ from app.backend.models.user import User
 from app.backend.auth.presence import online_user_ids_select
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.services.units import UnitNodes
+from app.backend.utils.columns import not_archived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -49,7 +50,7 @@ class UserCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class UserFilterService(SimpleFilterEngine):
+class UserFilterService(SimpleFilterEngine[UserCriteria]):
     """Filter service for User entity"""
 
     MODEL = User
@@ -70,8 +71,8 @@ class UserFilterService(SimpleFilterEngine):
         included), caller_id is listed whatever its home post"""
         query = cls._apply_soft_delete(query, params, User.post_id, archived_post_ids)
         if access_post_ids is not None:
-            in_scope = User.post_id.in_(list(access_post_ids))
-            query = query.where(or_(in_scope, User.id == caller_id) if caller_id is not None else in_scope)
+            in_scope = col(User.post_id).in_(list(access_post_ids))
+            query = query.where(or_(in_scope, col(User.id) == caller_id) if caller_id is not None else in_scope)
         return query
 
     @classmethod
@@ -84,16 +85,16 @@ class UserFilterService(SimpleFilterEngine):
         once. The caller's access (_apply_scope) is a separate condition: this one narrows, never widens."""
         if unit_nodes is None and assigned_nodes is None:
             return query
-        home = User.post_id.in_(sorted(unit_nodes.posts)) if unit_nodes is not None else false()
+        home = col(User.post_id).in_(sorted(unit_nodes.posts)) if unit_nodes is not None else false()
         attached = []
         if assigned_nodes is not None:
             if assigned_nodes.posts:
-                attached.append(RoleAssignment.scope_post_id.in_(sorted(assigned_nodes.posts)))
+                attached.append(col(RoleAssignment.scope_post_id).in_(sorted(assigned_nodes.posts)))
             if assigned_nodes.groups:
-                attached.append(RoleAssignment.scope_group_id.in_(sorted(assigned_nodes.groups)))
-        assigned = User.id.in_(
-            select(RoleAssignment.user_id).join(Role, Role.id == RoleAssignment.role_id)
-            .where(Role.is_deleted == false(), or_(*attached))
+                attached.append(col(RoleAssignment.scope_group_id).in_(sorted(assigned_nodes.groups)))
+        assigned = col(User.id).in_(
+            select(RoleAssignment.user_id).join(Role, col(Role.id) == col(RoleAssignment.role_id))
+            .where(not_archived(Role), or_(*attached))
         ) if attached else false()
         if params.membership == "home":
             return query.where(home)
@@ -114,16 +115,17 @@ class UserFilterService(SimpleFilterEngine):
         nothing."""
         if not params.role_ids:
             return query
-        live_roles = select(Role.id).where(Role.id.in_(sorted(set(params.role_ids))), Role.is_deleted == false())
-        live_posts = select(Post.id).where(Post.is_deleted == false())
-        live_groups = select(ScopeGroup.id).where(ScopeGroup.is_deleted == false())
+        live_roles = select(Role.id).where(col(Role.id).in_(sorted(set(params.role_ids))), not_archived(Role))
+        live_posts = select(Post.id).where(not_archived(Post))
+        live_groups = select(ScopeGroup.id).where(not_archived(ScopeGroup))
+        scope_post_id, scope_group_id = col(RoleAssignment.scope_post_id), col(RoleAssignment.scope_group_id)
         tree_holders = select(RoleAssignment.user_id).where(
-            RoleAssignment.role_id.in_(live_roles),
-            or_(RoleAssignment.scope_post_id.is_(None), RoleAssignment.scope_post_id.in_(live_posts)),
-            or_(RoleAssignment.scope_group_id.is_(None), RoleAssignment.scope_group_id.in_(live_groups)),
+            col(RoleAssignment.role_id).in_(live_roles),
+            or_(scope_post_id.is_(None), scope_post_id.in_(live_posts)),
+            or_(scope_group_id.is_(None), scope_group_id.in_(live_groups)),
         )
-        system_holders = select(SystemRoleAssignment.user_id).where(SystemRoleAssignment.role_id.in_(live_roles))
-        return query.where(or_(User.id.in_(tree_holders), User.id.in_(system_holders)))
+        system_holders = select(SystemRoleAssignment.user_id).where(col(SystemRoleAssignment.role_id).in_(live_roles))
+        return query.where(or_(col(User.id).in_(tree_holders), col(User.id).in_(system_holders)))
 
     @classmethod
     def _apply_conditions(
@@ -156,7 +158,7 @@ class UserFilterService(SimpleFilterEngine):
         query = cls._apply_exact(query, User.is_active, params.is_active)
         if params.is_online is not None:
             online_ids = online_user_ids_select()
-            query = query.where(User.id.in_(online_ids) if params.is_online else ~User.id.in_(online_ids))
+            query = query.where(col(User.id).in_(online_ids) if params.is_online else ~col(User.id).in_(online_ids))
 
         # Date ranges (bounds inclusive)
         query = cls._apply_range(query, User.created_at, params.created_at_from, params.created_at_to)

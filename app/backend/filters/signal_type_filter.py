@@ -29,7 +29,7 @@ class SignalTypeCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class SignalTypeFilterService(SimpleFilterEngine):
+class SignalTypeFilterService(SimpleFilterEngine[SignalTypeCriteria]):
     """Filter service for SignalType entity"""
 
     MODEL = SignalType

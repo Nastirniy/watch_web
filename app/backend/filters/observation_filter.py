@@ -11,11 +11,14 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
+from sqlmodel import col
+
 from app.backend.models.observation import Observation
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_tag_filter import ObservationTagFilter
 from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine, stored_value
+from app.backend.utils.columns import mapped_attribute
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -61,7 +64,7 @@ class ObservationCriteria(ListCriteria, ObservationMatch):
     id: Optional[int] = None
 
 
-class ObservationFilterService(SimpleFilterEngine):
+class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
     """Filter service for Observation entity"""
 
     MODEL = Observation
@@ -104,19 +107,19 @@ class ObservationFilterService(SimpleFilterEngine):
         scope, archive flag or units): the one builder of the list, search, count and report"""
         conditions: List[ColumnElement] = []
         if params.user_ids:
-            conditions.append(Observation.user_id.in_(params.user_ids))
+            conditions.append(col(Observation.user_id).in_(params.user_ids))
         if params.post_ids:
-            conditions.append(Observation.post_id.in_(params.post_ids))
+            conditions.append(col(Observation.post_id).in_(params.post_ids))
         if params.signal_type_ids:
-            conditions.append(Observation.signal_type_id.in_(params.signal_type_ids))
+            conditions.append(col(Observation.signal_type_id).in_(params.signal_type_ids))
         if params.statuses is not None:   # None: no filter, an empty list: matches nothing
-            conditions.append(Observation.status.in_([stored_value(status) for status in params.statuses]))
+            conditions.append(col(Observation.status).in_([stored_value(status) for status in params.statuses]))
         if params.confidence_level:
-            conditions.append(Observation.confidence_level == stored_value(params.confidence_level))
+            conditions.append(col(Observation.confidence_level) == stored_value(params.confidence_level))
 
         # Dates, compared as UTC instants; last_n_days replaces the observed_at range
         if params.last_n_days is not None:
-            conditions.append(Observation.observed_at >= cls._get_last_n_days_start(params.last_n_days))
+            conditions.append(col(Observation.observed_at) >= cls._get_last_n_days_start(params.last_n_days))
         else:
             conditions += cls._range_conditions(Observation.observed_at, params.observed_at_from, params.observed_at_to)
         conditions += cls._range_conditions(Observation.created_at, params.created_at_from, params.created_at_to)
@@ -125,11 +128,11 @@ class ObservationFilterService(SimpleFilterEngine):
                                             params.disappeared_at_from, params.disappeared_at_to)
 
         if params.is_disappeared is True:
-            conditions.append(Observation.disappeared_at.isnot(None))
+            conditions.append(col(Observation.disappeared_at).isnot(None))
         elif params.is_disappeared is False:
-            conditions.append(Observation.disappeared_at.is_(None))
+            conditions.append(col(Observation.disappeared_at).is_(None))
         if params.disappeared_by_ids:
-            conditions.append(Observation.disappeared_by.in_(params.disappeared_by_ids))
+            conditions.append(col(Observation.disappeared_by).in_(params.disappeared_by_ids))
 
         conditions += cls._range_conditions(Observation.duration_seconds, params.duration_from, params.duration_to)
         if params.comment_contains:
@@ -151,7 +154,7 @@ class ObservationFilterService(SimpleFilterEngine):
         # Soft delete: archived rows only with include_deleted, at archived_post_ids
         query = cls._apply_soft_delete(query, params, Observation.post_id, archived_post_ids)
         if access_post_ids is not None:
-            query = query.where(Observation.post_id.in_(list(access_post_ids)))
+            query = query.where(col(Observation.post_id).in_(list(access_post_ids)))
         if unit_condition is not None:   # corps_ids / brigade_ids with placement (services/units.py)
             query = query.where(unit_condition)
         query = cls._apply_exact(query, Observation.id, params.id)
@@ -176,11 +179,11 @@ class ObservationFilterService(SimpleFilterEngine):
         query = cls._apply_pagination(query, params)
 
         # Eager load relationships
-        query = query.options(selectinload(Observation.media_files))
-        query = query.options(selectinload(Observation.tags))
-        query = query.options(selectinload(Observation.user))
-        query = query.options(selectinload(Observation.disappeared_by_user))
-        query = query.options(selectinload(Observation.all_frequencies))
+        query = query.options(selectinload(mapped_attribute(Observation.media_files)))
+        query = query.options(selectinload(mapped_attribute(Observation.tags)))
+        query = query.options(selectinload(mapped_attribute(Observation.user)))
+        query = query.options(selectinload(mapped_attribute(Observation.disappeared_by_user)))
+        query = query.options(selectinload(mapped_attribute(Observation.all_frequencies)))
         return query
 
     @classmethod

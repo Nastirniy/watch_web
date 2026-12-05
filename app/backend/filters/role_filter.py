@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine, stored_value
@@ -29,7 +29,7 @@ class RoleCriteria(ListCriteria):
     created_at_to: Optional[datetime] = None
 
 
-class RoleFilterService(SimpleFilterEngine):
+class RoleFilterService(SimpleFilterEngine[RoleCriteria]):
     """Filter service for Role entity"""
 
     MODEL = Role
@@ -83,12 +83,13 @@ class RoleFilterService(SimpleFilterEngine):
             return query
         names = sorted({stored_value(permission) for permission in permissions})
         holders = (select(RolePermission.role_id)
-                   .join(Permission, Permission.id == RolePermission.permission_id)
-                   .where(Permission.name.in_(names)))
-        return query.where(Role.id.in_(holders))
+                   .join(Permission, col(Permission.id) == col(RolePermission.permission_id))
+                   .where(col(Permission.name).in_(names)))
+        return query.where(col(Role.id).in_(holders))
 
     @staticmethod
     def _apply_builtin(query: Select, is_builtin: Optional[bool]) -> Select:
         if is_builtin is None:
             return query
-        return query.where(Role.builtin_key.is_not(None) if is_builtin else Role.builtin_key.is_(None))
+        builtin_key = col(Role.builtin_key)
+        return query.where(builtin_key.is_not(None) if is_builtin else builtin_key.is_(None))

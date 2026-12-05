@@ -5,14 +5,15 @@ Every service declares its criteria as a frozen dataclass extending ListCriteria
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import FrozenSet, Optional, Type, TypeVar, List, Set
+from typing import Any, ClassVar, FrozenSet, Generic, Optional, Type, TypeVar, List, Set
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.sql.selectable import Select
 
-from sqlalchemy import false, inspect as sa_inspect, or_
+from sqlalchemy import inspect as sa_inspect, or_
 from sqlalchemy.exc import NoInspectionAvailable
 
 from app.backend.enums.general import SortOrder
+from app.backend.utils.columns import not_archived
 from app.backend.utils.datetime_utils import as_utc
 
 C = TypeVar("C")
@@ -31,6 +32,9 @@ class ListCriteria:
     @property
     def offset(self) -> int:
         return (self.page - 1) * self.page_size
+
+
+CriteriaT = TypeVar("CriteriaT", bound=ListCriteria)
 
 
 def as_criteria(criteria_class: Type[C], params) -> C:
@@ -64,10 +68,11 @@ def _get_model_columns(model: Type) -> Set[str]:
     return set()
 
 
-class SimpleFilterEngine:
+class SimpleFilterEngine(Generic[CriteriaT]):
     """
     Base engine for applying simple filter params to SQLModel queries.
-    Subclasses implement apply_filters() for each entity.
+    Subclasses implement apply_filters() for each entity; a subclass names its criteria class as the type argument
+    (`SimpleFilterEngine[TagCriteria]`) and in CRITERIA.
 
     SORTABLE_FIELDS are validated against MODEL columns at import time.
     If a field listed in SORTABLE_FIELDS does not exist on MODEL,
@@ -78,27 +83,28 @@ class SimpleFilterEngine:
     subclass builds their ORDER BY expression in _sort_expression().
     """
 
-    MODEL: Type = None
-    CRITERIA: Type[ListCriteria] = ListCriteria
+    MODEL: ClassVar[Type[Any]]          # every service sets both
+    CRITERIA: Type[CriteriaT]
     SORTABLE_FIELDS: List[str] = []
     EXPRESSION_SORTABLE: List[str] = []
 
     def __init_subclass__(cls, **kwargs):
         """Validate SORTABLE_FIELDS against MODEL when subclass is defined"""
         super().__init_subclass__(**kwargs)
-        if cls.MODEL is not None and cls.SORTABLE_FIELDS:
-            model_columns = _get_model_columns(cls.MODEL)
+        model = getattr(cls, "MODEL", None)
+        if model is not None and cls.SORTABLE_FIELDS:
+            model_columns = _get_model_columns(model)
             if model_columns:
                 invalid = [f for f in cls.SORTABLE_FIELDS if f not in model_columns and f not in cls.EXPRESSION_SORTABLE]
                 if invalid:
                     raise AttributeError(
                         f"{cls.__name__}.SORTABLE_FIELDS contains fields "
-                        f"not found on {cls.MODEL.__name__}: {invalid}. "
+                        f"not found on {model.__name__}: {invalid}. "
                         f"Available columns: {sorted(model_columns)}"
                     )
 
     @classmethod
-    def criteria(cls, params) -> ListCriteria:
+    def criteria(cls, params) -> CriteriaT:
         """The criteria of this service from a query model (see as_criteria)"""
         return as_criteria(cls.CRITERIA, params)
 
@@ -164,12 +170,12 @@ class SimpleFilterEngine:
         return query.offset(params.offset).limit(params.page_size)
 
     @classmethod
-    def _sort_expression(cls, name: str, params: ListCriteria):
+    def _sort_expression(cls, name: str, params: CriteriaT):
         """ORDER BY target for a sortable field: a MODEL column; override for EXPRESSION_SORTABLE entries"""
         return getattr(cls.MODEL, name, None)
 
     @classmethod
-    def _apply_sorting(cls, query: Select, params: ListCriteria) -> Select:
+    def _apply_sorting(cls, query: Select, params: CriteriaT) -> Select:
         """ORDER BY of a list: the requested field (SortOrder), then the primary key of MODEL, so that pages of
         a non-unique field neither repeat nor skip rows; without a field the primary key alone.
 
@@ -204,12 +210,12 @@ class SimpleFilterEngine:
         if not hasattr(cls.MODEL, 'is_deleted'):
             return query
         if not getattr(params, 'include_deleted', False):
-            return query.where(cls.MODEL.is_deleted == false())
+            return query.where(not_archived(cls.MODEL))
         if post_column is None or archived_post_ids is None:
             return query
         if not archived_post_ids:
-            return query.where(cls.MODEL.is_deleted == false())
-        return query.where(or_(cls.MODEL.is_deleted == false(), post_column.in_(sorted(archived_post_ids))))
+            return query.where(not_archived(cls.MODEL))
+        return query.where(or_(not_archived(cls.MODEL), post_column.in_(sorted(archived_post_ids))))
 
     @classmethod
     def _get_last_n_days_start(cls, n_days: int) -> datetime:

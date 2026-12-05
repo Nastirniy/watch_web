@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, List, Optional
 
-from sqlalchemy import false
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.auth.certificates import serial_forms
 from app.backend.enums.general import CertificateSource, CertificateState
@@ -15,6 +15,7 @@ from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import state_clause
+from app.backend.utils.columns import not_archived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -36,7 +37,7 @@ class CertificateCriteria(ListCriteria):
     revoked_to: Optional[datetime] = None
 
 
-class CertificateFilterService(SimpleFilterEngine):
+class CertificateFilterService(SimpleFilterEngine[CertificateCriteria]):
     """Certificates of non-archived users, in the scope of the caller (the home posts of their users)"""
 
     MODEL = UserCertificate
@@ -59,19 +60,19 @@ class CertificateFilterService(SimpleFilterEngine):
         if home_post_ids is None and (params.corps_ids or params.brigade_ids):
             raise ValueError("corps_ids / brigade_ids need home_post_ids: the route resolves them against the tree")
 
-        query = query.join(User, User.id == UserCertificate.user_id).where(User.is_deleted == false())
+        query = query.join(User, col(User.id) == col(UserCertificate.user_id)).where(not_archived(User))
         if home_post_ids is not None:
-            query = query.where(User.post_id.in_(sorted(home_post_ids)))
+            query = query.where(col(User.post_id).in_(sorted(home_post_ids)))
         query = cls._apply_in_list(query, User.post_id, params.post_ids)
 
         if params.state is not None:
             query = query.where(state_clause(CertificateState(params.state)))
         if params.source is not None:
-            query = query.where(UserCertificate.source == CertificateSource(params.source).value)
+            query = query.where(col(UserCertificate.source) == CertificateSource(params.source).value)
         query = cls._apply_in_list(query, UserCertificate.user_id, params.user_ids)
         query = cls._apply_contains(query, UserCertificate.label, params.label_contains)
         if params.serial:
-            query = query.where(UserCertificate.serial.in_(sorted(serial_forms(params.serial))))
+            query = query.where(col(UserCertificate.serial).in_(sorted(serial_forms(params.serial))))
         query = cls._apply_range(query, UserCertificate.revoked_at, params.revoked_from, params.revoked_to)
         if params.expires_within_days is not None:
             # Not yet expired and expiring within the days (combine with state=active to leave out revoked ones)

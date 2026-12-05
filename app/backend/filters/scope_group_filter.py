@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.models.scope_group import ScopeGroup
@@ -25,7 +26,7 @@ class ScopeGroupCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class ScopeGroupFilterService(SimpleFilterEngine):
+class ScopeGroupFilterService(SimpleFilterEngine[ScopeGroupCriteria]):
     """Filter service for ScopeGroup entity"""
 
     MODEL = ScopeGroup
@@ -60,7 +61,7 @@ class ScopeGroupFilterService(SimpleFilterEngine):
         """Apply filters without sorting and pagination"""
         params = cls.criteria(params)
         if group_ids is not None:
-            query = query.where(ScopeGroup.id.in_(sorted(group_ids)))
+            query = query.where(col(ScopeGroup.id).in_(sorted(group_ids)))
         # Archived groups only on include_deleted, and only where scope_group.archive is in effect
         query = cls._apply_soft_delete(query, params, ScopeGroup.id, archived_ids)
         query = cls._apply_exact(query, ScopeGroup.id, params.id)

@@ -5,6 +5,7 @@ UnitFilterService - Filter service for units (corps, brigades: scope groups of o
 from dataclasses import dataclass
 from typing import FrozenSet, List, Optional
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.models.scope_group import ScopeGroup
@@ -20,7 +21,7 @@ class UnitCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class UnitFilterService(SimpleFilterEngine):
+class UnitFilterService(SimpleFilterEngine[UnitCriteria]):
     """Filter service for units of one kind"""
 
     MODEL = ScopeGroup
@@ -57,9 +58,9 @@ class UnitFilterService(SimpleFilterEngine):
     ) -> Select:
         """Apply filters without sorting and pagination"""
         params = cls.criteria(params)
-        query = query.where(ScopeGroup.kind == ScopeGroupKind(kind).value)
+        query = query.where(col(ScopeGroup.kind) == ScopeGroupKind(kind).value)
         if visible_ids is not None:
-            query = query.where(ScopeGroup.id.in_(sorted(visible_ids)))
+            query = query.where(col(ScopeGroup.id).in_(sorted(visible_ids)))
         # Archived units only on include_deleted, and only where scope_group.archive is in effect
         query = cls._apply_soft_delete(query, params, ScopeGroup.id, archived_ids)
         query = cls._apply_exact(query, ScopeGroup.id, params.id)

@@ -18,6 +18,7 @@ from typing import Iterable, List, Optional
 from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.enums.general import BandRows, ObservationReportType
 from app.backend.models.observation import Observation, ObservationFrequency, SignalType
@@ -26,6 +27,7 @@ from app.backend.models.user import User
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
 from app.backend.filters.simple_engine import as_criteria
+from app.backend.utils.columns import mapped_attribute
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -102,7 +104,7 @@ class ObservationReportFilter:
 
         # Observation ID filter
         if params.observation_ids:
-            query = query.where(Observation.id.in_(params.observation_ids))
+            query = query.where(col(Observation.id).in_(params.observation_ids))
 
         # Corps and brigades
         if unit_condition is not None:
@@ -112,7 +114,8 @@ class ObservationReportFilter:
         query = query.where(*ObservationFilterService.observation_conditions(params))
 
         # Default sort: by observation time ascending, bands of one observation together
-        query = query.order_by(Observation.observed_at.asc(), Observation.id.asc(), ObservationFrequency.id.asc())
+        query = query.order_by(col(Observation.observed_at).asc(), col(Observation.id).asc(),
+                               col(ObservationFrequency.id).asc())
 
         return query.options(*cls.loader_options(params.report_type))
 
@@ -122,14 +125,17 @@ class ObservationReportFilter:
         ObservationFrequency.observation; a preset (a kind of band, ObservationReportType.band_kind) prints only the
         signal type of the observation, all_fields also its user, post, category, disappeared_by_user and tags (the
         users and posts with only the columns the report reads: no presence subqueries)"""
-        observation = contains_eager(ObservationFrequency.observation)
+        observation = contains_eager(mapped_attribute(ObservationFrequency.observation))
         if ObservationReportType(report_type).band_kind is not None:
-            return [observation.selectinload(Observation.signal_type)]
+            return [observation.selectinload(mapped_attribute(Observation.signal_type))]
+        user_columns = (mapped_attribute(User.id), mapped_attribute(User.username), mapped_attribute(User.username_alias))
+        post_columns = (mapped_attribute(Post.id), mapped_attribute(Post.name), mapped_attribute(Post.code),
+                        mapped_attribute(Post.group_id))
         return [
-            observation.selectinload(Observation.user).load_only(User.id, User.username, User.username_alias),
-            observation.selectinload(Observation.disappeared_by_user).load_only(
-                User.id, User.username, User.username_alias),
-            observation.selectinload(Observation.post).load_only(Post.id, Post.name, Post.code, Post.group_id),
-            observation.selectinload(Observation.signal_type).selectinload(SignalType.category),
-            observation.selectinload(Observation.tags),
+            observation.selectinload(mapped_attribute(Observation.user)).load_only(*user_columns),
+            observation.selectinload(mapped_attribute(Observation.disappeared_by_user)).load_only(*user_columns),
+            observation.selectinload(mapped_attribute(Observation.post)).load_only(*post_columns),
+            observation.selectinload(mapped_attribute(Observation.signal_type)).selectinload(
+                mapped_attribute(SignalType.category)),
+            observation.selectinload(mapped_attribute(Observation.tags)),
         ]

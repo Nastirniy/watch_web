@@ -22,7 +22,7 @@ class TagCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class TagFilterService(SimpleFilterEngine):
+class TagFilterService(SimpleFilterEngine[TagCriteria]):
     """Filter service for Tag entity"""
 
     MODEL = Tag

@@ -5,10 +5,11 @@ MediaFilterService - Filter service for MediaFile entity
 from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
-from sqlalchemy import and_, case, false
+from sqlalchemy import and_, case
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
@@ -16,6 +17,7 @@ from app.backend.enums.general import MediaType, PosterStatus, ThumbnailStatus, 
 from app.backend.models.observation import Observation
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.services.files.formats import canonical_content_type, normalise_content_type
+from app.backend.utils.columns import mapped_attribute, not_archived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -50,7 +52,7 @@ class MediaCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class MediaFilterService(SimpleFilterEngine):
+class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
     """Filter service for MediaFile entity"""
 
     MODEL = MediaFile
@@ -67,18 +69,21 @@ class MediaFilterService(SimpleFilterEngine):
             return query
         essence = normalise_content_type(value)
         if essence is None:
-            return query.where(MediaFile.mime_type == value)
-        return query.where(MediaFile.mime_type.in_(sorted({essence, canonical_content_type(essence)})))
+            return query.where(col(MediaFile.mime_type) == value)
+        canonical = canonical_content_type(essence)   # a parsed essence parses again: never None here
+        names = {essence} if canonical is None else {essence, canonical}
+        return query.where(col(MediaFile.mime_type).in_(sorted(names)))
 
     @staticmethod
     def thumbnail_status_expression() -> ColumnElement:
         """MediaFile.thumbnail_status in SQL: images are ready unless imgproxy refuses them as too large (the rule of
         MediaFile.too_large_to_render, an unknown size counts as renderable), videos follow the poster job (no status
         or an unknown one: pending), anything else is unsupported"""
+        width, height = col(MediaFile.width), col(MediaFile.height)
         too_large = and_(
-            MediaFile.width.is_not(None), MediaFile.width > 0,
-            MediaFile.height.is_not(None), MediaFile.height > 0,
-            MediaFile.width * MediaFile.height > settings.storage.imgproxy.max_src_resolution_mp * 1_000_000,
+            width.is_not(None), width > 0,
+            height.is_not(None), height > 0,
+            width * height > settings.storage.imgproxy.max_src_resolution_mp * 1_000_000,
         )
         poster = case(
             {
@@ -91,9 +96,9 @@ class MediaFilterService(SimpleFilterEngine):
             else_=ThumbnailStatus.PENDING.value,
         )
         return case(
-            (MediaFile.media_type == MediaType.IMAGE.value,
+            (col(MediaFile.media_type) == MediaType.IMAGE.value,
              case((too_large, ThumbnailStatus.UNSUPPORTED.value), else_=ThumbnailStatus.READY.value)),
-            (MediaFile.media_type == MediaType.VIDEO.value, poster),
+            (col(MediaFile.media_type) == MediaType.VIDEO.value, poster),
             else_=ThumbnailStatus.UNSUPPORTED.value,
         )
 
@@ -119,11 +124,11 @@ class MediaFilterService(SimpleFilterEngine):
         """Archived media only on include_deleted, and then only at archived_post_ids (None: every post); media of an
         archived observation never (the media routes answer 404 for it); the post scope through the observation's
         post_id"""
-        query = query.join(Observation, MediaFile.observation_id == Observation.id)
+        query = query.join(Observation, col(MediaFile.observation_id) == col(Observation.id))
         query = cls._apply_soft_delete(query, params, Observation.post_id, archived_post_ids)
-        query = query.where(Observation.is_deleted == false())
+        query = query.where(not_archived(Observation))
         if access_post_ids is not None:
-            query = query.where(Observation.post_id.in_(list(access_post_ids)))
+            query = query.where(col(Observation.post_id).in_(list(access_post_ids)))
         if unit_condition is not None:   # corps_ids / brigade_ids with placement, on the observation
             query = query.where(unit_condition)
         return query
@@ -161,7 +166,7 @@ class MediaFilterService(SimpleFilterEngine):
         """Apply all filters from MediaCriteria. archived_post_ids: with include_deleted, the posts whose archived
         media are shown (None: every post)"""
         params = cls.criteria(params)
-        query = query.options(selectinload(MediaFile.user))
+        query = query.options(selectinload(mapped_attribute(MediaFile.user)))
 
         query = cls._apply_scope(query, params, access_post_ids, archived_post_ids, unit_condition=unit_condition)
 

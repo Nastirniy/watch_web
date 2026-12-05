@@ -17,14 +17,15 @@ The join to observations goes through its primary key.
 from decimal import Decimal
 from typing import Iterable, List, Optional, Union
 
-from sqlalchemy import and_, false, func, or_
+from sqlalchemy import and_, func, inspect as sa_inspect, or_
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 from sqlalchemy.sql.util import ClauseAdapter
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.enums.general import FrequencyKind
 from app.backend.models.observation import Observation, ObservationFrequency
+from app.backend.utils.columns import not_archived
 
 
 class ObservationFrequencyFilter:
@@ -39,25 +40,26 @@ class ObservationFrequencyFilter:
         bandwidth_to: Optional[Decimal] = None,
     ) -> List[ColumnElement]:
         """Conditions on one band; combine them in one query so they match the same band"""
-        conditions = []
+        conditions: List[ColumnElement] = []
         if kind is not None:
-            conditions.append(ObservationFrequency.kind == (kind.value if isinstance(kind, FrequencyKind) else kind))
+            conditions.append(
+                col(ObservationFrequency.kind) == (kind.value if isinstance(kind, FrequencyKind) else kind))
         if center_from is not None:
-            conditions.append(ObservationFrequency.frequency_center >= center_from)
+            conditions.append(col(ObservationFrequency.frequency_center) >= center_from)
         if center_to is not None:
-            conditions.append(ObservationFrequency.frequency_center <= center_to)
+            conditions.append(col(ObservationFrequency.frequency_center) <= center_to)
         if bandwidth_from is not None:
-            conditions.append(ObservationFrequency.bandwidth >= bandwidth_from)
+            conditions.append(col(ObservationFrequency.bandwidth) >= bandwidth_from)
         if bandwidth_to is not None:
-            conditions.append(ObservationFrequency.bandwidth <= bandwidth_to)
+            conditions.append(col(ObservationFrequency.bandwidth) <= bandwidth_to)
         return conditions
 
     @staticmethod
     def observation_has_band(conditions: List[ColumnElement]) -> ColumnElement:
         """Condition on Observation: at least one active band matches every condition"""
-        return Observation.id.in_(
+        return col(Observation.id).in_(
             select(ObservationFrequency.observation_id).where(
-                ObservationFrequency.is_deleted == false(),
+                not_archived(ObservationFrequency),
                 *conditions,
             )
         )
@@ -73,8 +75,8 @@ class ObservationFrequencyFilter:
         return (
             select(func.min(ObservationFrequency.frequency_center))
             .where(
-                ObservationFrequency.observation_id == Observation.id,
-                ObservationFrequency.is_deleted == false(),
+                col(ObservationFrequency.observation_id) == col(Observation.id),
+                not_archived(ObservationFrequency),
                 *conditions,
             )
             .correlate(Observation)
@@ -85,12 +87,12 @@ class ObservationFrequencyFilter:
     def _shown(include_deleted: bool, archived_post_ids: Optional[Iterable[int]]) -> Optional[ColumnElement]:
         """The archive rule of a band and its observation (None: every band); one rule for rows_query and, with
         include_deleted, observation_has_shown_band"""
-        live = and_(ObservationFrequency.is_deleted == false(), Observation.is_deleted == false())
+        live = and_(not_archived(ObservationFrequency), not_archived(Observation))
         if not include_deleted:
             return live
         if archived_post_ids is not None:
             archived = sorted(archived_post_ids)
-            return or_(live, Observation.post_id.in_(archived)) if archived else live
+            return or_(live, col(Observation.post_id).in_(archived)) if archived else live
         return None
 
     @staticmethod
@@ -104,17 +106,19 @@ class ObservationFrequencyFilter:
         the same band; the band conditions are moved onto an alias of observation_frequencies (the outer query
         selects that table too), correlated to the outer observation only. Without include_deleted rows_query already
         requires a live observation, so the subquery carries the band's own flag only."""
+        shown: Optional[ColumnElement]
         if include_deleted:
             shown = ObservationFrequencyFilter._shown(include_deleted, archived_post_ids)
         else:
-            shown = ObservationFrequency.is_deleted == false()
+            shown = not_archived(ObservationFrequency)
         if shown is not None:
             conditions = [*conditions, shown]
-        band = ObservationFrequency.__table__.alias("band")
+        # The table of the model (the mapper's local table is ObservationFrequency.__table__)
+        band = sa_inspect(ObservationFrequency).local_table.alias("band")
         on_band = ClauseAdapter(band).traverse
         return (
             select(band.c.id)
-            .where(band.c.observation_id == Observation.id, *(on_band(condition) for condition in conditions))
+            .where(band.c.observation_id == col(Observation.id), *(on_band(condition) for condition in conditions))
             .correlate(Observation)
             .exists()
         )
@@ -129,19 +133,19 @@ class ObservationFrequencyFilter:
         include_deleted also returns archived bands and bands of archived observations, at archived_post_ids only
         (None: every post)."""
         query = select(ObservationFrequency).join(
-            Observation, Observation.id == ObservationFrequency.observation_id
+            Observation, col(Observation.id) == col(ObservationFrequency.observation_id)
         )
         shown = ObservationFrequencyFilter._shown(include_deleted, archived_post_ids)
         if shown is not None:
             query = query.where(shown)
         if access_post_ids is not None:
-            query = query.where(Observation.post_id.in_(list(access_post_ids)))
+            query = query.where(col(Observation.post_id).in_(list(access_post_ids)))
         return query
 
     @staticmethod
     def of_observation(observation_id: int, include_deleted: bool = False) -> Select:
         """Bands of one observation whose access was already checked by the caller"""
-        query = select(ObservationFrequency).where(ObservationFrequency.observation_id == observation_id)
+        query = select(ObservationFrequency).where(col(ObservationFrequency.observation_id) == observation_id)
         if not include_deleted:
-            query = query.where(ObservationFrequency.is_deleted == false())
-        return query.order_by(ObservationFrequency.id)
+            query = query.where(not_archived(ObservationFrequency))
+        return query.order_by(col(ObservationFrequency.id))

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import col
 
 from app.backend.models.post import Post
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
@@ -38,7 +39,7 @@ class PostCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class PostFilterService(SimpleFilterEngine):
+class PostFilterService(SimpleFilterEngine[PostCriteria]):
     """Filter service for Post entity"""
 
     MODEL = Post
@@ -72,9 +73,9 @@ class PostFilterService(SimpleFilterEngine):
 
         # Access control (user can only see their post)
         if access_post_ids is not None:
-            query = query.where(Post.id.in_(list(access_post_ids)))
+            query = query.where(col(Post.id).in_(list(access_post_ids)))
         if unit_post_ids is not None:
-            query = query.where(Post.id.in_(sorted(unit_post_ids)))
+            query = query.where(col(Post.id).in_(sorted(unit_post_ids)))
 
         # ID filter
         query = cls._apply_exact(query, Post.id, params.id)
@@ -127,9 +128,9 @@ class PostFilterService(SimpleFilterEngine):
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params, Post.id, archived_post_ids)
         if access_post_ids is not None:
-            query = query.where(Post.id.in_(list(access_post_ids)))
+            query = query.where(col(Post.id).in_(list(access_post_ids)))
         if unit_post_ids is not None:
-            query = query.where(Post.id.in_(sorted(unit_post_ids)))
+            query = query.where(col(Post.id).in_(sorted(unit_post_ids)))
         query = cls._apply_exact(query, Post.id, params.id)
         query = cls._apply_exact(query, Post.name, params.name)
         query = cls._apply_contains(query, Post.name, params.name_contains)

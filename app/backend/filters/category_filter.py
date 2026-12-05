@@ -21,7 +21,7 @@ class CategoryCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class CategoryFilterService(SimpleFilterEngine):
+class CategoryFilterService(SimpleFilterEngine[CategoryCriteria]):
     """Filter service for Category entity"""
 
     MODEL = Category

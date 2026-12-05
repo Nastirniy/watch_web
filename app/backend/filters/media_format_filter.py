@@ -23,7 +23,7 @@ class MediaFormatCriteria(ListCriteria):
     include_deleted: bool = False
 
 
-class MediaFormatFilterService(SimpleFilterEngine):
+class MediaFormatFilterService(SimpleFilterEngine[MediaFormatCriteria]):
     """Filter service for MediaFormat entity"""
 
     MODEL = MediaFormat
