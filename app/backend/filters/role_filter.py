@@ -8,8 +8,9 @@ from typing import Iterable, List, Optional
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col, select
 
+from app.backend.enums.general import Permissions, RoleKind
 from app.backend.models.role import Permission, Role, RolePermission
-from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine, stored_value
+from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -23,8 +24,8 @@ class RoleCriteria(ListCriteria):
     display_name_contains: Optional[str] = None
     description_contains: Optional[str] = None
     is_builtin: Optional[bool] = None
-    kind: Optional[str] = None
-    permissions: Optional[List[str]] = None   # roles holding any of these permissions (names)
+    kind: Optional[RoleKind] = None
+    permissions: Optional[List[Permissions]] = None   # roles holding any of these permissions
     created_at_from: Optional[datetime] = None
     created_at_to: Optional[datetime] = None
 
@@ -73,15 +74,15 @@ class RoleFilterService(SimpleFilterEngine[RoleCriteria]):
         query = cls._apply_contains(query, col(Role.description), params.description_contains)
         query = cls._apply_range(query, col(Role.created_at), params.created_at_from, params.created_at_to)
         query = cls._apply_builtin(query, params.is_builtin)
-        query = cls._apply_exact(query, col(Role.kind), getattr(params.kind, "value", params.kind))
+        query = cls._apply_exact(query, col(Role.kind), params.kind)   # the stored value of the RoleKind
         return cls._apply_permissions(query, params.permissions)
 
     @staticmethod
-    def _apply_permissions(query: Select, permissions: Optional[List[str]]) -> Select:
+    def _apply_permissions(query: Select, permissions: Optional[List[Permissions]]) -> Select:
         """Roles holding any of the permissions (role_permissions); an unknown name matches nothing"""
         if not permissions:
             return query
-        names = sorted({stored_value(permission) for permission in permissions})
+        names = sorted({permission.value for permission in permissions})
         holders = (select(RolePermission.role_id)
                    .join(Permission, col(Permission.id) == col(RolePermission.permission_id))
                    .where(col(Permission.name).in_(names)))

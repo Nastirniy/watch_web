@@ -5,6 +5,8 @@ that version's contract. A field the version accepts but the service does not kn
 so the conversion refuses it (TypeError) and this test names it before any request does.
 """
 import dataclasses
+import enum
+import typing
 from typing import get_args
 
 import pytest
@@ -23,7 +25,7 @@ from app.backend.api.v1.models.query.signal_types import SignalTypeFilterParams,
 from app.backend.api.v1.models.query.tags import TagFilterParams, TagSortField
 from app.backend.api.v1.models.query.users import UserFilterParams, UserSortField
 from app.backend.api.v1.models.request.observations import ObservationReportParams
-from app.backend.enums.general import ObservationReportType
+from app.backend.enums.general import ObservationReportType, Permissions, RoleKind
 from app.backend.filters.category_filter import CategoryFilterService
 from app.backend.filters.certificate_filter import CertificateFilterService
 from app.backend.filters.media_filter import MediaFilterService
@@ -100,3 +102,25 @@ def test_neither_criteria_nor_a_query_model_is_refused():
     """A value of another kind (here the criteria of another service) is a TypeError, never read field by field"""
     with pytest.raises(TypeError):
         TagFilterService.criteria(UserCriteria())
+
+
+def _enums_in(annotation) -> set:
+    """The Enum classes an annotation names (inside Optional, List, Annotated)"""
+    if isinstance(annotation, type):
+        return {annotation} if issubclass(annotation, enum.Enum) else set()
+    return set().union(*(_enums_in(arg) for arg in typing.get_args(annotation))) if typing.get_args(annotation) else set()
+
+
+@pytest.mark.parametrize("query, sort_field, service", V1_LISTS, ids=IDS)
+def test_an_enum_field_is_that_enum_in_the_criteria(query, sort_field, service):
+    """as_criteria passes the query model's values on as they are: an enum field of the query model holds its members
+    in the criteria too, so the criteria's annotation names that enum (a str there would be a false type)"""
+    hints = typing.get_type_hints(service.CRITERIA)
+    wrong = {name: sorted(e.__name__ for e in _enums_in(field.annotation) - _enums_in(hints[name]))
+             for name, field in query.model_fields.items() if name in hints}
+    assert {name: enums for name, enums in wrong.items() if enums} == {}
+
+
+def test_role_permissions_and_kind_arrive_as_their_enums():
+    criteria = RoleFilterService.criteria(RoleFilterParams(permissions=["post.view"], kind="tree"))
+    assert criteria.permissions == [Permissions.POST_VIEW] and criteria.kind is RoleKind.TREE

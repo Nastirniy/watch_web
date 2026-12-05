@@ -6,7 +6,7 @@ Every service declares its criteria as a frozen dataclass extending ListCriteria
 from dataclasses import dataclass
 from enum import Enum
 from decimal import Decimal
-from typing import Any, ClassVar, FrozenSet, Generic, Optional, Sequence, Type, TypeVar, List, Set, Union, overload
+from typing import Any, ClassVar, FrozenSet, Generic, Optional, Sequence, Type, TypeVar, List, Set, Union
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.sql.elements import ColumnElement, SQLCoreOperations
 from sqlalchemy.sql.selectable import Select
@@ -58,13 +58,8 @@ def as_criteria(criteria_class: Type[C], params: Union[C, BaseModel]) -> C:
     return criteria_class(**params.model_dump())
 
 
-@overload
-def stored_value(value: str) -> str: ...
-@overload
-def stored_value(value: object) -> object: ...
 def stored_value(value: object) -> object:
-    """The value a column holds for a criteria value: enums are stored as their value (a str enum's value is a
-    string)"""
+    """The value a column holds for a criteria value: enums are stored as their value"""
     return value.value if isinstance(value, Enum) else value
 
 
