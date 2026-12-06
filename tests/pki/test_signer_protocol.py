@@ -98,8 +98,8 @@ async def test_a_protocol_refusal_is_a_mismatch_with_one_log_line():
 async def test_issue_answers_503_on_a_protocol_mismatch(client, db, headers, pki):
     """A signer of another release: issue answers 503 certificate_authority_unavailable, nothing is stored"""
     from app.backend.services.signer_client import use_signer_transport
-    from tests.helpers import make_admin, make_user, issue
-    from tests.pki_helpers import problem_code_of, certificate_rows_of
+    from tests.helpers import issue, make_admin, make_user
+    from tests.pki_helpers import certificate_rows_of, problem_code_of
     admin = await make_admin(db)
     user = await make_user(db)
     use_signer_transport(Recording(httpx.Response(409, json={
@@ -113,7 +113,8 @@ async def test_issue_answers_503_on_a_protocol_mismatch(client, db, headers, pki
 # ---------------------------------------------------------------- the signer's check command
 
 def test_signer_check_command(monkeypatch):
-    from app.backend.signer import __main__ as signer_main, health
+    from app.backend.signer import __main__ as signer_main
+    from app.backend.signer import health
     seen = []
 
     def handler(request):

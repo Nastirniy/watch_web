@@ -191,7 +191,9 @@ def test_the_touch_lock_is_shared(monkeypatch):
     """A shared lock (LOCK IN SHARE MODE on MariaDB), never FOR UPDATE: touches of one user's sessions run side by
     side and wait only for a write that holds the user row FOR UPDATE"""
     import asyncio
+
     from sqlalchemy.dialects import mysql
+
     from app.backend.auth import sessions
     from app.backend.utils.row_locks import locking
     taken = []
@@ -429,6 +431,7 @@ async def test_a_request_whose_touch_waited_for_a_deactivation_is_refused(
 async def test_a_write_whose_touch_waited_for_an_end_of_its_session_is_not_done(client, db, session_maker,
                                                                                   monkeypatch):
     from sqlalchemy import func
+
     from app.backend.api.v1 import V1
     from app.backend.enums.general import SessionRevokeCause
     from app.backend.enums.routes import ObservationRoutes
@@ -661,9 +664,8 @@ async def _pki_user(client, db, headers, monkeypatch, username, serial):
     from app.backend.config import settings
     from app.backend.enums.general import AppEnvironment
     from app.backend.enums.routes import UserRoutes
-    from tests.helpers import make_admin
+    from tests.helpers import make_admin, make_certificate
     from tests.pki_helpers import pem
-    from tests.helpers import make_certificate
     monkeypatch.setattr(settings.app, "environment", AppEnvironment.PRODUCTION.value)
     cert = make_certificate(f"cn-{username}", serial)
     admin = await make_admin(db)
@@ -696,8 +698,8 @@ async def test_a_login_that_raced_a_deactivation_is_refused(client, db, headers,
     live session of a deactivated account"""
     from app.backend.api.v1 import V1
     from app.backend.auth.certificates import hash_data
-    from app.backend.models.session_liveness import live_clause
     from app.backend.enums.routes import AuthRoutes
+    from app.backend.models.session_liveness import live_clause
     from app.backend.models.user import User
     from app.backend.models.user_certificate import UserCertificate
     from tests.helpers import nginx_headers
@@ -743,7 +745,9 @@ async def test_a_login_stores_its_session_after_a_shared_lock_on_the_user(client
 def _locking_statement(monkeypatch, module, call):
     """The statement module.lock_first was asked to run first, compiled for MariaDB; call stops right after it"""
     import asyncio
+
     from sqlalchemy.dialects import mysql
+
     from app.backend.utils.row_locks import locking
     taken = []
 
@@ -787,8 +791,8 @@ async def test_a_login_reads_the_certificate_as_committed_when_the_session_still
     from app.backend.api.v1 import V1
     from app.backend.auth.certificates import hash_data
     from app.backend.auth.service import AuthService
-    from app.backend.models.session_liveness import live_clause
     from app.backend.enums.routes import AuthRoutes
+    from app.backend.models.session_liveness import live_clause
     from app.backend.models.user_certificate import UserCertificate
     from tests.helpers import nginx_headers
     user_id, cert = await _pki_user(client, db, headers, monkeypatch, "stalecert", 0x4E32)

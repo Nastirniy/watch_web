@@ -25,7 +25,7 @@ def report_lines(result: HistoryFill) -> List[str]:
 
 
 async def fill_history(dry_run: bool) -> int:
-    from app.backend.database import get_session_maker, close_db
+    from app.backend.database import close_db, get_session_maker
 
     session_maker = await get_session_maker()
     try:

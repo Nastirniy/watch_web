@@ -7,15 +7,16 @@ import pytest
 from loguru import logger
 
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType, StreamCloseReason
-from app.backend.enums.general import Permissions as P, UserType
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.general import UserType
 from app.backend.models.user import UserSession
 from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
-from tests.helpers import give, make_group, make_post, make_user
 from tests.events.helpers import TextRenderer, an_hour_ahead, make_auth_context, make_grant, queued_messages
+from tests.helpers import give, make_group, make_post, make_user
 
 
 @pytest.fixture
@@ -237,6 +238,7 @@ async def test_a_position_a_little_ahead_is_no_reload(engine, events_on):
 
 async def test_the_position_stays_below_a_late_commit(engine, db, events_on):
     from sqlalchemy import insert
+
     from app.backend.models.outbox_event import OutboxEvent
     hub = await hub_of(engine)
     connection = hub.attach(make_auth_context(1, make_grant(ROOT, P.POST_VIEW)), an_hour_ahead(), None)
@@ -319,6 +321,7 @@ async def test_the_rights_refresh_follows_a_lost_grant(engine, db, events_on):
     connection = hub.attach(auth, an_hour_ahead(), None)
     assert list(hub.rights.holders("p:7", P.POST_VIEW.value)) == [user.id]
     from sqlmodel import delete
+
     from app.backend.models.role_assignment import RoleAssignment
     await db.exec(delete(RoleAssignment).where(RoleAssignment.user_id == user.id))
     await db.commit()
@@ -399,6 +402,7 @@ async def test_a_row_that_cannot_be_rendered_is_skipped_never_the_others(engine,
 
 async def test_the_rows_read_at_start_do_not_count_as_lag(engine, db, events_on):
     from sqlalchemy import insert
+
     from app.backend.models.outbox_event import OutboxEvent
     old = (datetime.now(timezone.utc) - timedelta(seconds=30)).replace(tzinfo=None)
     async with engine.begin() as raw:

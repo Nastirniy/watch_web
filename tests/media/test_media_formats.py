@@ -3,10 +3,10 @@ import pytest
 from sqlalchemy import false
 from sqlmodel import select
 
+from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.enums.general import UploadPurpose
-from app.backend.enums.routes import MediaRoutes, MediaFormatRoutes
-from app.backend.api.v1 import V1
+from app.backend.enums.routes import MediaFormatRoutes, MediaRoutes
 from app.backend.models.media_format import MediaFormat
 from app.backend.services.files import formats
 from tests.helpers import give, make_admin, make_post, make_user

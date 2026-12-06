@@ -1,8 +1,9 @@
 import os
 from typing import Any, Optional, Self
+
+import toml
 from pydantic import BaseModel, Field, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings
-import toml
 
 from app.backend.enums.general import AppEnvironment, P12Encryption
 

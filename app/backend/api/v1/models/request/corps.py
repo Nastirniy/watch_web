@@ -1,4 +1,5 @@
 from typing import Optional
+
 from pydantic import Field, field_validator
 
 from app.backend.api.v1.models.request.scope_groups import _clean_description, _clean_name

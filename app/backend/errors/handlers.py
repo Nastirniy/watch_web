@@ -15,14 +15,14 @@ from typing import Any, Dict, Optional
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy.exc import TimeoutError as PoolTimeout
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode, ProblemType
-from app.backend.request_id import current_request_id
 from app.backend.errors.problems import PROBLEM_JSON, ApiError, about_blank_body, field_item, problem_body
+from app.backend.request_id import current_request_id
 from app.backend.utils.logging_config import get_api_logger
 
 _logger = get_api_logger()

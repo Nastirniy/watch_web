@@ -14,7 +14,12 @@ from app.backend.api.v1 import V1
 from app.backend.api.v1.models.request.observations import ObservationReportParams
 from app.backend.enums.general import ObservationReportType
 from app.backend.enums.routes import (
-    AuthRoutes, MediaRoutes, ObservationRoutes, PostRoutes, SearchRoutes, StatisticsRoutes,
+    AuthRoutes,
+    MediaRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    SearchRoutes,
+    StatisticsRoutes,
 )
 from app.backend.filters.observation_filter import ObservationCriteria, ObservationFilterService
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
@@ -287,6 +292,7 @@ def test_every_datetime_of_a_response_is_written_with_an_offset():
 
 def test_shared_types():
     from pydantic import TypeAdapter
+
     from app.backend.utils.validators import ResponseDatetime, UtcDatetime
     incoming = TypeAdapter(UtcDatetime)
     assert incoming.validate_python("2026-09-20T10:00:00+03:00") == datetime(2026, 9, 20, 7, 0, tzinfo=timezone.utc)

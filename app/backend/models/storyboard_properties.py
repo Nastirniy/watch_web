@@ -2,7 +2,8 @@
 
 Called once from app.backend.models.__init__ (same pattern as presence_properties).
 """
-from sqlalchemy import inspect, select as sa_select
+from sqlalchemy import inspect
+from sqlalchemy import select as sa_select
 from sqlalchemy.orm import column_property
 from sqlmodel import col
 

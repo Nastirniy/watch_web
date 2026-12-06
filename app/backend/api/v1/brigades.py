@@ -16,15 +16,24 @@ from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.shared.helpers.scope_group_helper import (
-    unit_observation_stats, archive_unit, audit_group, check_visible, get_unit, lock_groups, lock_unit,
-    parent_location, restore_unit,
+    archive_unit,
+    audit_group,
+    check_visible,
+    get_unit,
+    lock_groups,
+    lock_unit,
+    parent_location,
+    restore_unit,
+    unit_observation_stats,
 )
-from app.backend.services.scope_groups import name_taken
 from app.backend.api.v1.models.query.brigades import BrigadeFilterParams
 from app.backend.api.v1.models.query.posts import PostFilterParams
 from app.backend.api.v1.models.request.brigades import BrigadeCreate, BrigadeUpdate
 from app.backend.api.v1.models.response.brigades import (
-    BrigadeResponse, BrigadeUpdateResponse, brigade_list_to_response, brigade_to_response,
+    BrigadeResponse,
+    BrigadeUpdateResponse,
+    brigade_list_to_response,
+    brigade_to_response,
 )
 from app.backend.api.v1.models.response.corps import UnitObservationStatsResponse
 from app.backend.api.v1.models.response.moves import MOVE_ACCEPTED, move_accepted
@@ -50,6 +59,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.services import moves
 from app.backend.services import scope_groups as groups_service
 from app.backend.services.events import publish_scope_changed
+from app.backend.services.scope_groups import name_taken
 from app.backend.services.units import posts_within
 from app.backend.utils.validators import UtcDatetime
 

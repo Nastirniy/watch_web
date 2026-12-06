@@ -5,6 +5,7 @@ and cancel the operation it left. Who sees it: the permissions a move needs, in 
 asked (they must learn how it ended, whatever they lost meanwhile). Anyone else gets 404 like an unknown id.
 """
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, Request
 from sqlmodel.ext.asyncio.session import AsyncSession
 

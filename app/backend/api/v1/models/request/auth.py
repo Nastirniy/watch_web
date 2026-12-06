@@ -1,10 +1,11 @@
-from typing import List, Optional
-from pydantic import BaseModel, Field, PositiveInt, field_validator
 import re
+from typing import List, Optional
 
+from pydantic import BaseModel, Field, PositiveInt, field_validator
+
+from app.backend.enums.errors import FieldErrorCode
 from app.backend.enums.general import Permissions
 from app.backend.errors.coded import invalid
-from app.backend.enums.errors import FieldErrorCode
 
 
 class LoginRequest(BaseModel):

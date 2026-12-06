@@ -8,7 +8,15 @@ import pytest
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import ObservationRoutes, SearchRoutes
 from app.backend.models.observation import Observation
-from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post, make_user, observation_payload
+from tests.helpers import (
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_observation,
+    make_post,
+    make_user,
+    observation_payload,
+)
 
 
 def _url(search: bool) -> str:

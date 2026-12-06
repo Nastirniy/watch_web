@@ -41,13 +41,23 @@ from app.backend.api.shared.helpers.upload_helper import check_guide_format, for
 from app.backend.api.shared.openapi_docs import empty_response, file_response
 from app.backend.api.v1.models.query.guides import GuideFilterParams, GuideReadParams
 from app.backend.api.v1.models.request.guides import (
-    LANGUAGE_DESCRIPTION, LANGUAGE_MAX, GuideCreate, GuideUpdate, guide_file_language,
+    LANGUAGE_DESCRIPTION,
+    LANGUAGE_MAX,
+    GuideCreate,
+    GuideUpdate,
+    guide_file_language,
 )
 from app.backend.api.v1.models.response.guides import (
-    GUIDE_FILE_HEADERS, GuideFileResponse, GuideResponse, guide_file_to_response, guide_to_response,
+    GUIDE_FILE_HEADERS,
+    GuideFileResponse,
+    GuideResponse,
+    guide_file_to_response,
+    guide_to_response,
 )
 from app.backend.api.v1.models.response.media import (
-    FILE_NOT_MODIFIED, FILE_NOT_MODIFIED_HEADERS, PARTIAL_FILE_HEADERS,
+    FILE_NOT_MODIFIED,
+    FILE_NOT_MODIFIED_HEADERS,
+    PARTIAL_FILE_HEADERS,
 )
 from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.auth.access_control import AccessControlService
@@ -56,6 +66,7 @@ from app.backend.auth.require import require
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
+from app.backend.enums.events import Dictionary
 from app.backend.enums.general import Permissions
 from app.backend.enums.media_types import ContentType, Disposition
 from app.backend.enums.routes import GuideRoutes
@@ -65,12 +76,11 @@ from app.backend.errors.problems import ApiError
 from app.backend.models.user_guide import UserGuide, UserGuideFile
 from app.backend.services import guides as guides_service
 from app.backend.services.audit import create_audit_log
+from app.backend.services.events import publish_dictionary_changed
 from app.backend.services.files import formats
 from app.backend.services.files import store as file_store
 from app.backend.services.files.formats import FileTooLarge, UnsupportedMediaFormat
 from app.backend.utils.datetime_utils import get_default_timezone_datetime
-from app.backend.enums.events import Dictionary
-from app.backend.services.events import publish_dictionary_changed
 
 router = APIRouter(prefix=GuideRoutes.BASE.value, tags=[GuideRoutes.tag()])
 

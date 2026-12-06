@@ -350,6 +350,7 @@ async def test_schema_check_cli_on_an_empty_database(engine, monkeypatch, capsys
 def test_set_min_code_head_creates_the_table_once(tmp_path):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
+
     from app.backend.migrations.support.compat import set_min_code_head
 
     engine = sa.create_engine(f"sqlite:///{(tmp_path / 'compat.db').as_posix()}")
@@ -383,6 +384,7 @@ def test_the_api_image_checks_the_schema_before_uvicorn():
     """With --workers uvicorn restarts a worker whose lifespan failed, for ever: the container would never exit.
     The check before uvicorn exits the container with 3 and the one line; Docker's restart policy backs off."""
     import re
+
     from tests.paths import PROJECT_ROOT
     dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
     cmd = json.loads(re.search(r"^CMD (\[.*\])$", dockerfile, re.M).group(1))
@@ -398,6 +400,7 @@ def test_a_stop_during_the_schema_check_is_immediate():
     import signal
     import subprocess
     import time
+
     from tests.paths import PROJECT_ROOT
     dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
     script = json.loads(re.search(r"^CMD (\[.*\])$", dockerfile, re.M).group(1))[2]

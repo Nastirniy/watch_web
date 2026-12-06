@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
 
-from sqlalchemy import Integer, and_, delete, exists, false, literal, or_, select as core_select, union_all
+from sqlalchemy import Integer, and_, delete, exists, false, literal, or_, union_all
+from sqlalchemy import select as core_select
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession

@@ -10,7 +10,7 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.events import StreamMessage, render_v1
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.service import AuthService
 from app.backend.auth.sessions import utc
 from app.backend.config import EventsConfig, settings
@@ -278,10 +278,12 @@ async def test_serve_streams_false_runs_no_hub_and_the_route_answers_204(client,
 
 async def test_the_lifespan_starts_and_stops_the_hub(client, db, monkeypatch):
     import signal
+
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import StaticPool
-    from app.backend.models import metadata
+
     import app.main as main
+    from app.backend.models import metadata
     monkeypatch.setattr(settings.events, "enabled", True)
     own = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     async with own.begin() as connection:

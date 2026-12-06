@@ -1,10 +1,9 @@
 """The signing service application: a fixed profile, no caller-supplied names or extensions"""
 from datetime import datetime, timedelta, timezone
+from typing import Awaitable, Callable
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from typing import Awaitable, Callable
-
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from loguru import logger
@@ -15,7 +14,11 @@ from app.backend.pki.authority import load_ca, sha256_fingerprint
 from app.backend.pki.crl import CrlEntry, build_crl
 from app.backend.pki.profile import build_client_certificate, normalize_label
 from app.backend.signer.models import (
-    SignClientRequest, SignClientResponse, SignCrlRequest, SignCrlResponse, SignerHealthResponse,
+    SignClientRequest,
+    SignClientResponse,
+    SignCrlRequest,
+    SignCrlResponse,
+    SignerHealthResponse,
 )
 from app.backend.signer.settings import SignerSettings
 

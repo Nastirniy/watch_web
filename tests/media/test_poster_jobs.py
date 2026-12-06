@@ -13,7 +13,7 @@ from app.backend.services.media import jobs
 from app.backend.services.media.posters import PosterError, is_near_black
 from app.backend.services.media_manager import MediaManager
 from app.backend.workers.media_worker import MediaWorker
-from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
+from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 from tests.media_helpers import MP4_BYTES
 
 

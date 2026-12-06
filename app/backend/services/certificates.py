@@ -36,14 +36,19 @@ from app.backend.pki.authority import is_signed_by, load_ca_certificate, sha256_
 from app.backend.pki.package import build_p12, generate_key, new_password, p12_filename
 from app.backend.pki.profile import LABEL_MAX_LENGTH
 from app.backend.pki.store import (
-    CertificateFiles, read_certificate, read_package, remove_certificate_dir, write_certificate_dir,
+    CertificateFiles,
+    read_certificate,
+    read_package,
+    remove_certificate_dir,
+    write_certificate_dir,
 )
 from app.backend.services.audit.subjects import home_node, user_facts
 from app.backend.services.events import publish_certificate_changed, publish_session_changed
 from app.backend.services.signer_client import SignerUnavailable, signer_client
 from app.backend.utils.datetime_utils import as_utc, assume_utc
 from app.backend.utils.logging_config import get_security_logger
-from app.backend.utils.row_locks import lock as lock_row, lock_first
+from app.backend.utils.row_locks import lock as lock_row
+from app.backend.utils.row_locks import lock_first
 from app.backend.utils.text import fit_column
 
 _logger = get_security_logger()

@@ -1,7 +1,9 @@
-from typing import Optional
 from datetime import datetime
+from typing import Optional
+
 from sqlalchemy import BigInteger, Column
 from sqlmodel import Field, SQLModel
+
 from app.backend.utils.datetime_utils import get_default_timezone_datetime
 
 

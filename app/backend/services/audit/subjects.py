@@ -5,7 +5,7 @@ from typing import Optional, Tuple
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.models.post import Post
 from app.backend.models.role import Role
 from app.backend.models.scope_group import ScopeGroup

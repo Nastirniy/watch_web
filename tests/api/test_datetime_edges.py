@@ -8,10 +8,17 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.enums.routes import (BrigadeRoutes, CorpsRoutes, MediaRoutes, ObservationRoutes, PostRoutes,
-                                      SearchRoutes, StatisticsRoutes, UserRoutes)
-from tests.helpers import (make_admin, make_dictionary, make_group, make_observation, make_post,
-                           observation_payload)
+from app.backend.enums.routes import (
+    BrigadeRoutes,
+    CorpsRoutes,
+    MediaRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    SearchRoutes,
+    StatisticsRoutes,
+    UserRoutes,
+)
+from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post, observation_payload
 
 CREATE = V1.path(ObservationRoutes.CREATE)
 LIST_ALL = V1.path(ObservationRoutes.LIST_ALL)

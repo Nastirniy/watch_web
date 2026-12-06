@@ -7,20 +7,45 @@ import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.service import AuthService
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.general import BuiltinRole, SessionRevokeCause, UserType
 from app.backend.enums.routes import (
-    AuthRoutes, SearchRoutes, CategoryRoutes, CorpsRoutes, MediaFormatRoutes, MediaRoutes, ObservationRoutes, PostRoutes, RoleRoutes,
-    ScopeGroupRoutes, SignalTypeRoutes, TagRoutes, UserRoutes)
+    AuthRoutes,
+    CategoryRoutes,
+    CorpsRoutes,
+    MediaFormatRoutes,
+    MediaRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    RoleRoutes,
+    ScopeGroupRoutes,
+    SearchRoutes,
+    SignalTypeRoutes,
+    TagRoutes,
+    UserRoutes,
+)
 from app.backend.models.audit import AuditLog
 from app.backend.models.observation import SignalType
 from app.backend.models.role import Permission
 from app.backend.services.unit_history import fill_unit_history
 from tests.helpers import (
-    assign, builtin_role, issue, make_admin, make_certificate, make_certificate_row, nginx_headers, make_dictionary,
-    make_group, make_media, make_observation, make_post, make_user, observation_payload)
+    assign,
+    builtin_role,
+    issue,
+    make_admin,
+    make_certificate,
+    make_certificate_row,
+    make_dictionary,
+    make_group,
+    make_media,
+    make_observation,
+    make_post,
+    make_user,
+    nginx_headers,
+    observation_payload,
+)
 
 
 async def rows_of_event(db, event: AuditEvent) -> list:

@@ -15,7 +15,7 @@ import pytest
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Grant, Node, ROOT, ScopeTree
+from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
 from app.backend.config import settings
 from app.backend.enums.general import BuiltinRole, Permissions, UserType
 from app.backend.enums.routes import GuideRoutes
@@ -25,8 +25,8 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.services.guides import guide_visible, related_keys
-from tests.paths import FIXTURE_FILES
 from tests.helpers import builtin_role, give, make_admin, make_group, make_post, make_role
+from tests.paths import FIXTURE_FILES
 
 GUIDES = V1.path(GuideRoutes.ROOT)
 PDF = (FIXTURE_FILES / "guide.pdf").read_bytes()

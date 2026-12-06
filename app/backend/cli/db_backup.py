@@ -38,7 +38,13 @@ from app.backend.services.backups.dump import create_backup, prune
 from app.backend.services.backups.failures import BackupFailure
 from app.backend.services.backups.locking import writer_lock
 from app.backend.services.backups.restore import (
-    MariaDbBackend, RestoreRefused, RestoreResult, plan_restore, prune_kept_schemas, restore_backup, undo_restore,
+    MariaDbBackend,
+    RestoreRefused,
+    RestoreResult,
+    plan_restore,
+    prune_kept_schemas,
+    restore_backup,
+    undo_restore,
     verify_backup,
 )
 

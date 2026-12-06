@@ -15,7 +15,16 @@ from app.backend.enums.general import BuiltinRole, Permissions, UserType
 from app.backend.enums.routes import AuditRoutes, ObservationRoutes
 from app.backend.models.audit import AuditLog
 from tests.helpers import (
-    assign, builtin_role, make_admin, make_dictionary, make_group, make_observation, make_post, make_role, make_user)
+    assign,
+    builtin_role,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_observation,
+    make_post,
+    make_role,
+    make_user,
+)
 
 REPORT = V1.path(ObservationRoutes.REPORT)
 ENTRIES = V1.path(AuditRoutes.ROOT)

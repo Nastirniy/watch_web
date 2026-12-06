@@ -3,6 +3,7 @@ BrigadeFilterParams - Strongly typed filter parameters for brigades (GET /brigad
 """
 
 from typing import List, Optional
+
 from pydantic import Field
 
 from app.backend.api.v1.models.query.corps import UnitFilterParams

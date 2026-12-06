@@ -7,14 +7,22 @@ import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Optional
-from app.backend.utils.text import unescape_html, unescape_deep
-from app.backend.utils.datetime_utils import as_utc, assume_utc
-from pydantic import (AfterValidator, BaseModel, ConfigDict, GetCoreSchemaHandler, SerializerFunctionWrapHandler,
-                      field_validator)
+
+from email_validator import EmailNotValidError, validate_email
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    GetCoreSchemaHandler,
+    SerializerFunctionWrapHandler,
+    field_validator,
+)
 from pydantic_core import core_schema
-from email_validator import validate_email, EmailNotValidError
-from app.backend.errors.coded import invalid
+
 from app.backend.enums.errors import FieldErrorCode
+from app.backend.errors.coded import invalid
+from app.backend.utils.datetime_utils import as_utc, assume_utc
+from app.backend.utils.text import unescape_deep, unescape_html
 
 # Largest value of a MySQL INT column; request integers stored in one carry this as `le`
 INT_MAX = 2147483647

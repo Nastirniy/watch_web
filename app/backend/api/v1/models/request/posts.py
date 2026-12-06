@@ -2,9 +2,9 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
-from app.backend.utils.validators import SecurityValidators
-from app.backend.errors.coded import invalid
 from app.backend.enums.errors import FieldErrorCode
+from app.backend.errors.coded import invalid
+from app.backend.utils.validators import SecurityValidators
 
 
 def _required_text(value: str, max_length: int) -> str:

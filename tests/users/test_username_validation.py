@@ -3,7 +3,7 @@
 import pytest
 from sqlmodel import select
 
-from tests.helpers import make_admin, make_user, USER_URL, create_user_with_certificate
+from tests.helpers import USER_URL, create_user_with_certificate, make_admin, make_user
 
 
 def username_error(response) -> dict:

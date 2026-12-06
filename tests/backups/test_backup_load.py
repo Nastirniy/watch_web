@@ -14,6 +14,7 @@ DB = DatabaseConfig(name="radio_monitoring", user="u", password="p")
 def test_access_denied_on_a_schema_is_no_grant():
     """A 1044 from DROP / CREATE DATABASE on the staging schema is the refusal no_grant (C8, seen on MariaDB)"""
     from sqlalchemy.exc import OperationalError
+
     from app.backend.services.backups.restore import RestoreRefused, _granted
     denied = OperationalError("DROP DATABASE", {}, Exception(1044, "Access denied"))
     with pytest.raises(RestoreRefused) as exc:

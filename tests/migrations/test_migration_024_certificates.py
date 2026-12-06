@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 
 import pytest
 
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 
 PREVIOUS = "023_authorization_v2"
 STAMP = "2026-01-01 00:00:00"

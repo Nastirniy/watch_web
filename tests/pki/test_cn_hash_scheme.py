@@ -20,11 +20,9 @@ from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import register_certificate
-from tests.helpers import make_admin
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
-from tests.pki_helpers import create_certificate_user, login_headers_of, pem
-from tests.helpers import make_certificate, openssl_rfc2253
-from tests.pki_helpers import dev_login_fields
+from tests.helpers import make_admin, make_certificate, openssl_rfc2253
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
+from tests.pki_helpers import create_certificate_user, dev_login_fields, login_headers_of, pem
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
 ME = V1.path(AuthRoutes.ME)

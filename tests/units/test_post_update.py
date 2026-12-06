@@ -2,8 +2,8 @@
 import pytest
 from sqlmodel import select
 
-from app.backend.enums.routes import PostRoutes
 from app.backend.api.v1 import V1
+from app.backend.enums.routes import PostRoutes
 from app.backend.models.post import Post
 from tests.helpers import make_admin, make_post
 

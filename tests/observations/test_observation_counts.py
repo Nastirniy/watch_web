@@ -4,10 +4,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.enums.routes import PostRoutes, SearchRoutes
-from app.backend.api.v1 import V1
-from tests.helpers import make_admin, make_post, make_user, make_dictionary, make_observation
+from tests.helpers import make_admin, make_dictionary, make_observation, make_post, make_user
 
 POSTS = V1.path(PostRoutes.ROOT)
 POST = V1.path(PostRoutes.POST_BY_ID)
@@ -143,8 +143,8 @@ async def test_days_without_observations(client, db, headers):
 @pytest.mark.asyncio
 async def test_days_without_observations_are_calendar_days_of_the_zone(client, db, headers):
     """23:30 Kyiv yesterday seen at 00:30 Kyiv today is one day, though only an hour has passed"""
-    from app.backend.services.observation_counts import post_observation_stats
     from app.backend.enums.general import StatsGroupBy
+    from app.backend.services.observation_counts import post_observation_stats
 
     post = await make_post(db)
     ids = await make_dictionary(db)
@@ -162,9 +162,11 @@ async def test_days_without_observations_are_calendar_days_of_the_zone(client, d
 async def test_the_service_returns_dataclasses_not_api_models(db):
     """The counters belong to no API version: the route of each version converts them into its own model"""
     import dataclasses
+
     from pydantic import BaseModel
-    from app.backend.services.observation_counts import post_observation_stats
+
     from app.backend.enums.general import StatsGroupBy
+    from app.backend.services.observation_counts import post_observation_stats
 
     post = await make_post(db)
     stats = await post_observation_stats(db, post.id, None, None, StatsGroupBy.DAY, "UTC", True)

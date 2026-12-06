@@ -3,15 +3,15 @@ from typing import Any, Dict, List, Optional
 from pydantic import ConfigDict, Field, model_validator
 from sqlalchemy import inspect as sa_inspect
 
-from app.backend.enums.general import TIMED_MEDIA_TYPES, UploadTransport
-from app.backend.models.media import MediaFile
+from app.backend.api.shared.openapi_docs import header
 from app.backend.api.v1.models.response.users import UserPublicResponse
-from app.backend.utils.validators import PlainTextModel, ResponseDatetime, ResponseModel
 from app.backend.config import settings
+from app.backend.enums.general import TIMED_MEDIA_TYPES, UploadTransport
+from app.backend.enums.media_types import Disposition
+from app.backend.models.media import MediaFile
 from app.backend.services.media.storyboards import client_status
 from app.backend.services.media.urls import thumbnail_urls
-from app.backend.api.shared.openapi_docs import header
-from app.backend.enums.media_types import Disposition
+from app.backend.utils.validators import PlainTextModel, ResponseDatetime, ResponseModel
 
 
 class ThumbnailUrls(ResponseModel):

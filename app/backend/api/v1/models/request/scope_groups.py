@@ -1,8 +1,10 @@
 from typing import Optional
+
 from pydantic import Field, field_validator
-from app.backend.utils.validators import SecureBaseModel, SecurityValidators, not_null
-from app.backend.errors.coded import invalid
+
 from app.backend.enums.errors import FieldErrorCode
+from app.backend.errors.coded import invalid
+from app.backend.utils.validators import SecureBaseModel, SecurityValidators, not_null
 
 
 def _clean_name(value: str) -> str:

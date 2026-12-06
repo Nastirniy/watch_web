@@ -1,5 +1,6 @@
-from typing import Optional
 from datetime import datetime, timezone
+from typing import Optional
+
 from sqlalchemy import Index, SmallInteger, UniqueConstraint, false
 from sqlmodel import Field, SQLModel
 

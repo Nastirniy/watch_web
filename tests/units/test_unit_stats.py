@@ -1,15 +1,23 @@
 """Observation counters of a corps or brigade: GET /corps/{id}/observation-stats, /brigades/{id}/observation-stats,
 by created_at like the post's, with placement (recorded / current); only posts with observation.view count."""
-import pytest
 from datetime import datetime, timedelta, timezone
 
+import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes, ObservationRoutes, PostRoutes
-from tests.helpers import (assign, make_admin, make_dictionary, make_group, make_post, make_role, make_user,
-                           observation_payload)
+from tests.helpers import (
+    assign,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_post,
+    make_role,
+    make_user,
+    observation_payload,
+)
 
 
 def _brigade_stats(brigade_id):

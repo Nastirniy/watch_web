@@ -9,50 +9,56 @@ Permissions match the one-shot upload routes: media.view + media.create in
 effect at the observation's post. A session belongs to the user who opened it;
 media.manage_any may operate on the sessions of the posts where it is in effect.
 """
-from typing import List, Optional, Annotated
+from typing import Annotated, List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response, status as fapi_status
-from starlette.requests import ClientDisconnect
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
+from fastapi import status as fapi_status
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.requests import ClientDisconnect
 
 from app.backend.api.shared.dependencies import SessionDep
-from app.backend.config import settings
-from app.backend.enums.general import Permissions, UploadTransport
-from app.backend.enums.media_types import ContentType
-from app.backend.enums.routes import MediaRoutes
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.auth.scope import Node
-from app.backend.enums.audit import AuditEvent
-from app.backend.services.audit import create_audit_log
-from app.backend.models.observation import Observation
-from app.backend.models.upload_session import UploadSession
 from app.backend.api.shared.helpers.media_helper import storage_root
 from app.backend.api.shared.helpers.move_helper import run_released_moves
 from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
-from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.api.shared.helpers.upload_helper import (
-    check_declared_format, load_observation_for_upload, record_upload,
-    format_rejected, store_rejected, too_large, validation_config_for,
+    check_declared_format,
+    format_rejected,
+    load_observation_for_upload,
+    record_upload,
+    store_rejected,
+    too_large,
+    validation_config_for,
 )
+from app.backend.api.shared.openapi_docs import empty_response, header, with_headers
 from app.backend.api.v1.models.request.media_uploads import UploadSessionCreate
-from app.backend.api.v1.models.response.media_uploads import UPLOAD_SESSION_HEADERS, UploadSessionResponse
 from app.backend.api.v1.models.response.media import UploadResultResponse, upload_result
+from app.backend.api.v1.models.response.media_uploads import UPLOAD_SESSION_HEADERS, UploadSessionResponse
+from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext
-from app.backend.services.files import formats
-from app.backend.services.media import uploads
-from app.backend.services.files.formats import FileTooLarge, UnsupportedMediaFormat
-from app.backend.services.media.manager import get_media_manager
 from app.backend.auth.require import Require, require
-from app.backend.utils.logging_config import get_api_logger
-from app.backend.utils.datetime_utils import assume_utc
-from app.backend.errors.problems import ApiError
-from app.backend.errors.coded import CodedError
+from app.backend.auth.scope import Node
+from app.backend.config import settings
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
-from app.backend.api.shared.openapi_docs import empty_response, header, with_headers
+from app.backend.enums.general import Permissions, UploadTransport
+from app.backend.enums.media_types import ContentType
+from app.backend.enums.routes import MediaRoutes
+from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError
+from app.backend.models.observation import Observation
+from app.backend.models.upload_session import UploadSession
+from app.backend.services.audit import create_audit_log
+from app.backend.services.files import formats
+from app.backend.services.files.formats import FileTooLarge, UnsupportedMediaFormat
+from app.backend.services.media import uploads
+from app.backend.services.media.manager import get_media_manager
+from app.backend.utils.datetime_utils import assume_utc
+from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=MediaRoutes.BASE.value, tags=[MediaRoutes.tag()])
 _logger = get_api_logger()

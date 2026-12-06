@@ -49,7 +49,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_auth_context, load_scope_tree
 from app.backend.auth.move_access import move_requirements, ungrantable_by_move
-from app.backend.auth.scope import Node, ROOT, ScopeTree
+from app.backend.auth.scope import ROOT, Node, ScopeTree
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, ProblemType
 from app.backend.enums.events import EventType

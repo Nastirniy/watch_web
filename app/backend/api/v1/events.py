@@ -1,6 +1,6 @@
 """GET /events/stream: the stream of events to the web client (API.md, "Real-time events")"""
 from random import randint
-from typing import Optional, Annotated
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 

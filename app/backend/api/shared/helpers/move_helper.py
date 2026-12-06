@@ -3,7 +3,8 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 
 from fastapi import Request
 from pydantic import BaseModel
-from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.audit_helper import client_info

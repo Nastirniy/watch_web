@@ -5,12 +5,13 @@ ScopeGroupFilterService - Filter service for ScopeGroup entity
 from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
+
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
 from app.backend.enums.general import ScopeGroupKind
-from app.backend.models.scope_group import ScopeGroup
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.scope_group import ScopeGroup
 
 
 @dataclass(frozen=True, kw_only=True)

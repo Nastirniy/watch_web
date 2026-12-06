@@ -19,7 +19,6 @@ from app.backend.pki.profile import build_client_ca
 from app.backend.pki.store import write_atomically
 from app.backend.signer.settings import SignerSettings
 
-
 SOCKET_MODE = 0o660  # owner (the signer) and group (PKI_SOCKET_GID, which only the api container joins)
 
 

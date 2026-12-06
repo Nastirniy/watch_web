@@ -4,68 +4,72 @@ All params visible in FastAPI /docs
 """
 
 from functools import partial
-from typing import Dict, Annotated
-from fastapi import APIRouter, Depends, Request, Query
+from typing import Annotated, Dict
+
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
-from app.backend.auth.context import AuthContext
-from app.backend.auth.access_control import AccessControlService
-from app.backend.enums.audit import AuditEvent
-from app.backend.enums.routes import SearchRoutes
-from app.backend.enums.general import Permissions
-from app.backend.auth.require import require
-from app.backend.models.user import User
-from app.backend.models.post import Post
-from app.backend.models.role import Role
-from app.backend.models.observation import Observation, Category, SignalType, Tag
-from app.backend.models.media_format import MediaFormat
-from app.backend.models.media import MediaFile
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.services.audit import create_audit_log
-from app.backend.services.units import (MediaShown, asked_unit_ids, membership_nodes, observation_units_any,
-                                        post_filter_of)
-from app.backend.utils.row_locks import start_write
+from app.backend.api.shared.helpers.roles_helper import permission_names_by_role
+from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
+from app.backend.api.v1.models.query.categories import CategoryFilterParams
+from app.backend.api.v1.models.query.media import MediaFilterParams
+from app.backend.api.v1.models.query.media_formats import MediaFormatFilterParams
 
 # Filter params
 from app.backend.api.v1.models.query.observations import ObservationFilterParams
-from app.backend.api.v1.models.query.users import UserFilterParams
 from app.backend.api.v1.models.query.posts import PostFilterParams
 from app.backend.api.v1.models.query.roles import RoleFilterParams
-from app.backend.api.v1.models.query.categories import CategoryFilterParams
-from app.backend.api.v1.models.query.media_formats import MediaFormatFilterParams
 from app.backend.api.v1.models.query.signal_types import SignalTypeFilterParams
 from app.backend.api.v1.models.query.tags import TagFilterParams
-from app.backend.api.v1.models.query.media import MediaFilterParams
+from app.backend.api.v1.models.query.users import UserFilterParams
+from app.backend.api.v1.models.response.categories import CategoryResponse
+from app.backend.api.v1.models.response.media import MediaFileInfo
+from app.backend.api.v1.models.response.media_formats import MediaFormatResponse
+from app.backend.api.v1.models.response.observations import ObservationWithMedia, observations_to_response
+from app.backend.api.v1.models.response.posts import PostResponse, posts_to_response
+from app.backend.api.v1.models.response.roles import RoleResponse, role_to_response
+from app.backend.api.v1.models.response.search import SearchResponse
+from app.backend.api.v1.models.response.signal_types import SignalTypeResponse
+from app.backend.api.v1.models.response.tags import TagResponse
+from app.backend.api.v1.models.response.users import UserResponse, users_to_response
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import require
+from app.backend.enums.audit import AuditEvent
+from app.backend.enums.errors import AccessErrorCode
+from app.backend.enums.general import Permissions
+from app.backend.enums.routes import SearchRoutes
+from app.backend.errors.openapi import GUARDED, problems
+from app.backend.filters.category_filter import CategoryFilterService
+from app.backend.filters.media_filter import MediaFilterService
+from app.backend.filters.media_format_filter import MediaFormatFilterService
 
 # Filter services
 from app.backend.filters.observation_filter import ObservationFilterService
-from app.backend.filters.user_filter import UserFilterService
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.role_filter import RoleFilterService
-from app.backend.filters.category_filter import CategoryFilterService
-from app.backend.filters.media_format_filter import MediaFormatFilterService
 from app.backend.filters.signal_type_filter import SignalTypeFilterService
 from app.backend.filters.tag_filter import TagFilterService
-from app.backend.filters.media_filter import MediaFilterService
-
-from app.backend.api.v1.models.response.observations import ObservationWithMedia, observations_to_response
-from app.backend.api.v1.models.response.posts import PostResponse, posts_to_response
-from app.backend.api.v1.models.response.users import UserResponse, users_to_response
-from app.backend.api.shared.helpers.roles_helper import permission_names_by_role
-from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
-from app.backend.api.v1.models.response.roles import RoleResponse, role_to_response
-from app.backend.api.v1.models.response.categories import CategoryResponse
-from app.backend.api.v1.models.response.signal_types import SignalTypeResponse
-from app.backend.api.v1.models.response.tags import TagResponse
-from app.backend.api.v1.models.response.media import MediaFileInfo
-from app.backend.api.v1.models.response.media_formats import MediaFormatResponse
-from app.backend.api.v1.models.response.search import SearchResponse
-from app.backend.errors.openapi import GUARDED, problems
-from app.backend.enums.errors import AccessErrorCode
-
+from app.backend.filters.user_filter import UserFilterService
+from app.backend.models.media import MediaFile
+from app.backend.models.media_format import MediaFormat
+from app.backend.models.observation import Category, Observation, SignalType, Tag
+from app.backend.models.post import Post
+from app.backend.models.role import Role
+from app.backend.models.user import User
+from app.backend.services.audit import create_audit_log
+from app.backend.services.units import (
+    MediaShown,
+    asked_unit_ids,
+    membership_nodes,
+    observation_units_any,
+    post_filter_of,
+)
+from app.backend.utils.row_locks import start_write
 
 router = APIRouter(prefix=SearchRoutes.BASE.value, tags=[SearchRoutes.tag()])
 

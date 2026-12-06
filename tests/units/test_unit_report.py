@@ -8,8 +8,16 @@ from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes, ObservationRoutes, PostRoutes
-from tests.helpers import (assign, make_admin, make_dictionary, make_group, make_post, make_role, make_user,
-                           observation_payload)
+from tests.helpers import (
+    assign,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_post,
+    make_role,
+    make_user,
+    observation_payload,
+)
 
 REPORT = V1.path(ObservationRoutes.REPORT)
 ARCHIVED = " (архівовано)"

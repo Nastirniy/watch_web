@@ -5,9 +5,9 @@ router, no re-publishing. Each version has its own OpenAPI document (operation i
 unique within a version), each handler builds URLs of its own version, /auth/route-access lists the routes of
 the caller's version only.
 """
-from typing import Annotated
 from enum import Enum
 from types import SimpleNamespace
+from typing import Annotated
 
 import pytest
 import pytest_asyncio
@@ -17,12 +17,12 @@ from pydantic import BaseModel
 
 from app.backend.api.v1 import V1
 from app.backend.api.versioning import PublishedVersion, request_version
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import require
 from app.backend.database import get_session
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import APIVersionRoutes, AuthRoutes, TagRoutes, UserRoutes
 from app.backend.errors.handlers import register_error_handlers
-from app.backend.auth.context import AuthContext
-from app.backend.auth.require import require
 from tests.helpers import make_admin
 
 

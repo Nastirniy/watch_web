@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from tests.migration_helpers import run_migrate, HEAD, rewind_revision
+from tests.migration_helpers import HEAD, rewind_revision, run_migrate
 
 
 @pytest.mark.slow

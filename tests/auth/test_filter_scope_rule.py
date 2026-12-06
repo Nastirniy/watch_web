@@ -15,13 +15,29 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import load_auth_context
 from app.backend.auth.scope import Node
 from app.backend.enums.audit import AuditEvent
-from app.backend.enums.general import Permissions as P, UserType
-from app.backend.enums.routes import (BrigadeRoutes, CorpsRoutes, MediaRoutes, ObservationRoutes, PostRoutes,
-                                      SearchRoutes)
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.general import UserType
+from app.backend.enums.routes import (
+    BrigadeRoutes,
+    CorpsRoutes,
+    MediaRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    SearchRoutes,
+)
 from app.backend.errors.problems import ApiError
 from app.backend.models.audit import AuditLog
-from tests.helpers import (assign, make_admin, make_dictionary, make_group, make_media, make_observation, make_post,
-                           make_role, make_user)
+from tests.helpers import (
+    assign,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_media,
+    make_observation,
+    make_post,
+    make_role,
+    make_user,
+)
 
 UNKNOWN = 987654
 REPORT = V1.path(ObservationRoutes.REPORT)

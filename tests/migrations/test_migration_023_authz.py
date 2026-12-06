@@ -11,15 +11,17 @@ from pathlib import Path
 import pytest
 
 from app.backend.migrations.support.authz_v2 import _DISPLAY_SUFFIX, _VIEW_PART
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
-from tests.paths import PROJECT_ROOT
 from tests.migration_helpers import (
+    HEAD,
     LEGACY_USERS,
     PRE_AUTHZ_REVISION,
     PRE_AUTHZ_STAMP,
     make_pre_authz_database,
+    run_downgrade,
+    run_migrate,
     snapshot_tables,
 )
+from tests.paths import PROJECT_ROOT
 
 V3_SCHEMA = "029_authz_v3_schema"     # before 030_authorization_v3
 

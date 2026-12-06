@@ -17,7 +17,8 @@ The join to observations goes through its primary key.
 from decimal import Decimal
 from typing import Iterable, List, Optional, Union
 
-from sqlalchemy import and_, func, inspect as sa_inspect, or_
+from sqlalchemy import and_, func, or_
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 from sqlalchemy.sql.util import ClauseAdapter

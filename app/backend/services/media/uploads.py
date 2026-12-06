@@ -58,12 +58,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
+from app.backend.errors.coded import CodedError
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.upload_session import UploadSession
-from app.backend.errors.coded import CodedError
 from app.backend.utils.logging_config import get_logger
-from app.backend.utils.row_locks import lock as lock_row, lock_all, lock_first
+from app.backend.utils.row_locks import lock as lock_row
+from app.backend.utils.row_locks import lock_all, lock_first
 
 _logger = get_logger("uploads")
 

@@ -5,11 +5,12 @@ PostFilterService - Filter service for Post entity
 from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
+
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
-from app.backend.models.post import Post
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.post import Post
 
 
 @dataclass(frozen=True, kw_only=True)

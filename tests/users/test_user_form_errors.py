@@ -1,7 +1,7 @@
 ﻿"""POST /users/ and PATCH /users/{id}: request body and certificate errors answer 4xx, never a silent 200 or a 500."""
 import pytest
 
-from tests.helpers import make_admin, make_user, CREATE_USER_URL, USER_URL, make_certificate_bytes
+from tests.helpers import CREATE_USER_URL, USER_URL, make_admin, make_certificate_bytes, make_user
 
 MAX_CERT_SIZE = 5 * 1024 * 1024
 

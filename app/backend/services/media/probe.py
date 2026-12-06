@@ -26,8 +26,8 @@ from typing import Any, Mapping, Optional, Tuple
 
 from app.backend.config import settings
 from app.backend.enums.media_types import StreamType
-from app.backend.utils.content_type import parse_content_type
 from app.backend.services.media.posters import PosterError, _run, resolve_binary
+from app.backend.utils.content_type import parse_content_type
 
 PROBE_TIMEOUT_SECONDS = 20
 

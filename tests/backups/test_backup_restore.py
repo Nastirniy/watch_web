@@ -10,11 +10,15 @@ from app.backend.config import BackupConfig, DatabaseConfig
 from app.backend.services.backups.failures import BackupFailure
 from app.backend.services.backups.locking import writer_lock
 from app.backend.services.backups.restore import (
-    RestoreRefused, plan_restore, prune_kept_schemas, restore_backup, undo_restore,
+    RestoreRefused,
+    plan_restore,
+    prune_kept_schemas,
+    restore_backup,
+    undo_restore,
     verify_backup,
 )
-from app.backend.utils.alembic_history import code_head, known_revisions
 from app.backend.services.backups.schemas import KeptSchema, kept_name, parse_kept, raise_statements, rename_statement
+from app.backend.utils.alembic_history import code_head, known_revisions
 from tests.backup_fakes import FAKE_CARRY, FAKE_REVISION, FAKE_TABLES, FakeBackend, put_backup
 
 UTC = timezone.utc
@@ -399,8 +403,10 @@ def test_restore_audit_row_into_an_older_schema_keeps_details(tmp_path):
 def test_restore_audit_row_serialises_json_for_a_text_column(new_columns):
     """MariaDB reflects JSON as LONGTEXT: the dict is written as JSON text, not handed to the driver"""
     import json
+
     import sqlalchemy as sa
     from sqlalchemy.pool import StaticPool
+
     from app.backend.services.backups.restore import MariaDbBackend
     engine = sa.create_engine("sqlite://", poolclass=StaticPool)
     with engine.begin() as conn:

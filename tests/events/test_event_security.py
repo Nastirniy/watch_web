@@ -12,13 +12,14 @@ from app.backend.auth.context import load_auth_context
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.events import EventType
-from app.backend.enums.general import Permissions as P, UserType
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.general import UserType
 from app.backend.enums.routes import AuthRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.services.events.hub import EventHub
-from tests.helpers import give, make_admin, make_certificate, make_certificate_row, make_post, make_user, nginx_headers
 from tests.events.helpers import TextRenderer, an_hour_ahead, queued_messages
+from tests.helpers import give, make_admin, make_certificate, make_certificate_row, make_post, make_user, nginx_headers
 
 LOGIN = V1.path(AuthRoutes.LOGIN)
 REFRESH = V1.path(AuthRoutes.REFRESH)

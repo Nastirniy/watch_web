@@ -26,13 +26,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
 from app.backend.database import close_db, get_session_maker
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import CertificateState
 from app.backend.errors.coded import CodedError
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.pki.authority import CaCheckError, load_ca_certificate, sha256_fingerprint
 from app.backend.pki.profile import LABEL_MAX_LENGTH, normalize_label
-from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log, home_scope
 from app.backend.services.certificates import issue_certificate, lock_certificate_owner, state_clause
 from app.backend.services.crl_publisher import crl_status, publish_crl

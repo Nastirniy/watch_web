@@ -2,11 +2,11 @@
 import pytest
 from sqlmodel import select
 
-from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.api.v1 import V1
-from app.backend.models.user import UserSession
 from app.backend.auth.service import AuthService
-from tests.helpers import make_user, make_admin
+from app.backend.enums.routes import AuthRoutes, UserRoutes
+from app.backend.models.user import UserSession
+from tests.helpers import make_admin, make_user
 
 ME = V1.path(AuthRoutes.ME)
 REFRESH = V1.path(AuthRoutes.REFRESH)

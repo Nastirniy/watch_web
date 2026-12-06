@@ -8,10 +8,16 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, Optional
 
 from app.backend.migrations.support import authz_v2 as conv
-from app.backend.migrations.support.authz_v3 import TYPE_MAP
 from app.backend.migrations.support.authz_v2 import (
-    ConversionPlan, DerivedRole, LegacyRole, LegacyUser, PlannedAssignment, UserPlan, plan_conversion,
+    ConversionPlan,
+    DerivedRole,
+    LegacyRole,
+    LegacyUser,
+    PlannedAssignment,
+    UserPlan,
+    plan_conversion,
 )
+from app.backend.migrations.support.authz_v3 import TYPE_MAP
 
 VIEW = frozenset({"post.view", "observation.view", "media.view", "category.view", "signal_type.view", "tag.view"})
 OPERATOR = VIEW | {

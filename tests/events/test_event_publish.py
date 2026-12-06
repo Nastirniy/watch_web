@@ -6,19 +6,24 @@ import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType
 from app.backend.enums.general import Permissions
-from app.backend.enums.routes import (BrigadeRoutes, CorpsRoutes, MediaRoutes, MoveRoutes, PostRoutes,
-                                      ScopeGroupRoutes)
+from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes, MediaRoutes, MoveRoutes, PostRoutes, ScopeGroupRoutes
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
+from tests.events.helpers import TextRenderer, an_hour_ahead, make_auth_context, make_grant, queued_messages
 from tests.helpers import make_admin, make_group, make_post, make_user
-from tests.events.helpers import TextRenderer, make_auth_context, make_grant, an_hour_ahead, queued_messages
-from tests.media_helpers import DATA, make_move_body, make_move_scene, make_waiting_move
-from tests.media_helpers import make_upload_observation, open_upload_session
+from tests.media_helpers import (
+    DATA,
+    make_move_body,
+    make_move_scene,
+    make_upload_observation,
+    make_waiting_move,
+    open_upload_session,
+)
 
 pytestmark = pytest.mark.raw_moves      # requests as written (tests/conftest.py _FormClient)
 

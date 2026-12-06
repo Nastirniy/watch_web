@@ -6,14 +6,14 @@ from pathlib import Path
 import pytest
 
 from app.backend.api.shared.helpers import upload_helper
-from app.backend.enums.routes import MediaRoutes
 from app.backend.api.v1 import V1
+from app.backend.enums.routes import MediaRoutes
 from app.backend.models.media import MediaFile
 from app.backend.services.media import probe
 from app.backend.services.media.posters import resolve_binary
 from app.backend.workers import media_worker
 from app.backend.workers.media_worker import MediaWorker
-from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
+from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 
 FFMPEG = resolve_binary("ffmpeg", imageio_fallback=True)
 FFPROBE = resolve_binary("ffprobe")

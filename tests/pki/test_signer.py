@@ -21,10 +21,17 @@ from app.backend.pki.authority import CaCheckError, sha256_fingerprint
 from app.backend.signer.__main__ import bind_unix_socket, main
 from app.backend.signer.app import create_app
 from app.backend.signer.settings import SignerSettings
-from tests.paths import PROJECT_ROOT
-from tests.pki_helpers import client_ca, ed25519_ca, legacy_root, write_ca_files
 from tests.helpers import imported_modules
-from tests.pki_helpers import signer_settings_for, valid_sign_body, public_pem
+from tests.paths import PROJECT_ROOT
+from tests.pki_helpers import (
+    client_ca,
+    ed25519_ca,
+    legacy_root,
+    public_pem,
+    signer_settings_for,
+    valid_sign_body,
+    write_ca_files,
+)
 
 APP_ROOT = PROJECT_ROOT
 

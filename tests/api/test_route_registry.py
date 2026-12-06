@@ -7,12 +7,12 @@ from enum import Enum
 from fastapi.routing import APIRoute
 from starlette.routing import Route
 
-from tests.paths import BACKEND_DIR
 from app.backend.api.versioning import PublishedVersion
 from app.backend.enums import routes as route_enums
 from app.backend.enums.routes import APIVersionRoutes, Routes, SystemRoutes
 from app.main import fastapi_app
 from tests.helpers import imported_modules
+from tests.paths import BACKEND_DIR
 
 PARAM = re.compile(r"{[^}]+}")
 API_DIR = BACKEND_DIR / "api"
@@ -67,6 +67,7 @@ def test_shared_and_system_never_import_a_version():
 def test_no_model_is_defined_in_api_shared():
     """Request and response models are the contract of a version and live in api/vN/models"""
     import importlib
+
     from pydantic import BaseModel
 
     offenders = []

@@ -2,17 +2,16 @@
 import ast
 
 import pytest
+from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.general import UploadPurpose
-from sqlmodel import select
-
 from app.backend.enums.routes import MediaFormatRoutes
 from app.backend.models.media_format import MediaFormat
 from app.backend.services.files import formats
 from app.backend.services.files.names import extension_of, sanitize_filename
-from tests.paths import BACKEND_DIR
 from tests.helpers import make_admin
+from tests.paths import BACKEND_DIR
 
 CREATE = V1.path(MediaFormatRoutes.CREATE)
 BY_ID = V1.path(MediaFormatRoutes.FORMAT_BY_ID)

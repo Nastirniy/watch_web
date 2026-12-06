@@ -29,7 +29,7 @@ post moved between two nested groups that hold the same permissions): one refetc
 """
 from typing import Dict, FrozenSet, Hashable, Iterator, Optional, Set, Tuple
 
-from app.backend.auth.scope import Grant, Node, ROOT, ScopeTree
+from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
 
 ANYWHERE_KEY = "*"       # services/events/publish.py: never a node key
 Reach = Tuple[FrozenSet[int], FrozenSet[int]]       # the posts and the groups below a group, archived ones included

@@ -1,32 +1,33 @@
 from contextlib import nullcontext
-from typing import List, Annotated
-from fastapi import APIRouter, Depends, Request, Query
+from typing import Annotated, List
+
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import false, func, true
 from sqlmodel import select
-from app.backend.api.shared.dependencies import SessionDep
-from app.backend.utils.row_locks import lock_first
 
-from app.backend.api.shared.helpers.db_errors import unique_violation_as
-from app.backend.auth.access_control import AccessControlService
-from app.backend.models.observation import Category, SignalType
-from app.backend.auth.context import AuthContext
-from app.backend.auth.require import require
-from app.backend.enums.general import Permissions
-from app.backend.enums.routes import CategoryRoutes
+from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.enums.audit import AuditEvent
-from app.backend.services.audit import create_audit_log
+from app.backend.api.shared.helpers.db_errors import unique_violation_as
+from app.backend.api.v1.models.query.base import MAX_PAGE
+from app.backend.api.v1.models.query.categories import CategoryFilterParams
 from app.backend.api.v1.models.request.categories import CategoryCreate, CategoryUpdate
 from app.backend.api.v1.models.response.categories import CategoryResponse
 from app.backend.api.v1.models.response.signal_types import SignalTypeResponse
-from app.backend.api.v1.models.query.base import MAX_PAGE
-from app.backend.api.v1.models.query.categories import CategoryFilterParams
-from app.backend.filters.category_filter import CategoryFilterService
-from app.backend.errors.problems import ApiError
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import require
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
-from app.backend.errors.openapi import GUARDED, problems
 from app.backend.enums.events import Dictionary
+from app.backend.enums.general import Permissions
+from app.backend.enums.routes import CategoryRoutes
+from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError
+from app.backend.filters.category_filter import CategoryFilterService
+from app.backend.models.observation import Category, SignalType
+from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_dictionary_changed
+from app.backend.utils.row_locks import lock_first
 
 router = APIRouter(prefix=CategoryRoutes.BASE.value, tags=[CategoryRoutes.tag()])
 

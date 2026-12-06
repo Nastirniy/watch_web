@@ -9,8 +9,16 @@ from app.backend.config import settings
 from app.backend.enums.general import ThumbnailStatus
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes, SearchRoutes
 from app.backend.models.observation import Observation
-from tests.helpers import (make_admin, make_dictionary, make_group, make_media, make_observation, make_post, make_user,
-                           observation_payload)
+from tests.helpers import (
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_media,
+    make_observation,
+    make_post,
+    make_user,
+    observation_payload,
+)
 
 
 def _url(search: bool) -> str:

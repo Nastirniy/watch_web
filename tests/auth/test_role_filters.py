@@ -5,7 +5,8 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT
-from app.backend.enums.general import Permissions as P, UserType
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.general import UserType
 from app.backend.enums.routes import RoleRoutes, SearchRoutes
 from app.backend.models.role import Role
 from tests.helpers import assign, make_admin, make_role, make_user

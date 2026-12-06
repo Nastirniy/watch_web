@@ -8,15 +8,15 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.user_types import USER_TYPES, boundary
 from app.backend.bootstrap.permissions import PERMISSION_LEVELS, PERMISSION_META
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import BuiltinRole, PermissionLevel, Permissions, RoleKind, UserType
 from app.backend.enums.routes import AuditRoutes
 from app.backend.models.role import Permission
-from tests.helpers import assign, builtin_role, make_admin, make_group, make_post, make_role, make_user
 from tests.audit.helpers import add_audit_row
+from tests.helpers import assign, builtin_role, make_admin, make_group, make_post, make_role, make_user
 
 pytestmark = pytest.mark.raw_audit_rows      # rows written by hand (tests/conftest.py events_follow_audit)
 

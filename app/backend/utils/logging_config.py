@@ -2,17 +2,18 @@
 Centralized logging configuration for the Radio Monitoring System
 """
 
-import sys
 import logging
+import sys
+from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union
+
 from loguru import logger
-from contextvars import ContextVar
 
 from app.backend.enums.general import AppEnvironment
 
 if TYPE_CHECKING:
-    from loguru import Logger, Record   # types of loguru's stubs only, absent at runtime
+    from loguru import Logger, Record  # types of loguru's stubs only, absent at runtime
 
 # Context variables for request tracking
 request_id_context: ContextVar[Optional[str]] = ContextVar('request_id', default=None)

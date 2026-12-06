@@ -5,7 +5,7 @@ from sqlmodel import select
 
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.general import Permissions
-from app.backend.models.role import Role, Permission, RolePermission
+from app.backend.models.role import Permission, Role, RolePermission
 
 
 async def admin_grants(db) -> set:

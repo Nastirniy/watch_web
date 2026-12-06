@@ -9,9 +9,9 @@ still gets its 403 first.
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.models.post import Post
-from app.backend.errors.problems import ApiError
 from app.backend.enums.errors import ErrorCode
+from app.backend.errors.problems import ApiError
+from app.backend.models.post import Post
 
 
 def refuse_archived_post(post: Post) -> None:

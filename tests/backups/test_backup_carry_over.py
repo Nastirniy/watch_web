@@ -7,10 +7,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 import sqlalchemy as sa
-from app.backend.models import metadata
 
+from app.backend.models import metadata
 from app.backend.services.backups.carry_over import (
-    CarryOverUnsupported, carry_over, user_state_differences,
+    CarryOverUnsupported,
+    carry_over,
+    user_state_differences,
 )
 
 NOW = datetime(2026, 10, 22, 12, 0, 0, tzinfo=timezone.utc)

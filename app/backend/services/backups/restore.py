@@ -31,20 +31,38 @@ from sqlalchemy.pool import NullPool
 from app.backend.config import BackupConfig, DatabaseConfig
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.backups.carry_over import (
-    CarryOverResult, CarryOverUnsupported, carry_over, known_columns, reflect_table, user_state_differences,
+    CarryOverResult,
+    CarryOverUnsupported,
+    carry_over,
+    known_columns,
+    reflect_table,
+    user_state_differences,
 )
 from app.backend.services.backups.catalog import scan
 from app.backend.services.backups.client_tools import ClientTools, child_env, defaults_file
 from app.backend.services.backups.failures import BackupFailure
 from app.backend.services.backups.locking import writer_lock
 from app.backend.services.backups.manifest import Manifest, ManifestError, read_manifest, require_dump
-from app.backend.utils.alembic_history import known_revisions
 from app.backend.services.backups.schemas import (
-    AUTO_INCREMENTS, LIST_TABLES, OTHER_CONNECTIONS, SCHEMA_CHARSET, SCHEMA_SIZE, UNSUPPORTED_OBJECTS, KeptSchema,
+    AUTO_INCREMENTS,
+    LIST_TABLES,
+    OTHER_CONNECTIONS,
+    SCHEMA_CHARSET,
+    SCHEMA_SIZE,
+    UNSUPPORTED_OBJECTS,
+    KeptSchema,
     is_droppable,
-    kept_name, kept_pattern, kept_schemas_query, parse_kept, quote, raise_statements, rename_statement,
-    staging_name, verify_name,
+    kept_name,
+    kept_pattern,
+    kept_schemas_query,
+    parse_kept,
+    quote,
+    raise_statements,
+    rename_statement,
+    staging_name,
+    verify_name,
 )
+from app.backend.utils.alembic_history import known_revisions
 
 # A line of a dump that would leave the schema it is loaded into, or run a client command (shell, files, another
 # connection). mariadb-dump never writes one for a single database (values are escaped onto one line), so such a

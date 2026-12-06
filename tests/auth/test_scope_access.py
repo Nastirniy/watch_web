@@ -15,26 +15,44 @@ from sqlmodel import delete, select
 from app.backend.api.v1 import V1
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Grant, Node, ROOT, ScopeTree
+from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
+from app.backend.config import settings
 from app.backend.enums.errors import AccessErrorCode
 from app.backend.enums.general import Permissions as P
-from app.backend.errors.problems import ApiError
-from app.backend.config import settings
 from app.backend.enums.routes import (
-    AuthRoutes, MediaRoutes, ObservationRoutes, PostRoutes, RoleRoutes, ScopeGroupRoutes, SearchRoutes, StatisticsRoutes,
-    TagRoutes, UserRoutes,
+    AuthRoutes,
+    MediaRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    RoleRoutes,
+    ScopeGroupRoutes,
+    SearchRoutes,
+    StatisticsRoutes,
+    TagRoutes,
+    UserRoutes,
 )
+from app.backend.errors.problems import ApiError
 from app.backend.filters.post_filter import PostCriteria, PostFilterService
 from app.backend.filters.user_filter import UserCriteria, UserFilterService
 from app.backend.models.observation import ObservationFrequency
 from app.backend.models.post import Post
 from app.backend.models.role_assignment import RoleAssignment
-from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.scope_group import ScopeGroup
+from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.services.media import uploads
 from tests.helpers import (
-    ACCESS_ALL, ADMIN_TRUE, give, make_admin, make_dictionary, make_media, make_observation, make_post, make_user, observation_payload, perm_name,
+    ACCESS_ALL,
+    ADMIN_TRUE,
+    give,
+    make_admin,
+    make_dictionary,
+    make_media,
+    make_observation,
+    make_post,
+    make_user,
+    observation_payload,
+    perm_name,
 )
 
 POSTS = V1.path(PostRoutes.ROOT)

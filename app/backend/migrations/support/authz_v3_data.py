@@ -7,7 +7,6 @@ import sqlalchemy as sa
 
 from app.backend.migrations.support.authz_v3 import V2Assignment, V2Role, V2User
 
-
 # What load_v2 reads: roles by id, role assignments, users, every role name
 V2Data = Tuple[Dict[int, V2Role], List[V2Assignment], List[V2User], List[str]]
 

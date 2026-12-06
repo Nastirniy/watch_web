@@ -116,10 +116,10 @@ async def test_observation_of_an_archived_signal_type_is_not_restored(client, db
 
 def test_only_restore_declares_observation_signal_type_archived():
     """Archive never checks the signal type, so its operation does not list the code"""
-    from app.main import fastapi_app
     from app.backend.enums.errors import ErrorCode
     from app.backend.errors.openapi import schema_name
     from app.backend.errors.problems import PROBLEM_JSON
+    from app.main import fastapi_app
     paths = V1.openapi(fastapi_app)["paths"]
     name = schema_name(ErrorCode.OBSERVATION_SIGNAL_TYPE_ARCHIVED)
 

@@ -1,11 +1,12 @@
 from typing import Any, Dict, List, Optional, Set
-import sqlalchemy as sa
-from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel import select
 
-from app.backend.models.role import Role, Permission, RolePermission
-from app.backend.errors.problems import ApiError
+import sqlalchemy as sa
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
 from app.backend.enums.errors import ErrorCode
+from app.backend.errors.problems import ApiError
+from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.utils.row_locks import lock_first
 
 

@@ -11,7 +11,7 @@ from alembic.script import ScriptDirectory
 from app.backend.enums.media_types import ContentType
 from app.backend.migrations.support import media_types_v2
 from app.backend.services.files import formats
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.slow

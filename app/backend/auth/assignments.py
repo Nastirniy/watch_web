@@ -61,18 +61,24 @@ from datetime import datetime
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from loguru import logger
-from sqlalchemy import delete as sa_delete, false, func
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import false, func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.privileges import (
-    check_admin_kept, check_assign_at, check_boundary_change, check_target_user, every_assignment, holds_admin_at_root,
-    removable_permissions, role_permission_names,
+    check_admin_kept,
+    check_assign_at,
+    check_boundary_change,
+    check_target_user,
+    every_assignment,
+    holds_admin_at_root,
+    removable_permissions,
+    role_permission_names,
 )
-from app.backend.auth.scope import Grant
-from app.backend.auth.scope import Node, NodeKind, ROOT
+from app.backend.auth.scope import ROOT, Grant, Node, NodeKind
 from app.backend.auth.user_types import USER_TYPES, excess_permissions
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
@@ -81,8 +87,8 @@ from app.backend.errors.problems import ApiError
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
-from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.scope_group import ScopeGroup
+from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.utils.row_locks import lock
 

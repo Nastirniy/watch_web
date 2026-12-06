@@ -222,8 +222,8 @@ def test_r8_a_backup_without_a_revision_is_refused(tmp_path):
 
 def test_r13_a_kept_schema_of_the_same_second_gets_the_next_name(tmp_path, monkeypatch):
     from app.backend.services.backups import restore
-    from tests.backup_fakes import FakeBackend, put_backup
     from app.backend.services.backups.schemas import KeptSchema, kept_name
+    from tests.backup_fakes import FakeBackend, put_backup
     monkeypatch.setattr(restore.time, "sleep", lambda seconds: None)
     cfg = BackupConfig(dir=str(tmp_path / "b"))
     put_backup(Path(cfg.dir))

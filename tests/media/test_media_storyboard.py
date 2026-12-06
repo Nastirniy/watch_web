@@ -7,7 +7,7 @@ from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.enums.routes import MediaRoutes
 from app.backend.models.storyboard import VideoStoryboard
-from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
+from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 
 VIEW = ["media.view"]
 
@@ -150,6 +150,7 @@ async def test_the_answer_follows_the_row_the_route_loaded(client, db, headers, 
     # The job status read with the media row (column_property) may be older than the row the route loads next,
     # e.g. reconciliation requeued it because its sheets are gone: the loaded row decides
     from sqlalchemy import update
+
     from app.backend.api.v1 import media as media_routes
 
     _, user, observation = await _scene(db)

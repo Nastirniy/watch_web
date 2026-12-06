@@ -16,11 +16,11 @@ from app.backend.api.v1 import V1
 from app.backend.api.v1.models.request.observations import ObservationFrequencyCreate
 from app.backend.enums.general import ObservationReportType
 from app.backend.enums.routes import ObservationRoutes, PostRoutes
+from app.backend.errors.coded import CodedError
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
 from app.backend.models.observation import Observation, ObservationFrequency
 from app.backend.services import observation_counts
 from app.backend.services.observation_report_service import ObservationReportService
-from app.backend.errors.coded import CodedError
 from tests.helpers import make_dictionary, make_observation, make_post, make_user
 
 OPERATOR = ["observation.view", "observation.create", "observation.update", "observation.archive"]
@@ -160,9 +160,9 @@ async def test_changing_observed_at_recomputes_the_duration(client, db, headers)
 
 def _report_band(comment):
     """One rc band whose observation carries user text that looks like formulas everywhere"""
+    from app.backend.models.observation import SignalType, Tag
     from app.backend.models.post import Post
     from app.backend.models.user import User
-    from app.backend.models.observation import SignalType, Tag
     observation = Observation(
         id=1, user_id=1, post_id=1, signal_type_id=1, comment=comment,
         observed_at=datetime(2026, 9, 9, 10, 0, tzinfo=timezone.utc),

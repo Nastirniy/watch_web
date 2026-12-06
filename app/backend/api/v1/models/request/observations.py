@@ -1,13 +1,21 @@
-from typing import Optional, List
 from datetime import datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator, PositiveInt
+from decimal import ROUND_HALF_UP, Decimal
+from typing import List, Optional
 
-from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType, ObservationStatus,
-                                      TagMatch, UnitPlacement)
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationInfo, field_validator, model_validator
+
+from app.backend.enums.errors import FieldErrorCode
+from app.backend.enums.general import (
+    BandRows,
+    ConfidenceLevel,
+    FrequencyKind,
+    ObservationReportType,
+    ObservationStatus,
+    TagMatch,
+    UnitPlacement,
+)
 from app.backend.errors.coded import invalid
 from app.backend.utils.validators import INT_MAX, ObservationTime, SecurityValidators, UtcDatetime, not_null
-from app.backend.enums.errors import FieldErrorCode
 
 FREQUENCY_QUANTUM = Decimal("0.001")
 COMMENT_DESCRIPTION = ("Comment, multi-line plain text up to 1000 characters: line breaks and tabs kept, other control "

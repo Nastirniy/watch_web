@@ -10,21 +10,41 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.service import AuthService
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.events import AUDIT_EVENT_TYPES, Dictionary, EventType
-from app.backend.enums.general import BuiltinRole, Permissions as P, SessionRevokeCause, UserType
-from app.backend.enums.routes import (AuthRoutes, CategoryRoutes, GuideRoutes, MediaFormatRoutes, PostRoutes,
-                                      RoleRoutes, SignalTypeRoutes, TagRoutes, UserRoutes)
+from app.backend.enums.general import BuiltinRole, SessionRevokeCause, UserType
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.routes import (
+    AuthRoutes,
+    CategoryRoutes,
+    GuideRoutes,
+    MediaFormatRoutes,
+    PostRoutes,
+    RoleRoutes,
+    SignalTypeRoutes,
+    TagRoutes,
+    UserRoutes,
+)
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.models.role import Permission
 from app.backend.services.events import EVERY_STREAM, HELD_ANYWHERE, publish
 from app.backend.services.events.hub import EventHub
-from tests.helpers import (assign, builtin_role, give, issue, make_admin, make_certificate, make_group, make_post,
-                           make_role, make_user)
 from tests.events.helpers import TextRenderer, an_hour_ahead, queued_messages
+from tests.helpers import (
+    assign,
+    builtin_role,
+    give,
+    issue,
+    make_admin,
+    make_certificate,
+    make_group,
+    make_post,
+    make_role,
+    make_user,
+)
 
 ADMIN_TYPES = {EventType.USER_CHANGED, EventType.CERTIFICATE_CHANGED, EventType.SESSION_CHANGED,
                EventType.ROLE_CHANGED, EventType.DICTIONARY_CHANGED}
@@ -79,6 +99,7 @@ def test_params_are_ids_and_enum_values_only(event):
 
 def test_dictionaries_are_the_enum():
     from typing import get_args
+
     from app.backend.enums.events import DICTIONARIES
     assert set(get_args(DICTIONARIES)) == {d.value for d in Dictionary}
 
@@ -583,6 +604,7 @@ async def test_an_archive_tells_who_loses_rights_there_without_seeing_the_post(c
 
 def _outbox_row(row_id: int, type_: str, payload: str):
     from datetime import datetime
+
     from app.backend.services.events.reader import OutboxRow
     return OutboxRow(id=row_id, type=type_, v=1, scope_key="*", permission=None, user_id=None, conflate_key=None,
                      payload=payload, occurred_at=datetime(2026, 11, 22), lag_ms=0)

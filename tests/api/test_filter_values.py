@@ -8,8 +8,19 @@ import pytest
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import (
-    CategoryRoutes, CertificateRoutes, GuideRoutes, MediaFormatRoutes, MediaRoutes, ObservationRoutes, PostRoutes, RoleRoutes,
-    ScopeGroupRoutes, SearchRoutes, SignalTypeRoutes, TagRoutes, UserRoutes,
+    CategoryRoutes,
+    CertificateRoutes,
+    GuideRoutes,
+    MediaFormatRoutes,
+    MediaRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    RoleRoutes,
+    ScopeGroupRoutes,
+    SearchRoutes,
+    SignalTypeRoutes,
+    TagRoutes,
+    UserRoutes,
 )
 from app.backend.models.observation import SignalType
 from tests.helpers import make_admin, make_dictionary, make_media, make_observation, make_post

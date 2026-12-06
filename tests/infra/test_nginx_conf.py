@@ -10,7 +10,6 @@ import re
 
 import yaml
 
-from tests.paths import PROJECT_ROOT
 from app.backend.api.v1 import V1
 from app.backend.api.v1.auth import login
 from app.backend.config import EventsConfig, settings
@@ -19,6 +18,7 @@ from app.backend.services.files.formats import hard_limit_bytes
 from app.backend.services.files.serve import NGINX_ADDED_HEADERS
 from app.main import fastapi_app
 from tests.nginx_helpers import NGINX_APP_CONF, nginx_blocks, nginx_directives, nginx_location_body
+from tests.paths import PROJECT_ROOT
 
 ROOT = PROJECT_ROOT
 PROXY = (ROOT / "nginx-proxy.conf").read_text(encoding="utf-8")

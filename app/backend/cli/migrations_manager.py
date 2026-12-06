@@ -14,17 +14,18 @@ Usage:
     python -m app.backend.cli.migrations_manager seed       - Run database seeding
 """
 
+import argparse
 import asyncio
 import os
 import sys
-import argparse
-from typing import TYPE_CHECKING, Optional
 from pathlib import Path
+from typing import TYPE_CHECKING, Optional
 
-from alembic.config import Config
 from alembic import command
+from alembic.config import Config
 from alembic.util import CommandError
 from sqlalchemy.exc import SQLAlchemyError
+
 from app.backend.bootstrap.seed import seed_database
 from app.backend.database import close_db, create_database_if_not_exists
 from app.backend.utils.logging_config import get_logger

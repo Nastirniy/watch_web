@@ -5,7 +5,7 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.privileges import holds_admin_at_root
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.general import BuiltinRole, UserType
 from app.backend.enums.routes import UserRoutes
 from app.backend.models.audit import AuditLog

@@ -4,14 +4,13 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.backend.api.v1 import V1
+from app.backend.auth.scope import Node
 from app.backend.bootstrap.permissions import permission_level
 from app.backend.config import settings
-from app.backend.enums.general import BackupLabel, PermissionLevel
+from app.backend.enums.general import BackupLabel, PermissionLevel, UserType
 from app.backend.enums.routes import DatabaseRoutes
 from app.backend.services.backups.manifest import FORMAT_VERSION, Manifest, backup_id, write_manifest
 from app.backend.utils.alembic_history import code_head
-from app.backend.auth.scope import Node
-from app.backend.enums.general import UserType
 from tests.helpers import assign, make_admin, make_role, make_user
 
 STATUS = V1.path(DatabaseRoutes.STATUS)
@@ -102,6 +101,7 @@ async def test_a_hung_share_answers_503_without_blocking(client, db, headers, tm
     """A hard NFS mount that stops answering: the catalog read times out on its own thread (review)"""
     import threading
     import time
+
     from app.backend.services.backups import catalog
     monkeypatch.setattr(settings.backup, "dir", str(tmp_path))
     monkeypatch.setattr(catalog, "CATALOG_TIMEOUT_SECONDS", 0.3)

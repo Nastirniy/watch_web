@@ -1,12 +1,13 @@
 """PKI Certificate Generator for Testing and Admin Seeding"""
-import os
 import hashlib
-from typing import Dict, Tuple, TypedDict
+import os
 from datetime import datetime, timedelta, timezone
+from typing import Dict, Tuple, TypedDict
+
 from cryptography import x509
-from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
 from loguru import logger
 
 

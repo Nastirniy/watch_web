@@ -20,7 +20,12 @@ from app.backend.config import BackupConfig
 from app.backend.enums.errors import ErrorCode
 from app.backend.errors.coded import CodedError
 from app.backend.services.backups.manifest import (
-    DIR_MODE, SHARED_MODE, Manifest, ManifestError, read_manifest, require_dump,
+    DIR_MODE,
+    SHARED_MODE,
+    Manifest,
+    ManifestError,
+    read_manifest,
+    require_dump,
 )
 
 STATE_DIR = ".state"

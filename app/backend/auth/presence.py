@@ -13,7 +13,8 @@ Presence is exposed through:
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import bindparam, select as sa_select
+from sqlalchemy import bindparam
+from sqlalchemy import select as sa_select
 
 from app.backend.config import settings
 
@@ -57,6 +58,6 @@ def online_cutoff_param():
 
 def online_user_ids_select():
     """SELECT user_id FROM user_sessions WHERE live AND touched within the threshold."""
-    from app.backend.models.user import UserSession
     from app.backend.models.session_liveness import live_clause
+    from app.backend.models.user import UserSession
     return sa_select(UserSession.user_id).where(live_clause(), UserSession.last_activity >= online_cutoff_param())

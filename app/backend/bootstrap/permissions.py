@@ -1,5 +1,5 @@
 """The display texts and levels of every permission and the built-in roles; seeding keeps the database in sync."""
-from typing import Dict, Iterable, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Dict, Iterable, Optional
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession

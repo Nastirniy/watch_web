@@ -15,7 +15,7 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.builtin_roles import SENIOR_OPERATOR
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import AuthRoutes, ScopeGroupRoutes, SearchRoutes, UserRoutes

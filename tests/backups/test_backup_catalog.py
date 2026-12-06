@@ -9,7 +9,11 @@ from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import BackupLabel
 from app.backend.errors.coded import CodedError
 from app.backend.services.backups.catalog import (
-    LastRun, load_catalog, read_last_run, scan, write_last_run,
+    LastRun,
+    load_catalog,
+    read_last_run,
+    scan,
+    write_last_run,
 )
 from app.backend.services.backups.manifest import FORMAT_VERSION, Manifest, backup_id, write_manifest
 

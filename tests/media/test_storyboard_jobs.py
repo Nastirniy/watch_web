@@ -14,7 +14,8 @@ from loguru import logger
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
 from app.backend.models.storyboard import STORYBOARD_DIR, VideoStoryboard, storyboard_relative_dir
-from app.backend.services.media import jobs, storyboard_jobs as sb
+from app.backend.services.media import jobs
+from app.backend.services.media import storyboard_jobs as sb
 from app.backend.services.media.storyboards import (
     StoryboardCancelled,
     StoryboardError,
@@ -24,7 +25,7 @@ from app.backend.services.media.storyboards import (
 )
 from app.backend.workers import media_worker
 from app.backend.workers.media_worker import MediaWorker
-from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
+from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 
 
 @pytest.mark.asyncio

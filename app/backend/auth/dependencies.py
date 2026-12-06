@@ -1,21 +1,22 @@
 from dataclasses import dataclass
-from typing import Optional, Annotated
-from fastapi import Depends, Header, Request
-from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel import select
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from loguru import logger
+from typing import Annotated, Optional
 
-from app.backend.database import get_session
-from app.backend.models.audit import AuditLog
-from app.backend.models.user import User
-from app.backend.enums.errors import AuthErrorCode
-from app.backend.enums.general import ActivityHint
-from app.backend.auth.service import AuthService
+from fastapi import Depends, Header, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from loguru import logger
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
 from app.backend.auth.context import AuthContext, load_auth_context
 from app.backend.auth.presence import should_touch
+from app.backend.auth.service import AuthService
 from app.backend.auth.sessions import TouchResult, certificate_matches, live_session, touch_session
+from app.backend.database import get_session
+from app.backend.enums.errors import AuthErrorCode
+from app.backend.enums.general import ActivityHint
 from app.backend.errors.problems import ApiError
+from app.backend.models.audit import AuditLog
+from app.backend.models.user import User
 from app.backend.utils.text import fit_column
 
 security = HTTPBearer(auto_error=False)

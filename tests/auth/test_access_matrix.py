@@ -12,14 +12,14 @@ refusal is permission_denied.
 import pytest
 from sqlmodel import select
 
-from app.main import fastapi_app
-from app.backend.auth.route_access import route_access_map
 from app.backend.auth.context import load_auth_context
 from app.backend.auth.privileges import role_nodes
+from app.backend.auth.route_access import route_access_map
 from app.backend.models.observation import ObservationFrequency
 from app.backend.models.role import Permission
 from app.backend.models.role_assignment import RoleAssignment
-from tests.helpers import ADMIN_TRUE, make_post, make_user, make_dictionary, make_observation, make_media
+from app.main import fastapi_app
+from tests.helpers import ADMIN_TRUE, make_dictionary, make_media, make_observation, make_post, make_user
 
 ENTRIES = list(route_access_map(fastapi_app))
 PERSONAS = ["no_perms", "granular", "granular_admin", "admin_only"]

@@ -4,12 +4,13 @@ UnitFilterService - Filter service for units (corps, brigades: scope groups of o
 
 from dataclasses import dataclass
 from typing import FrozenSet, List, Optional
+
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
 from app.backend.enums.general import ScopeGroupKind
-from app.backend.models.scope_group import ScopeGroup
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.scope_group import ScopeGroup
 
 
 @dataclass(frozen=True, kw_only=True)

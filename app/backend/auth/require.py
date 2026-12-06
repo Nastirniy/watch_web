@@ -18,16 +18,16 @@ There is no administrator gate: an administration route requires its own permiss
 """
 import builtins
 from dataclasses import dataclass
-from typing import List, Dict, Optional, Union, Any, Iterable, Tuple, Annotated
+from typing import Annotated, Any, Dict, Iterable, List, Optional, Tuple, Union
 
 from fastapi import Depends
 from loguru import logger
 
-from app.backend.enums.general import Permissions
-from app.backend.enums.errors import AccessErrorCode
-from app.backend.auth.dependencies import get_auth_context, get_stream_auth_context
-from app.backend.auth.context import AuthContext, permission_name
 from app.backend.auth.access_errors import access_denied
+from app.backend.auth.context import AuthContext, permission_name
+from app.backend.auth.dependencies import get_auth_context, get_stream_auth_context
+from app.backend.enums.errors import AccessErrorCode
+from app.backend.enums.general import Permissions
 
 
 @dataclass(frozen=True)

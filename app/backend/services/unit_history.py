@@ -22,11 +22,11 @@ from sqlalchemy import exists, insert
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.enums.audit import AuditEvent
 from app.backend.models.observation import Observation
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
 from app.backend.services.units import current_units_of_group
 from app.backend.utils.row_locks import lock_first

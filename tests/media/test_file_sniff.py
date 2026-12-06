@@ -15,13 +15,13 @@ from pathlib import Path
 
 import pytest
 
-from tests.paths import APP_DIR, FIXTURE_FILES
 from app.backend.api.shared.helpers.upload_helper import validation_config_for
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import UploadPurpose
 from app.backend.services.files import sniff
 from app.backend.services.files.formats import FormatRegistry, UnsupportedMediaFormat, default_formats
 from app.backend.services.media_manager import MediaManager
+from tests.paths import APP_DIR, FIXTURE_FILES
 
 FIXTURES = FIXTURE_FILES
 GUIDE = FormatRegistry(list(default_formats())).restricted(UploadPurpose.USER_GUIDE)

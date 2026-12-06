@@ -19,7 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.general import Permissions
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 
 LEGACY_REVISION = "020_post_archive"
 STAMP = "2026-01-01 00:00:00"

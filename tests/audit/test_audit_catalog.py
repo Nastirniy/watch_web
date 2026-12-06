@@ -7,7 +7,13 @@ from sqlalchemy import text as sa_text
 
 from app.backend.auth.scope import Node
 from app.backend.enums.audit import (
-    SERVED_ONLY, SWITCHABLE, AuditCategory, AuditEvent, EventSpec, audit_event, event,
+    SERVED_ONLY,
+    SWITCHABLE,
+    AuditCategory,
+    AuditEvent,
+    EventSpec,
+    audit_event,
+    event,
 )
 from app.backend.errors.coded import RESERVED_MEMBERS, is_optional
 from app.backend.migrations.support.audit_events_v1 import DETAILS_PARAMS, LEGACY_EVENTS, LEGACY_MIGRATE, LEGACY_UNKNOWN

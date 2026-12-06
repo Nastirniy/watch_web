@@ -1,23 +1,24 @@
+import time
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
+from pydantic import Field
 from sqlalchemy import false, true
 from sqlalchemy.exc import OperationalError
-from pydantic import Field
+from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel import select, func
-import time
-from collections import defaultdict
 
-from app.backend.enums.general import ServiceHealthStatus, ObservationStatus, ServiceUptimeStatus
-from app.backend.models.user import User
-from app.backend.models.post import Post
-from app.backend.models.observation import Observation
+from app.backend.auth.integrity import authorization_report
+from app.backend.bootstrap import schema_range
 from app.backend.config import settings
-from app.backend.utils.logging_config import get_api_logger
-from app.backend.pki.authority import CaCheckError, load_ca_certificate
+from app.backend.enums.general import ObservationStatus, ServiceHealthStatus, ServiceUptimeStatus
 from app.backend.errors.coded import CodedError
+from app.backend.models.observation import Observation
+from app.backend.models.post import Post
+from app.backend.models.user import User
+from app.backend.pki.authority import CaCheckError, load_ca_certificate
 from app.backend.services.backups.catalog import load_catalog_async
 from app.backend.services.crl_publisher import crl_status
 from app.backend.services.events.cleanup import oldest_row_age_seconds
@@ -26,9 +27,8 @@ from app.backend.services.move_queue import waiting_report
 from app.backend.services.signer_client import SignerRefused, SignerUnavailable, signer_client
 from app.backend.utils.containment import contained
 from app.backend.utils.datetime_utils import assume_utc
+from app.backend.utils.logging_config import get_api_logger
 from app.backend.utils.validators import ResponseDatetime, ResponseModel
-from app.backend.auth.integrity import authorization_report
-from app.backend.bootstrap import schema_range
 
 _logger = get_api_logger()
 

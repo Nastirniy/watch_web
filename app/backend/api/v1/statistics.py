@@ -3,8 +3,8 @@
 Figures over the posts where statistics.view is in effect (every post when it is held at the root): posts in the
 scope, users whose home post is in the scope, observations and media of those posts.
 """
-from typing import Optional, Annotated
 from datetime import datetime, timedelta, timezone
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import false, func, true
@@ -12,29 +12,29 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
+from app.backend.api.v1.models.response.statistics import (
+    MediaStatistics,
+    ObservationsByPost,
+    ObservationStatistics,
+    PostStatistics,
+    StatisticsPeriod,
+    StatisticsResponse,
+    UserStatistics,
+)
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.context import AuthContext
+from app.backend.auth.presence import online_user_ids_select
+from app.backend.auth.require import require
+from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import StatisticsRoutes
+from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError
+from app.backend.models.media import MediaFile
+from app.backend.models.observation import Observation
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.models.observation import Observation
-from app.backend.models.media import MediaFile
 from app.backend.services.media.jobs import poster_counts
-from app.backend.auth.context import AuthContext
-from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.require import require
-from app.backend.auth.presence import online_user_ids_select
-from app.backend.api.v1.models.response.statistics import (
-    StatisticsResponse,
-    StatisticsPeriod,
-    PostStatistics,
-    UserStatistics,
-    ObservationStatistics,
-    ObservationsByPost,
-    MediaStatistics,
-)
-from app.backend.errors.problems import ApiError
-from app.backend.enums.errors import ErrorCode
-from app.backend.errors.openapi import GUARDED, problems
 from app.backend.utils.validators import UtcDatetime
 
 router = APIRouter(prefix=StatisticsRoutes.BASE.value, tags=[StatisticsRoutes.tag()])

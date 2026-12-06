@@ -4,15 +4,16 @@ needs scope_group.update covering the old and the new parent. A holder at a grou
 never the group itself. An administrator may hold the three (boundary), the operator may not.
 """
 from typing import Optional
+
 import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node, ROOT
-from app.backend.enums.general import Permissions, UserType
-from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes, ScopeGroupRoutes, UserRoutes
 from app.backend.auth import context
 from app.backend.auth.context import load_scope_tree
+from app.backend.auth.scope import ROOT, Node
+from app.backend.enums.general import Permissions, UserType
+from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes, ScopeGroupRoutes, UserRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.post import Post
 from app.backend.models.role import Role

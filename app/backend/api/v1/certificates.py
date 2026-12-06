@@ -7,7 +7,10 @@ from sqlmodel import select
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.query.certificates import CertificateFilterParams
 from app.backend.api.v1.models.response.certificates import (
-    CertificateAuthorityResponse, CertificateResponse, CrlInfo, certificate_to_response,
+    CertificateAuthorityResponse,
+    CertificateResponse,
+    CrlInfo,
+    certificate_to_response,
 )
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext

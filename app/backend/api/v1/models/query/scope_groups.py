@@ -2,7 +2,8 @@
 ScopeGroupFilterParams - Strongly typed filter parameters for scope groups
 """
 
-from typing import List, Optional, Literal
+from typing import List, Literal, Optional
+
 from pydantic import Field, field_validator
 
 from app.backend.api.v1.models.query.base import BaseFilterParams

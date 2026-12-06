@@ -15,8 +15,14 @@ from typing import Annotated, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_serializer
 
 from app.backend.auth.scope import Node
-from app.backend.enums.events import (MOVE_STATUSES, Dictionary, MediaChange, ObservationChange, StreamCloseReason,
-                                      StreamMessageType)
+from app.backend.enums.events import (
+    MOVE_STATUSES,
+    Dictionary,
+    MediaChange,
+    ObservationChange,
+    StreamCloseReason,
+    StreamMessageType,
+)
 from app.backend.errors.openapi import absent_not_null
 from app.backend.utils.validators import ResponseDatetime, ResponseModel
 

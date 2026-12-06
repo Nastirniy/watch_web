@@ -3,12 +3,21 @@ role assignments by the factory exactly as migration 023 does; foreign filters. 
 assignment API replaces them)."""
 import pytest
 
-from app.backend.enums.routes import AuthRoutes, ObservationRoutes, PostRoutes, SearchRoutes, UserRoutes
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
+from app.backend.enums.routes import AuthRoutes, ObservationRoutes, PostRoutes, SearchRoutes, UserRoutes
 from tests.helpers import (
-    ACCESS_ALL, ADMIN_TRUE, assign, make_group, make_post, make_role, make_user, make_admin, make_dictionary,
-    make_observation, observation_payload,
+    ACCESS_ALL,
+    ADMIN_TRUE,
+    assign,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_observation,
+    make_post,
+    make_role,
+    make_user,
+    observation_payload,
 )
 
 LIST = V1.path(ObservationRoutes.LIST_ALL)

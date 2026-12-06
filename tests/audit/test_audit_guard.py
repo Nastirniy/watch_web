@@ -12,8 +12,8 @@ from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit.writer import check_event_params
 from app.backend.services.backups.carry_over import CarryOverResult
 from app.backend.services.backups.restore import restore_params, undo_restore_params
-from tests.paths import BACKEND_DIR
 from tests.helpers import audit_params_mismatch
+from tests.paths import BACKEND_DIR
 
 BACKEND = BACKEND_DIR
 LEGACY_KEYWORDS = {"action", "resource_type", "details"}

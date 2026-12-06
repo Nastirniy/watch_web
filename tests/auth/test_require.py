@@ -1,12 +1,13 @@
 """Unit tests of the Require evaluation (no database)."""
 import pytest
 
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import PermissionCheckResult, Require, require
+from app.backend.auth.scope import ROOT, Grant, Node
 from app.backend.enums.errors import AccessErrorCode, RequiredPermissions
 from app.backend.enums.general import Permissions
 from app.backend.errors import openapi
-from app.backend.auth.context import AuthContext
-from app.backend.auth.require import PermissionCheckResult, Require, require
-from app.backend.auth.scope import Grant, Node, ROOT
+
 
 def grant(node: Node, *perms: str) -> Grant:
     return Grant(1, "role", "Role", False, node, frozenset(perms))

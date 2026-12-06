@@ -7,10 +7,10 @@ import json
 
 import pytest
 
-from app.backend.cli.api_contract import contract_path
-from app.backend.api.versioning import PublishedVersion
-from app.backend.enums.routes import MediaRoutes
 from app.backend.api.v1 import V1
+from app.backend.api.versioning import PublishedVersion
+from app.backend.cli.api_contract import contract_path
+from app.backend.enums.routes import MediaRoutes
 from app.main import fastapi_app
 from tests.helpers import make_admin
 

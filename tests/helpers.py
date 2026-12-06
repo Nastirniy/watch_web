@@ -20,23 +20,23 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.v1 import V1
 from app.backend.auth.certificates import CN_SCHEME_CURRENT, certificate_values, hash_certificate_data
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.user_types import USER_TYPES, boundary
 from app.backend.bootstrap.permissions import role_kind_of
 from app.backend.enums.general import BuiltinRole, CertificateSource, Permissions, RoleKind, UserType
 from app.backend.enums.routes import BrigadeRoutes, PostRoutes, ScopeGroupRoutes, UserRoutes
 from app.backend.errors.problems import PROBLEM_JSON
-from app.backend.migrations.support.authz_v2 import LegacyRole, LegacyUser, REMOVED, plan_conversion
+from app.backend.migrations.support.authz_v2 import REMOVED, LegacyRole, LegacyUser, plan_conversion
 from app.backend.migrations.support.authz_v3 import V2Assignment, V2Role, V2User, plan_v3
+from app.backend.models.media import MediaFile
+from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
+from app.backend.models.post import Post
+from app.backend.models.role import Permission, Role, RolePermission
+from app.backend.models.role_assignment import RoleAssignment, scope_columns
+from app.backend.models.scope_group import ScopeGroup
+from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
-from app.backend.models.role import Role, Permission, RolePermission
-from app.backend.models.role_assignment import RoleAssignment, scope_columns
-from app.backend.models.system_role_assignment import SystemRoleAssignment
-from app.backend.models.post import Post
-from app.backend.models.scope_group import ScopeGroup
-from app.backend.models.observation import Observation, ObservationFrequency, Category, SignalType, Tag
-from app.backend.models.media import MediaFile
 from tests.paths import APP_DIR
 
 # Control and format characters used by tests, named so that no raw character sits in source
@@ -105,6 +105,7 @@ def audit_params_mismatch(event, params: dict) -> Optional[str]:
     """Why the read API would not serve these params (as create_audit_log stores them) as their event, None when it
     would: they must validate, strictly, against the event's v1 params model (api/v1/models/response/audit.py)"""
     from pydantic import ValidationError
+
     from app.backend.api.v1.models.response.audit import audit_event_models
     from app.backend.services.audit.writer import serialize_for_audit
     model = audit_event_models()[event].model_fields["params"].annotation

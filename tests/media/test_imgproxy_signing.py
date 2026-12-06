@@ -7,7 +7,11 @@ from datetime import datetime, timezone
 import pytest
 
 from app.backend.services.media.imgproxy import (
-    ImgproxySigner, build_processing_path, encode_source, signed_path, UNSAFE_SIGNATURE,
+    UNSAFE_SIGNATURE,
+    ImgproxySigner,
+    build_processing_path,
+    encode_source,
+    signed_path,
 )
 from app.backend.services.media.urls import quantised_expiry
 

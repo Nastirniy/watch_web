@@ -51,6 +51,7 @@ async def test_the_age_of_the_oldest_row(engine, session_maker):
 
 async def test_the_media_worker_cleans_while_events_are_on(engine, session_maker, storage, monkeypatch):
     import asyncio
+
     from app.backend.config import settings
     from app.backend.workers import media_worker
     from tests.media_helpers import make_media_worker
@@ -89,7 +90,9 @@ def test_the_age_of_the_oldest_row_reads_from_the_table_on_mariadb():
     """On MariaDB age_ms is a literal column naming no table: the query must say FROM outbox_events itself (found by
     the load generator: /health answered unhealthy with 1054 on every call once events were on)"""
     from types import SimpleNamespace
+
     from sqlalchemy.dialects import mysql
+
     from app.backend.services.events.cleanup import oldest_age_query
     connection = SimpleNamespace(dialect=SimpleNamespace(name="mysql"))
     sql = str(oldest_age_query(connection).compile(dialect=mysql.dialect()))

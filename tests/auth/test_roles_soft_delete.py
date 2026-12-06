@@ -6,15 +6,15 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
+from app.backend.api.v1 import V1
+from app.backend.auth.scope import ROOT, Node
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.general import Permissions
-from app.backend.enums.routes import RoleRoutes, TagRoutes, AuthRoutes, UserRoutes
-from app.backend.api.v1 import V1
+from app.backend.enums.routes import AuthRoutes, RoleRoutes, TagRoutes, UserRoutes
 from app.backend.models.audit import AuditLog
-from app.backend.auth.scope import Node, ROOT
-from app.backend.models.role import Role, Permission, RolePermission
+from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
-from tests.helpers import ADMIN_TRUE, assign, make_group, make_post, make_user, make_admin, make_role
+from tests.helpers import ADMIN_TRUE, assign, make_admin, make_group, make_post, make_role, make_user
 
 ROLES = V1.path(RoleRoutes.ROOT)
 ROLE = V1.path(RoleRoutes.ROLE_BY_ID)

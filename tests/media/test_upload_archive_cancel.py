@@ -17,8 +17,16 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.observation import Observation
 from app.backend.services.media.manager import get_media_manager
 from tests.helpers import make_admin, make_group, make_post
-from tests.media_helpers import CHUNK, make_create_body, make_png
-from tests.media_helpers import CREATE, make_upload_observation, open_upload_session, stored_upload, upload_part_path
+from tests.media_helpers import (
+    CHUNK,
+    CREATE,
+    make_create_body,
+    make_png,
+    make_upload_observation,
+    open_upload_session,
+    stored_upload,
+    upload_part_path,
+)
 
 
 async def _assert_cancelled(client, headers, db, storage, admin, upload_id, data, code):

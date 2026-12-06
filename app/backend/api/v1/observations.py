@@ -1,78 +1,87 @@
 import hashlib
-from typing import Dict, List, Optional, Annotated
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, Request, Query
+from typing import Annotated, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from loguru import logger
-from sqlalchemy.orm import selectinload
 from sqlalchemy import false, or_
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.backend.api.shared.dependencies import SessionDep
-from app.backend.config import settings
-from app.backend.utils.row_locks import lock_first, start_write
-from app.backend.utils.logging_config import request_id_context
-from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
-from app.backend.models.post import Post
-from app.backend.models.user import User
-from app.backend.auth.context import AuthContext
-from app.backend.auth.require import require
-from app.backend.auth.access_control import AccessControlService
-from app.backend.enums.general import Permissions, ObservationStatus, ObservationReportType
-from app.backend.enums.media_types import ContentType, Disposition
-from app.backend.enums.routes import ObservationRoutes
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.utils.db_errors import is_write_conflict
-from app.backend.services.units import (asked_unit_ids, coverage_units, current_units_of_group,
-                                        observation_unit_labels, observation_unit_rows, observation_units_any,
-                                        unit_ids_of_kind, unit_labels)
-from app.backend.auth.scope import Node, ROOT
-from app.backend.enums.audit import AuditEvent
-from app.backend.services.audit import create_audit_log
-from app.backend.enums.events import ObservationChange
-from app.backend.services.events import publish_observation_changed
+from app.backend.api.shared.helpers.observation_helper import (
+    disappeared_duration,
+    ensure_other_active_frequency,
+    frequency_audit_values,
+    frequency_rows,
+    get_frequency_or_404,
+    get_observation_for_write,
+    observation_audit_values,
+)
+from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived, refuse_archived_post
+from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
+from app.backend.api.shared.helpers.upload_helper import cancel_pending_uploads, remove_cancelled_parts
+from app.backend.api.shared.openapi_docs import file_response
+from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
 from app.backend.api.v1.models.request.observations import (
     ObservationCreate,
-    ObservationUpdate,
     ObservationDisappeared,
     ObservationFrequencyCreate,
     ObservationFrequencyUpdate,
     ObservationReportParams,
+    ObservationUpdate,
     default_frequency_center,
 )
+from app.backend.api.v1.models.response.media import FILE_SAFETY_HEADERS, disposition_header
 from app.backend.api.v1.models.response.observations import (
     MessageResponse,
-    ReportTypeChoice,
-    ObservationWithMedia, observations_to_response,
     ObservationFrequencyResponse,
+    ObservationWithMedia,
+    ReportTypeChoice,
+    observations_to_response,
 )
-from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived, refuse_archived_post
-from app.backend.api.shared.helpers.upload_helper import cancel_pending_uploads, remove_cancelled_parts
-from app.backend.services.media import uploads
-from app.backend.api.shared.helpers.observation_helper import (
-    get_observation_for_write,
-    get_frequency_or_404,
-    disappeared_duration,
-    ensure_other_active_frequency,
-    frequency_audit_values,
-    observation_audit_values,
-    frequency_rows,
-)
-from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
-from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
-from app.backend.filters.observation_filter import ObservationFilterService
-from app.backend.filters.observation_report_filter import ObservationReportFilter
-from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage, archived_name
-from app.backend.services.files.serve import file_headers
-from app.backend.api.v1.models.response.media import FILE_SAFETY_HEADERS, disposition_header
-from app.backend.errors.problems import ApiError, field_problem
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import require
+from app.backend.auth.scope import ROOT, Node
+from app.backend.config import settings
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, FieldErrorCode
-from app.backend.api.shared.openapi_docs import file_response
-from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
+from app.backend.enums.events import ObservationChange
+from app.backend.enums.general import ObservationReportType, ObservationStatus, Permissions
+from app.backend.enums.media_types import ContentType, Disposition
+from app.backend.enums.routes import ObservationRoutes
 from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError, field_problem
+from app.backend.filters.observation_filter import ObservationFilterService
+from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
+from app.backend.filters.observation_report_filter import ObservationReportFilter
+from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
+from app.backend.models.post import Post
+from app.backend.models.user import User
+from app.backend.services.audit import create_audit_log
+from app.backend.services.events import publish_observation_changed
+from app.backend.services.files.serve import file_headers
+from app.backend.services.media import uploads
+from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage, archived_name
+from app.backend.services.units import (
+    asked_unit_ids,
+    coverage_units,
+    current_units_of_group,
+    observation_unit_labels,
+    observation_unit_rows,
+    observation_units_any,
+    unit_ids_of_kind,
+    unit_labels,
+)
+from app.backend.utils.db_errors import is_write_conflict
+from app.backend.utils.logging_config import request_id_context
+from app.backend.utils.row_locks import lock_first, start_write
 
 router = APIRouter(prefix=ObservationRoutes.BASE.value, tags=[ObservationRoutes.tag()])
 

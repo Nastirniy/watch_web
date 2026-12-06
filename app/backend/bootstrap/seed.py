@@ -58,11 +58,11 @@ async def seed_database() -> None:
     session_maker = await get_session_maker()
     async with session_maker() as session:
         from app.backend.auth.scope import ROOT
-        from app.backend.models.user import User
-        from app.backend.models.user_certificate import UserCertificate
+        from app.backend.enums.general import BuiltinRole, CertificateSource, UserType
         from app.backend.models.role_assignment import RoleAssignment, scope_columns
         from app.backend.models.system_role_assignment import SystemRoleAssignment
-        from app.backend.enums.general import BuiltinRole, CertificateSource, UserType
+        from app.backend.models.user import User
+        from app.backend.models.user_certificate import UserCertificate
         from app.backend.utils.pki_generator import generate_admin_pki_credentials
 
         # 1. Seed roles and permissions (required in all modes)

@@ -4,12 +4,13 @@ TagFilterService - Filter service for Tag entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional, Iterable
+from typing import Iterable, Optional
+
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
-from app.backend.models.observation import Tag
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.observation import Tag
 
 
 @dataclass(frozen=True, kw_only=True)

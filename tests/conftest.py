@@ -14,27 +14,27 @@ os.environ.setdefault("MYSETTINGS_APP__ENVIRONMENT", "development")
 import httpx
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool, StaticPool
-from app.backend.models import metadata
-
-from app.main import fastapi_app
-from app.backend.api.versioning import PublishedVersion
 from sqlmodel.ext.asyncio.session import AsyncSession
-from app.backend.database import get_session
-from app.backend.bootstrap.permissions import seed_roles_and_permissions
-from app.backend.services.files.formats import seed_media_formats, invalidate_registry_cache
-from app.backend.services.media.manager import reset_media_manager
+
+from app.backend.api.versioning import PublishedVersion
 from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
-from app.backend.models.user import UserSession
+from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.config import settings
+from app.backend.database import get_session
 from app.backend.enums.general import AppEnvironment
+from app.backend.models import metadata
+from app.backend.models.user import UserSession
+from app.backend.services.files.formats import invalidate_registry_cache, seed_media_formats
+from app.backend.services.media.manager import reset_media_manager
 from app.backend.services.signer_client import use_signer_transport
 from app.backend.signer.app import create_app as create_signer_app
 from app.backend.signer.settings import SignerSettings
+from app.main import fastapi_app
 from tests import helpers as factories
 from tests.helpers import FormClient, audit_params_mismatch, errors_are_problems
 from tests.pki_helpers import DownTransport, client_ca, write_ca_files
@@ -203,8 +203,10 @@ def events_follow_audit():
     audit rows are seen in session.new at each flush and at the commit, both marks are cleared when the outermost
     transaction ends."""
     import importlib
+
     from sqlalchemy import event as sa_event
     from sqlalchemy.orm import Session
+
     from app.backend.enums.events import AUDIT_EVENT_TYPES
     from app.backend.models.audit import AuditLog
 

@@ -5,12 +5,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlmodel import select
 
-from app.backend.config import settings
-from app.backend.enums.routes import AuthRoutes, UserRoutes, PostRoutes, ObservationRoutes
 from app.backend.api.v1 import V1
-from app.backend.models.user import UserSession
 from app.backend.auth.service import AuthService
-from tests.helpers import make_post, make_user, make_admin, make_dictionary, make_observation
+from app.backend.config import settings
+from app.backend.enums.routes import AuthRoutes, ObservationRoutes, PostRoutes, UserRoutes
+from app.backend.models.user import UserSession
+from tests.helpers import make_admin, make_dictionary, make_observation, make_post, make_user
 
 ME = V1.path(AuthRoutes.ME)
 USERS = V1.path(UserRoutes.ROOT)

@@ -2,8 +2,8 @@ from typing import List, Literal, Optional
 
 from pydantic import Field
 
-from app.backend.api.v1.models.response.media import FILE_IDENTITY_HEADERS, FILE_SAFETY_HEADERS, disposition_header
 from app.backend.api.shared.openapi_docs import header
+from app.backend.api.v1.models.response.media import FILE_IDENTITY_HEADERS, FILE_SAFETY_HEADERS, disposition_header
 from app.backend.api.versioning import PublishedVersion
 from app.backend.enums.media_types import Disposition
 from app.backend.enums.routes import GuideRoutes

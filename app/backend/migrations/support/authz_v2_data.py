@@ -12,7 +12,11 @@ from typing import Dict, List, Mapping, Optional, Set, Tuple, Union
 import sqlalchemy as sa
 
 from app.backend.migrations.support.authz_v2 import (
-    ConversionPlan, LegacyRole, LegacyUser, UserPlan, plan_conversion,
+    ConversionPlan,
+    LegacyRole,
+    LegacyUser,
+    UserPlan,
+    plan_conversion,
 )
 
 ADMIN_KEY = "admin"

@@ -1,5 +1,6 @@
 from typing import List, Optional
-from pydantic import Field, field_validator, PositiveInt
+
+from pydantic import Field, PositiveInt, field_validator
 
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.enums.general import RoleKind

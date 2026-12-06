@@ -7,7 +7,11 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import (
-    CategoryRoutes, MediaFormatRoutes, ObservationRoutes, SignalTypeRoutes, TagRoutes,
+    CategoryRoutes,
+    MediaFormatRoutes,
+    ObservationRoutes,
+    SignalTypeRoutes,
+    TagRoutes,
 )
 from app.backend.models.media_format import MediaFormat
 from app.backend.models.observation import ObservationFrequency

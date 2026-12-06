@@ -2,7 +2,8 @@
 TagFilterParams - Strongly typed filter parameters for Tag
 """
 
-from typing import Optional, Literal
+from typing import Literal, Optional
+
 from pydantic import Field
 
 from app.backend.api.v1.models.query.base import BaseFilterParams

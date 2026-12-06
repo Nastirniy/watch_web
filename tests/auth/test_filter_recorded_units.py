@@ -11,14 +11,24 @@ from sqlmodel import select
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
 from app.backend.enums.audit import AuditEvent
-from app.backend.enums.general import Permissions as P, UserType
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.general import UserType
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes, PostRoutes, SearchRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.services import units as units_service
-from tests.helpers import (assign, make_admin, make_dictionary, make_group, make_media, make_post, make_role, make_user,
-                           observation_payload)
+from tests.helpers import (
+    assign,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_media,
+    make_post,
+    make_role,
+    make_user,
+    observation_payload,
+)
 
 UNKNOWN = 987654
 REPORT = V1.path(ObservationRoutes.REPORT)

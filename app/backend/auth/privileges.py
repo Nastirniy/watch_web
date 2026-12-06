@@ -83,10 +83,13 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext, grant_rows, grants_of, permission_name, system_grant_rows
 from app.backend.auth.integrity import (
-    an_administrator_exists, effective_permissions, is_administrator, switchable_permissions,
+    an_administrator_exists,
+    effective_permissions,
+    is_administrator,
+    switchable_permissions,
 )
 from app.backend.auth.move_access import committed, live_nodes, newly_given, not_covered, ungrantable_by_move
-from app.backend.auth.scope import Grant, Node, ROOT
+from app.backend.auth.scope import ROOT, Grant, Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions, RoleKind, UserType
 from app.backend.errors.problems import ApiError

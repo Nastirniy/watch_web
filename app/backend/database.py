@@ -1,10 +1,10 @@
 """Database engine and sessions: get_session is the per-request dependency, get_session_maker serves scripts
 and workers. What runs at startup (migrations, seeding) is app/backend/bootstrap."""
 from typing import AsyncGenerator, Optional
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio.engine import AsyncEngine
 
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio.engine import AsyncEngine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings

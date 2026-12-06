@@ -1,34 +1,34 @@
-from typing import Optional, Dict, Any
-from datetime import datetime, timedelta, timezone
-import jwt
-from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlalchemy import update
-from sqlmodel import select, and_
 import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Optional
 
+import jwt
+from sqlalchemy import update
+from sqlmodel import and_, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.backend.auth import sessions as session_lifetimes
+from app.backend.auth.certificates import (
+    cn_hash_matches,
+    hash_certificate_data,
+    serial_hashes,
+    validate_certificate_data,
+)
+from app.backend.auth.scope import ROOT
 from app.backend.config import settings
-from app.backend.utils.logging_config import get_auth_logger
+from app.backend.enums.audit import AuditEvent
+from app.backend.enums.errors import AuthErrorCode
+from app.backend.enums.events import EventType
+from app.backend.enums.general import CertificateState, Permissions, SessionEndReason, SessionRevokeCause, SessionStatus
+from app.backend.errors.coded import CodedError
 from app.backend.models.audit import AuditLog
 from app.backend.models.session_liveness import idle_timeout, live_clause
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
-from app.backend.enums.errors import AuthErrorCode
-from app.backend.enums.general import CertificateState, SessionEndReason, SessionRevokeCause, SessionStatus
-from app.backend.auth import sessions as session_lifetimes
-from app.backend.auth.certificates import (
-    validate_certificate_data,
-    hash_certificate_data,
-    serial_hashes,
-    cn_hash_matches,
-)
-from app.backend.errors.coded import CodedError
-from app.backend.enums.audit import AuditEvent
-from app.backend.enums.events import EventType
-from app.backend.enums.general import Permissions
-from app.backend.auth.scope import ROOT
 from app.backend.services.audit import create_audit_log, home_node, home_scope, user_facts
 from app.backend.services.certificates import active_certificate, certificate_state
 from app.backend.services.events import publish, publish_session_changed
+from app.backend.utils.logging_config import get_auth_logger
 from app.backend.utils.row_locks import lock_all
 from app.backend.utils.text import fit_column
 

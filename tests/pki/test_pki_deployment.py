@@ -5,8 +5,8 @@ import re
 import pytest
 import yaml
 
-from tests.paths import PROJECT_ROOT
 from app.backend.signer.settings import SignerSettings
+from tests.paths import PROJECT_ROOT
 
 ROOT = PROJECT_ROOT
 BASE_TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")

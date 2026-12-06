@@ -11,22 +11,30 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.shared.helpers.scope_group_helper import (
-    audit_group, check_visible, lock_groups, lock_unit, parent_location, parent_node,
+    audit_group,
+    check_visible,
+    lock_groups,
+    lock_unit,
+    parent_location,
+    parent_node,
 )
-from app.backend.services.scope_groups import name_taken
 from app.backend.api.v1.models.query.scope_groups import ScopeGroupFilterParams
 from app.backend.api.v1.models.request.scope_groups import ScopeGroupCreate, ScopeGroupUpdate
 from app.backend.api.v1.models.response.moves import MOVE_ACCEPTED, move_accepted
 from app.backend.api.v1.models.response.scope_groups import (
-    ScopeGroupResponse, ScopeGroupUpdateResponse, ScopeTreeGroup, ScopeTreePost, ScopeTreeResponse,
+    ScopeGroupResponse,
+    ScopeGroupUpdateResponse,
+    ScopeTreeGroup,
+    ScopeTreePost,
+    ScopeTreeResponse,
 )
-from app.backend.auth.access_control import AccessControlService
 from app.backend.api.versioning import PublishedVersion, request_version
+from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.move_access import move_requirements
 from app.backend.auth.privileges import check_move, check_node_restore
 from app.backend.auth.require import require
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveCancelCause, MoveNodeKind, Permissions, ScopeGroupKind
 from app.backend.enums.routes import ScopeGroupRoutes
@@ -39,6 +47,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.services import move_queue, moves
 from app.backend.services import scope_groups as groups_service
 from app.backend.services.events import publish_scope_changed
+from app.backend.services.scope_groups import name_taken
 
 router = APIRouter(prefix=ScopeGroupRoutes.BASE.value, tags=[ScopeGroupRoutes.tag()])
 

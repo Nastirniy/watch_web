@@ -9,15 +9,15 @@ state of a group or a post, so an outsider learns nothing about ids.
 Tree of every test: East > Kharkiv > post A; West > post B. The group admin is of type administrator with the built-in
 administrator role at East.
 """
-from typing import Optional
 from dataclasses import dataclass
+from typing import Optional
 
 import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import assignments as assignment_rules
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.user_types import USER_TYPES
 from app.backend.config import settings
 from app.backend.enums.general import Permissions, UserType
@@ -29,7 +29,14 @@ from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user import User
 from tests.helpers import (
-    assign, make_admin, make_dictionary, make_group, make_post, make_role, make_user, observation_payload,
+    assign,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_post,
+    make_role,
+    make_user,
+    observation_payload,
 )
 
 ASSIGNMENT_COLUMNS = {"id", "user_id", "role_id", "scope_group_id", "scope_post_id", "scope_key", "created_at",

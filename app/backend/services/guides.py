@@ -28,8 +28,8 @@ from datetime import datetime
 from typing import Dict, FrozenSet, Iterable, List, Literal, Optional, Sequence, Tuple
 
 from sqlalchemy import false, or_
-from sqlmodel import select
 from sqlalchemy.sql.selectable import Select
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext
@@ -41,7 +41,8 @@ from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user_guide import UserGuide, UserGuideFile
-from app.backend.utils.row_locks import lock as lock_rows, lock_first
+from app.backend.utils.row_locks import lock as lock_rows
+from app.backend.utils.row_locks import lock_first
 
 AudienceKind = Literal["post", "group"]
 _DESCENDING = (SortOrder.DESCENDING, SortOrder.DESCENDING_NULLS_FIRST, SortOrder.DESCENDING_NULLS_LAST)

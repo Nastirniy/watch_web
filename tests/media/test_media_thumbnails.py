@@ -8,12 +8,12 @@ X-Accel-Redirect; without nginx it proxies the renderer, which is stubbed here.
 import httpx
 import pytest
 
+from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.enums.routes import MediaRoutes
-from app.backend.api.v1 import V1
 from app.backend.services.media import renderer
 from app.backend.services.media.renderer import Rendered
-from tests.helpers import make_post, make_user, make_admin, make_dictionary, make_observation, make_media
+from tests.helpers import make_admin, make_dictionary, make_media, make_observation, make_post, make_user
 from tests.media_helpers import decode_source
 
 VIEW = ["media.view"]

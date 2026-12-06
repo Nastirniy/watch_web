@@ -7,13 +7,13 @@ import pytest
 from sqlalchemy import event as sa_event
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.audit import SWITCHABLE, AuditCategory, AuditEvent
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import AuditRoutes, TagRoutes
-from tests.helpers import make_admin, make_group, make_post, make_user
 from tests.audit.helpers import add_audit_row
+from tests.helpers import make_admin, make_group, make_post, make_user
 
 pytestmark = pytest.mark.raw_audit_rows      # rows written by hand (tests/conftest.py events_follow_audit)
 

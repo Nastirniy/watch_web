@@ -23,13 +23,18 @@ from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from app.backend.enums.errors import (
-    PROBLEM_ENUMS, AccessErrorCode, AuthErrorCode, ErrorCode, FieldErrorCode, ProblemType,
+    PROBLEM_ENUMS,
+    AccessErrorCode,
+    AuthErrorCode,
+    ErrorCode,
+    FieldErrorCode,
+    ProblemType,
 )
 from app.backend.enums.general import MovePlace
 from app.backend.enums.media_types import ContentType
 from app.backend.enums.routes import APIVersionRoutes
-from app.backend.errors.problems import PROBLEM_JSON
 from app.backend.errors.coded import is_optional
+from app.backend.errors.problems import PROBLEM_JSON
 
 # Answered by the framework outside any operation; their schemas are added to the components by the hook
 FRAMEWORK_PROBLEMS = (ErrorCode.ROUTE_NOT_FOUND, ErrorCode.METHOD_NOT_ALLOWED, ErrorCode.BODY_PARSE_ERROR,

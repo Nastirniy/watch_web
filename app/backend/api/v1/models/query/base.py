@@ -3,10 +3,10 @@ BaseFilterParams - Common pagination and sorting for all entities
 """
 
 from typing import Optional
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.backend.enums.general import SortOrder
-
 
 MAX_PAGE = 1_000_000  # page * page_size (200) stays far inside a 64-bit OFFSET
 

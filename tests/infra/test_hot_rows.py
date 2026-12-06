@@ -9,7 +9,8 @@ latest login session (derived, like presence), and nothing records the last obse
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import event, inspect as sa_inspect
+from sqlalchemy import event
+from sqlalchemy import inspect as sa_inspect
 
 from app.backend.api.v1 import V1
 from app.backend.auth.service import AuthService
@@ -98,13 +99,14 @@ async def test_upload_writes_its_media_row_as_the_worker_left_it(client, db, hea
     test of 2026-10-19). The hold now lasts until the request's last transaction, so only a hold that ran out (a
     request stalled for jobs.UPLOAD_HOLD) lets a worker in: the request locks the row after probing and writes the
     committed copy, the audit row records the worker's claim."""
+    from sqlmodel import select
+
     from app.backend.api.shared.helpers import upload_helper
     from app.backend.config import settings
+    from app.backend.enums.routes import MediaRoutes
     from app.backend.models.audit import AuditLog
     from app.backend.services.media import jobs
     from app.backend.services.media.manager import reset_media_manager
-    from app.backend.enums.routes import MediaRoutes
-    from sqlmodel import select
     from tests.media_helpers import MP4_BYTES
 
     monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))

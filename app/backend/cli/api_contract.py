@@ -26,8 +26,8 @@ def contract_path(version: "PublishedVersion", directory: Path = CONTRACT_DIR) -
 
 
 def write(directory: Path = CONTRACT_DIR) -> list:
-    from app.main import fastapi_app
     from app.backend.api.versioning import PublishedVersion
+    from app.main import fastapi_app
     written = []
     for version in PublishedVersion.published.values():
         path = contract_path(version, directory)

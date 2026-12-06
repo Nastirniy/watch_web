@@ -5,7 +5,7 @@ from loguru import logger
 
 from app.backend.api.v1 import V1
 from app.backend.auth import context
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType
 from app.backend.enums.routes import AuthRoutes, DatabaseRoutes, UserRoutes
 from app.backend.models.role import Role

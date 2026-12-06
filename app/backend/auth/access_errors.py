@@ -1,7 +1,6 @@
-from typing import Any, Iterable, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Iterable, Optional
 
-from app.backend.enums.errors import AccessErrorCode
-from app.backend.enums.errors import RequiredPermissions
+from app.backend.enums.errors import AccessErrorCode, RequiredPermissions
 from app.backend.errors.problems import ApiError
 
 if TYPE_CHECKING:

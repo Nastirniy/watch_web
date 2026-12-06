@@ -24,8 +24,17 @@ from app.backend.models.user import User
 from app.backend.services import observation_report_service as report_service
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import UnitLabel
-from tests.helpers import (assign, column_width, make_admin, make_dictionary, make_group, make_post, make_role,
-                           make_user, observation_payload)
+from tests.helpers import (
+    assign,
+    column_width,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_post,
+    make_role,
+    make_user,
+    observation_payload,
+)
 
 REPORT = V1.path(ObservationRoutes.REPORT)
 

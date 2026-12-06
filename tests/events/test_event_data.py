@@ -17,20 +17,36 @@ from app.backend.auth.context import load_auth_context
 from app.backend.auth.scope import Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.audit import AuditCategory, AuditEvent
-from app.backend.enums.events import (AUDIT_EVENT_TYPES, MEDIA_CHANGES, OBSERVATION_CHANGES, EventType, MediaChange,
-                                      ObservationChange)
-from app.backend.enums.general import Permissions as P, UserType
+from app.backend.enums.events import (
+    AUDIT_EVENT_TYPES,
+    MEDIA_CHANGES,
+    OBSERVATION_CHANGES,
+    EventType,
+    MediaChange,
+    ObservationChange,
+)
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.general import UserType
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes, PostRoutes
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.models.storyboard import VideoStoryboard
+from app.backend.services.events.hub import EventHub
 from app.backend.services.media import jobs, storyboard_jobs
 from app.backend.services.media.posters import PosterError
 from app.backend.services.media.storyboards import StoryboardPlan, StoryboardResult
-from app.backend.services.events.hub import EventHub
 from app.backend.workers.media_worker import MediaWorker
-from tests.helpers import (give, make_admin, make_dictionary, make_group, make_media, make_observation, make_post,
-                           make_user, observation_payload)
 from tests.events.helpers import TextRenderer, an_hour_ahead, queued_messages
+from tests.helpers import (
+    give,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_media,
+    make_observation,
+    make_post,
+    make_user,
+    observation_payload,
+)
 
 DATA_TYPES = {EventType.OBSERVATION_CHANGED, EventType.MEDIA_CHANGED}
 

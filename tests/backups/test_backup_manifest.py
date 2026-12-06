@@ -7,7 +7,13 @@ import pytest
 
 from app.backend.enums.general import BackupLabel
 from app.backend.services.backups.manifest import (
-    FORMAT_VERSION, MANIFEST_FILE, Manifest, ManifestError, backup_id, read_manifest, write_manifest,
+    FORMAT_VERSION,
+    MANIFEST_FILE,
+    Manifest,
+    ManifestError,
+    backup_id,
+    read_manifest,
+    write_manifest,
 )
 
 UTC = timezone.utc

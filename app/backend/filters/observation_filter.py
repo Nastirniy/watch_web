@@ -6,18 +6,18 @@ Uses simple typed params for clear FastAPI docs
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import FrozenSet, Optional, Iterable, List
+from typing import FrozenSet, Iterable, List, Optional
+
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
-
 from sqlmodel import col
 
-from app.backend.models.observation import Observation
+from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_tag_filter import ObservationTagFilter
-from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
 from app.backend.filters.simple_engine import Column, ListCriteria, SimpleFilterEngine, stored_value
+from app.backend.models.observation import Observation
 from app.backend.utils.columns import mapped_attribute
 
 

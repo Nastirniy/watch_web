@@ -11,9 +11,9 @@ import time
 
 import pytest
 
-from tests.paths import PROJECT_ROOT
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import EventRoutes
+from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX signals and uvicorn --workers")
 

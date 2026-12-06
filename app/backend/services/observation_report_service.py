@@ -27,21 +27,29 @@ rows (where an archived post of post_ids is marked too).
 
 import io
 import tempfile
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from dataclasses import dataclass
-from typing import List, Optional, Dict, Tuple
+from typing import Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from xlsxwriter import Workbook
 from xlsxwriter.format import Format
 from xlsxwriter.worksheet import Worksheet
 
-from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType,
-                                      ObservationStatus, ScopeGroupKind, TagMatch, UnitPlacement)
-from app.backend.models.observation import ObservationFrequency
+from app.backend.enums.general import (
+    BandRows,
+    ConfidenceLevel,
+    FrequencyKind,
+    ObservationReportType,
+    ObservationStatus,
+    ScopeGroupKind,
+    TagMatch,
+    UnitPlacement,
+)
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
+from app.backend.models.observation import ObservationFrequency
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import UnitLabel, asked_unit_ids
 

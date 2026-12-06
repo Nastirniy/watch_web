@@ -9,38 +9,43 @@ content_type again brings it back.
 Every write invalidates the in-process registry cache; other API processes
 pick the change up within REGISTRY_CACHE_TTL_SECONDS.
 """
-from typing import List, Optional, Annotated
+from typing import Annotated, List, Optional
 
-from fastapi import APIRouter, Depends, Request, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import false
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
-from app.backend.api.shared.helpers.db_errors import is_unique_violation
-from app.backend.utils.row_locks import lock_first
-from app.backend.auth.access_control import AccessControlService
-from app.backend.models.media_format import MediaFormat
-from app.backend.auth.context import AuthContext
-from app.backend.auth.access_errors import access_denied
-from app.backend.auth.require import Require, require
-from app.backend.services.files.formats import content_type_allowed, find_conflict, hard_limit_bytes, invalidate_registry_cache
-from app.backend.enums.general import Permissions
-from app.backend.enums.routes import MediaFormatRoutes
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.enums.audit import AuditEvent
-from app.backend.services.audit import create_audit_log
-from app.backend.enums.events import Dictionary
-from app.backend.services.events import publish_dictionary_changed
-from app.backend.utils.datetime_utils import get_default_timezone_datetime
+from app.backend.api.shared.helpers.db_errors import is_unique_violation
+from app.backend.api.v1.models.query.media_formats import MediaFormatFilterParams
 from app.backend.api.v1.models.request.media_formats import MediaFormatCreate, MediaFormatUpdate
 from app.backend.api.v1.models.response.media_formats import MediaFormatResponse
-from app.backend.api.v1.models.query.media_formats import MediaFormatFilterParams
-from app.backend.filters.media_format_filter import MediaFormatFilterService
-from app.backend.errors.problems import ApiError
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.access_errors import access_denied
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import Require, require
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
+from app.backend.enums.events import Dictionary
+from app.backend.enums.general import Permissions
+from app.backend.enums.routes import MediaFormatRoutes
 from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError
+from app.backend.filters.media_format_filter import MediaFormatFilterService
+from app.backend.models.media_format import MediaFormat
+from app.backend.services.audit import create_audit_log
+from app.backend.services.events import publish_dictionary_changed
+from app.backend.services.files.formats import (
+    content_type_allowed,
+    find_conflict,
+    hard_limit_bytes,
+    invalidate_registry_cache,
+)
+from app.backend.utils.datetime_utils import get_default_timezone_datetime
+from app.backend.utils.row_locks import lock_first
 
 router = APIRouter(prefix=MediaFormatRoutes.BASE.value, tags=[MediaFormatRoutes.tag()])
 

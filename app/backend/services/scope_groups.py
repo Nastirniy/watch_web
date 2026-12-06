@@ -9,8 +9,6 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.scope import Node, ScopeTree
-from app.backend.utils.row_locks import lock, lock_all, lock_first, lock_ids
-
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.errors.coded import CodedError
@@ -20,6 +18,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
 from app.backend.services import move_queue
 from app.backend.services.media import uploads
+from app.backend.utils.row_locks import lock, lock_all, lock_first, lock_ids
 
 # Levels of nested groups between the root and a post: a root group is level 1
 MAX_GROUP_DEPTH = 6

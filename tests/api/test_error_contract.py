@@ -14,25 +14,33 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import websocket_request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError, WebSocketRequestValidationError
 from fastapi.responses import StreamingResponse
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.enums.errors import (
-    ALL_CODE_ENUMS, PROBLEM_ENUMS, AuthErrorCode, ErrorCode, FieldErrorCode, placeholders,
+    ALL_CODE_ENUMS,
+    PROBLEM_ENUMS,
+    AuthErrorCode,
+    ErrorCode,
+    FieldErrorCode,
+    placeholders,
 )
 from app.backend.enums.routes import APIVersionRoutes, PostRoutes, SystemRoutes
-from app.backend.api.v1 import V1
-from app.backend.errors.handlers import (
-    UnhandledErrorMiddleware, http_error_handler, register_error_handlers, validation_error_handler,
-)
-from app.backend.request_id import RequestIdMiddleware
 from app.backend.errors.coded import FIELD_MEMBERS, RESERVED_MEMBERS, invalid, is_optional
+from app.backend.errors.handlers import (
+    UnhandledErrorMiddleware,
+    http_error_handler,
+    register_error_handlers,
+    validation_error_handler,
+)
 from app.backend.errors.problems import PROBLEM_JSON, ApiError
+from app.backend.request_id import RequestIdMiddleware
 from app.main import fastapi_app
-from tests.paths import BACKEND_DIR
 from tests.helpers import errors_are_problems, make_admin
+from tests.paths import BACKEND_DIR
 
 APP_DIR = BACKEND_DIR
 # The error machinery itself builds bodies directly

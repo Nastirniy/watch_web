@@ -11,7 +11,6 @@ from app.backend.models.upload_session import UploadSession
 from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post, make_user
 
-
 CREATE = V1.path(MediaRoutes.UPLOADS)
 SESSION = V1.path(MediaRoutes.UPLOAD_SESSION)
 COMPLETE = V1.path(MediaRoutes.UPLOAD_SESSION_COMPLETE)

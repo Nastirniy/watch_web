@@ -7,13 +7,13 @@ escaped in the first place.
 import pytest
 from sqlmodel import select
 
-from app.backend.enums.routes import PostRoutes, TagRoutes, ObservationRoutes, SearchRoutes
 from app.backend.api.v1 import V1
+from app.backend.enums.routes import ObservationRoutes, PostRoutes, SearchRoutes, TagRoutes
 from app.backend.models.observation import Tag
 from app.backend.models.post import Post
-from app.backend.utils.text import unescape_html, unescape_deep
-from app.backend.utils.validators import SecurityValidators, PlainTextModel
-from tests.helpers import make_admin, make_post, make_dictionary, make_observation
+from app.backend.utils.text import unescape_deep, unescape_html
+from app.backend.utils.validators import PlainTextModel, SecurityValidators
+from tests.helpers import make_admin, make_dictionary, make_observation, make_post
 
 POST = V1.path(PostRoutes.POST_BY_ID)
 POSTS = V1.path(PostRoutes.ROOT)

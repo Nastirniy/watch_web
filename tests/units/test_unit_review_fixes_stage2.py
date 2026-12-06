@@ -13,7 +13,16 @@ from app.backend.auth.scope import Node, ScopeTree
 from app.backend.enums.general import Permissions, ScopeGroupKind, UnitPlacement
 from app.backend.enums.routes import BrigadeRoutes, ObservationRoutes
 from app.backend.services.units import observation_units_any
-from tests.helpers import assign, make_admin, make_dictionary, make_group, make_post, make_role, make_user, observation_payload
+from tests.helpers import (
+    assign,
+    make_admin,
+    make_dictionary,
+    make_group,
+    make_post,
+    make_role,
+    make_user,
+    observation_payload,
+)
 
 
 @pytest.fixture

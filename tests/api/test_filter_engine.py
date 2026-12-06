@@ -8,8 +8,8 @@ from app.backend.api.v1 import V1
 from app.backend.api.v1.models.query.base import BaseFilterParams
 from app.backend.enums.general import SortOrder
 from app.backend.enums.routes import CategoryRoutes, TagRoutes
-from app.backend.filters.signal_type_filter import SignalTypeFilterService, SignalTypeCriteria
-from app.backend.filters.tag_filter import TagFilterService, TagCriteria
+from app.backend.filters.signal_type_filter import SignalTypeCriteria, SignalTypeFilterService
+from app.backend.filters.tag_filter import TagCriteria, TagFilterService
 from app.backend.models.observation import Category, SignalType, Tag
 from tests.helpers import make_user
 

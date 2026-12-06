@@ -1,52 +1,58 @@
-from typing import Optional, Annotated
+from datetime import datetime, timezone
+from typing import Annotated, Optional
+
 from fastapi import APIRouter, Depends, Header, Request
+from sqlmodel import select
 
 from app.backend.api.shared.dependencies import SessionDep
-from app.backend.auth.service import AuthService
-from app.backend.auth.sessions import (
-    RefreshReuse, begin_session_write, certificate_matches, claim_refresh, live_session, refresh_reuse, session_state,
-    touch,
-)
-from app.backend.models.session_liveness import live_clause
-from datetime import datetime, timezone
-from sqlmodel import select
-from app.backend.auth.require import require
-from app.backend.auth.assignments import assignment_views
-from app.backend.auth.system_assignments import system_assignment_views
-from app.backend.auth.context import AuthContext, load_auth_context
-from app.backend.auth.require import Require
-from app.backend.auth.route_access import route_access_map, routes_allowed_for
-from app.backend.enums.errors import AuthErrorCode, ErrorCode, RequiredPermissions
-from app.backend.models.user import User, UserSession
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.enums.routes import AuthRoutes
-from app.backend.api.versioning import PublishedVersion, request_version
-from app.backend.enums.general import ActivityHint, AppEnvironment, SessionRevokeCause
-from app.backend.utils.logging_config import get_auth_logger
-from app.backend.config import settings
-from app.backend.auth.certificates import parse_cn
-from app.backend.services.certificates import session_certificate
-from app.backend.services.user_units import users_units
 from app.backend.api.v1.models.request.auth import (
     LoginRequest,
-    RefreshRequest,
     PermissionCheckRequest,
+    RefreshRequest,
 )
 from app.backend.api.v1.models.response.auth import (
     LoginResponse,
     LogoutResponse,
+    PermissionCheckResponse,
+    RouteAccessEntryResponse,
+    RouteAccessResponse,
     UserInfoResponse,
     UserSessionsResponse,
-    PermissionCheckResponse,
-    RouteAccessResponse,
-    RouteAccessEntryResponse,
-    build_user_info,
     build_login_response,
     build_session_response,
+    build_user_info,
 )
+from app.backend.api.versioning import PublishedVersion, request_version
+from app.backend.auth.assignments import assignment_views
+from app.backend.auth.certificates import parse_cn
+from app.backend.auth.context import AuthContext, load_auth_context
+from app.backend.auth.require import Require, require
+from app.backend.auth.route_access import route_access_map, routes_allowed_for
+from app.backend.auth.service import AuthService
+from app.backend.auth.sessions import (
+    RefreshReuse,
+    begin_session_write,
+    certificate_matches,
+    claim_refresh,
+    live_session,
+    refresh_reuse,
+    session_state,
+    touch,
+)
+from app.backend.auth.system_assignments import system_assignment_views
+from app.backend.config import settings
+from app.backend.enums.errors import AuthErrorCode, ErrorCode, RequiredPermissions
+from app.backend.enums.general import ActivityHint, AppEnvironment, SessionRevokeCause
+from app.backend.enums.routes import AuthRoutes
 from app.backend.errors.coded import CodedError
-from app.backend.errors.problems import ApiError
 from app.backend.errors.openapi import problems
+from app.backend.errors.problems import ApiError
+from app.backend.models.session_liveness import live_clause
+from app.backend.models.user import User, UserSession
+from app.backend.services.certificates import session_certificate
+from app.backend.services.user_units import users_units
+from app.backend.utils.logging_config import get_auth_logger
 
 router = APIRouter(prefix=AuthRoutes.BASE.value, tags=[AuthRoutes.tag()])
 _logger = get_auth_logger()

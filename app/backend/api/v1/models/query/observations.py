@@ -3,14 +3,15 @@ ObservationFilterParams - Strongly typed filter parameters for Observation
 All fields visible and documented in FastAPI /docs
 """
 
-from typing import Optional, List, Literal
 from decimal import Decimal
+from typing import List, Literal, Optional
+
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
+from app.backend.api.v1.models.query.base import BaseFilterParams
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
 from app.backend.errors.coded import invalid
-from app.backend.api.v1.models.query.base import BaseFilterParams
 from app.backend.utils.validators import SecurityValidators, UtcDatetime
 
 # Fields the results can be sorted by; sort_by accepts exactly these (another value answers 422)

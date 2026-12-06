@@ -6,9 +6,8 @@ import sys
 
 import pytest
 
-
-from tests.paths import PROJECT_ROOT
 from tests.migration_helpers import HEAD, run_migrate
+from tests.paths import PROJECT_ROOT
 
 
 @pytest.mark.slow
@@ -17,6 +16,7 @@ def test_migrate_from_another_directory_over_create_all_tables(tmp_path):
     startup swallowed the failure and built the tables with create_all, without alembic_version. Paths are now
     relative to alembic.ini (%(here)s, path_separator = os), and such a database upgrades to head."""
     from sqlalchemy import create_engine
+
     from app.backend.models import metadata
 
     db_file = tmp_path / "create_all.db"
@@ -309,8 +309,9 @@ def test_autogenerate_leaves_out_the_tables_the_migrations_own(tmp_path):
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
     from sqlalchemy import create_engine
-    from app.backend.models import metadata
+
     from app.backend.migrations.support.autogenerate import UNMODELLED_TABLES, include_object
+    from app.backend.models import metadata
 
     db_file = tmp_path / "autogen.db"
     result = run_migrate(db_file)

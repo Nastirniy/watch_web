@@ -1,16 +1,16 @@
-from pydantic import Field, ConfigDict
-from typing import Iterable, List, Optional
 from decimal import Decimal
+from typing import Iterable, List, Optional
 
+from pydantic import ConfigDict, Field
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.v1.models.response.posts import UnitRefResponse
+from app.backend.api.v1.models.response.tags import TagBriefResponse
+from app.backend.api.v1.models.response.users import UserPublicResponse
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.models.observation import Observation
 from app.backend.services.units import recorded_units
 from app.backend.utils.validators import PlainTextModel, ResponseDatetime, ResponseModel
-from app.backend.api.v1.models.response.posts import UnitRefResponse
-from app.backend.api.v1.models.response.users import UserPublicResponse
-from app.backend.api.v1.models.response.tags import TagBriefResponse
 
 
 class ReportTypeChoice(ResponseModel):

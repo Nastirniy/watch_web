@@ -1,5 +1,7 @@
 from typing import Optional
+
 from pydantic import Field, field_validator
+
 from app.backend.utils.validators import SecureBaseModel, SecurityValidators, not_null
 
 

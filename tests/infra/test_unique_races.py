@@ -19,7 +19,7 @@ from app.backend.models.media_format import MediaFormat
 from app.backend.models.observation import Category, SignalType, Tag
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.user import User
-from tests.helpers import make_admin, make_role, make_user, create_user_with_certificate
+from tests.helpers import create_user_with_certificate, make_admin, make_role, make_user
 
 
 @contextmanager

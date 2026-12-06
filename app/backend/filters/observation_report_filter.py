@@ -21,12 +21,12 @@ from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
 from app.backend.enums.general import BandRows, ObservationReportType
+from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
+from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
+from app.backend.filters.simple_engine import as_criteria
 from app.backend.models.observation import Observation, ObservationFrequency, SignalType
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
-from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
-from app.backend.filters.simple_engine import as_criteria
 from app.backend.utils.columns import mapped_attribute
 
 

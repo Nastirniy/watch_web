@@ -5,14 +5,15 @@ import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node, ROOT as ROOT_NODE
+from app.backend.auth.scope import ROOT as ROOT_NODE
+from app.backend.auth.scope import Node
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import AuthRoutes, PostRoutes, ScopeGroupRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.role import Role
 from app.backend.services.scope_groups import MAX_GROUP_DEPTH
 from tests.helpers import assign, make_admin, make_group, make_post, make_role, make_user
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 
 ROOT = V1.path(ScopeGroupRoutes.ROOT)
 

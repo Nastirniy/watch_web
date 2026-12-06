@@ -4,13 +4,12 @@ covers). Grants at the root and at posts are left out; a grant at an archived gr
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.general import AppEnvironment, Permissions, UserType
 from app.backend.enums.routes import AuthRoutes
-from tests.helpers import assign, make_group, make_post, make_role, make_user, make_certificate_row
+from tests.helpers import assign, make_certificate, make_certificate_row, make_group, make_post, make_role, make_user
 from tests.pki_helpers import dev_login_fields
-from tests.helpers import make_certificate
 
 ME = V1.path(AuthRoutes.ME)
 LOGIN = V1.path(AuthRoutes.LOGIN)

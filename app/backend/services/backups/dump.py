@@ -28,8 +28,16 @@ from app.backend.services.backups.client_tools import ClientTools, child_env, de
 from app.backend.services.backups.failures import BackupFailure
 from app.backend.services.backups.locking import writer_lock
 from app.backend.services.backups.manifest import (
-    DIR_MODE, DUMP_FILE, FORMAT_VERSION, MANIFEST_FILE, PRIVATE_MODE, SHARED_MODE, Manifest, backup_id,
-    read_manifest, write_manifest,
+    DIR_MODE,
+    DUMP_FILE,
+    FORMAT_VERSION,
+    MANIFEST_FILE,
+    PRIVATE_MODE,
+    SHARED_MODE,
+    Manifest,
+    backup_id,
+    read_manifest,
+    write_manifest,
 )
 from app.backend.services.backups.retention import RetentionRules, select_to_delete
 

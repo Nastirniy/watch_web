@@ -29,12 +29,12 @@ from sqlalchemy import Row, or_, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.auth.certificates import hash_data
+from app.backend.auth.presence import is_recent
 from app.backend.config import settings
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus
-from app.backend.auth.certificates import hash_data
 from app.backend.models.session_liveness import idle_timeout, session_cap, utc_now
 from app.backend.models.user import User, UserSession
-from app.backend.auth.presence import is_recent
 from app.backend.utils.logging_config import get_auth_logger
 from app.backend.utils.row_locks import lock_first
 

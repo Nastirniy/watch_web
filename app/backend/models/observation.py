@@ -1,14 +1,16 @@
-from typing import Optional, List, TYPE_CHECKING
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import TYPE_CHECKING, List, Optional
+
 from sqlalchemy import CheckConstraint, Column, Computed, Index, Numeric
-from sqlmodel import Field, SQLModel, Relationship
-from app.backend.enums.general import ObservationStatus, ConfidenceLevel
+from sqlmodel import Field, Relationship, SQLModel
+
+from app.backend.enums.general import ConfidenceLevel, ObservationStatus
 
 if TYPE_CHECKING:
-    from app.backend.models.user import User
-    from app.backend.models.post import Post
     from app.backend.models.media import MediaFile
+    from app.backend.models.post import Post
+    from app.backend.models.user import User
 
 
 class ObservationTag(SQLModel, table=True):

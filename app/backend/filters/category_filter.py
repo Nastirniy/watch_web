@@ -3,12 +3,13 @@ CategoryFilterService - Filter service for Category entity
 """
 
 from dataclasses import dataclass
-from typing import Optional, Iterable
+from typing import Iterable, Optional
+
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
-from app.backend.models.observation import Category
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.observation import Category
 
 
 @dataclass(frozen=True, kw_only=True)

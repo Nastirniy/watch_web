@@ -12,8 +12,18 @@ from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, Optional, Tuple
 
 from app.backend.auth.builtin_roles import (
-    AGGREGATES, ANALYST, BUILTIN_ROLES, DICTIONARY_EDIT, EVERY_SYSTEM, EVERY_TREE, OPERATOR, OVERRIDES,
-    SENIOR_OPERATOR, TAG_EDIT, VIEW, _names,
+    AGGREGATES,
+    ANALYST,
+    BUILTIN_ROLES,
+    DICTIONARY_EDIT,
+    EVERY_SYSTEM,
+    EVERY_TREE,
+    OPERATOR,
+    OVERRIDES,
+    SENIOR_OPERATOR,
+    TAG_EDIT,
+    VIEW,
+    _names,
 )
 from app.backend.enums.general import BuiltinRole, Permissions, RoleKind, UserType
 

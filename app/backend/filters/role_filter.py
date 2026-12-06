@@ -5,12 +5,13 @@ RoleFilterService - Filter service for Role entity
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Iterable, List, Optional
+
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col, select
 
 from app.backend.enums.general import Permissions, RoleKind
-from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.role import Permission, Role, RolePermission
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -8,7 +8,10 @@ from fastapi import APIRouter, Depends, Path, Query
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.query.audit import AuditFilterParams
 from app.backend.api.v1.models.response.audit import (
-    AuditEntryResponse, AuditEventResponse, audit_entries_to_response, audit_entry_to_response,
+    AuditEntryResponse,
+    AuditEventResponse,
+    audit_entries_to_response,
+    audit_entry_to_response,
 )
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.access_errors import access_denied
@@ -21,7 +24,12 @@ from app.backend.enums.routes import AuditRoutes
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
 from app.backend.services.audit.query import (
-    AuditFilterService, AuditVisibility, entry_exists, get_entry, list_entries, visibility_of,
+    AuditFilterService,
+    AuditVisibility,
+    entry_exists,
+    get_entry,
+    list_entries,
+    visibility_of,
 )
 
 router = APIRouter(prefix=AuditRoutes.BASE.value, tags=[AuditRoutes.tag()])

@@ -3,7 +3,6 @@ import re
 
 from tests.paths import PROJECT_ROOT
 
-
 NGINX_APP_CONF = (PROJECT_ROOT / "nginx-app.conf").read_text(encoding="utf-8")
 
 

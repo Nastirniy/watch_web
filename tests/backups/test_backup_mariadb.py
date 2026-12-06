@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import OperationalError
+
 from app.backend.models import metadata
 
 pytestmark = pytest.mark.skipif(os.environ.get("WW_TEST_MARIADB") != "1", reason="needs a MariaDB server (E2)")
@@ -29,8 +30,8 @@ def _db():
 
 
 def _engine(name: str = EDGE):
-    from app.backend.services.backups.restore import sync_engine
     from app.backend.config import DatabaseConfig, settings
+    from app.backend.services.backups.restore import sync_engine
     return sync_engine(DatabaseConfig(**{**settings.database.model_dump(), "name": name}))
 
 
@@ -211,6 +212,7 @@ def test_r2_a_dump_that_switches_database_never_writes_there(cfg, edge, backend,
     import gzip
     import hashlib
     import json
+
     from app.backend.services.backups.failures import BackupFailure
     manifest = make_backup(cfg, edge, backend)
     folder = Path(cfg.dir) / manifest.id

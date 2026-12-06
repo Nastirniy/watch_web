@@ -5,11 +5,11 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
+from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.database import get_session
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.routes import TagRoutes
-from app.backend.api.v1 import V1
 from app.backend.errors.handlers import DATABASE_BUSY_RETRY_AFTER_SECONDS, register_error_handlers
 from app.main import fastapi_app
 

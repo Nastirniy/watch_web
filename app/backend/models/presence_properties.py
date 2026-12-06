@@ -3,14 +3,15 @@
 Called once from app.backend.models.__init__. Kept outside the model modules
 so that user.py and post.py stay free of cross imports.
 """
-from sqlalchemy import func, inspect, select as sa_select, true
+from sqlalchemy import func, inspect, true
+from sqlalchemy import select as sa_select
 from sqlalchemy.orm import column_property
 from sqlmodel import col
 
-from app.backend.models.user import User, UserSession
-from app.backend.models.post import Post
 from app.backend.auth.presence import online_cutoff_param
+from app.backend.models.post import Post
 from app.backend.models.session_liveness import live_clause
+from app.backend.models.user import User, UserSession
 from app.backend.utils.columns import not_archived
 
 _configured = False

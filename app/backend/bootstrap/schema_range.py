@@ -17,13 +17,13 @@ before uvicorn (the container exits 3 with the line) and the start checks again 
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncEngine
+
 from app.backend.build_info import build_info
 from app.backend.database import get_engine
 from app.backend.migrations.support.compat import read_min_code_head
 from app.backend.utils.alembic_history import History, history
-
-import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 # The head on main when the contract began (2026-11-26): revisions after it declare CONTRACT
 BASELINE = "037_outbox_events"

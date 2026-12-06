@@ -3,7 +3,8 @@ import pytest
 
 from app.backend.auth.context import AuthContext, grants_of, load_grants, load_grants_of
 from app.backend.auth.scope import Grant, Node, ScopeTree
-from app.backend.enums.general import Permissions as P, UserType
+from app.backend.enums.general import Permissions as P
+from app.backend.enums.general import UserType
 from app.backend.models.user import User
 from app.backend.services.events.rights import RightsIndex
 from tests.helpers import give, make_group, make_post, make_user

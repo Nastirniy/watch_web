@@ -265,6 +265,7 @@ def main() -> int:
         check(bool(cues), "storyboard has cues with xywh fragments", f"{len(cues)} cues")
         if cues:
             from urllib.parse import urlsplit, urlunsplit
+
             from app.backend.config import StoryboardSettings
 
             sheet_url, fragment = cues[0].split("#xywh=")

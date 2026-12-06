@@ -8,7 +8,9 @@ from sqlmodel import select
 
 from app.backend.enums.general import BandRows, FrequencyKind, ObservationReportType, ObservationStatus, TagMatch
 from app.backend.filters.observation_filter import (
-    ObservationCriteria, ObservationFilterService, ObservationMatch,
+    ObservationCriteria,
+    ObservationFilterService,
+    ObservationMatch,
 )
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter

@@ -10,15 +10,24 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from app.backend.enums.general import P12Encryption, RevocationReason
 from app.backend.pki.authority import (
-    CaCheckError, check_ca, is_signed_by, load_ca, load_ca_certificate, sha256_fingerprint,
+    CaCheckError,
+    check_ca,
+    is_signed_by,
+    load_ca,
+    load_ca_certificate,
+    sha256_fingerprint,
 )
 from app.backend.pki.crl import CrlEntry, build_crl, earliest_next_update, split_pem_crls
 from app.backend.pki.package import build_p12, generate_key, new_password, p12_filename
 from app.backend.pki.profile import build_client_certificate, normalize_label
 from app.backend.pki.store import (
-    CertificateFiles, read_package, remove_certificate_dir, write_atomically, write_certificate_dir,
+    CertificateFiles,
+    read_package,
+    remove_certificate_dir,
+    write_atomically,
+    write_certificate_dir,
 )
-from tests.pki_helpers import client_ca, ed25519_ca, legacy_root, make_leaf, pem, write_ca_files, CYRILLIC_CN
+from tests.pki_helpers import CYRILLIC_CN, client_ca, ed25519_ca, legacy_root, make_leaf, pem, write_ca_files
 
 NOW = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc)
 

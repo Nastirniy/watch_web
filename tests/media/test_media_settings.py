@@ -2,8 +2,8 @@
 
 import yaml
 
-from tests.paths import PROJECT_ROOT
 from app.backend.config import ImgproxySettings, PosterSettings, StoryboardSettings, ThumbnailSettings, settings
+from tests.paths import PROJECT_ROOT
 
 
 def test_the_api_knows_the_resolution_limit_of_imgproxy():

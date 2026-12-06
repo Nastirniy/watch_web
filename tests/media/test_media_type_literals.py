@@ -127,8 +127,8 @@ F = {"message": "m", "model": "x"}
 
 
 def test_vocabulary_names_used_alone_come_from_their_enum():
-    from app.backend.services.files.formats import ALLOWED_TOP_LEVEL
     from app.backend.enums.media_types import TopLevelType
+    from app.backend.services.files.formats import ALLOWED_TOP_LEVEL
 
     names = _vocabulary_names()
     offenders = []

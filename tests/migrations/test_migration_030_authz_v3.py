@@ -12,9 +12,16 @@ from typing import Dict, FrozenSet, List
 import pytest
 
 from app.backend.migrations.support.authz_v3 import (
-    ALLOWED_GAIN, LEVELS, SYSTEM_BOUNDARY, TREE_BOUNDARY, V2Assignment, V2Role, V2User, effective,
+    ALLOWED_GAIN,
+    LEVELS,
+    SYSTEM_BOUNDARY,
+    TREE_BOUNDARY,
+    V2Assignment,
+    V2Role,
+    V2User,
+    effective,
 )
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 
 PREVIOUS = "029_authz_v3_schema"
 STAMP = "2026-01-01 00:00:00"

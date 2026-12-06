@@ -1,30 +1,37 @@
-import os
 import asyncio
 import hashlib
+import os
 import uuid
 from pathlib import Path
-from typing import Optional, Dict, Any, Set
-from sqlalchemy import false, func
-from sqlmodel import select
-from sqlmodel.ext.asyncio.session import AsyncSession
+from typing import Any, Dict, Optional, Set
+
 import aiofiles
 import aiofiles.os
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import false, func
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.enums.errors import ErrorCode
+from app.backend.enums.general import MediaType
+from app.backend.errors.coded import CodedError
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.post import Post
-from app.backend.services.media.jobs import enqueue_poster
-from app.backend.services.files.formats import UnsupportedMediaFormat, FileTooLarge, content_type_allowed, hard_limit_bytes
+from app.backend.services.files.formats import (
+    FileTooLarge,
+    UnsupportedMediaFormat,
+    content_type_allowed,
+    hard_limit_bytes,
+)
 from app.backend.services.files.names import DANGEROUS_EXTENSIONS, extension_of, sanitize_filename
 from app.backend.services.files.sniff import check_text, detect_content_type, is_text_format
-from app.backend.services.files.store import move_into_place as _move_into_place, spool_upload
+from app.backend.services.files.store import move_into_place as _move_into_place
+from app.backend.services.files.store import spool_upload
+from app.backend.services.media.jobs import enqueue_poster
 from app.backend.services.media.probe import image_dimensions
-from app.backend.enums.general import MediaType
-from app.backend.utils.logging_config import get_logger
-from app.backend.errors.coded import CodedError
-from app.backend.enums.errors import ErrorCode
 from app.backend.services.move_queue import waiting_at_post
+from app.backend.utils.logging_config import get_logger
 from app.backend.utils.row_locks import lock, lock_first
 
 _logger = get_logger("media_manager")

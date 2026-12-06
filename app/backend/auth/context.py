@@ -15,19 +15,20 @@ from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from loguru import logger
-from sqlalchemy import false, null as sa_null
+from sqlalchemy import false
+from sqlalchemy import null as sa_null
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.integrity import effective_permissions
-from app.backend.auth.scope import Grant, Node, ROOT, ScopeTree
+from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
 from app.backend.enums.general import Permissions
-from app.backend.models.user import User
 from app.backend.models.post import Post
-from app.backend.models.role import Role, Permission, RolePermission
+from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment, node_of
-from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.scope_group import ScopeGroup
+from app.backend.models.system_role_assignment import SystemRoleAssignment
+from app.backend.models.user import User
 
 
 def permission_name(permission: Union[Permissions, str]) -> str:

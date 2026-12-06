@@ -9,7 +9,6 @@ from typing import Dict, List
 
 from tests.paths import PROJECT_ROOT
 
-
 HEAD = "037_outbox_events"
 
 

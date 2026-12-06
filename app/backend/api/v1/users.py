@@ -1,65 +1,82 @@
-from functools import partial
-from typing import List, Optional, Annotated, Tuple
-from fastapi import APIRouter, Depends, Form, Request, Query, Path, status
-from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError, DataError
-from sqlmodel import select
 from datetime import datetime, timezone
+from functools import partial
+from typing import Annotated, List, Optional, Tuple
+
+from fastapi import APIRouter, Depends, Form, Path, Query, Request, status
+from sqlalchemy import func
+from sqlalchemy.exc import DataError, IntegrityError
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
-from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique_violation_as
-from app.backend.utils.db_errors import is_data_too_long
-from app.backend.api.shared.helpers.post_helper import refuse_archived_post
-from app.backend.utils.row_locks import lock as lock_row, lock_all, lock_first
-from app.backend.models.session_liveness import live_clause
-from app.backend.models.user import User, UserSession
-from app.backend.models.role import Role
-from app.backend.models.role_assignment import RoleAssignment, scope_columns
-from app.backend.models.system_role_assignment import SystemRoleAssignment
-from app.backend.models.post import Post
-from app.backend.auth.context import AuthContext
-from app.backend.auth.require import require
-from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.assignments import (
-    as_seen_by, assignment_views, change_user_type, create_assignment, delete_assignment,
-)
-from app.backend.auth.system_assignments import (
-    create_system_assignment, delete_system_assignment, system_assignment_views,
-)
-from app.backend.auth.privileges import (
-    check_admin_kept, check_an_admin_remains, check_grant_at, check_target_user, holds_admin_at_root,
-    role_permission_names,
-)
-from app.backend.auth.integrity import lock_administrators
-from app.backend.auth.scope import Node, ROOT
-from app.backend.auth.user_types import USER_TYPES
-from app.backend.auth.service import AuthService
-from app.backend.enums.general import (
-    CertificateSource, Permissions, SessionEndReason, SessionRevokeCause, SessionStatus, UserType,
-)
-from app.backend.errors.coded import CodedError
-from app.backend.services.certificates import MAX_CERTIFICATE_BYTES, register_certificate
-from app.backend.auth import sessions as session_lifetimes
-from app.backend.api.v1.models.response.auth import SessionsEndedResponse, UserSessionResponse, build_session_response
-from app.backend.enums.routes import UserRoutes
-from app.backend.enums.media_types import ContentType
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.enums.audit import AuditEvent
-from app.backend.services.audit import create_audit_log, home_scope, node_name, role_name
-from app.backend.services.events import publish_session_changed, publish_user_changed
-from app.backend.services.units import membership_nodes
-from app.backend.utils.logging_config import get_api_logger
-from app.backend.utils.content_type import parse_content_type
+from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique_violation_as
+from app.backend.api.shared.helpers.post_helper import refuse_archived_post
+from app.backend.api.v1.models.query.users import UserFilterParams
 from app.backend.api.v1.models.request.assignments import AssignmentCreate, SystemAssignmentCreate
 from app.backend.api.v1.models.request.users import UserCreateForm, UserUpdateForm
 from app.backend.api.v1.models.response.assignments import AssignmentResponse, SystemAssignmentResponse
+from app.backend.api.v1.models.response.auth import SessionsEndedResponse, UserSessionResponse, build_session_response
 from app.backend.api.v1.models.response.users import UserResponse, user_to_response, users_to_response
-from app.backend.api.v1.models.query.users import UserFilterParams
-from app.backend.filters.user_filter import UserFilterService
-from app.backend.errors.problems import ApiError
+from app.backend.auth import sessions as session_lifetimes
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.assignments import (
+    as_seen_by,
+    assignment_views,
+    change_user_type,
+    create_assignment,
+    delete_assignment,
+)
+from app.backend.auth.context import AuthContext
+from app.backend.auth.integrity import lock_administrators
+from app.backend.auth.privileges import (
+    check_admin_kept,
+    check_an_admin_remains,
+    check_grant_at,
+    check_target_user,
+    holds_admin_at_root,
+    role_permission_names,
+)
+from app.backend.auth.require import require
+from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.service import AuthService
+from app.backend.auth.system_assignments import (
+    create_system_assignment,
+    delete_system_assignment,
+    system_assignment_views,
+)
+from app.backend.auth.user_types import USER_TYPES
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
+from app.backend.enums.general import (
+    CertificateSource,
+    Permissions,
+    SessionEndReason,
+    SessionRevokeCause,
+    SessionStatus,
+    UserType,
+)
+from app.backend.enums.media_types import ContentType
+from app.backend.enums.routes import UserRoutes
+from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError
+from app.backend.filters.user_filter import UserFilterService
+from app.backend.models.post import Post
+from app.backend.models.role import Role
+from app.backend.models.role_assignment import RoleAssignment, scope_columns
+from app.backend.models.session_liveness import live_clause
+from app.backend.models.system_role_assignment import SystemRoleAssignment
+from app.backend.models.user import User, UserSession
+from app.backend.services.audit import create_audit_log, home_scope, node_name, role_name
+from app.backend.services.certificates import MAX_CERTIFICATE_BYTES, register_certificate
+from app.backend.services.events import publish_session_changed, publish_user_changed
+from app.backend.services.units import membership_nodes
+from app.backend.utils.content_type import parse_content_type
+from app.backend.utils.db_errors import is_data_too_long
+from app.backend.utils.logging_config import get_api_logger
+from app.backend.utils.row_locks import lock as lock_row
+from app.backend.utils.row_locks import lock_all, lock_first
 
 router = APIRouter(prefix=UserRoutes.BASE.value, tags=[UserRoutes.tag()])
 _logger = get_api_logger()

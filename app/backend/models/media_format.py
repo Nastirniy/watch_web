@@ -1,7 +1,9 @@
-from typing import List
 from datetime import datetime
-from sqlalchemy import BigInteger, Column, JSON
+from typing import List
+
+from sqlalchemy import JSON, BigInteger, Column
 from sqlmodel import Field, SQLModel
+
 from app.backend.utils.datetime_utils import get_default_timezone_datetime
 
 

@@ -5,19 +5,20 @@ UserFilterService - Filter service for User entity
 from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
+
 from sqlalchemy import false, or_
 from sqlalchemy.sql.selectable import Select
 from sqlmodel import col, select
 
+from app.backend.auth.presence import online_user_ids_select
 from app.backend.enums.general import UserType
+from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.post import Post
 from app.backend.models.role import Role
 from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
-from app.backend.auth.presence import online_user_ids_select
-from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.services.units import UnitNodes
 from app.backend.utils.columns import not_archived
 

@@ -1,14 +1,13 @@
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Dict, List, Optional, Tuple
 import hashlib
 import string
 import unicodedata
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
 
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
-
 from sqlalchemy import and_, or_
 
 from app.backend.utils.logging_config import get_security_logger

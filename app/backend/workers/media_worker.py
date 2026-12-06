@@ -35,7 +35,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.build_info import build_info
-from app.backend.workers import alive
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
 from app.backend.models.storyboard import VideoStoryboard, storyboard_relative_dir
@@ -54,6 +53,7 @@ from app.backend.services.media.storyboards import (
 )
 from app.backend.utils.containment import contained
 from app.backend.utils.logging_config import get_logger
+from app.backend.workers import alive
 
 _logger = get_logger("media_worker")
 
@@ -550,7 +550,7 @@ def _prepare_storage_root() -> Path:
 
 
 async def main() -> int:
-    from app.backend.database import get_session_maker, close_db
+    from app.backend.database import close_db, get_session_maker
 
     refused = await check_schema_or_exit()
     if refused is not None:

@@ -67,6 +67,7 @@ def test_a_shared_lock_is_lock_in_share_mode_on_mysql():
     (or a cascade above it) waits for them, and a create after the archive reads the archived post (409)"""
     from sqlalchemy.dialects import mysql
     from sqlmodel import select
+
     from app.backend.models.post import Post
     from app.backend.utils.row_locks import locking
 

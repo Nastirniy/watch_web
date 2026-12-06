@@ -1,48 +1,52 @@
 from contextlib import nullcontext
-from typing import List, Annotated
-from fastapi import APIRouter, Depends, status, Request, Query, Path
-from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel import select
+from datetime import datetime, timezone
+from typing import Annotated, List
+
+from fastapi import APIRouter, Depends, Path, Query, Request, status
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
-from datetime import datetime, timezone
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
+from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique_violation_as
-from app.backend.models.role import Role, Permission, RolePermission
+from app.backend.api.shared.helpers.roles_helper import (
+    check_role_name_exists,
+    delete_legacy_holder_rows,
+    get_permission_or_404,
+    get_role_or_404,
+    legacy_holder_rows,
+    permission_names_by_role,
+)
+from app.backend.api.v1.models.query.roles import RoleFilterParams
+from app.backend.api.v1.models.request.roles import RoleClone, RoleCreate, RoleUpdate
+from app.backend.api.v1.models.response.roles import (
+    PermissionResponse,
+    RoleResponse,
+    permission_to_response,
+    role_to_response,
+)
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.assignments import check_role_permissions_added
+from app.backend.auth.context import AuthContext
+from app.backend.auth.integrity import other_level
+from app.backend.auth.privileges import check_grant, check_role_grant, role_nodes, role_permission_names
+from app.backend.auth.require import require
+from app.backend.enums.audit import AuditEvent
+from app.backend.enums.errors import AccessErrorCode, ErrorCode
+from app.backend.enums.general import Permissions, RoleKind
+from app.backend.enums.routes import RoleRoutes
+from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError
+from app.backend.filters.role_filter import RoleFilterService
+from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
-from app.backend.auth.context import AuthContext
-from app.backend.auth.require import require
-from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.assignments import check_role_permissions_added
-from app.backend.auth.integrity import other_level
-from app.backend.auth.privileges import check_grant, check_role_grant, role_nodes, role_permission_names
-from app.backend.enums.general import Permissions, RoleKind
-from app.backend.enums.routes import RoleRoutes
-from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
-from app.backend.utils.logging_config import get_api_logger
-from app.backend.api.v1.models.query.roles import RoleFilterParams
-from app.backend.filters.role_filter import RoleFilterService
-from app.backend.api.shared.helpers.roles_helper import (
-    get_role_or_404,
-    permission_names_by_role,
-    get_permission_or_404,
-    check_role_name_exists,
-    delete_legacy_holder_rows,
-    legacy_holder_rows,
-)
-from app.backend.api.v1.models.request.roles import RoleClone, RoleCreate, RoleUpdate
-from app.backend.api.v1.models.response.roles import (
-    RoleResponse, PermissionResponse, role_to_response, permission_to_response,
-)
-from app.backend.errors.problems import ApiError
-from app.backend.enums.errors import AccessErrorCode, ErrorCode
-from app.backend.errors.openapi import GUARDED, problems
 from app.backend.services.events import publish_role_changed
+from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=RoleRoutes.BASE.value, tags=[RoleRoutes.tag()])
 _logger = get_api_logger()

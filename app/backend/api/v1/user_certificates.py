@@ -23,16 +23,23 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.shared.openapi_docs import with_headers
 from app.backend.api.v1.models.request.certificates import (
-    CertificateIssueRequest, CertificateRevokeRequest, CertificateUploadForm,
+    CertificateIssueRequest,
+    CertificateRevokeRequest,
+    CertificateUploadForm,
 )
 from app.backend.api.v1.models.response.certificates import (
-    PACKAGE_HEADERS, CertificatePackageResponse, CertificateResponse, certificate_to_response, package_to_response,
+    PACKAGE_HEADERS,
+    CertificatePackageResponse,
+    CertificateResponse,
+    certificate_to_response,
+    package_to_response,
 )
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.privileges import check_target_user
 from app.backend.auth.require import require
 from app.backend.config import settings
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import CertificateState, Permissions
 from app.backend.enums.media_types import ContentType
@@ -42,11 +49,17 @@ from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
-from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log, home_scope
 from app.backend.services.certificates import (
-    MAX_CERTIFICATE_BYTES, WriteAudit, export_package, get_user_certificate, issue_certificate,
-    lock_certificate_owner, revoke_certificate, upload_certificate, user_certificates,
+    MAX_CERTIFICATE_BYTES,
+    WriteAudit,
+    export_package,
+    get_user_certificate,
+    issue_certificate,
+    lock_certificate_owner,
+    revoke_certificate,
+    upload_certificate,
+    user_certificates,
 )
 from app.backend.services.crl_publisher import publish_crl
 from app.backend.services.signer_client import SignerRefused

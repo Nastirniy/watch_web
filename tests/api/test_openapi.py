@@ -11,12 +11,12 @@ import json
 
 import pytest
 
+from app.backend.api.v1 import V1
+from app.backend.auth.require import Require
 from app.backend.enums.errors import PROBLEM_ENUMS, AccessErrorCode, AuthErrorCode, ErrorCode, FieldErrorCode
 from app.backend.enums.routes import APIVersionRoutes, PostRoutes, TagRoutes
-from app.backend.api.v1 import V1
 from app.backend.errors.openapi import FRAMEWORK_PROBLEMS, problem_models, schema_name
 from app.backend.errors.problems import PROBLEM_JSON
-from app.backend.auth.require import Require
 from tests.helpers import make_admin, make_user
 
 # Answered by the framework outside any operation
@@ -76,8 +76,9 @@ def test_no_success_response_is_json_without_a_schema(schema):
 
 
 def test_authentication_and_permissions_follow_require(schema):
-    from app.main import fastapi_app
     from fastapi.routing import APIRoute
+
+    from app.main import fastapi_app
     for route in fastapi_app.routes:
         if not isinstance(route, APIRoute) or not route.path.startswith(API_PREFIXES) or not route.include_in_schema:
             continue

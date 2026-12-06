@@ -2,7 +2,15 @@
 from app.backend.bootstrap.permissions import PERMISSION_LEVELS
 from app.backend.enums.general import Permissions
 from app.backend.migrations.support.authz_v3 import (
-    ALLOWED_GAIN, LEVELS, SplitRole, SystemAssignmentPlan, V2Assignment, V2Role, V2User, effective, plan_v3,
+    ALLOWED_GAIN,
+    LEVELS,
+    SplitRole,
+    SystemAssignmentPlan,
+    V2Assignment,
+    V2Role,
+    V2User,
+    effective,
+    plan_v3,
 )
 
 # Permissions added after migration 030 (not in its frozen copy)

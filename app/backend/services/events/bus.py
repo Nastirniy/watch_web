@@ -9,8 +9,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.auth.scope import Node
 from app.backend.enums.events import EventType
 from app.backend.enums.general import Permissions
-from app.backend.services.events.publish import Audience, publish as publish_event
 from app.backend.services.events.gaps import GapTracker
+from app.backend.services.events.publish import Audience
+from app.backend.services.events.publish import publish as publish_event
 from app.backend.services.events.reader import OutboxRow, read_tick
 
 

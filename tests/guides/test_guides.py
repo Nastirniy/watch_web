@@ -32,8 +32,8 @@ from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.services.files import formats as file_formats
 from app.backend.services.files import store as file_store
-from tests.paths import FIXTURE_FILES
 from tests.helpers import RLO, ZWJ, builtin_role, make_admin, make_group, make_post, make_user
+from tests.paths import FIXTURE_FILES
 
 GUIDE_PERMISSIONS = ("guide.create", "guide.update", "guide.archive")
 
@@ -798,6 +798,7 @@ async def test_an_upload_above_the_limit_the_store_reads_is_413(client, db, head
     """The store checks the size again against the registry it reads itself (a limit lowered while the body was
     arriving): 413 with that limit, no row, nothing left in the spool or the guide tree"""
     import dataclasses
+
     from app.backend.api.v1 import guides as guide_routes
 
     admin = await make_admin(db)
@@ -1019,6 +1020,7 @@ async def test_a_failed_store_leaves_no_file_and_no_row(client, db, headers, sto
 async def test_a_failed_audit_row_leaves_no_file_and_no_row(client, db, headers, storage, monkeypatch):
     """The file is in place before the commit: when the transaction fails, the folder goes too"""
     from sqlalchemy.exc import OperationalError
+
     from app.backend.api.v1 import guides as guide_routes
 
     admin = await make_admin(db)
@@ -1039,6 +1041,7 @@ async def test_a_failed_first_upload_leaves_no_empty_guide_folder(client, db, he
     """The guide's folder made for its first file goes with the file's folder when the upload fails; a guide folder
     that holds another file stays"""
     from sqlalchemy.exc import OperationalError
+
     from app.backend.api.v1 import guides as guide_routes
 
     admin = await make_admin(db)
@@ -1189,6 +1192,7 @@ async def test_an_id_reused_after_reconcile_apply_stores_its_file(client, db, he
     after the backup (one with its file, one emptied by an older reconcile) are moved aside by restore_reconcile
     --apply, and the next guide with the same ids stores its files"""
     from datetime import datetime, timezone
+
     from app.backend.cli.restore_reconcile import run
 
     media = storage / "media"
@@ -1271,6 +1275,7 @@ async def test_a_nas_folder_left_by_reconcile_does_not_stop_a_reused_id(client, 
     folder holding a NAS index folder (@eaDir) where it is; the next file of that id still lands (the store moves
     the folder aside)"""
     from datetime import datetime, timezone
+
     from app.backend.cli.restore_reconcile import run
 
     media = storage / "media"

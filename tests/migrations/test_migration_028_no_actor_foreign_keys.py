@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.backend.models.audit import AuditLog
 from app.backend.models.user_certificate import UserCertificate
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 
 REVISION = "028_no_actor_foreign_keys"
 PREVIOUS = "027_scope_group_kinds"

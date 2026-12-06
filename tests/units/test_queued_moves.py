@@ -14,9 +14,15 @@ from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
-from app.backend.enums.general import BuiltinRole, Permissions as P, UserType
+from app.backend.enums.general import BuiltinRole, UserType
+from app.backend.enums.general import Permissions as P
 from app.backend.enums.routes import (
-    BrigadeRoutes, MediaRoutes, MoveRoutes, ObservationRoutes, PostRoutes, ScopeGroupRoutes,
+    BrigadeRoutes,
+    MediaRoutes,
+    MoveRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    ScopeGroupRoutes,
 )
 from app.backend.models.audit import AuditLog
 from app.backend.models.pending_move import PendingMove
@@ -26,15 +32,20 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
 from app.backend.services import moves as moves_service
 from tests.helpers import builtin_role, give, make_admin, make_group, make_post, make_user
-from tests.media_helpers import CHUNK, make_create_body
-from tests.media_helpers import CREATE, make_upload_observation, open_upload_session, upload_part_path, stored_upload
 from tests.media_helpers import (
+    CHUNK,
+    CREATE,
     DATA,
+    make_create_body,
     make_media_worker,
     make_move_body,
     make_move_scene,
+    make_upload_observation,
     make_waiting_move,
     move_post_url,
+    open_upload_session,
+    stored_upload,
+    upload_part_path,
 )
 
 pytestmark = pytest.mark.raw_moves      # every request here is sent as written (tests/conftest.py _FormClient)
@@ -598,7 +609,8 @@ async def test_a_database_that_refuses_the_look_leaves_the_upload_s_answer_alone
         client, db, headers, storage, monkeypatch, session_maker, failure):
     """The upload has ended: its answer does not depend on the move that waited for it. D3: a pool that has no
     connection left is sqlalchemy.exc.TimeoutError, which is no OperationalError"""
-    from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
 
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)

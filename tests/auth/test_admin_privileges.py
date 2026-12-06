@@ -14,9 +14,13 @@ from sqlmodel import delete, select
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
 from app.backend.auth.privileges import (
-    check_admin_kept, check_an_admin_remains, check_grant_at, check_target_user, holds_admin_at_root,
+    check_admin_kept,
+    check_an_admin_remains,
+    check_grant_at,
+    check_target_user,
+    holds_admin_at_root,
 )
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.service import AuthService
 from app.backend.auth.user_types import USER_TYPES
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
@@ -30,8 +34,7 @@ from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
-from tests.helpers import ADMIN_TRUE, assign, make_admin, make_post, make_role, make_user
-from tests.helpers import make_certificate_bytes
+from tests.helpers import ADMIN_TRUE, assign, make_admin, make_certificate_bytes, make_post, make_role, make_user
 
 ROLES = V1.path(RoleRoutes.ROOT)
 ROLE = V1.path(RoleRoutes.ROLE_BY_ID)

@@ -51,7 +51,7 @@ def cleanup_legacy_thumbnails(dry_run: bool) -> int:
 
 
 async def reconcile_posters(retry_failed: bool) -> int:
-    from app.backend.database import get_session_maker, close_db
+    from app.backend.database import close_db, get_session_maker
     from app.backend.services.media.jobs import reconcile_posters as reconcile
 
     session_maker = await get_session_maker()
@@ -66,8 +66,8 @@ async def reconcile_posters(retry_failed: bool) -> int:
 
 
 async def poster_status() -> int:
-    from app.backend.database import get_session_maker, close_db
-    from app.backend.services.media.jobs import poster_counts, worker_heartbeats, is_stale
+    from app.backend.database import close_db, get_session_maker
+    from app.backend.services.media.jobs import is_stale, poster_counts, worker_heartbeats
 
     session_maker = await get_session_maker()
     try:
@@ -89,7 +89,7 @@ async def poster_status() -> int:
 
 
 async def reconcile_storyboards_command(retry_failed: bool) -> int:
-    from app.backend.database import get_session_maker, close_db
+    from app.backend.database import close_db, get_session_maker
     from app.backend.services.media.storyboard_jobs import reconcile_storyboards as reconcile
 
     session_maker = await get_session_maker()
@@ -104,8 +104,8 @@ async def reconcile_storyboards_command(retry_failed: bool) -> int:
 
 
 async def storyboard_status() -> int:
-    from app.backend.database import get_session_maker, close_db
-    from app.backend.services.media.storyboard_jobs import storyboard_counts, latest_storyboard_errors
+    from app.backend.database import close_db, get_session_maker
+    from app.backend.services.media.storyboard_jobs import latest_storyboard_errors, storyboard_counts
 
     session_maker = await get_session_maker()
     try:
@@ -131,6 +131,7 @@ async def probe_missing(limit: int, refresh: bool = False) -> int:
     before sizes were reported as displayed (vertical phone videos, EXIF-rotated photos) get the displayed size.
     """
     from sqlmodel import col, select
+
     from app.backend import database
     from app.backend.enums.general import TIMED_MEDIA_TYPES, MediaType
     from app.backend.models.media import MediaFile
@@ -185,7 +186,7 @@ async def probe_missing(limit: int, refresh: bool = False) -> int:
 
 async def expire_uploads() -> int:
     """Expire abandoned resumable upload sessions and delete their part files (the worker does this too)"""
-    from app.backend.database import get_session_maker, close_db
+    from app.backend.database import close_db, get_session_maker
     from app.backend.services.media.uploads import expire_sessions
 
     session_maker = await get_session_maker()

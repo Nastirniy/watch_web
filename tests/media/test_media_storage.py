@@ -13,12 +13,12 @@ from app.backend.api.shared.helpers.upload_helper import validation_config_for
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import UploadPurpose
 from app.backend.errors.coded import CodedError
-from app.backend.services.files.formats import FormatRegistry, UnsupportedMediaFormat, default_formats
 from app.backend.models.media import MediaFile
 from app.backend.services import media_manager
+from app.backend.services.files.formats import FormatRegistry, UnsupportedMediaFormat, default_formats
 from app.backend.services.media_manager import MediaManager
-from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
-from tests.media_helpers import PNG_BYTES, MP4_BYTES
+from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
+from tests.media_helpers import MP4_BYTES, PNG_BYTES
 
 OBSERVATION_FORMATS = FormatRegistry(list(default_formats())).restricted(UploadPurpose.OBSERVATION_MEDIA)
 

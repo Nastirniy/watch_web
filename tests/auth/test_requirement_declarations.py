@@ -6,9 +6,10 @@ GET /auth/route-access lists them only for callers who can act and a brigade adm
 from app.backend.api.v1 import V1
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import Require, require
-from app.backend.auth.scope import Grant, Node, ROOT
+from app.backend.auth.scope import ROOT, Grant, Node
 from app.backend.config import settings
-from app.backend.enums.general import BuiltinRole, Permissions as P, UserType
+from app.backend.enums.general import BuiltinRole, UserType
+from app.backend.enums.general import Permissions as P
 from app.backend.enums.routes import AuthRoutes, MediaRoutes, PostRoutes, UserRoutes
 from tests.helpers import builtin_role, give, make_admin, make_group, make_post, make_user
 

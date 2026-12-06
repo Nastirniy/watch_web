@@ -14,30 +14,29 @@ its system base roles; more access is role assignments through the API. With a c
 default its CN); without one the user cannot log in until a certificate is issued or uploaded for them.
 """
 
+import argparse
 import asyncio
 import sys
-import argparse
 from pathlib import Path
 from typing import Awaitable, Optional
 
 from loguru import logger
+from sqlmodel import select
 
-from app.backend.database import close_db, get_session_maker, create_database_if_not_exists
 from app.backend.auth.scope import ROOT
 from app.backend.auth.user_types import USER_TYPES
+from app.backend.database import close_db, create_database_if_not_exists, get_session_maker
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import CertificateSource, RoleKind, UserType
 from app.backend.errors.coded import CodedError
-from app.backend.models.user import User
 from app.backend.models.role import Role
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
 from app.backend.models.system_role_assignment import SystemRoleAssignment
+from app.backend.models.user import User
 from app.backend.pki.profile import LABEL_MAX_LENGTH, normalize_label
-from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log, home_scope
 from app.backend.services.certificates import register_certificate
 from app.backend.services.events import publish_user_changed
-
-from sqlmodel import select
 
 
 def list_types() -> None:

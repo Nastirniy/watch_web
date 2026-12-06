@@ -14,16 +14,18 @@ from starlette.requests import Request
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.request.observations import (
-    ObservationCreate, ObservationFrequencyCreate, ObservationFrequencyUpdate, ObservationUpdate,
+    ObservationCreate,
+    ObservationFrequencyCreate,
+    ObservationFrequencyUpdate,
+    ObservationUpdate,
 )
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from tests.helpers import make_dictionary, make_observation, make_post, make_user
-from tests.migration_helpers import HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 from tests.paths import PROJECT_ROOT
-from tests.migration_helpers import run_downgrade
 
 INT_MAX = 2147483647
 DISAPPEARED = V1.path(ObservationRoutes.MARK_DISAPPEARED)

@@ -9,17 +9,21 @@ from sqlalchemy import false
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.config import settings
+from app.backend.enums.errors import ErrorCode
+from app.backend.enums.media_types import Disposition
+from app.backend.errors.problems import ApiError
 from app.backend.models.media import MediaFile
+from app.backend.models.observation import Observation
 from app.backend.services.files.serve import (
-    STORED_FILE_CACHE_CONTROL, accel_headers, file_headers, none_match, not_modified_headers,
+    STORED_FILE_CACHE_CONTROL,
+    accel_headers,
+    file_headers,
+    none_match,
+    not_modified_headers,
 )
 from app.backend.services.files.store import upload_root
 from app.backend.utils.row_locks import lock_first
-from app.backend.models.observation import Observation
-from app.backend.config import settings
-from app.backend.errors.problems import ApiError
-from app.backend.enums.errors import ErrorCode
-from app.backend.enums.media_types import Disposition
 
 
 def storage_root() -> Path:

@@ -6,7 +6,7 @@ from before the upgrade keeps working: its refresh_jti is empty and its first re
 import sqlite3
 from pathlib import Path
 
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 
 REVISION = "025_session_refresh_jti"
 PREVIOUS = "024_user_certificates"

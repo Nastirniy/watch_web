@@ -12,17 +12,17 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Callable, List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import case, false, func, String
+from sqlalchemy import String, case, false, func
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.functions import FunctionElement
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.enums.general import StatsGroupBy
-from app.backend.models.observation import Observation
-from app.backend.errors.coded import CodedError
 from app.backend.enums.errors import ErrorCode
+from app.backend.enums.general import StatsGroupBy
+from app.backend.errors.coded import CodedError
+from app.backend.models.observation import Observation
 from app.backend.utils.datetime_utils import as_utc
 
 LAST_24H = timedelta(hours=24)

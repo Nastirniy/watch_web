@@ -1,12 +1,13 @@
-from typing import ClassVar, Optional, List, TYPE_CHECKING
 from datetime import datetime, timezone
-from sqlmodel import Field, SQLModel, Relationship
+from typing import TYPE_CHECKING, ClassVar, List, Optional
+
+from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Mapped
 
-    from app.backend.models.post import Post
     from app.backend.models.observation import Observation
+    from app.backend.models.post import Post
     from app.backend.models.role_assignment import RoleAssignment
 
 

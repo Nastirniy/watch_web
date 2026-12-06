@@ -4,17 +4,18 @@ Every service declares its criteria as a frozen dataclass extending ListCriteria
 """
 
 from dataclasses import dataclass
-from enum import Enum
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, ClassVar, FrozenSet, Generic, Optional, Sequence, Type, TypeVar, List, Set, Union
-from datetime import datetime, timezone, timedelta
-from sqlalchemy.sql.elements import ColumnElement, SQLCoreOperations
-from sqlalchemy.sql.selectable import Select
+from enum import Enum
+from typing import Any, ClassVar, FrozenSet, Generic, List, Optional, Sequence, Set, Type, TypeVar, Union
 
 from pydantic import BaseModel
-from sqlalchemy import inspect as sa_inspect, or_
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import or_
 from sqlalchemy.exc import NoInspectionAvailable
 from sqlalchemy.orm import class_mapper
+from sqlalchemy.sql.elements import ColumnElement, SQLCoreOperations
+from sqlalchemy.sql.selectable import Select
 from sqlmodel import SQLModel
 
 from app.backend.enums.general import SortOrder

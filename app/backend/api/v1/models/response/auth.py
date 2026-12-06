@@ -1,13 +1,8 @@
 import ipaddress
-from typing import Dict, Iterable, Optional, List
+from typing import Dict, Iterable, List, Optional
+
 from pydantic import Field
 
-from app.backend.enums.errors import RequiredPermissions
-from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus, UserType
-from app.backend.models.user import UserSession
-from app.backend.models.user_certificate import UserCertificate
-from app.backend.services.certificates import certificate_state
-from app.backend.services.user_units import UserUnits
 from app.backend.api.v1.models.response.assignments import AssignmentResponse, SystemAssignmentResponse
 from app.backend.api.v1.models.response.certificates import SessionCertificate
 from app.backend.api.v1.models.response.posts import UnitRefResponse
@@ -16,6 +11,12 @@ from app.backend.auth.assignments import AssignmentView
 from app.backend.auth.context import AuthContext
 from app.backend.auth.presence import online_threshold_seconds
 from app.backend.auth.sessions import SessionState
+from app.backend.enums.errors import RequiredPermissions
+from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus, UserType
+from app.backend.models.user import UserSession
+from app.backend.models.user_certificate import UserCertificate
+from app.backend.services.certificates import certificate_state
+from app.backend.services.user_units import UserUnits
 from app.backend.utils.validators import PlainTextModel, ResponseDatetime, ResponseModel
 
 

@@ -124,6 +124,7 @@ def test_signer_check_fails_without_a_socket(tmp_path, monkeypatch):
 
 def test_signer_check_passes_on_a_healthy_answer(monkeypatch):
     import httpx
+
     from app.backend.signer import health
 
     def handler(request):

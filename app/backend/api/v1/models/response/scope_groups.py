@@ -1,4 +1,5 @@
 from typing import List, Optional
+
 from pydantic import Field
 
 from app.backend.enums.general import ScopeGroupKind

@@ -23,7 +23,7 @@ from app.backend.api.shared.helpers.upload_helper import cancel_pending_uploads,
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.privileges import check_node_restore
-from app.backend.auth.scope import Node, ROOT
+from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import MoveCancelCause, Permissions, ScopeGroupKind, StatsGroupBy, UnitPlacement
@@ -33,10 +33,10 @@ from app.backend.models.observation import Observation
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services import moves
 from app.backend.services import scope_groups as groups_service
-from app.backend.services.events import publish_scope_changed
-from app.backend.services.scope_groups import lock_groups
 from app.backend.services.audit import create_audit_log
+from app.backend.services.events import publish_scope_changed
 from app.backend.services.observation_counts import ObservationStats, observation_stats
+from app.backend.services.scope_groups import lock_groups
 from app.backend.services.units import observation_unit_condition, recorded_in, unit_post_ids
 from app.backend.utils.row_locks import lock, lock_first
 

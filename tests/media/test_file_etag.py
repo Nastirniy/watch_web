@@ -14,7 +14,11 @@ from app.backend.config import settings
 from app.backend.enums.media_types import ContentType
 from app.backend.enums.routes import GuideRoutes, MediaRoutes
 from app.backend.services.files.serve import (
-    NGINX_ADDED_HEADERS, accel_headers, file_headers, none_match, repr_digest,
+    NGINX_ADDED_HEADERS,
+    accel_headers,
+    file_headers,
+    none_match,
+    repr_digest,
 )
 from tests.helpers import make_admin, make_dictionary, make_media, make_observation, make_post, make_user
 

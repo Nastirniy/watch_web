@@ -1,26 +1,28 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-from app.backend.config import settings
-from app.backend.utils.logging_config import setup_logging, get_main_logger
+from app.backend.api.system import health
+from app.backend.api.system import problems as problem_pages
+from app.backend.api.v1 import V1
+from app.backend.api.v1.models.response.events import render_v1
 from app.backend.bootstrap.backups import check_backup_config
 from app.backend.bootstrap.deployment import check_deployment
 from app.backend.bootstrap.pki import check_pki_settings, publish_crl_at_startup
 from app.backend.bootstrap.schema_range import SchemaOutOfRange
 from app.backend.bootstrap.startup import initialize_database_with_migrations
-from app.backend.errors.handlers import register_error_handlers
-from app.backend.request_id import RequestIdMiddleware
-from app.backend.enums.errors import ErrorCode
-from app.backend.errors.openapi import problems
-from app.backend.api.v1 import V1
-from app.backend.api.system import health, problems as problem_pages
-from app.backend.api.v1.models.response.events import render_v1
+from app.backend.config import settings
 from app.backend.database import create_events_engine, get_session_maker
+from app.backend.enums.errors import ErrorCode
+from app.backend.enums.routes import AuthRoutes, DocsRoutes, SystemRoutes
+from app.backend.errors.handlers import register_error_handlers
+from app.backend.errors.openapi import problems
+from app.backend.request_id import RequestIdMiddleware
 from app.backend.services.events.hub import EventHub
 from app.backend.services.events.starter import HubStarter
-from app.backend.enums.routes import AuthRoutes, DocsRoutes, SystemRoutes
+from app.backend.utils.logging_config import get_main_logger, setup_logging
 
 # Initialize logging system
 setup_logging(

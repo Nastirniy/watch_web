@@ -1,7 +1,8 @@
-from typing import Optional, List, TYPE_CHECKING
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, List, Optional
+
 from sqlalchemy import UniqueConstraint
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
     from app.backend.models.role_assignment import RoleAssignment

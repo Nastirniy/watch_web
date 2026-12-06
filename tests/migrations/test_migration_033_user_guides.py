@@ -9,7 +9,7 @@ import pytest
 from alembic.script import ScriptDirectory
 
 from app.backend.models import UserGuide, UserGuideFile
-from tests.migration_helpers import run_downgrade, HEAD, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.slow

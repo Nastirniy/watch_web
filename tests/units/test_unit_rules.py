@@ -6,13 +6,13 @@ import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
+from app.backend.auth.scope import ScopeTree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.enums.routes import ScopeGroupRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.services.scope_groups import ALLOWED_PARENT, UNIT_KINDS, check_placement
-from app.backend.auth.scope import ScopeTree
 from app.backend.services.units import coverage_units, delete_observation_units
 from tests.helpers import make_admin, make_group
 

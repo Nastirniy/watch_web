@@ -8,8 +8,13 @@ import sys
 
 import pytest
 
-from tests.migration_helpers import PRE_AUTHZ_REVISION, LEGACY_USERS, make_pre_authz_database, snapshot_tables
-from tests.migration_helpers import run_migrate
+from tests.migration_helpers import (
+    LEGACY_USERS,
+    PRE_AUTHZ_REVISION,
+    make_pre_authz_database,
+    run_migrate,
+    snapshot_tables,
+)
 from tests.paths import PROJECT_ROOT
 
 

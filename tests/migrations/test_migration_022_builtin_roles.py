@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from tests.migration_helpers import run_migrate, HEAD, run_downgrade, rewind_revision
+from tests.migration_helpers import HEAD, rewind_revision, run_downgrade, run_migrate
 
 INSERT = "insert into roles (id, name, display_name, created_at, updated_at, is_deleted) values (?, ?, ?, '2026-01-01', '2026-01-01', 0)"
 

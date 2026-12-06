@@ -5,6 +5,7 @@ MediaFilterService - Filter service for MediaFile entity
 from dataclasses import dataclass
 from datetime import datetime
 from typing import FrozenSet, Iterable, List, Optional
+
 from sqlalchemy import and_, case
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -12,10 +13,10 @@ from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
 from app.backend.config import settings
-from app.backend.models.media import MediaFile
 from app.backend.enums.general import MediaType, PosterStatus, ThumbnailStatus, UnitPlacement
-from app.backend.models.observation import Observation
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.models.media import MediaFile
+from app.backend.models.observation import Observation
 from app.backend.services.files.formats import canonical_essence, normalise_content_type
 from app.backend.utils.columns import mapped_attribute, not_archived
 

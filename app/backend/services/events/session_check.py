@@ -13,8 +13,8 @@ from sqlalchemy import and_, exists, or_
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.models.session_liveness import live_clause
 from app.backend.enums.general import CertificateState
+from app.backend.models.session_liveness import live_clause
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import state_clause

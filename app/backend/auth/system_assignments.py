@@ -31,11 +31,21 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.assignments import (
-    AssignmentRoleView, _check_not_last_of_user, _lock_user, _refuse_archived, _require_live,
+    AssignmentRoleView,
+    _check_not_last_of_user,
+    _lock_user,
+    _refuse_archived,
+    _require_live,
 )
 from app.backend.auth.context import AuthContext
-from app.backend.auth.privileges import check_admin_kept, check_assign_at, check_target_user, holds_admin_at_root, \
-    removable_permissions, role_permission_names
+from app.backend.auth.privileges import (
+    check_admin_kept,
+    check_assign_at,
+    check_target_user,
+    holds_admin_at_root,
+    removable_permissions,
+    role_permission_names,
+)
 from app.backend.auth.scope import ROOT
 from app.backend.auth.user_types import excess_permissions
 from app.backend.enums.errors import ErrorCode

@@ -30,7 +30,6 @@ import pytest
 from httpx import ASGITransport
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
-from app.backend.models import metadata
 
 from app.backend.api.v1 import V1
 from app.backend.auth import sessions as session_lifetimes
@@ -39,16 +38,34 @@ from app.backend.auth.service import AuthService
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.database import get_session
 from app.backend.enums.general import Permissions
-from app.backend.enums.routes import (BrigadeRoutes, CorpsRoutes, MediaRoutes, ObservationRoutes, PostRoutes,
-                                      ScopeGroupRoutes, SearchRoutes, UserRoutes)
+from app.backend.enums.routes import (
+    BrigadeRoutes,
+    CorpsRoutes,
+    MediaRoutes,
+    ObservationRoutes,
+    PostRoutes,
+    ScopeGroupRoutes,
+    SearchRoutes,
+    UserRoutes,
+)
+from app.backend.models import metadata
+from app.backend.models.observation import Observation
 from app.backend.models.user import UserSession
 from app.backend.services.files.formats import invalidate_registry_cache, seed_media_formats
 from app.backend.utils.containment import contained
 from app.main import fastapi_app
 from tests.conftest import _TestSession
-from app.backend.models.observation import Observation
-from tests.helpers import (FormClient, assign, errors_are_problems, make_admin, make_dictionary, make_media, make_role, make_user,
-                           observation_payload)
+from tests.helpers import (
+    FormClient,
+    assign,
+    errors_are_problems,
+    make_admin,
+    make_dictionary,
+    make_media,
+    make_role,
+    make_user,
+    observation_payload,
+)
 
 SEEDS = int(os.environ.get("FUZZ_SEEDS", "6"))
 SEED_BASE = int(os.environ.get("FUZZ_SEED_BASE", "0"))

@@ -5,10 +5,11 @@ are never generated here: imgproxy renders them on demand from the original
 (images) or from the poster the media worker extracted (videos), and nginx
 caches the result. This module only authorises, signs URLs and redirects.
 """
-from typing import List, Optional, Annotated
+from typing import Annotated, List, Optional
 
 import httpx
-from fastapi import APIRouter, Depends, status as fapi_status, UploadFile, File, Form, BackgroundTasks, Header, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, Query, Request, UploadFile
+from fastapi import status as fapi_status
 from fastapi.responses import Response
 from sqlalchemy import false
 from sqlalchemy.orm import selectinload
@@ -16,72 +17,86 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
-from app.backend.models.media import MediaFile
-from app.backend.models.observation import Observation
-from app.backend.models.storyboard import VideoStoryboard
-from app.backend.auth.context import AuthContext
-from app.backend.auth.require import require
-from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.scope import Node, ROOT
-from app.backend.enums.audit import AuditEvent
-from app.backend.services.units import MediaShown, asked_unit_ids, observation_units_any
-from app.backend.services.media.manager import get_media_manager
-from app.backend.services.files import formats
-from app.backend.services.media import jobs, renderer, uploads, urls as thumb_urls
-from app.backend.services.media.storyboards import build_vtt, layout_usable, status_for
-from app.backend.services.files.formats import UnsupportedMediaFormat, FileTooLarge
-from app.backend.services.files.names import header_filename
-from app.backend.enums.general import Permissions, UploadTransport, PosterStatus, StoryboardStatus, ThumbnailFormat, ThumbnailSize, ThumbnailStatus
-from app.backend.enums.media_types import ContentType, Disposition
-from app.backend.enums.routes import MediaRoutes
-from app.backend.utils.content_type import served_content_type
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.services.audit import create_audit_log
-from app.backend.enums.events import MediaChange
-from app.backend.services.events import publish_media_changed
-from app.backend.utils.logging_config import get_api_logger
-from app.backend.config import settings
-from app.backend.api.v1.models.request.media import ListAttachedMediaRequest, ShareLinkRequest, PosterReconcileRequest
-from app.backend.api.v1.models.response.media import (
-    MediaFileInfo,
-    ShareLinkResponse,
-    PosterStatusResponse,
-    PosterReconcileResponse,
-    ThumbnailRegenerateResponse,
-    WorkerInfo,
-    MediaFormatsResponse,
-    StorageStatisticsResponse,
-    UploadResultResponse,
-    upload_result,
-    FILE_NOT_MODIFIED,
-    FILE_NOT_MODIFIED_HEADERS,
-    ORIGINAL_FILE_HEADERS,
-    PARTIAL_FILE_HEADERS,
-    THUMBNAIL_PENDING_HEADERS,
-    STORYBOARD_HEADERS,
-    STORYBOARD_PENDING_HEADERS,
-)
-from app.backend.api.v1.models.query.media import MediaFilterParams
-from app.backend.filters.media_filter import MediaFilterService
-from app.backend.api.shared.helpers.upload_helper import (
-    check_declared_format, format_rejected, load_observation_for_upload, record_upload, store_rejected,
-    too_large, validation_config_for,
-)
-from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
 from app.backend.api.shared.helpers.media_helper import (
-    get_observation_from_media,
     get_media_or_404,
+    get_observation_from_media,
     if_none_match_of,
     original_file_response,
     source_file_exists,
     storage_root,
 )
-from app.backend.enums.errors import AccessErrorCode, ErrorCode
-from app.backend.errors.problems import ApiError
-from app.backend.errors.coded import CodedError
-from app.backend.api.shared.openapi_docs import empty_response, file_response, header
+from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
 from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
+from app.backend.api.shared.helpers.upload_helper import (
+    check_declared_format,
+    format_rejected,
+    load_observation_for_upload,
+    record_upload,
+    store_rejected,
+    too_large,
+    validation_config_for,
+)
+from app.backend.api.shared.openapi_docs import empty_response, file_response, header
+from app.backend.api.v1.models.query.media import MediaFilterParams
+from app.backend.api.v1.models.request.media import ListAttachedMediaRequest, PosterReconcileRequest, ShareLinkRequest
+from app.backend.api.v1.models.response.media import (
+    FILE_NOT_MODIFIED,
+    FILE_NOT_MODIFIED_HEADERS,
+    ORIGINAL_FILE_HEADERS,
+    PARTIAL_FILE_HEADERS,
+    STORYBOARD_HEADERS,
+    STORYBOARD_PENDING_HEADERS,
+    THUMBNAIL_PENDING_HEADERS,
+    MediaFileInfo,
+    MediaFormatsResponse,
+    PosterReconcileResponse,
+    PosterStatusResponse,
+    ShareLinkResponse,
+    StorageStatisticsResponse,
+    ThumbnailRegenerateResponse,
+    UploadResultResponse,
+    WorkerInfo,
+    upload_result,
+)
+from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import require
+from app.backend.auth.scope import ROOT, Node
+from app.backend.config import settings
+from app.backend.enums.audit import AuditEvent
+from app.backend.enums.errors import AccessErrorCode, ErrorCode
+from app.backend.enums.events import MediaChange
+from app.backend.enums.general import (
+    Permissions,
+    PosterStatus,
+    StoryboardStatus,
+    ThumbnailFormat,
+    ThumbnailSize,
+    ThumbnailStatus,
+    UploadTransport,
+)
+from app.backend.enums.media_types import ContentType, Disposition
+from app.backend.enums.routes import MediaRoutes
+from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.problems import ApiError
+from app.backend.filters.media_filter import MediaFilterService
+from app.backend.models.media import MediaFile
+from app.backend.models.observation import Observation
+from app.backend.models.storyboard import VideoStoryboard
+from app.backend.services.audit import create_audit_log
+from app.backend.services.events import publish_media_changed
+from app.backend.services.files import formats
+from app.backend.services.files.formats import FileTooLarge, UnsupportedMediaFormat
+from app.backend.services.files.names import header_filename
+from app.backend.services.media import jobs, renderer, uploads
+from app.backend.services.media import urls as thumb_urls
+from app.backend.services.media.manager import get_media_manager
+from app.backend.services.media.storyboards import build_vtt, layout_usable, status_for
+from app.backend.services.units import MediaShown, asked_unit_ids, observation_units_any
+from app.backend.utils.content_type import served_content_type
+from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=MediaRoutes.BASE.value, tags=[MediaRoutes.tag()])
 _logger = get_api_logger()

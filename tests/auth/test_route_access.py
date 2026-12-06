@@ -2,11 +2,11 @@
 import pytest
 from fastapi.routing import APIRoute
 
-from app.main import fastapi_app
+from app.backend.api.v1 import V1
 from app.backend.auth.route_access import route_access_map
 from app.backend.enums.routes import APIVersionRoutes, AuthRoutes
-from app.backend.api.v1 import V1
-from tests.helpers import make_user, make_admin
+from app.main import fastapi_app
+from tests.helpers import make_admin, make_user
 
 ROUTE_ACCESS = V1.path(AuthRoutes.ROUTE_ACCESS)
 PUBLIC = {V1.path(AuthRoutes.LOGIN), V1.path(AuthRoutes.REFRESH)}
@@ -64,7 +64,7 @@ async def test_map_hides_forbidden_routes(client, db, headers):
     user = await make_user(db, perms=["tag.view"])
     routes = (await client.get(ROUTE_ACCESS, headers=headers(user))).json()["routes"]
     listed = {(r["method"], r["path"]) for r in routes}
-    from app.backend.enums.routes import TagRoutes, RoleRoutes
+    from app.backend.enums.routes import RoleRoutes, TagRoutes
     assert ("GET", V1.path(TagRoutes.LIST_ALL)) in listed
     assert ("POST", V1.path(TagRoutes.CREATE)) not in listed
     assert not any(path.startswith(V1.path(RoleRoutes.BASE)) for _, path in listed)

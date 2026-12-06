@@ -1,14 +1,17 @@
 """Database and backup status, read-only. Backups are made and restored on the host by cli/db_backup.py (the
 db-backup tool service, BACKUPS.md); the API only reads the backup directories (mounted read-only)."""
-from typing import Annotated
 from datetime import datetime, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.response.database import (
-    BackupResponse, BackupsResponse, DatabaseStatusResponse, PreviousStateResponse,
+    BackupResponse,
+    BackupsResponse,
+    DatabaseStatusResponse,
+    PreviousStateResponse,
 )
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import require

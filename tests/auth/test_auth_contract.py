@@ -7,18 +7,18 @@ from dataclasses import dataclass
 import pytest
 from sqlmodel import select
 
-from app.backend.enums.general import Permissions, UserType
-from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
 from app.backend.auth.service import AuthService
 from app.backend.auth.user_types import USER_TYPES
+from app.backend.enums.general import Permissions, UserType
+from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.models.post import Post
 from app.backend.models.role import Role
 from app.backend.models.scope_group import ScopeGroup
 from app.main import fastapi_app
-from tests.helpers import assign, make_admin, make_group, make_post, make_role, make_user
 from tests.auth.helpers import make_session
+from tests.helpers import assign, make_admin, make_group, make_post, make_role, make_user
 
 ME = V1.path(AuthRoutes.ME)
 CHECK = V1.path(AuthRoutes.CHECK_PERMISSION)

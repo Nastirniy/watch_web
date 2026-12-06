@@ -10,15 +10,20 @@ from sqlalchemy import inspect as sa_inspect
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-
 from app.backend.auth.scope import Node
-from app.backend.enums.general import (BandRows, ConfidenceLevel, FrequencyKind, ObservationReportType,
-                                      ObservationStatus, Permissions, UserType)
+from app.backend.enums.general import (
+    BandRows,
+    ConfidenceLevel,
+    FrequencyKind,
+    ObservationReportType,
+    ObservationStatus,
+    Permissions,
+    UserType,
+)
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Category, Observation, ObservationFrequency, ObservationTag, SignalType, Tag
 from app.backend.services.observation_report_service import (
-    ObservationReportService,
     _COLUMN_WIDTHS_ALL,
     _COLUMN_WIDTHS_PARTIAL,
     _HEADERS_ALL_FIELDS,
@@ -26,11 +31,20 @@ from app.backend.services.observation_report_service import (
     _HEADERS_VIDEO_FREQ,
     _LAYOUTS,
     _PRESET_SPACER,
+    ObservationReportService,
     _build_filter_rows,
     _fmt_minutes,
 )
-from tests.helpers import (assign, column_width, make_admin, make_dictionary, make_observation, make_post, make_role,
-                           make_user)
+from tests.helpers import (
+    assign,
+    column_width,
+    make_admin,
+    make_dictionary,
+    make_observation,
+    make_post,
+    make_role,
+    make_user,
+)
 
 
 def test_fmt_minutes_rounds_to_one_decimal():

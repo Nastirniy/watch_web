@@ -2,16 +2,15 @@
 from typing import Dict, List
 
 import pytest
-
 from sqlalchemy import delete, func
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
+from app.backend.cli.units import main, report_lines
 from app.backend.enums.routes import CorpsRoutes, ObservationRoutes, PostRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.cli.units import main, report_lines
 from app.backend.services.unit_history import HistoryFill, UnitFill, fill_unit_history
 from tests.helpers import make_admin, make_dictionary, make_group, make_post, observation_payload
 

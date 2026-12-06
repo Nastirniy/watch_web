@@ -17,10 +17,16 @@ from sqlmodel import select
 from app.backend.api.v1 import V1
 from app.backend.auth.context import AuthContext, load_scope_tree
 from app.backend.auth.privileges import role_permission_names
-from app.backend.auth.scope import Grant, Node, ROOT
-from app.backend.enums.general import BuiltinRole, Permissions as P, RoleKind, UserType
+from app.backend.auth.scope import ROOT, Grant, Node
+from app.backend.enums.general import BuiltinRole, RoleKind, UserType
+from app.backend.enums.general import Permissions as P
 from app.backend.enums.routes import (
-    AuthRoutes, BrigadeRoutes, CorpsRoutes, PostRoutes, ScopeGroupRoutes, UserRoutes,
+    AuthRoutes,
+    BrigadeRoutes,
+    CorpsRoutes,
+    PostRoutes,
+    ScopeGroupRoutes,
+    UserRoutes,
 )
 from app.backend.errors.problems import ApiError
 from app.backend.models.post import Post

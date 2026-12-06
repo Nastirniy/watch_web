@@ -19,9 +19,14 @@ from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.enums.media_types import ContentType
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes
-from app.backend.services.files.serve import (CONTENT_SECURITY_POLICY, FILENAME_BYTE_BUDGET,
-                                              MAX_CONTENT_DISPOSITION_LENGTH, NGINX_ADDED_HEADERS,
-                                              content_disposition, file_headers)
+from app.backend.services.files.serve import (
+    CONTENT_SECURITY_POLICY,
+    FILENAME_BYTE_BUDGET,
+    MAX_CONTENT_DISPOSITION_LENGTH,
+    NGINX_ADDED_HEADERS,
+    content_disposition,
+    file_headers,
+)
 from tests.helpers import make_admin, make_dictionary, make_media, make_observation, make_post, make_user
 from tests.nginx_helpers import NGINX_APP_CONF, nginx_location_body
 

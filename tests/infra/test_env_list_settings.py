@@ -8,9 +8,9 @@ import typing
 
 from pydantic import BaseModel
 
-from tests.paths import PROJECT_ROOT
 from app.backend import config
 from app.backend.config import Settings
+from tests.paths import PROJECT_ROOT
 
 ROOT = PROJECT_ROOT
 SEQUENCES = (list, tuple, set, dict)

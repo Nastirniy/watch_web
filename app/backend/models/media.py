@@ -1,11 +1,13 @@
-from typing import ClassVar, Optional, TYPE_CHECKING
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar, Optional
+
 from sqlalchemy import BigInteger, Column
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, Relationship, SQLModel
+
 from app.backend.config import settings
-from app.backend.utils.datetime_utils import get_default_timezone_datetime
 from app.backend.enums.general import MediaType, PosterStatus, ThumbnailStatus
+from app.backend.utils.datetime_utils import get_default_timezone_datetime
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Mapped

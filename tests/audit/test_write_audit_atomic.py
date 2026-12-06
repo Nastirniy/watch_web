@@ -20,24 +20,43 @@ from app.backend.api.shared.helpers import upload_helper
 from app.backend.api.v1 import V1, media_uploads, search
 from app.backend.config import settings
 from app.backend.enums.routes import (
-    BrigadeRoutes, CategoryRoutes, CorpsRoutes, GuideRoutes, MediaFormatRoutes, MediaRoutes, PostRoutes, RoleRoutes,
-    ScopeGroupRoutes, SearchRoutes, SignalTypeRoutes, TagRoutes, UserRoutes,
+    BrigadeRoutes,
+    CategoryRoutes,
+    CorpsRoutes,
+    GuideRoutes,
+    MediaFormatRoutes,
+    MediaRoutes,
+    PostRoutes,
+    RoleRoutes,
+    ScopeGroupRoutes,
+    SearchRoutes,
+    SignalTypeRoutes,
+    TagRoutes,
+    UserRoutes,
 )
 from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.models.media_format import MediaFormat
-from app.backend.models.upload_session import UploadSession
 from app.backend.models.observation import Category, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.models.user_certificate import UserCertificate
+from app.backend.models.upload_session import UploadSession
 from app.backend.models.user import User
+from app.backend.models.user_certificate import UserCertificate
 from app.backend.models.user_guide import UserGuide
-from tests.paths import BACKEND_DIR
-from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_post, make_role, make_user
+from tests.helpers import (
+    make_admin,
+    make_certificate_bytes,
+    make_dictionary,
+    make_group,
+    make_observation,
+    make_post,
+    make_role,
+    make_user,
+)
 from tests.media_helpers import MP4_BYTES
-from tests.helpers import make_certificate_bytes
+from tests.paths import BACKEND_DIR
 
 
 async def _audit_fails(*args, **kwargs):

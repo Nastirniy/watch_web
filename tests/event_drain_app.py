@@ -7,7 +7,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
-from app.backend.models import metadata
 
 from app.backend.api.shared.event_stream import EventStreamResponse
 from app.backend.api.v1 import V1
@@ -15,6 +14,7 @@ from app.backend.api.v1.models.response.events import render_v1
 from app.backend.auth.context import AuthContext
 from app.backend.config import EventsConfig
 from app.backend.enums.routes import EventRoutes
+from app.backend.models import metadata
 from app.backend.models.user import User
 from app.backend.services.events.hub import EventHub
 

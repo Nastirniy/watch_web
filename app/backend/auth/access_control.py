@@ -1,17 +1,17 @@
 from typing import AbstractSet, Dict, FrozenSet, List, Optional, Sequence, TypeVar, Union
+
 from loguru import logger
 from pydantic import BaseModel
 
-from app.backend.enums.general import Permissions, ObservationStatus, ScopeGroupKind
-from app.backend.enums.errors import AccessErrorCode
-from app.backend.models.user import User
-from app.backend.models.observation import Observation
-from app.backend.models.media import MediaFile
-from app.backend.auth.context import AuthContext, permission_name
-from app.backend.auth.scope import Node
 from app.backend.auth.access_errors import access_denied
+from app.backend.auth.context import AuthContext, permission_name
 from app.backend.auth.require import Require
-
+from app.backend.auth.scope import Node
+from app.backend.enums.errors import AccessErrorCode
+from app.backend.enums.general import ObservationStatus, Permissions, ScopeGroupKind
+from app.backend.models.media import MediaFile
+from app.backend.models.observation import Observation
+from app.backend.models.user import User
 
 M = TypeVar("M", bound=BaseModel)
 # The filters of a list that name scope groups: any group (group_ids) and one per unit kind (corps_ids, brigade_ids)

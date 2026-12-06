@@ -9,10 +9,10 @@ from sqlalchemy.exc import OperationalError
 
 from app.backend import build_info as build_info_module
 from app.backend.api.system import health, health_checks
-from app.backend.migrations.support.compat import write_min_code_head
 from app.backend.config import settings
 from app.backend.database import get_session
 from app.backend.enums.routes import SystemRoutes
+from app.backend.migrations.support.compat import write_min_code_head
 from app.backend.utils.alembic_history import code_head
 from app.main import fastapi_app
 

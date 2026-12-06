@@ -4,11 +4,11 @@ from datetime import datetime, timezone
 import pytest
 from sqlmodel import select
 
-from app.backend.enums.routes import ObservationRoutes, MediaRoutes
 from app.backend.api.v1 import V1
+from app.backend.enums.routes import MediaRoutes, ObservationRoutes
 from app.backend.models.role import Permission, RolePermission
 from app.backend.models.role_assignment import RoleAssignment
-from tests.helpers import make_post, make_user, make_dictionary, make_observation, make_media
+from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 
 UPDATE = V1.path(ObservationRoutes.OBSERVATION_BY_ID)
 DISAPPEARED = V1.path(ObservationRoutes.MARK_DISAPPEARED)
