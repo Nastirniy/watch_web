@@ -1,9 +1,11 @@
 """When a login session is live: the lifetimes from settings.security and the SQL condition (live_clause).
 
 In the models package because the presence column properties (presence_properties.py, attached when
-app.backend.models is imported) are built on live_clause: they need nothing from app.backend.auth, so importing
-auth/sessions.py or the models first gives the same result. auth/sessions.py computes the same state in Python
-(session_state) from these lifetimes.
+app.backend.models is imported) are built on live_clause: with it here they need nothing from auth/sessions.py, which
+imports the models, so importing auth/sessions.py or the models first gives the same result (the cold-import cases
+in tests/infra/test_module_imports.py). The other auth modules the models read (auth/presence.py, auth/scope.py)
+import no model at module level and must stay so. auth/sessions.py computes the same state in Python (session_state)
+from these lifetimes.
 """
 from datetime import datetime, timedelta, timezone
 from typing import Optional

@@ -1,7 +1,7 @@
 """Which sessions of the streams are still alive: one batched query every events.session_check_seconds.
 
-One definition with REST: live_clause() of auth/sessions.py (not ended, before its end, used within the idle timeout,
-inside the hard limit), the account active and not archived, and a session bound to a certificate only while that
+One definition with REST: live_clause() of models/session_liveness.py (not ended, before its end, used within the idle
+timeout, inside the hard limit), the account active and not archived, and a session bound to a certificate only while that
 certificate is an active row of the user (state_clause of services/certificates.py). This is what ends the stream of a
 revoked certificate: nginx judges a connection once, at its handshake, and an open stream kept receiving after the
 revoke, the CRL and a reload (measured). No publish at each place that ends a session: an idle end is computed,
