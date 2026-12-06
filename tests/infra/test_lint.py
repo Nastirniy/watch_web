@@ -25,7 +25,7 @@ CONTAINMENT_USERS = {
 }
 # The global 500 handler is the one place that answers any failure instead of re-raising (CLAUDE.md, Errors)
 BROAD_HANDLER_EXCEPTIONS = {"app/backend/errors/handlers.py"}
-EXPECTED_SELECT = ["E4", "E7", "E9", "F", "W", "B", "BLE", "ASYNC", "PLE", "T10", "RUF013", "RUF100", "FAST", "PGH003", "PGH004"]
+EXPECTED_SELECT = ["E4", "E7", "E9", "F", "W", "I", "B", "BLE", "ASYNC", "PLE", "T10", "RUF013", "RUF100", "FAST", "PGH003", "PGH004"]
 EXPECTED_EXTEND_EXCLUDE =["venv", "app/backend/migrations/versions"]
 FORBIDDEN_RUFF_KEYS = {"ignore", "extend-ignore", "external", "extend-per-file-ignores", "exclude"}
 # Comments that switch a check off: line and file noqa, type and pyright ignores, mypy and isort file directives

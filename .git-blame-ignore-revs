@@ -1,0 +1,4 @@
+# Commits git blame skips: purely mechanical changes. Once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Imports sorted (ruff isort), no other change
+4b983f8d1d727757b8a56ebbb2bbc03d97c3f2e5
