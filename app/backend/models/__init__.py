@@ -29,10 +29,11 @@ __all__ = [
     'SignalType', 'Category',
     'Observation', 'ObservationFrequency', 'Tag', 'ObservationTag', 'MediaFile',
     'AuditLog', 'ExportJob', 'WorkerHeartbeat', 'MediaFormat', 'UploadSession', 'VideoStoryboard',
-    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'MoveLock', 'PendingMove', 'metadata'
+    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'MoveLock', 'PendingMove', 'live_clause', 'metadata'
 ]
 
 from .presence_properties import configure_presence_properties
+from .session_liveness import live_clause
 from .storyboard_properties import configure_storyboard_properties
 
 configure_presence_properties()

@@ -6,7 +6,7 @@ dependencies.get_current_user on every authenticated request, at most once
 per security.activity_touch_interval_seconds.
 
 Presence is exposed through:
-- User.last_activity_at (column property, max last_activity of live sessions: sessions.live_clause)
+- User.last_activity_at (column property, max last_activity of live sessions: models/session_liveness.live_clause)
 - User.is_online (property comparing last_activity_at with the cutoff; agrees with online_user_ids_select)
 - Post.online_user_count / Post.last_user_activity_at (column properties, live sessions only)
 """
@@ -58,5 +58,5 @@ def online_cutoff_param():
 def online_user_ids_select():
     """SELECT user_id FROM user_sessions WHERE live AND touched within the threshold."""
     from app.backend.models.user import UserSession
-    from app.backend.auth.sessions import live_clause
+    from app.backend.models.session_liveness import live_clause
     return sa_select(UserSession.user_id).where(live_clause(), UserSession.last_activity >= online_cutoff_param())

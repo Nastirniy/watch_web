@@ -696,7 +696,7 @@ async def test_a_login_that_raced_a_deactivation_is_refused(client, db, headers,
     live session of a deactivated account"""
     from app.backend.api.v1 import V1
     from app.backend.auth.certificates import hash_data
-    from app.backend.auth.sessions import live_clause
+    from app.backend.models.session_liveness import live_clause
     from app.backend.enums.routes import AuthRoutes
     from app.backend.models.user import User
     from app.backend.models.user_certificate import UserCertificate
@@ -787,7 +787,7 @@ async def test_a_login_reads_the_certificate_as_committed_when_the_session_still
     from app.backend.api.v1 import V1
     from app.backend.auth.certificates import hash_data
     from app.backend.auth.service import AuthService
-    from app.backend.auth.sessions import live_clause
+    from app.backend.models.session_liveness import live_clause
     from app.backend.enums.routes import AuthRoutes
     from app.backend.models.user_certificate import UserCertificate
     from tests.helpers import nginx_headers

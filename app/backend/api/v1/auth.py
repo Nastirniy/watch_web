@@ -4,9 +4,10 @@ from fastapi import APIRouter, Depends, Header, Request
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.auth.service import AuthService
 from app.backend.auth.sessions import (
-    RefreshReuse, begin_session_write, certificate_matches, claim_refresh, live_clause, live_session, refresh_reuse,
-    session_state, touch,
+    RefreshReuse, begin_session_write, certificate_matches, claim_refresh, live_session, refresh_reuse, session_state,
+    touch,
 )
+from app.backend.models.session_liveness import live_clause
 from datetime import datetime, timezone
 from sqlmodel import select
 from app.backend.auth.require import require

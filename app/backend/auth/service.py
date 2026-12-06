@@ -9,6 +9,7 @@ import secrets
 from app.backend.config import settings
 from app.backend.utils.logging_config import get_auth_logger
 from app.backend.models.audit import AuditLog
+from app.backend.models.session_liveness import idle_timeout, live_clause
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.enums.errors import AuthErrorCode
@@ -103,7 +104,7 @@ class AuthService:
     def refresh_window() -> timedelta:
         """How long a refresh token stays usable: the client may use its access token to the end and then still
         refresh, as long as the session has not ended by inactivity in between"""
-        return timedelta(minutes=settings.security.access_token_expire_minutes) + session_lifetimes.idle_timeout()
+        return timedelta(minutes=settings.security.access_token_expire_minutes) + idle_timeout()
 
     @staticmethod
     def session_tokens(user_id: int, user_session: UserSession) -> tuple[str, str, int]:
@@ -610,7 +611,7 @@ class AuthService:
         cause = SessionRevokeCause.ACCOUNT_ARCHIVED if account.is_deleted else SessionRevokeCause.ACCOUNT_DEACTIVATED
         revoked = await session.exec(
             update(UserSession)
-            .where(UserSession.user_id == user_id, session_lifetimes.live_clause())
+            .where(UserSession.user_id == user_id, live_clause())
             .values(ended_at=datetime.now(timezone.utc), end_reason=SessionEndReason.REVOKED.value,
                     revoke_cause=cause.value)
             .execution_options(synchronize_session=False)

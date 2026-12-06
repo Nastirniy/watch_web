@@ -10,7 +10,7 @@ from sqlmodel import col
 from app.backend.models.user import User, UserSession
 from app.backend.models.post import Post
 from app.backend.auth.presence import online_cutoff_param
-from app.backend.auth.sessions import live_clause
+from app.backend.models.session_liveness import live_clause
 from app.backend.utils.columns import not_archived
 
 _configured = False

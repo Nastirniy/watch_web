@@ -12,6 +12,7 @@ from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique
 from app.backend.utils.db_errors import is_data_too_long
 from app.backend.api.shared.helpers.post_helper import refuse_archived_post
 from app.backend.utils.row_locks import lock as lock_row, lock_all, lock_first
+from app.backend.models.session_liveness import live_clause
 from app.backend.models.user import User, UserSession
 from app.backend.models.role import Role
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
@@ -709,7 +710,7 @@ async def list_user_sessions(
         raise ApiError(ErrorCode.USER_NOT_FOUND)
     query = select(UserSession).where(UserSession.user_id == user_id)
     if not include_ended:
-        query = query.where(session_lifetimes.live_clause())
+        query = query.where(live_clause())
     rows = (await session.exec(query.order_by(UserSession.created_at.desc()).limit(limit))).all()
     now = datetime.now(timezone.utc)
     masked = target.id != auth.user.id

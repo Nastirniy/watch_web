@@ -3,9 +3,9 @@
 A session lives while it is used: every request and refresh moves its end (expires_at) to
 last activity + security.session_idle_timeout_minutes (touch). It ends at the first of: logout or revocation
 (ended_at stored), that end passing without a request, or, when security.session_max_hours is set, that long
-after the login whatever the activity. The state is always computed from those values (session_state,
-live_clause), so nothing needs a cleanup job to be correct: record_end only writes down an end the computation
-already found.
+after the login whatever the activity. The state is always computed from those values (session_state; in SQL
+live_clause, which lives with the lifetimes in models/session_liveness.py), so nothing needs a cleanup job to be
+correct: record_end only writes down an end the computation already found.
 
 A session opened with a client certificate (production login through nginx) is bound to it (RFC 8705 style):
 every request must present the same certificate (certificate_matches), so a token is useless without it, and
@@ -25,20 +25,20 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import Row, bindparam, or_, update
+from sqlalchemy import Row, or_, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus
 from app.backend.auth.certificates import hash_data
+from app.backend.models.session_liveness import idle_timeout, session_cap, utc_now
 from app.backend.models.user import User, UserSession
 from app.backend.auth.presence import is_recent
 from app.backend.utils.logging_config import get_auth_logger
 from app.backend.utils.row_locks import lock_first
 
 _logger = get_auth_logger()
-_NO_CAP = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def utc(value: Optional[datetime]) -> Optional[datetime]:
@@ -46,20 +46,6 @@ def utc(value: Optional[datetime]) -> Optional[datetime]:
     if value is None:
         return None
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def idle_timeout() -> timedelta:
-    return timedelta(minutes=settings.security.session_idle_timeout_minutes)
-
-
-def session_cap() -> Optional[timedelta]:
-    """The absolute limit since the login, or None (security.session_max_hours = 0: activity keeps it alive)"""
-    hours = settings.security.session_max_hours
-    return timedelta(hours=hours) if hours else None
 
 
 def hard_end(row: UserSession) -> Optional[datetime]:
@@ -77,7 +63,7 @@ def deadline(row: UserSession, activity: datetime) -> datetime:
 
 def touch(row: UserSession, now: Optional[datetime] = None) -> None:
     """A request or a refresh: the activity is now and the end moves with it (the caller commits)"""
-    now = now or _now()
+    now = now or utc_now()
     row.last_activity = now
     row.expires_at = deadline(row, now)
 
@@ -124,7 +110,7 @@ async def touch_session(session: AsyncSession, row: UserSession, now: Optional[d
     and then finds the session ended, so that write never meets a touch committed after its reads (1020); the
     caller refuses the request then (ENDED: the session row read again after the commit, the request's copy shows
     the end and its revoke_cause). Committed here."""
-    now = now or _now()
+    now = now or utc_now()
     expires_at = deadline(row, now)
     await begin_session_write(session, row.user_id)
     result = await session.exec(
@@ -159,7 +145,7 @@ class SessionState:
 
 
 def session_state(row: UserSession, now: Optional[datetime] = None) -> SessionState:
-    now = now or _now()
+    now = now or utc_now()
     if row.ended_at is not None:
         return SessionState(
             status=SessionStatus.ENDED,
@@ -177,29 +163,10 @@ def session_state(row: UserSession, now: Optional[datetime] = None) -> SessionSt
     return SessionState(status=status, ends_at=ends_at)
 
 
-def _idle_cutoff() -> datetime:
-    return _now() - idle_timeout()
-
-
-def _hard_cutoff() -> datetime:
-    cap = session_cap()
-    return _now() - cap if cap is not None else _NO_CAP
-
-
-def live_clause():
-    """SQL condition of a live session, evaluated at statement execution (usable in column properties)"""
-    return (
-        UserSession.ended_at.is_(None)
-        & (UserSession.expires_at > bindparam("session_now", callable_=_now))
-        & (UserSession.last_activity > bindparam("session_idle_cutoff", callable_=_idle_cutoff))
-        & (UserSession.created_at > bindparam("session_hard_cutoff", callable_=_hard_cutoff))
-    )
-
-
 def end(row: UserSession, reason: SessionEndReason, cause: Optional[SessionRevokeCause] = None,
         at: Optional[datetime] = None) -> None:
     """Mark the session ended (the caller commits)"""
-    row.ended_at = at or _now()
+    row.ended_at = at or utc_now()
     row.end_reason = reason.value
     row.revoke_cause = cause.value if cause else None
 
@@ -214,7 +181,7 @@ async def record_end(session: AsyncSession, row: UserSession, state: SessionStat
     began (the user locked, the refresh claim) passes begin=False. Committed here."""
     if row.ended_at is not None or state.status is not SessionStatus.ENDED:
         return
-    ended_at, reason = state.ends_at or _now(), state.end_reason.value if state.end_reason else None
+    ended_at, reason = state.ends_at or utc_now(), state.end_reason.value if state.end_reason else None
     if begin:
         await begin_session_write(session, row.user_id)
     result = await session.exec(
@@ -256,7 +223,7 @@ def refresh_reuse(row: UserSession, presented_jti: str, now: Optional[datetime] 
     before 034."""
     if row.previous_refresh_jti is None or row.refresh_rotated_at is None or presented_jti == row.refresh_jti:
         return RefreshReuse.UNKNOWN
-    now = now or _now()
+    now = now or utc_now()
     if presented_jti == row.previous_refresh_jti and now - utc(row.refresh_rotated_at) < refresh_reuse_grace():
         return RefreshReuse.RACED
     return RefreshReuse.REUSED
@@ -289,7 +256,7 @@ async def claim_refresh(session: AsyncSession, session_id: str, user_id: int, pr
         .ordered_values(
             (UserSession.previous_refresh_jti, UserSession.refresh_jti),
             (UserSession.refresh_jti, next_jti),
-            (UserSession.refresh_rotated_at, _now()),
+            (UserSession.refresh_rotated_at, utc_now()),
         )
     )
     return next_jti if result.rowcount == 1 else None

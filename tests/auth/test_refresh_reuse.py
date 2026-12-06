@@ -18,6 +18,7 @@ from app.backend.config import settings
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause
 from app.backend.enums.routes import AuthRoutes
 from app.backend.models.audit import AuditLog
+from app.backend.models.session_liveness import utc_now
 from app.backend.models.user import UserSession
 from tests.helpers import make_user, token_claims
 
@@ -169,7 +170,7 @@ async def test_the_first_refresh_of_a_session_from_before_025_records_no_previou
     presented after it is answered as before (invalid_refresh_token, the session stays), never as a reuse"""
     user = await make_user(db)
     row = UserSession(id="before-025", user_id=user.id,
-                      expires_at=session_lifetimes._now() + timedelta(minutes=30))
+                      expires_at=utc_now() + timedelta(minutes=30))
     db.add(row)
     await db.commit()
     one = AuthService.create_refresh_token(user.id, session_id=row.id)
@@ -201,7 +202,7 @@ async def test_a_refused_refresh_keeps_the_previous_token_as_it_was(client, db, 
 
 
 def test_reuse_rule():
-    now = session_lifetimes._now()
+    now = utc_now()
     grace = timedelta(seconds=settings.security.refresh_reuse_grace_seconds)
     row = UserSession(id="rule", user_id=1, expires_at=now + timedelta(minutes=30), refresh_jti="current",
                       previous_refresh_jti="previous", refresh_rotated_at=now - grace + timedelta(seconds=1))

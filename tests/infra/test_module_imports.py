@@ -12,8 +12,11 @@ import pytest
 from tests.paths import APP_DIR, BACKEND_DIR, PROJECT_ROOT
 
 # Imported first, alone, in a fresh interpreter: inside the suite every module is already loaded, so an import cycle
-# that leaves a module half initialised shows only cold (utils/row_locks.py <- models <- auth/sessions.py)
+# that leaves a module half initialised shows only cold (utils/row_locks.py <- models <- auth/sessions.py; auth/sessions.py
+# imported first used to leave models half initialised: its liveness condition now lives in models/session_liveness.py)
 COLD_IMPORTS = [
+    "app.backend.auth.sessions",
+    "app.backend.models.session_liveness",
     "app.backend.utils.row_locks",
     "app.backend.services.scope_groups",
     "app.backend.utils.columns",
