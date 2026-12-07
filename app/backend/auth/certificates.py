@@ -144,7 +144,7 @@ def _unescape_rfc2253(value: str) -> Optional[str]:
         return None
 
 
-async def parse_cn(dn: str) -> Optional[str]:
+async def parse_cn(dn: Optional[str]) -> Optional[str]:
     """The CN of a subject DN as nginx forwards it ($ssl_client_s_dn).
 
     RFC 2253 form (nginx 1.11.6 and later, OpenSSL XN_FLAG_RFC2253): RDNs separated by unescaped ',', attributes

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Header, Request
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -80,6 +80,9 @@ async def login(
     """Authenticate user with PKI certificate using SSL headers or JSON data for development"""
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
+    cn: Optional[str]
+    ssl_serial: Optional[str]
+    ssl_fingerprint: Optional[str]
 
     # Check if we're in development mode and should use JSON data
     if settings.app.environment == AppEnvironment.DEVELOPMENT.value:
@@ -134,7 +137,7 @@ async def login(
             f"CN: {cn}, Serial: {ssl_serial}, error: {auth_error}"
         )
 
-        raise ApiError(AuthErrorCode(auth_error or AuthErrorCode.CERTIFICATE_NOT_RECOGNIZED))
+        raise ApiError(auth_error or AuthErrorCode.CERTIFICATE_NOT_RECOGNIZED)
 
     # Create session
     # A production session is bound to the certificate nginx verified: every later request must present it
@@ -209,7 +212,7 @@ async def refresh_token(
     if not payload:
         raise ApiError(AuthErrorCode.INVALID_REFRESH_TOKEN)
 
-    user_id = int(payload.get("sub"))
+    user_id = int(payload["sub"])        # a token of ours always names its user
     session_id = payload.get("sid", None)
     presented_jti = payload.get("jti", None)
 
@@ -255,6 +258,9 @@ async def refresh_token(
             _logger.warning(f"Refresh gave up, the account kept changing: user_id={user_id}")
             raise ApiError(AuthErrorCode.SESSION_EXPIRED)
         _logger.info(f"Account reactivated during a refresh, refreshing again: user_id={user_id}")
+    else:
+        # Unreachable: the second attempt breaks out with an active user or raises
+        raise RuntimeError("refresh left its attempts without a user")
 
     refresh_session = await live_session(session, session_id, user_id, begin=False)   # the claim began the write
     if refresh_session is None:
@@ -270,28 +276,34 @@ async def refresh_token(
     # session waits on that row and then finds the session ended; one of another session of the user locks only
     # its own row (no deadlock, 1213), and nothing else changed the row after this transaction read it (no 1020)
     reuse = refresh_reuse(refresh_session, presented_jti) if next_jti is None else None
-    client = {key: value for key, value in client_info(request).items() if key != "session_id"}
+    info = client_info(request)     # every part but session_id (the session is the token's)
     if not await certificate_matches(refresh_session, x_ssl_client_fingerprint):
         _logger.warning(f"Refresh token presented with another client certificate: session_id={session_id}, user_id={user_id}")
         if next_jti is not None:
             # The current token: the claim rolls back, the session stays, and the attempt is on record
-            await AuthService.record_certificate_mismatch(session, refresh_session, user, "refresh", **client)
+            await AuthService.record_certificate_mismatch(session, refresh_session, user, "refresh",
+                                                          ip_address=info["ip_address"], user_agent=info["user_agent"],
+                                                          request_url=info["request_url"])
             raise ApiError(AuthErrorCode.TOKEN_CERTIFICATE_MISMATCH)
         # A used token with another certificate is a stolen copy, whatever the grace window: the session ends
         await AuthService.revoke_session(session, refresh_session, user, SessionRevokeCause.REFRESH_TOKEN_REUSED,
-                                         begin=False, **client)
+                                         begin=False, ip_address=info["ip_address"], user_agent=info["user_agent"],
+                                         request_url=info["request_url"])
         _logger.warning(f"Session ended, a used refresh token came with another certificate: session_id={session_id}, "
                         f"user_id={user_id}")
         raise ApiError(AuthErrorCode.TOKEN_CERTIFICATE_MISMATCH)
     if reuse is RefreshReuse.REUSED:
         await AuthService.revoke_session(session, refresh_session, user, SessionRevokeCause.REFRESH_TOKEN_REUSED,
-                                         begin=False, **client)
+                                         begin=False, ip_address=info["ip_address"], user_agent=info["user_agent"],
+                                         request_url=info["request_url"])
         _logger.warning(f"Session ended, a used refresh token was presented again: session_id={session_id}, "
                         f"user_id={user_id}")
         raise ApiError(AuthErrorCode.REFRESH_TOKEN_REUSED)
     if next_jti is None:
         # The previous token within the grace window (another tab refreshed first), or a session that records no
         # previous token (from before migration 034): refused, the session stays live
+        if reuse is None:       # unreachable: decided above whenever the claim found no current token
+            raise RuntimeError("refresh reuse not decided")
         _logger.warning(f"Refresh token used again ({reuse.value}): session_id={session_id}, user_id={user_id}")
         raise ApiError(AuthErrorCode.INVALID_REFRESH_TOKEN)
     # A refresh is activity: it moves the end of the session (never past the hard end, when one is set); a background
@@ -321,6 +333,9 @@ async def logout(
 ) -> LogoutResponse:
     """End the session of the access token (no body: the token names its session)"""
     current_user = auth.user
+    if auth.session_id is None:
+        # Unreachable: require() authenticates a token that names its session (auth/dependencies.py)
+        raise RuntimeError("an authenticated request without its session")
 
     success = await AuthService.invalidate_session(
         session,
@@ -366,7 +381,7 @@ async def get_user_sessions(
     rows = (await session.exec(
         select(UserSession)
         .where(UserSession.user_id == auth.user.id, live_clause())
-        .order_by(UserSession.created_at.desc())
+        .order_by(col(UserSession.created_at).desc())
     )).all()
     now = datetime.now(timezone.utc)
     return UserSessionsResponse(sessions=[build_session_response(row, session_state(row, now)) for row in rows])

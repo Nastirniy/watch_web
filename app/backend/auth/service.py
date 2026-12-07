@@ -227,7 +227,7 @@ class AuthService:
             certificate_serial: str,
             certificate_fingerprint: str,
             ip_address: Optional[str] = None
-    ) -> tuple[Optional[User], Optional[str]]:
+    ) -> tuple[Optional[User], Optional[AuthErrorCode]]:
         """
         Authenticate user by PKI certificate with enhanced security: the three hashes of the certificate match a row
         of user_certificates (legacy rows exactly as the users columns did before 024). A revoked certificate answers
