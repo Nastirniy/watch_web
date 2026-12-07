@@ -32,14 +32,13 @@ router = APIRouter(prefix=TagRoutes.BASE.value, tags=[TagRoutes.tag()])
 
 @router.get(
     TagRoutes.LIST_ALL.value,
-    response_model=List[TagResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_tags(
         filters: Annotated[TagFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))]
-):
+) -> List[TagResponse]:
     AccessControlService.check_include_deleted(auth, filters, Permissions.TAG_ARCHIVE)
     query = select(Tag)
     query = TagFilterService.apply_filters(query, filters)
@@ -51,7 +50,6 @@ async def list_tags(
 
 @router.post(
     TagRoutes.CREATE.value,
-    response_model=TagResponse,
     responses=problems(ErrorCode.TAG_NAME_ARCHIVED, ErrorCode.TAG_NAME_TAKEN, *GUARDED),
 )
 async def create_tag(
@@ -59,7 +57,7 @@ async def create_tag(
         tag_data: TagCreate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_CREATE]))]
-):
+) -> TagResponse:
     current_user = auth.user
     existing_result = await session.exec(
         select(Tag).where(
@@ -98,14 +96,13 @@ async def create_tag(
 
 @router.get(
     TagRoutes.TAG_BY_ID.value,
-    response_model=TagResponse,
     responses=problems(ErrorCode.TAG_NOT_FOUND, *GUARDED),
 )
 async def get_tag(
         tag_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))]
-):
+) -> TagResponse:
     result = await session.exec(
         select(Tag).where(
             Tag.id == tag_id,
@@ -122,7 +119,6 @@ async def get_tag(
 
 @router.put(
     TagRoutes.TAG_BY_ID.value,
-    response_model=TagResponse,
     responses=problems(
         ErrorCode.TAG_NAME_ARCHIVED, ErrorCode.TAG_NAME_TAKEN, ErrorCode.TAG_NOT_FOUND,
         *GUARDED,
@@ -134,7 +130,7 @@ async def update_tag(
         tag_data: TagUpdate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_UPDATE]))]
-):
+) -> TagResponse:
     current_user = auth.user
     tag = await lock_first(session, select(Tag).where(
         Tag.id == tag_id,
@@ -189,7 +185,6 @@ async def update_tag(
 
 @router.post(
     TagRoutes.TAG_ARCHIVE.value,
-    response_model=TagResponse,
     responses=problems(ErrorCode.TAG_NOT_FOUND, *GUARDED),
 )
 async def archive_tag(
@@ -197,7 +192,7 @@ async def archive_tag(
         tag_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_ARCHIVE]))]
-):
+) -> TagResponse:
     """Archive a tag (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{tag_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
@@ -225,7 +220,6 @@ async def archive_tag(
 
 @router.post(
     TagRoutes.TAG_RESTORE.value,
-    response_model=TagResponse,
     responses=problems(ErrorCode.TAG_NOT_FOUND, ErrorCode.TAG_NOT_ARCHIVED, *GUARDED),
 )
 async def restore_tag(
@@ -233,7 +227,7 @@ async def restore_tag(
         tag_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_ARCHIVE]))]
-):
+) -> TagResponse:
     """Restore an archived tag (is_deleted=false). Not archived: 409."""
     current_user = auth.user
     row = await lock_first(session, select(Tag).where(Tag.id == tag_id))

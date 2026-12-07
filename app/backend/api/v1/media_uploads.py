@@ -178,7 +178,7 @@ async def _require_open(session: AsyncSession, row: UploadSession) -> UploadSess
 # Routes
 # ---------------------------------------------------------------------------
 
-@router.get(MediaRoutes.UPLOADS.value, response_model=List[UploadSessionResponse], responses=problems(*GUARDED))
+@router.get(MediaRoutes.UPLOADS.value, responses=problems(*GUARDED))
 async def list_upload_sessions(
     *,
     status: Annotated[
@@ -189,7 +189,7 @@ async def list_upload_sessions(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
     version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> List[UploadSessionResponse]:
     """Your upload sessions. Use it after a page reload to find what to resume.
 
     With media.manage_any, other users' sessions too, at the posts where media.manage_any is in effect."""
@@ -200,7 +200,6 @@ async def list_upload_sessions(
 
 @router.post(
     MediaRoutes.UPLOADS.value,
-    response_model=UploadSessionResponse,
     status_code=fapi_status.HTTP_201_CREATED,
     responses={
         **with_headers(201, "Session open", {**UPLOAD_SESSION_HEADERS, "Location": header("URL of the session: send chunks there")}),
@@ -219,7 +218,7 @@ async def create_upload_session(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
     version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> UploadSessionResponse:
     """Open a resumable upload. Format, declared Content-Type and size are checked here, before any byte is sent.
     An unknown or archived observation: 404 observation_not_found; an observation of an archived post: 409
     post_archived; a move waiting above the post: 409 move_pending with move_id and Retry-After (it says clearly that
@@ -260,7 +259,6 @@ async def create_upload_session(
 
 @router.get(
     MediaRoutes.UPLOAD_SESSION.value,
-    response_model=UploadSessionResponse,
     responses={
         **with_headers(200, "State of the session", UPLOAD_SESSION_HEADERS),
         **problems(
@@ -275,7 +273,7 @@ async def get_upload_session(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
     version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> UploadSessionResponse:
     """Current offset and status. Ask this after every failed chunk and continue from received_bytes."""
     row = await _expire_if_due(session, await _owned_session(session, auth, upload_id))
     response.headers.update(_session_headers(row))
@@ -398,7 +396,6 @@ async def append_upload_chunk(
 
 @router.post(
     MediaRoutes.UPLOAD_SESSION_COMPLETE.value,
-    response_model=UploadResultResponse,
     responses=problems(
         ErrorCode.MEDIA_FILE_EMPTY, ErrorCode.MEDIA_UPLOAD_SOURCE_MISSING,
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED,
@@ -417,7 +414,7 @@ async def complete_upload_session(
     background_tasks: BackgroundTasks,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
-):
+) -> UploadResultResponse:
     """
     Turn a fully received session into a media file: size, optional sha256, format and content checks,
     then the same storage path as the other uploads. Calling it again on a completed session returns the same

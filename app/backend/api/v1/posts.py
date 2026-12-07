@@ -80,14 +80,13 @@ async def _store_post(session: AsyncSession, post: Post, audit) -> None:
 
 
 @router.get(
-    PostRoutes.ROOT.value, response_model=List[PostResponse],
-    responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
+    PostRoutes.ROOT.value, responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_posts(
         filters: Annotated[PostFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW]))]
-):
+) -> List[PostResponse]:
     """List posts with filters
 
     Note:
@@ -172,7 +171,6 @@ async def create_post(
 
 @router.get(
     PostRoutes.POST_BY_ID.value,
-    response_model=PostResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, ErrorCode.POST_NOT_FOUND, *GUARDED,
     ),
@@ -181,7 +179,7 @@ async def get_post(
         post_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW]))]
-):
+) -> PostResponse:
     """Get post by ID
 
     Note:
@@ -207,7 +205,6 @@ async def get_post(
 
 @router.get(
     PostRoutes.POST_OBSERVATION_STATS.value,
-    response_model=PostObservationStatsResponse,
     responses=problems(
         ErrorCode.PERIOD_REVERSED, ErrorCode.PERIOD_TOO_LONG, ErrorCode.STATS_PERIOD_OUT_OF_RANGE,
         ErrorCode.UNKNOWN_TIME_ZONE,
@@ -238,7 +235,7 @@ async def get_post_observation_stats(
         ] = False,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.OBSERVATION_VIEW]))]
-):
+) -> PostObservationStatsResponse:
     """Observation counters of a post by created_at: all time, last 24 hours, and the period
     per hour or per day with every bucket included. not_archived and archived never overlap.
 
@@ -441,7 +438,6 @@ async def _set_post_archived(
 
 @router.post(
     PostRoutes.POST_ARCHIVE.value,
-    response_model=PostResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED,
         ErrorCode.POST_NOT_FOUND, *GUARDED,
@@ -452,7 +448,7 @@ async def archive_post(
         post_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_ARCHIVE]))]
-):
+) -> PostResponse:
     """Archive a post (is_deleted=true). post.view and post.archive must be in effect at the post.
 
     Nothing is removed and no user row changes. Role assignments made on the post itself stop applying until it is
@@ -469,7 +465,6 @@ async def archive_post(
 
 @router.post(
     PostRoutes.POST_RESTORE.value,
-    response_model=PostResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED,
         AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, ErrorCode.POST_NOT_FOUND, ErrorCode.POST_NOT_ARCHIVED,
@@ -481,7 +476,7 @@ async def restore_post(
         post_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_ARCHIVE]))]
-):
+) -> PostResponse:
     """Restore an archived post (is_deleted=false): role assignments made on it apply again.
     post.view and post.archive must be in effect at the post through a group or the root (a grant on the archived
     post itself does not apply). Unknown: 404. Not archived: 409. Its group archived: 404 scope_group_not_found (restore the

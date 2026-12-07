@@ -110,7 +110,6 @@ def _audit(session: AsyncSession, request: Request, auth: AuthContext, event: Au
 
 @router.get(
     UserRoutes.USER_CERTIFICATES.value,
-    response_model=List[CertificateResponse],
     responses=problems(*_OWNER_PROBLEMS),
 )
 async def list_user_certificates(
@@ -119,7 +118,7 @@ async def list_user_certificates(
         state: Annotated[Optional[CertificateState], Query(description="Only certificates in this state")] = None,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CERTIFICATE_VIEW]))],
-):
+) -> List[CertificateResponse]:
     """The certificates of a user, oldest first, revoked and expired ones included (state is computed when read).
     A user sees their own only with certificate.view covering them; GET /auth/me shows the certificate of the
     current session."""
@@ -129,7 +128,6 @@ async def list_user_certificates(
 
 @router.post(
     UserRoutes.USER_CERTIFICATES.value,
-    response_model=CertificatePackageResponse,
     status_code=status.HTTP_201_CREATED,
     responses={
         **with_headers(201, "The certificate and its package", PACKAGE_HEADERS),
@@ -149,7 +147,7 @@ async def issue_user_certificate(
             AuthContext,
             Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE])),
         ],
-):
+) -> CertificatePackageResponse:
     """Issue a client certificate for the user: the server generates the key, the signing service signs the
     certificate (CN = label, clientAuth, validity_days from now), and the answer carries the .p12 and its password
     (Cache-Control: no-store). The package is stored on the server; certificate.export can download it again.
@@ -173,7 +171,6 @@ async def issue_user_certificate(
 
 @router.post(
     UserRoutes.USER_CERTIFICATE_UPLOAD.value,
-    response_model=CertificateResponse,
     status_code=status.HTTP_201_CREATED,
     responses=problems(
         ErrorCode.CERTIFICATE_FILE_EMPTY, ErrorCode.CERTIFICATE_FILE_TOO_LARGE, ErrorCode.CERTIFICATE_INVALID,
@@ -190,7 +187,7 @@ async def upload_user_certificate(
             AuthContext,
             Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE])),
         ],
-):
+) -> CertificateResponse:
     """Register a certificate file (PEM or DER) the user logs in with (source uploaded), with its plain values and
     the hashes the login matches. ca_issued when it is signed by the client CA of this server. An expired file is
     accepted (listed as expired); the same certificate registered already, for any user, answers 400
@@ -215,7 +212,6 @@ async def upload_user_certificate(
 
 @router.get(
     UserRoutes.USER_CERTIFICATE_BY_ID.value,
-    response_model=CertificateResponse,
     responses=problems(ErrorCode.CERTIFICATE_NOT_FOUND, *_OWNER_PROBLEMS),
 )
 async def get_user_certificate_by_id(
@@ -223,7 +219,7 @@ async def get_user_certificate_by_id(
         certificate_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CERTIFICATE_VIEW]))],
-):
+) -> CertificateResponse:
     """One certificate of the user; a certificate of another user answers 404 certificate_not_found"""
     user = await _certificate_owner(session, auth, user_id)
     try:
@@ -235,7 +231,6 @@ async def get_user_certificate_by_id(
 
 @router.post(
     UserRoutes.USER_CERTIFICATE_EXPORT.value,
-    response_model=CertificatePackageResponse,
     responses={
         **with_headers(200, "The certificate and its stored package", PACKAGE_HEADERS),
         **problems(
@@ -255,7 +250,7 @@ async def export_user_certificate(
             AuthContext,
             Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_EXPORT])),
         ],
-):
+) -> CertificatePackageResponse:
     """Download the stored package of an issued certificate again (the same .p12 and password as when it was
     issued; Cache-Control: no-store). POST because every download is counted (export_count, last_exported_at) and
     audited. certificate.export is a system permission (held at the root); the caller must also be able to grant

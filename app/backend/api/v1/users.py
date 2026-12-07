@@ -134,14 +134,13 @@ def _username_taken(username: str, exclude_user_id: Optional[int] = None):
 
 @router.get(
     UserRoutes.ROOT.value,
-    response_model=List[UserResponse],
     responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_users(
         filters: Annotated[UserFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
-):
+) -> List[UserResponse]:
     """
     List users with filters.
 
@@ -179,7 +178,6 @@ async def list_users(
 
 @router.post(
     UserRoutes.ROOT.value,
-    response_model=UserResponse,
     responses=problems(
         ErrorCode.CERTIFICATE_FILE_EMPTY, ErrorCode.CERTIFICATE_INVALID, ErrorCode.CERTIFICATE_TAKEN,
         ErrorCode.USERNAME_OR_CERTIFICATE_TAKEN, ErrorCode.USERNAME_TAKEN, ErrorCode.POST_NOT_FOUND,
@@ -192,7 +190,7 @@ async def create_user(
         user_data: Annotated[UserCreateForm, Form()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_CREATE]))]
-):
+) -> UserResponse:
     """
     Create a new user, optionally with a certificate file the user logs in with
 
@@ -364,14 +362,13 @@ async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[s
 
 @router.get(
     UserRoutes.USER_BY_ID.value,
-    response_model=UserResponse,
     responses=problems(AccessErrorCode.USER_SELF_ONLY, ErrorCode.USER_NOT_FOUND, *GUARDED),
 )
 async def get_user(
         user_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
-):
+) -> UserResponse:
     """Get user by ID - visible to the user itself and to callers with user.view in effect at the user's home post
     (at the root for a user without one); an archived user also needs user.archive there"""
     user = await _get_user_or_404(session, user_id)
@@ -388,7 +385,6 @@ async def get_user(
 
 @router.patch(
     UserRoutes.USER_BY_ID.value,
-    response_model=UserResponse,
     responses=problems(
         ErrorCode.CANNOT_DEACTIVATE_SELF, ErrorCode.USERNAME_TAKEN, ErrorCode.POST_NOT_FOUND, ErrorCode.POST_ARCHIVED,
         ErrorCode.USER_NOT_FOUND, ErrorCode.FORM_CONTENT_TYPE_REQUIRED, ErrorCode.LAST_ADMIN_REQUIRED,
@@ -403,7 +399,7 @@ async def update_user(
         update_data: Annotated[UserUpdateForm, Form()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
-):
+) -> UserResponse:
     """
     Update user fields - all fields are optional
 
@@ -578,7 +574,6 @@ async def update_user(
 
 @router.post(
     UserRoutes.USER_ARCHIVE.value,
-    response_model=UserResponse,
     responses=problems(
         ErrorCode.CANNOT_ARCHIVE_SELF, ErrorCode.USER_NOT_FOUND, ErrorCode.LAST_ADMIN_REQUIRED,
         AccessErrorCode.USER_SELF_ONLY, AccessErrorCode.TARGET_USER_MORE_PRIVILEGED, *GUARDED,
@@ -589,7 +584,7 @@ async def archive_user(
         user_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_ARCHIVE]))]
-):
+) -> UserResponse:
     """Archive a user (is_deleted=true): deactivates the account and invalidates its sessions.
 
     Nothing is removed: observations, media and role assignments of the user stay. The user is hidden from
@@ -650,7 +645,6 @@ async def archive_user(
 
 @router.post(
     UserRoutes.USER_RESTORE.value,
-    response_model=UserResponse,
     responses=problems(
         ErrorCode.USER_NOT_FOUND, ErrorCode.USER_NOT_ARCHIVED, AccessErrorCode.USER_SELF_ONLY,
         AccessErrorCode.TARGET_USER_MORE_PRIVILEGED, *GUARDED,
@@ -661,7 +655,7 @@ async def restore_user(
         user_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_ARCHIVE]))]
-):
+) -> UserResponse:
     """Restore an archived user (is_deleted=false, is_active=true): the account can log in again. Not archived: 409.
     Needs user.view covering the user (403 user_self_only, as GET /users/{user_id}), user.archive covering the user
     and every assignment of the user grantable by the caller (403 target_user_more_privileged), answered before the archived state of the user."""
@@ -696,7 +690,6 @@ async def restore_user(
 
 @router.get(
     UserRoutes.USER_SESSIONS.value,
-    response_model=List[UserSessionResponse],
     responses=problems(ErrorCode.USER_NOT_FOUND, AccessErrorCode.USER_SELF_ONLY, *GUARDED),
 )
 async def list_user_sessions(
@@ -709,7 +702,7 @@ async def list_user_sessions(
         limit: Annotated[int, Query(ge=1, le=500, description="Newest first")] = 50,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
-):
+) -> List[UserSessionResponse]:
     """Login sessions of a user, newest first. status is computed when read: online (a request within
     security.online_threshold_seconds), idle (live, client quiet) or ended; a session past its absolute end or
     idle timeout is ended even if nothing has recorded it yet. user.view must cover the user (403 user_self_only
@@ -736,7 +729,6 @@ async def list_user_sessions(
 
 @router.post(
     UserRoutes.USER_SESSIONS_END.value,
-    response_model=SessionsEndedResponse,
     responses=problems(
         ErrorCode.USER_NOT_FOUND, AccessErrorCode.USER_SELF_ONLY, AccessErrorCode.TARGET_USER_MORE_PRIVILEGED, *GUARDED,
     ),
@@ -746,7 +738,7 @@ async def end_user_sessions(
         user_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
-):
+) -> SessionsEndedResponse:
     """Revoke every live session of a user (revoke_cause ended_by_admin); the account stays as it is and can log
     in again. The caller's own session ends too when user_id is the caller. Archived users: 404.
     Needs user.view covering the user (403 user_self_only, as GET /users/{user_id}), user.update covering the user
@@ -771,7 +763,6 @@ async def end_user_sessions(
 
 @router.post(
     UserRoutes.USER_SESSION_END.value,
-    response_model=UserSessionResponse,
     responses=problems(
         ErrorCode.USER_NOT_FOUND, ErrorCode.SESSION_NOT_FOUND, ErrorCode.SESSION_ALREADY_ENDED,
         AccessErrorCode.USER_SELF_ONLY, AccessErrorCode.TARGET_USER_MORE_PRIVILEGED, *GUARDED,
@@ -783,7 +774,7 @@ async def end_user_session(
         session_id: Annotated[str, Path(max_length=128)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
-):
+) -> UserSessionResponse:
     """Revoke one live session of a user (revoke_cause ended_by_admin). Ended already: 409 with its end_reason.
     Archived users: 404. Needs user.view covering the user (403 user_self_only, as GET /users/{user_id}), user.update
     covering the user and every assignment of the user grantable by the caller (403 target_user_more_privileged),
@@ -828,14 +819,13 @@ async def end_user_session(
 
 @router.get(
     UserRoutes.USER_ASSIGNMENTS.value,
-    response_model=List[AssignmentResponse],
     responses=problems(ErrorCode.USER_NOT_FOUND, AccessErrorCode.USER_SELF_ONLY, *GUARDED),
 )
 async def list_user_assignments(
         user_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
-):
+) -> List[AssignmentResponse]:
     """The role assignments of a user, by id: the role and the node it applies to (root, group or post, with its
     name; the application name at the root), assignments of archived roles included (role.is_deleted: they grant
     nothing until the role is restored). user.view must cover the user (403 user_self_only otherwise); an archived user, like
@@ -856,7 +846,6 @@ async def list_user_assignments(
 
 @router.post(
     UserRoutes.USER_ASSIGNMENTS.value,
-    response_model=AssignmentResponse,
     status_code=status.HTTP_201_CREATED,
     responses=problems(
         ErrorCode.USER_NOT_FOUND, ErrorCode.ROLE_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.POST_NOT_FOUND,
@@ -871,7 +860,7 @@ async def create_user_assignment(
         data: AssignmentCreate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
-):
+) -> AssignmentResponse:
     """Give the user a tree role at a node of the scope tree: scope {kind: root} or {kind: group | post, id}. The
     role applies to the node and everything below it, posts added later included. A system role is given through
     POST /{user_id}/system-assignments (409 role_is_system here).
@@ -962,14 +951,13 @@ async def delete_user_assignment(
 
 @router.get(
     UserRoutes.USER_SYSTEM_ASSIGNMENTS.value,
-    response_model=List[SystemAssignmentResponse],
     responses=problems(ErrorCode.USER_NOT_FOUND, AccessErrorCode.USER_SELF_ONLY, *GUARDED),
 )
 async def list_user_system_assignments(
         user_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
-):
+) -> List[SystemAssignmentResponse]:
     """The system role assignments of a user, by id, those of archived roles included (role.is_deleted: they grant
     nothing until the role is restored). Visibility as GET /{user_id}/assignments: user.view must cover the user (403
     user_self_only otherwise); an archived user only for callers with user.archive covering them (404 otherwise)."""
@@ -983,7 +971,6 @@ async def list_user_system_assignments(
 
 @router.post(
     UserRoutes.USER_SYSTEM_ASSIGNMENTS.value,
-    response_model=SystemAssignmentResponse,
     status_code=status.HTTP_201_CREATED,
     responses=problems(
         ErrorCode.USER_NOT_FOUND, ErrorCode.ROLE_NOT_FOUND, ErrorCode.ROLE_IS_TREE, ErrorCode.ROLE_EXCEEDS_USER_TYPE,
@@ -997,7 +984,7 @@ async def create_user_system_assignment(
         data: SystemAssignmentCreate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW], at_root=[Permissions.USER_UPDATE]))]
-):
+) -> SystemAssignmentResponse:
     """Give the user a system role: it acts on the whole system, without a node.
 
     A grant at the root: the route requires user.view, and user.update in effect at the root (403 permission_denied,

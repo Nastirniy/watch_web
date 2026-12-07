@@ -66,14 +66,13 @@ async def _role_response(session: AsyncSession, role: Role) -> RoleResponse:
 
 @router.get(
     RoleRoutes.ROOT.value,
-    response_model=List[RoleResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_roles(
         filters: Annotated[RoleFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
-):
+) -> List[RoleResponse]:
     """List roles with filters. include_deleted=true (archived roles too) requires role.archive."""
     current_user = auth.user
     AccessControlService.check_include_deleted(auth, filters, Permissions.ROLE_ARCHIVE)
@@ -90,7 +89,6 @@ async def list_roles(
 
 @router.post(
     RoleRoutes.ROOT.value,
-    response_model=RoleResponse,
     status_code=status.HTTP_201_CREATED,
     responses=problems(
         ErrorCode.ROLE_NAME_TAKEN, ErrorCode.PERMISSION_NOT_FOUND, ErrorCode.ROLE_NAME_ARCHIVED,
@@ -102,7 +100,7 @@ async def create_role(
         role_data: RoleCreate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_CREATE]))]
-):
+) -> RoleResponse:
     """Create new role of a kind (tree or system). permission_ids name permissions of the kind's level only (409
     permission_level_mismatch) and only permissions the caller holds (403 grant_exceeds_own_permissions)."""
     current_user = auth.user
@@ -147,13 +145,12 @@ async def create_role(
 
 @router.get(
     RoleRoutes.ALL_PERMISSIONS.value,
-    response_model=List[PermissionResponse],
     responses=problems(*GUARDED),
 )
 async def list_all_permissions(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
-):
+) -> List[PermissionResponse]:
     """List every permission of the catalog with its level (system: assignable only at the root)"""
     current_user = auth.user
     result = await session.exec(
@@ -168,14 +165,13 @@ async def list_all_permissions(
 
 @router.get(
     RoleRoutes.ROLE_BY_ID.value,
-    response_model=RoleResponse,
     responses=problems(ErrorCode.ROLE_NOT_FOUND, *GUARDED),
 )
 async def get_role(
         role_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
-):
+) -> RoleResponse:
     """Get a role by id, archived roles included"""
     role = await get_role_or_404(session, role_id, include_deleted=True)
 
@@ -184,7 +180,6 @@ async def get_role(
 
 @router.patch(
     RoleRoutes.ROLE_BY_ID.value,
-    response_model=RoleResponse,
     responses=problems(
         ErrorCode.ROLE_NAME_TAKEN, ErrorCode.PERMISSION_NOT_FOUND, ErrorCode.ROLE_NOT_FOUND,
         ErrorCode.ROLE_NAME_ARCHIVED, ErrorCode.BUILTIN_ROLE_NOT_RENAMABLE, ErrorCode.BUILTIN_ROLE_PERMISSIONS_FIXED,
@@ -198,7 +193,7 @@ async def update_role(
         role_update: RoleUpdate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))]
-):
+) -> RoleResponse:
     """Update role and optionally replace all permissions. Archived roles answer 404 until restored (POST /{role_id}/restore).
 
     A built-in role keeps its name and its permissions (409); clone it to change them. Permissions permission_ids
@@ -286,7 +281,6 @@ async def update_role(
 
 @router.post(
     RoleRoutes.ROLE_ARCHIVE.value,
-    response_model=RoleResponse,
     responses=problems(
         ErrorCode.ROLE_NOT_FOUND, ErrorCode.BUILTIN_ROLE_NOT_ARCHIVABLE, AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS,
         *GUARDED,
@@ -297,7 +291,7 @@ async def archive_role(
         role_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_ARCHIVE]))]
-):
+) -> RoleResponse:
     """Archive a role (is_deleted=true). Nothing is removed: user assignments and permissions stay in the database.
 
     An archived role stops granting permissions immediately, cannot be assigned and is hidden from lists
@@ -334,7 +328,6 @@ async def archive_role(
 
 @router.post(
     RoleRoutes.ROLE_RESTORE.value,
-    response_model=RoleResponse,
     responses=problems(
         ErrorCode.ROLE_NOT_FOUND, ErrorCode.ROLE_NOT_ARCHIVED, AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, *GUARDED,
     ),
@@ -344,7 +337,7 @@ async def restore_role(
         role_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_ARCHIVE]))]
-):
+) -> RoleResponse:
     """Restore an archived role (is_deleted=false): it grants its permissions again and can be assigned. Not archived: 409.
     The role's permissions apply again at every node it is assigned at (assignments of archived users included), so the
     caller must hold every permission of the role at each of these nodes (at some node for a role assigned nowhere):
@@ -377,7 +370,6 @@ async def restore_role(
 
 @router.post(
     RoleRoutes.ROLE_CLONE.value,
-    response_model=RoleResponse,
     status_code=status.HTTP_201_CREATED,
     responses=problems(
         ErrorCode.ROLE_NOT_FOUND, ErrorCode.ROLE_NAME_TAKEN, ErrorCode.ROLE_NAME_ARCHIVED,
@@ -390,7 +382,7 @@ async def clone_role(
         role_data: RoleClone,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_CREATE]))]
-):
+) -> RoleResponse:
     """Create a custom role with the permissions of an existing one (a built-in role is the usual source).
 
     The copy is an ordinary role: it can be renamed, changed, archived and deleted. The caller must hold every
@@ -529,14 +521,13 @@ async def delete_role(
 
 @router.get(
     RoleRoutes.ROLE_PERMISSIONS.value,
-    response_model=List[PermissionResponse],
     responses=problems(ErrorCode.ROLE_NOT_FOUND, *GUARDED),
 )
 async def list_role_permissions(
         role_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW]))]
-):
+) -> List[PermissionResponse]:
     """List all permissions assigned to a role"""
     current_user = auth.user
     role = await get_role_or_404(session, role_id, include_deleted=True)
@@ -562,7 +553,6 @@ async def _role_permissions(session: AsyncSession, role_id: Annotated[int, Path(
 
 @router.put(
     RoleRoutes.ROLE_PERMISSION_BY_ID.value,
-    response_model=List[PermissionResponse],
     responses=problems(
         ErrorCode.PERMISSION_NOT_FOUND, ErrorCode.ROLE_NOT_FOUND, ErrorCode.BUILTIN_ROLE_PERMISSIONS_FIXED,
         ErrorCode.PERMISSION_LEVEL_MISMATCH, ErrorCode.ROLE_HOLDERS_EXCEED_USER_TYPE,
@@ -575,7 +565,7 @@ async def add_role_permission(
         permission_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))]
-):
+) -> List[PermissionResponse]:
     """Grant one permission to a role (idempotent). Returns the role's permissions.
     A built-in role gets permissions only by seeding (409 builtin_role_permissions_fixed). The permission applies at
     once at every assignment of the role, those of archived users included (restoring a user gives the role back as it
@@ -629,7 +619,6 @@ async def add_role_permission(
 
 @router.delete(
     RoleRoutes.ROLE_PERMISSION_BY_ID.value,
-    response_model=List[PermissionResponse],
     responses=problems(
         ErrorCode.PERMISSION_NOT_FOUND, ErrorCode.ROLE_NOT_FOUND, ErrorCode.ROLE_PERMISSION_NOT_ASSIGNED,
         ErrorCode.BUILTIN_ROLE_PERMISSIONS_FIXED, AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, *GUARDED,
@@ -641,7 +630,7 @@ async def remove_role_permission(
         permission_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_UPDATE]))]
-):
+) -> List[PermissionResponse]:
     """Revoke one permission from a role. Returns the role's remaining permissions.
     Only a permission the caller holds can be revoked (403); a built-in role keeps its permissions (409)."""
     current_user = auth.user

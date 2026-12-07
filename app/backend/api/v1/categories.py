@@ -34,14 +34,13 @@ router = APIRouter(prefix=CategoryRoutes.BASE.value, tags=[CategoryRoutes.tag()]
 
 @router.get(
     CategoryRoutes.LIST_ALL.value,
-    response_model=List[CategoryResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_categories(
         filters: Annotated[CategoryFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW]))]
-):
+) -> List[CategoryResponse]:
     AccessControlService.check_include_deleted(auth, filters, Permissions.CATEGORY_ARCHIVE)
     query = select(Category)
     query = CategoryFilterService.apply_filters(query, filters)
@@ -103,14 +102,13 @@ async def create_category(
 
 @router.get(
     CategoryRoutes.CATEGORY_BY_ID.value,
-    response_model=CategoryResponse,
     responses=problems(ErrorCode.CATEGORY_NOT_FOUND, *GUARDED),
 )
 async def get_category(
         category_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW]))]
-):
+) -> CategoryResponse:
     result = await session.exec(
         select(Category).where(
             Category.id == category_id,
@@ -194,7 +192,6 @@ async def update_category(
 
 @router.post(
     CategoryRoutes.CATEGORY_ARCHIVE.value,
-    response_model=CategoryResponse,
     responses=problems(ErrorCode.CATEGORY_HAS_SIGNAL_TYPES, ErrorCode.CATEGORY_NOT_FOUND, *GUARDED),
 )
 async def archive_category(
@@ -202,7 +199,7 @@ async def archive_category(
         category_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_ARCHIVE]))]
-):
+) -> CategoryResponse:
     """Archive a category (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{category_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
@@ -236,7 +233,6 @@ async def archive_category(
 
 @router.post(
     CategoryRoutes.CATEGORY_RESTORE.value,
-    response_model=CategoryResponse,
     responses=problems(ErrorCode.CATEGORY_NOT_FOUND, ErrorCode.CATEGORY_NOT_ARCHIVED, *GUARDED),
 )
 async def restore_category(
@@ -244,7 +240,7 @@ async def restore_category(
         category_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_ARCHIVE]))]
-):
+) -> CategoryResponse:
     """Restore an archived category (is_deleted=false). Not archived: 409."""
     current_user = auth.user
     row = await lock_first(session, select(Category).where(Category.id == category_id))
@@ -273,7 +269,6 @@ async def restore_category(
 
 @router.get(
     CategoryRoutes.CATEGORY_SIGNAL_TYPES.value,
-    response_model=List[SignalTypeResponse],
     responses=problems(ErrorCode.CATEGORY_NOT_FOUND, *GUARDED),
 )
 async def list_category_signal_types(
@@ -284,7 +279,7 @@ async def list_category_signal_types(
         include_inactive: bool = False,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.SIGNAL_TYPE_VIEW]))]
-):
+) -> List[SignalTypeResponse]:
     category_result = await session.exec(
         select(Category).where(
             Category.id == category_id,

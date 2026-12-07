@@ -60,7 +60,6 @@ _logger = get_auth_logger()
 
 @router.post(
     AuthRoutes.LOGIN.value,
-    response_model=LoginResponse,
     responses=problems(
         ErrorCode.LOGIN_DATA_REQUIRED, AuthErrorCode.ACCOUNT_DEACTIVATED, AuthErrorCode.ACCOUNT_DELETED,
         AuthErrorCode.CERTIFICATE_DATA_MISSING, AuthErrorCode.CERTIFICATE_NOT_RECOGNIZED,
@@ -77,7 +76,7 @@ async def login(
         x_ssl_client_dn: Annotated[Optional[str], Header(include_in_schema=False)] = None,
         x_ssl_client_fingerprint: Annotated[Optional[str], Header(include_in_schema=False)] = None,
         x_ssl_client_serial: Annotated[Optional[str], Header(include_in_schema=False)] = None,
-):
+) -> LoginResponse:
     """Authenticate user with PKI certificate using SSL headers or JSON data for development"""
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
@@ -171,7 +170,6 @@ async def login(
 
 @router.post(
     AuthRoutes.REFRESH.value,
-    response_model=LoginResponse,
     responses=problems(
         AuthErrorCode.ACCOUNT_DEACTIVATED, AuthErrorCode.ACCOUNT_DELETED, AuthErrorCode.ACCOUNT_NOT_FOUND,
         AuthErrorCode.INVALID_REFRESH_TOKEN, AuthErrorCode.REFRESH_TOKEN_REUSED, AuthErrorCode.SESSION_EXPIRED,
@@ -185,7 +183,7 @@ async def refresh_token(
         # Set by nginx from the verified client certificate (nginx-proxy.conf), never by the client
         x_ssl_client_fingerprint: Annotated[Optional[str], Header(include_in_schema=False)] = None,
         x_activity: Annotated[Optional[str], Header(include_in_schema=False)] = None,
-):
+) -> LoginResponse:
     """Refresh the access token with the refresh token. A refresh token works once: the answer carries a new access
     token and the next refresh token, and the token presented is used from then on. A refresh is activity: it moves
     the idle end of the session, unless it sends X-Activity: background (a refresh for the stream of events, a
@@ -314,14 +312,13 @@ async def refresh_token(
 
 @router.post(
     AuthRoutes.LOGOUT.value,
-    response_model=LogoutResponse,
     responses=problems(ErrorCode.SESSION_ALREADY_INVALIDATED),
 )
 async def logout(
         request: Request,
         auth: Annotated[AuthContext, Depends(require())],
         session: SessionDep
-):
+) -> LogoutResponse:
     """End the session of the access token (no body: the token names its session)"""
     current_user = auth.user
 
@@ -341,11 +338,11 @@ async def logout(
     return LogoutResponse(message="Logged out successfully")
 
 
-@router.get(AuthRoutes.ME.value, response_model=UserInfoResponse)
+@router.get(AuthRoutes.ME.value)
 async def get_current_user_info(
         auth: Annotated[AuthContext, Depends(require())],
         session: SessionDep
-):
+) -> UserInfoResponse:
     """The current user and what the web client builds its interface from: user_type (pages), permissions (menu),
     assignments, root_permissions and post_permissions (buttons at a post: root_permissions plus its entry), and
     home, post, brigade and corps (the home post and its units, null without them), and
@@ -359,12 +356,11 @@ async def get_current_user_info(
 
 @router.get(
     AuthRoutes.SESSIONS.value,
-    response_model=UserSessionsResponse,
 )
 async def get_user_sessions(
         auth: Annotated[AuthContext, Depends(require())],
         session: SessionDep
-):
+) -> UserSessionsResponse:
     """The caller's live sessions (online or idle), newest first, with their address and user agent in clear (the
     caller's own sessions are never masked)"""
     rows = (await session.exec(
@@ -378,23 +374,23 @@ async def get_user_sessions(
 
 
 
-@router.post(AuthRoutes.CHECK_PERMISSION.value, response_model=PermissionCheckResponse)
+@router.post(AuthRoutes.CHECK_PERMISSION.value)
 async def check_permission(
         check: PermissionCheckRequest,
         auth: Annotated[AuthContext, Depends(require())]
-):
+) -> PermissionCheckResponse:
     """Evaluate a permission requirement for the current user without calling the guarded route: held anywhere (what
     route reachability checks), or with post_id in effect at that post (an unknown post id: only the root counts)"""
     result = Require.of(all=check.all, any=check.any).evaluate(auth, post_id=check.post_id)
     return PermissionCheckResponse(allowed=result.allowed, missing=list(result.missing))
 
 
-@router.get(AuthRoutes.ROUTE_ACCESS.value, response_model=RouteAccessResponse)
+@router.get(AuthRoutes.ROUTE_ACCESS.value)
 async def get_route_access(
         request: Request,
         auth: Annotated[AuthContext, Depends(require())],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> RouteAccessResponse:
     """Routes of this API version the current user may call. Generated from route metadata; routes the user
     cannot call are not listed."""
     entries = [entry for entry in routes_allowed_for(route_access_map(request.app), auth) if version.owns(entry.path)]

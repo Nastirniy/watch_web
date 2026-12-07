@@ -63,14 +63,13 @@ async def _fresh(session: AsyncSession, auth: AuthContext) -> AuthContext:
 
 @router.get(
     CorpsRoutes.ROOT.value,
-    response_model=List[CorpsResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_corps(
         filters: Annotated[UnitFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> List[CorpsResponse]:
     """List corps with filters: the corps inside the subtrees where the caller holds scope_group.view (every corps
     with it at the root). Archived ones only with include_deleted (requires scope_group.archive), and only where
     scope_group.archive is in effect."""
@@ -83,7 +82,6 @@ async def list_corps(
 
 @router.post(
     CorpsRoutes.ROOT.value,
-    response_model=CorpsResponse,
     status_code=status.HTTP_201_CREATED,
     responses=problems(ErrorCode.SCOPE_GROUP_NAME_TAKEN, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
@@ -95,7 +93,7 @@ async def create_corps(
             AuthContext,
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_CREATE])),
         ]
-):
+) -> CorpsResponse:
     """Create a corps directly under the root: scope_group.view and scope_group.create at the root (403
     permission_required_for_action otherwise, before the name check). Names are unique among the corps and the plain
     groups of the root, case-insensitive."""
@@ -118,14 +116,13 @@ async def create_corps(
 
 @router.get(
     CorpsRoutes.CORPS_BY_ID.value,
-    response_model=CorpsResponse,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
 )
 async def get_corps(
         corps_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> CorpsResponse:
     """Get a corps by ID. Archived, another kind of group, or outside the caller's scope_group.view: 404 like an
     unknown one."""
     return corps_to_response(await get_unit(session, auth, CORPS, corps_id), auth)
@@ -133,7 +130,6 @@ async def get_corps(
 
 @router.patch(
     CorpsRoutes.CORPS_BY_ID.value,
-    response_model=CorpsResponse,
     responses=problems(
         ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.SCOPE_GROUP_NAME_TAKEN, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
         *GUARDED,
@@ -148,7 +144,7 @@ async def update_corps(
             AuthContext,
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE])),
         ]
-):
+) -> CorpsResponse:
     """Rename or describe a corps; only the fields sent change. Archived, another kind of group, or outside the
     caller's scope_group.view: 404. scope_group.update must cover the parent of the corps, the root (403
     permission_required_for_action, action update_corps): a holder at the corps manages its brigades, not the corps.
@@ -179,7 +175,6 @@ async def update_corps(
 
 @router.post(
     CorpsRoutes.CORPS_ARCHIVE.value,
-    response_model=CorpsResponse,
     responses=problems(
         ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.CORPS_HAS_BRIGADES, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
@@ -199,7 +194,7 @@ async def archive_corps(
             AuthContext,
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE])),
         ]
-):
+) -> CorpsResponse:
     """Archive a corps (is_deleted=true); the answer is the corps. scope_group.archive must cover its parent, the
     root (a holder at the corps manages its brigades, not the corps). Without
     cascade: a corps with an active brigade answers 409 corps_has_brigades (move or archive its brigades first), the
@@ -216,7 +211,6 @@ async def archive_corps(
 
 @router.post(
     CorpsRoutes.CORPS_RESTORE.value,
-    response_model=CorpsResponse,
     responses=problems(
         ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_ARCHIVED,
         AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, *GUARDED,
@@ -230,7 +224,7 @@ async def restore_corps(
             AuthContext,
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE])),
         ]
-):
+) -> CorpsResponse:
     """Restore an archived corps (is_deleted=false): the corps only; its archived brigades and posts are
     listed with include_deleted (GET /{corps_id}/brigades, /{corps_id}/posts) and restored one by one.
     scope_group.archive must cover its parent, the root (403). Not archived: 409; unknown, another kind or outside
@@ -242,7 +236,6 @@ async def restore_corps(
 
 @router.get(
     CorpsRoutes.CORPS_BRIGADES.value,
-    response_model=List[BrigadeResponse],
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_corps_brigades(
@@ -250,7 +243,7 @@ async def list_corps_brigades(
         filters: Annotated[UnitFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> List[BrigadeResponse]:
     """The brigades of a corps the caller sees (scope_group.view), with the brigade filters. Archived ones only with
     include_deleted (requires scope_group.archive), and only where scope_group.archive is in effect. The corps: 404
     as on GET /corps/{corps_id}."""
@@ -265,7 +258,6 @@ async def list_corps_brigades(
 
 @router.get(
     CorpsRoutes.CORPS_POSTS.value,
-    response_model=List[PostResponse],
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.FILTER_OUTSIDE_SCOPE,
                        AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
@@ -274,7 +266,7 @@ async def list_corps_posts(
         filters: Annotated[PostFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.POST_VIEW]))]
-):
+) -> List[PostResponse]:
     """The posts of a corps at any depth (its brigades included) where post.view is in effect, with the post
     filters. Archived posts only with include_deleted (requires post.archive), and only where post.archive is in
     effect. The corps: 404 as on GET /corps/{corps_id}. group_ids, corps_ids and brigade_ids keep the groups the caller
@@ -291,7 +283,6 @@ async def list_corps_posts(
 
 @router.get(
     CorpsRoutes.CORPS_OBSERVATION_STATS.value,
-    response_model=UnitObservationStatsResponse,
     responses=problems(
         ErrorCode.PERIOD_REVERSED, ErrorCode.PERIOD_TOO_LONG, ErrorCode.STATS_PERIOD_OUT_OF_RANGE,
         ErrorCode.UNKNOWN_TIME_ZONE, ErrorCode.SCOPE_GROUP_NOT_FOUND,
@@ -326,7 +317,7 @@ async def get_corps_observation_stats(
         ] = False,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
-):
+) -> UnitObservationStatsResponse:
     """Observation counters of a corps by created_at, as for a post: all time, last 24 hours, and the period per
     hour or per day with every bucket included; not_archived and archived never overlap. Only the posts where
     observation.view is in effect are counted. The corps must lie where the caller holds scope_group.view or

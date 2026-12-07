@@ -111,7 +111,6 @@ async def _audience_key(session: AsyncSession, audience) -> str:
 
 @router.get(
     GuideRoutes.ROOT.value,
-    response_model=List[GuideResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION),
 )
 async def list_guides(
@@ -119,7 +118,7 @@ async def list_guides(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> List[GuideResponse]:
     """The guides the caller sees with their files, by sort_order then title: those without an audience, and
     those whose audience node lies on one path with the caller's home post or with a node of the caller's tree
     roles (managers, guide.update: every guide). Archived guides and files only with include_deleted (requires
@@ -131,7 +130,6 @@ async def list_guides(
 
 @router.post(
     GuideRoutes.ROOT.value,
-    response_model=GuideResponse,
     status_code=201,
     responses=problems(ErrorCode.POST_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
 )
@@ -141,7 +139,7 @@ async def create_guide(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_CREATE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideResponse:
     """Add a guide (without files). audience: an unknown or archived post or group answers 404."""
     key = await _audience_key(session, data.audience) if data.audience is not None else None
     now = get_default_timezone_datetime()
@@ -168,7 +166,6 @@ async def create_guide(
 
 @router.get(
     GuideRoutes.GUIDE_BY_ID.value,
-    response_model=GuideResponse,
     responses=problems(ErrorCode.GUIDE_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION),
 )
 async def get_guide(
@@ -177,7 +174,7 @@ async def get_guide(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideResponse:
     """One guide with its files. A guide whose audience the caller is not in: 404, as an unknown one. An archived
     guide only with include_deleted (requires guide.archive), which also lists its archived files; otherwise 404."""
     AccessControlService.check_include_deleted(auth, params, Permissions.GUIDE_ARCHIVE)
@@ -188,7 +185,6 @@ async def get_guide(
 
 @router.patch(
     GuideRoutes.GUIDE_BY_ID.value,
-    response_model=GuideResponse,
     responses=problems(ErrorCode.GUIDE_NOT_FOUND, ErrorCode.POST_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_FOUND,
                        *GUARDED),
 )
@@ -199,7 +195,7 @@ async def update_guide(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_UPDATE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideResponse:
     """Change the fields sent. description: null clears it; audience: null makes the guide for everyone, left out
     keeps it (an unknown or archived node: 404). An archived guide: 404 (restore it first)."""
     guide = await _guide_or_404(session, guide_id, auth, lock=True)
@@ -257,7 +253,6 @@ async def _set_archived(request: Request, session: AsyncSession, auth: AuthConte
 
 @router.post(
     GuideRoutes.GUIDE_ARCHIVE.value,
-    response_model=GuideResponse,
     responses=problems(ErrorCode.GUIDE_NOT_FOUND, *GUARDED),
 )
 async def archive_guide(
@@ -266,7 +261,7 @@ async def archive_guide(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideResponse:
     """Archive a guide (is_deleted=true). Nothing is removed: its files stay, the guide is hidden from lists unless
     include_deleted=true. Undo with POST /{guide_id}/restore. Already archived, unknown or not for the caller: 404."""
     guide = await _guide_or_404(session, guide_id, auth, lock=True)
@@ -275,7 +270,6 @@ async def archive_guide(
 
 @router.post(
     GuideRoutes.GUIDE_RESTORE.value,
-    response_model=GuideResponse,
     responses=problems(ErrorCode.GUIDE_NOT_FOUND, ErrorCode.GUIDE_NOT_ARCHIVED, *GUARDED),
 )
 async def restore_guide(
@@ -284,7 +278,7 @@ async def restore_guide(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideResponse:
     """Restore an archived guide (is_deleted=false). Unknown or not for the caller: 404. Not archived: 409."""
     guide = await _guide_or_404(session, guide_id, auth, include_deleted=True, lock=True)
     if not guide.is_deleted:
@@ -319,7 +313,6 @@ def _file_params(guide: UserGuide, row: UserGuideFile) -> dict:
 
 @router.post(
     GuideRoutes.FILES.value,
-    response_model=GuideFileResponse,
     status_code=201,
     responses=problems(
         ErrorCode.GUIDE_NOT_FOUND, ErrorCode.MEDIA_FILE_EMPTY, ErrorCode.MEDIA_FILE_TOO_LARGE,
@@ -337,7 +330,7 @@ async def upload_guide_file(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_UPDATE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideFileResponse:
     """Add a file to a guide (multipart: file, optional language). The file must be of a document format: the
     extension, the declared Content-Type and the bytes are checked (415 with Accept-Post), its size against the
     format's limit (413 media_file_too_large with max_file_size_bytes); a text format (Markdown, plain text, CSV)
@@ -456,7 +449,6 @@ async def _set_file_archived(request: Request, session: AsyncSession, auth: Auth
 
 @router.post(
     GuideRoutes.FILE_ARCHIVE.value,
-    response_model=GuideFileResponse,
     responses=problems(ErrorCode.GUIDE_NOT_FOUND, ErrorCode.GUIDE_FILE_NOT_FOUND, *GUARDED),
 )
 async def archive_guide_file(
@@ -466,7 +458,7 @@ async def archive_guide_file(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideFileResponse:
     """Archive a file of a guide (is_deleted=true): it stays on disk, is left out of the guide's files and its
     download answers 404, unless include_deleted. Undo with POST .../restore. Already archived or unknown: 404; a
     file of an archived guide, or of a guide the caller does not see: 404 guide_not_found."""
@@ -475,7 +467,6 @@ async def archive_guide_file(
 
 @router.post(
     GuideRoutes.FILE_RESTORE.value,
-    response_model=GuideFileResponse,
     responses=problems(ErrorCode.GUIDE_NOT_FOUND, ErrorCode.GUIDE_FILE_NOT_FOUND, ErrorCode.GUIDE_FILE_NOT_ARCHIVED,
                        *GUARDED),
 )
@@ -486,7 +477,7 @@ async def restore_guide_file(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.GUIDE_ARCHIVE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> GuideFileResponse:
     """Restore an archived file of a guide (is_deleted=false). Not archived: 409. A file of an archived guide, or of
     a guide the caller does not see: 404 guide_not_found."""
     return await _set_file_archived(request, session, auth, guide_id, file_id, archived=False, version=version)

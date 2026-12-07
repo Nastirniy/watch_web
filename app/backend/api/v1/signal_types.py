@@ -34,14 +34,13 @@ router = APIRouter(prefix=SignalTypeRoutes.BASE.value, tags=[SignalTypeRoutes.ta
 
 @router.get(
     SignalTypeRoutes.LIST_ALL.value,
-    response_model=List[SignalTypeResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_signal_types(
         filters: Annotated[SignalTypeFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))]
-):
+) -> List[SignalTypeResponse]:
     AccessControlService.check_include_deleted(auth, filters, Permissions.SIGNAL_TYPE_ARCHIVE)
     query = select(SignalType)
     query = SignalTypeFilterService.apply_filters(query, filters)
@@ -127,14 +126,13 @@ async def create_signal_type(
 
 @router.get(
     SignalTypeRoutes.SIGNAL_TYPE_BY_ID.value,
-    response_model=SignalTypeWithCategoryResponse,
     responses=problems(ErrorCode.SIGNAL_TYPE_NOT_FOUND, *GUARDED),
 )
 async def get_signal_type(
         signal_type_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))]
-):
+) -> SignalTypeWithCategoryResponse:
     result = await session.exec(
         select(SignalType).where(
             SignalType.id == signal_type_id,
@@ -235,7 +233,6 @@ async def update_signal_type(
 
 @router.post(
     SignalTypeRoutes.SIGNAL_TYPE_ARCHIVE.value,
-    response_model=SignalTypeResponse,
     responses=problems(ErrorCode.SIGNAL_TYPE_HAS_OBSERVATIONS, ErrorCode.SIGNAL_TYPE_NOT_FOUND, *GUARDED),
 )
 async def archive_signal_type(
@@ -246,7 +243,7 @@ async def archive_signal_type(
             AuthContext,
             Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_ARCHIVE])),
         ]
-):
+) -> SignalTypeResponse:
     """Archive a signal type (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{signal_type_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
@@ -280,7 +277,6 @@ async def archive_signal_type(
 
 @router.post(
     SignalTypeRoutes.SIGNAL_TYPE_RESTORE.value,
-    response_model=SignalTypeResponse,
     responses=problems(
         ErrorCode.SIGNAL_TYPE_CATEGORY_ARCHIVED, ErrorCode.SIGNAL_TYPE_NOT_FOUND, ErrorCode.SIGNAL_TYPE_NOT_ARCHIVED,
         *GUARDED,
@@ -294,7 +290,7 @@ async def restore_signal_type(
             AuthContext,
             Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_ARCHIVE])),
         ]
-):
+) -> SignalTypeResponse:
     """Restore an archived signal type (is_deleted=false). Not archived: 409."""
     current_user = auth.user
     row = await lock_first(session, select(SignalType).where(SignalType.id == signal_type_id))

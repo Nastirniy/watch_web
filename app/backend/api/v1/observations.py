@@ -132,7 +132,6 @@ async def _validate_and_get_tags(session: AsyncSession, tag_ids: List[int], keep
 
 @router.get(
     ObservationRoutes.LIST_ALL.value,
-    response_model=List[ObservationWithMedia],
     responses=problems(
         AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
@@ -141,7 +140,7 @@ async def list_observations(
         filters: Annotated[ObservationFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
-):
+) -> List[ObservationWithMedia]:
     """List observations with the ids of their media. Every filter is an optional query parameter.
 
     The observations of the posts where observation.view is in effect; archived ones only with include_deleted
@@ -288,7 +287,6 @@ async def create_observation(
 
 @router.put(
     ObservationRoutes.OBSERVATION_BY_ID.value,
-    response_model=ObservationWithMedia,
     responses=problems(
         ErrorCode.SIGNAL_TYPE_INACTIVE, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER,
         AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED, ErrorCode.OBSERVATION_NOT_FOUND,
@@ -304,7 +302,7 @@ async def update_observation(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
         ]
-):
+) -> ObservationWithMedia:
     """
     Update existing observation (tags included).
     Needs observation.view and observation.update in effect at its post; owner or observation.manage_any there.
@@ -389,7 +387,6 @@ async def update_observation(
 
 @router.post(
     ObservationRoutes.MARK_DISAPPEARED.value,
-    response_model=MessageResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.OBSERVATION_NOT_FOUND, ErrorCode.POST_ARCHIVED, *GUARDED,
@@ -404,7 +401,7 @@ async def mark_observation_disappeared(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
         ]
-):
+) -> MessageResponse:
     """
     Mark observation as disappeared.
     Needs observation.view and observation.update in effect at its post; owner or observation.manage_any there.
@@ -753,7 +750,6 @@ async def _set_observation_archived(
 
 @router.post(
     ObservationRoutes.OBSERVATION_ARCHIVE.value,
-    response_model=ObservationWithMedia,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.OBSERVATION_NOT_FOUND, ErrorCode.OBSERVATION_NOT_ARCHIVED,
@@ -768,7 +764,7 @@ async def archive_observation(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
         ]
-):
+) -> ObservationWithMedia:
     """Archive an observation (is_deleted=true). observation.view and observation.archive in effect at its post;
     owner or observation.manage_any in effect there.
 
@@ -783,7 +779,6 @@ async def archive_observation(
 
 @router.post(
     ObservationRoutes.OBSERVATION_RESTORE.value,
-    response_model=ObservationWithMedia,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.OBSERVATION_NOT_FOUND, ErrorCode.OBSERVATION_NOT_ARCHIVED, ErrorCode.OBSERVATION_SIGNAL_TYPE_ARCHIVED,
@@ -798,7 +793,7 @@ async def restore_observation(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
         ]
-):
+) -> ObservationWithMedia:
     """Restore an archived observation (is_deleted=false). Same rules as archive (an archived post: post.archive
     in effect at it). Not archived: 409."""
     return await _set_observation_archived(request, session, auth, observation_id, archived=False)
@@ -833,7 +828,6 @@ async def _audit_frequency(
 
 @router.get(
     ObservationRoutes.OBSERVATION_FREQUENCIES.value,
-    response_model=List[ObservationFrequencyResponse],
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
         AccessErrorCode.POST_ACCESS_DENIED, ErrorCode.OBSERVATION_NOT_FOUND, *GUARDED,
@@ -844,7 +838,7 @@ async def list_observation_frequencies(
         params: Annotated[ObservationFrequencyListParams, Depends()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
-):
+) -> List[ObservationFrequencyResponse]:
     """Bands of one observation. Archived bands and bands of an archived observation need include_deleted=true
     (requires observation.archive) and observation.archive in effect at the observation's post."""
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
@@ -862,7 +856,6 @@ async def list_observation_frequencies(
 
 @router.post(
     ObservationRoutes.OBSERVATION_FREQUENCIES.value,
-    response_model=ObservationFrequencyResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.OBSERVATION_NOT_FOUND, ErrorCode.POST_ARCHIVED, *GUARDED,
@@ -877,7 +870,7 @@ async def add_observation_frequency(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
         ]
-):
+) -> ObservationFrequencyResponse:
     """Add a band to an observation. observation.view and observation.update in effect at its post; owner or
     observation.manage_any in effect there.
     Archived or unknown observation: 404. An archived post: 409 post_archived (every band change)."""
@@ -897,7 +890,6 @@ async def add_observation_frequency(
 
 @router.put(
     ObservationRoutes.OBSERVATION_FREQUENCY_BY_ID.value,
-    response_model=ObservationFrequencyResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.FREQUENCY_NOT_FOUND, ErrorCode.OBSERVATION_NOT_FOUND,
@@ -914,7 +906,7 @@ async def update_observation_frequency(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_UPDATE])),
         ]
-):
+) -> ObservationFrequencyResponse:
     """Change fields of one band. Same access rules as adding one. Archived band or observation: 404.
     When frequency_min or frequency_max changes and frequency_center is not sent, the center is recalculated."""
     observation = await get_observation_for_write(session, auth, observation_id, lock=True)
@@ -987,7 +979,6 @@ async def _set_frequency_archived(
 
 @router.post(
     ObservationRoutes.OBSERVATION_FREQUENCY_ARCHIVE.value,
-    response_model=ObservationFrequencyResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.FREQUENCY_NOT_FOUND, ErrorCode.OBSERVATION_NOT_FOUND,
@@ -1003,7 +994,7 @@ async def archive_observation_frequency(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
         ]
-):
+) -> ObservationFrequencyResponse:
     """Archive a band (is_deleted=true): it leaves the observation response, lists, filters and reports.
     Owner or observation.manage_any, observation.view and observation.archive in effect at the post. Already
     archived, unknown, or archived observation: 404. The last active band of an observation: 409."""
@@ -1012,7 +1003,6 @@ async def archive_observation_frequency(
 
 @router.post(
     ObservationRoutes.OBSERVATION_FREQUENCY_RESTORE.value,
-    response_model=ObservationFrequencyResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_OWNER, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.FREQUENCY_NOT_FOUND, ErrorCode.OBSERVATION_NOT_FOUND,
@@ -1028,6 +1018,6 @@ async def restore_observation_frequency(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE])),
         ]
-):
+) -> ObservationFrequencyResponse:
     """Restore an archived band. Same rules as archive. Not archived: 409."""
     return await _set_frequency_archived(request, session, auth, observation_id, frequency_id, archived=False)

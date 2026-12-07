@@ -49,7 +49,6 @@ async def _scalar(session: AsyncSession, query) -> int:
 
 @router.get(
     StatisticsRoutes.ROOT.value,
-    response_model=StatisticsResponse,
     responses=problems(ErrorCode.PERIOD_REVERSED, ErrorCode.STATS_PERIOD_OUT_OF_RANGE, *GUARDED),
 )
 async def get_statistics(
@@ -64,7 +63,7 @@ async def get_statistics(
         ] = None,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.STATISTICS_VIEW]))]
-):
+) -> StatisticsResponse:
     """Application statistics over the posts where statistics.view is in effect (post_ids; null: every post)"""
     now = datetime.now(timezone.utc)
     date_to = date_to or now

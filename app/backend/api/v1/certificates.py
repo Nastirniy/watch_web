@@ -35,14 +35,13 @@ _LIST_RIGHTS = (Permissions.CERTIFICATE_VIEW, Permissions.USER_VIEW)
 
 @router.get(
     CertificateRoutes.ROOT.value,
-    response_model=List[CertificateResponse],
     responses=problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED),
 )
 async def list_certificates(
         filters: Annotated[CertificateFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CERTIFICATE_VIEW]))],
-):
+) -> List[CertificateResponse]:
     """The certificates of non-archived users whose home post is where both certificate.view and user.view are in
     effect (users without a home post: with both at the root), revoked and expired ones included. post_ids,
     corps_ids and brigade_ids narrow the list by the home post now; ids outside these rights are dropped, and a field
@@ -58,13 +57,12 @@ async def list_certificates(
 
 @router.get(
     CertificateRoutes.AUTHORITY.value,
-    response_model=CertificateAuthorityResponse,
     responses=problems(ErrorCode.CERTIFICATE_AUTHORITY_NOT_CONFIGURED),
 )
 async def get_certificate_authority(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
-):
+) -> CertificateAuthorityResponse:
     """The client certificate authority: its certificate and the state of the published CRL. 503 when the server
     has no PKI configured."""
     if not settings.pki.is_configured():

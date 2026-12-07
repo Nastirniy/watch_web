@@ -48,12 +48,12 @@ async def _visible_move(session: AsyncSession, auth: AuthContext, move_id: int) 
     return move
 
 
-@router.get(MoveRoutes.MOVE_BY_ID.value, response_model=MoveResponse, responses=problems(ErrorCode.MOVE_NOT_FOUND))
+@router.get(MoveRoutes.MOVE_BY_ID.value, responses=problems(ErrorCode.MOVE_NOT_FOUND))
 async def get_move(
         move_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
-):
+) -> MoveResponse:
     """The state of a move: status (waiting, done, cancelled, failed), node, target, requested_at, waiting_seconds,
     and while it waits the uploads below the node: per upload upload_id, post_id, received_bytes, total_bytes,
     last_chunk_at, holding (false: silent for moves.upload_stale_seconds, it no longer keeps the move waiting and is
@@ -74,7 +74,6 @@ async def get_move(
 
 @router.post(
     MoveRoutes.MOVE_CANCEL.value,
-    response_model=MoveResponse,
     responses=problems(
         ErrorCode.MOVE_NOT_FOUND, ErrorCode.MOVE_NOT_WAITING, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
     ),
@@ -84,7 +83,7 @@ async def cancel_move(
         move_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
-):
+) -> MoveResponse:
     """Cancel a waiting move: nothing moves, new uploads below the node are accepted at once, running uploads go on
     undisturbed. The user who asked, or anyone who could make the same move (the permissions of the move covering
     where the node sits and where it goes; otherwise 403 permission_required_for_action, action cancel_move, for a

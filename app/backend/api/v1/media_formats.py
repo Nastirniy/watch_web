@@ -103,14 +103,13 @@ async def _get_format(session: AsyncSession, format_id: int, include_deleted: bo
 
 @router.get(
     MediaFormatRoutes.LIST_ALL.value,
-    response_model=List[MediaFormatResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def list_media_formats(
         filters: Annotated[MediaFormatFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW]))]
-):
+) -> List[MediaFormatResponse]:
     """Accepted file formats (media and documents) with filters; include_deleted (archived rows too) requires media_format.archive."""
     AccessControlService.check_include_deleted(auth, filters, Permissions.MEDIA_FORMAT_ARCHIVE)
     query = MediaFormatFilterService.apply_filters(select(MediaFormat), filters)
@@ -179,14 +178,13 @@ async def create_media_format(
 
 @router.get(
     MediaFormatRoutes.FORMAT_BY_ID.value,
-    response_model=MediaFormatResponse,
     responses=problems(ErrorCode.MEDIA_FORMAT_NOT_FOUND, *GUARDED),
 )
 async def get_media_format(
         format_id: int,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW]))]
-):
+) -> MediaFormatResponse:
     """One format; archived rows are visible to holders of media_format.archive so they can be restored."""
     row = await _get_format(session, format_id, include_deleted=auth.has_anywhere(Permissions.MEDIA_FORMAT_ARCHIVE))
     return MediaFormatResponse.model_validate(row)
@@ -252,7 +250,6 @@ async def update_media_format(
 
 @router.post(
     MediaFormatRoutes.FORMAT_ARCHIVE.value,
-    response_model=MediaFormatResponse,
     responses=problems(ErrorCode.MEDIA_FORMAT_NOT_FOUND, *GUARDED),
 )
 async def archive_media_format(
@@ -263,7 +260,7 @@ async def archive_media_format(
             AuthContext,
             Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_ARCHIVE])),
         ]
-):
+) -> MediaFormatResponse:
     """Archive a format (is_deleted=true): it stops being accepted immediately, uploaded files are untouched.
     Undo with POST /{format_id}/restore or by creating the same content_type again. Already archived or unknown: 404."""
     current_user = auth.user
@@ -286,7 +283,6 @@ async def archive_media_format(
 
 @router.post(
     MediaFormatRoutes.FORMAT_RESTORE.value,
-    response_model=MediaFormatResponse,
     responses=problems(
         ErrorCode.MEDIA_FORMAT_CONTENT_TYPE_CLASH, ErrorCode.MEDIA_FORMAT_EXTENSION_CLASH,
         ErrorCode.MEDIA_FORMAT_NOT_FOUND, ErrorCode.MEDIA_FORMAT_NOT_ARCHIVED, *GUARDED,
@@ -300,7 +296,7 @@ async def restore_media_format(
             AuthContext,
             Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_ARCHIVE])),
         ]
-):
+) -> MediaFormatResponse:
     """Restore an archived format (is_deleted=false): it is accepted again. Its extensions and aliases must not
     collide with a live format (400). Not archived: 409."""
     current_user = auth.user

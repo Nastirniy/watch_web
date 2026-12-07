@@ -29,11 +29,11 @@ from app.backend.services.database_status import database_status
 router = APIRouter(prefix=DatabaseRoutes.BASE.value, tags=[DatabaseRoutes.tag()])
 
 
-@router.get(DatabaseRoutes.STATUS.value, response_model=DatabaseStatusResponse, responses=problems(*GUARDED))
+@router.get(DatabaseRoutes.STATUS.value, responses=problems(*GUARDED))
 async def get_database_status(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.DATABASE_VIEW]))],
-):
+) -> DatabaseStatusResponse:
     """The database server (version, uptime, connections) and the schema (migration revision, size, tables)"""
     return DatabaseStatusResponse.model_validate(await database_status(session), from_attributes=True)
 
@@ -49,13 +49,12 @@ async def _previous_states(session: AsyncSession) -> list:
 
 @router.get(
     DatabaseRoutes.BACKUPS.value,
-    response_model=BackupsResponse,
     responses=problems(ErrorCode.BACKUPS_NOT_CONFIGURED, ErrorCode.BACKUP_DIRECTORY_UNAVAILABLE, *GUARDED),
 )
 async def get_database_backups(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.BACKUP_VIEW]))],
-):
+) -> BackupsResponse:
     """The backups in the backup directory, newest first, whether each has an off-host copy, the summary (newest
     good backup, stale, the last run) and the schemas a restore kept for undo"""
     try:

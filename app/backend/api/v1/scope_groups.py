@@ -103,14 +103,13 @@ def _check_parent_rights(auth: AuthContext, group_id: Optional[int], parent_id: 
 
 @router.get(
     ScopeGroupRoutes.ROOT.value,
-    response_model=List[ScopeGroupResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED),
 )
 async def list_scope_groups(
         filters: Annotated[ScopeGroupFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> List[ScopeGroupResponse]:
     """List scope groups with filters: the groups inside the subtrees where the caller holds scope_group.view (every
     group with it at the root). Archived ones only with include_deleted (requires scope_group.archive), and only
     where scope_group.archive is in effect. parent_ids follows the filter scope rule with scope_group.view, the records
@@ -130,7 +129,6 @@ async def list_scope_groups(
 
 @router.post(
     ScopeGroupRoutes.ROOT.value,
-    response_model=ScopeGroupResponse,
     responses=problems(*TREE_PROBLEMS, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def create_scope_group(
@@ -139,7 +137,7 @@ async def create_scope_group(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(
             all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_CREATE]))]
-):
+) -> ScopeGroupResponse:
     """Create a group under parent_id (null: directly under the root). Names are unique within a parent; groups
     nest at most 6 levels deep. A parent outside the caller's scope_group.view answers 404 like an unknown one;
     scope_group.create must cover the parent (the root for null, where scope_group.view is needed too), otherwise 403
@@ -213,14 +211,13 @@ async def get_scope_tree(
 
 @router.get(
     ScopeGroupRoutes.GROUP_BY_ID.value,
-    response_model=ScopeGroupResponse,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
 )
 async def get_scope_group(
         group_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> ScopeGroupResponse:
     """Get a scope group by ID. An archived group, and a group outside the subtrees where the caller holds
     scope_group.view, answer 404 like an unknown one."""
     return ScopeGroupResponse.model_validate(await _group_or_404(session, auth, group_id))
@@ -342,7 +339,6 @@ async def update_scope_group(
 
 @router.post(
     ScopeGroupRoutes.GROUP_ARCHIVE.value,
-    response_model=ScopeGroupResponse,
     responses=problems(
         ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_EMPTY, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
         *GUARDED,
@@ -354,7 +350,7 @@ async def archive_scope_group(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(
             all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))]
-):
+) -> ScopeGroupResponse:
     """Archive a group (is_deleted=true). Only an empty group: no active subgroup and no active post (409
     scope_group_not_empty). Already archived, unknown or outside the caller's scope_group.view: 404. scope_group.archive
     must cover its parent (the root for a group directly under it), otherwise 403 permission_required_for_action
@@ -383,7 +379,6 @@ async def archive_scope_group(
 
 @router.post(
     ScopeGroupRoutes.GROUP_RESTORE.value,
-    response_model=ScopeGroupResponse,
     responses=problems(
         ErrorCode.SCOPE_GROUP_NOT_ARCHIVED, *TREE_PROBLEMS, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
         AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, *GUARDED,
@@ -395,7 +390,7 @@ async def restore_scope_group(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(
             all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE]))]
-):
+) -> ScopeGroupResponse:
     """Restore an archived group (is_deleted=false) under its former parent. Unknown: 404, and 404 when the
     parent is archived (restore the parent first); outside the caller's scope_group.view: 404. scope_group.archive
     must cover its parent (the root for a group directly under it), otherwise 403 permission_required_for_action

@@ -17,13 +17,12 @@ router = APIRouter(prefix=UserTypeRoutes.BASE.value, tags=[UserTypeRoutes.tag()]
 
 @router.get(
     UserTypeRoutes.ROOT.value,
-    response_model=List[UserTypeResponse],
     responses=problems(),
 )
 async def list_user_types(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
-):
+) -> List[UserTypeResponse]:
     """The catalog of user types, in catalog order: the base roles and the boundaries (tree and system) of each."""
     rows = await session.exec(select(Role).where(Role.builtin_key.is_not(None)))
     base_roles = {role.builtin_key: role for role in rows.all()}

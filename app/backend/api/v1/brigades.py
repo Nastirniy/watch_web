@@ -88,14 +88,13 @@ async def _check_corps(session: AsyncSession, brigade_id: Optional[int], corps_i
 
 @router.get(
     BrigadeRoutes.ROOT.value,
-    response_model=List[BrigadeResponse],
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED),
 )
 async def list_brigades(
         filters: Annotated[BrigadeFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> List[BrigadeResponse]:
     """List brigades with filters (corps_ids: the brigades of any of the corps): the brigades inside the subtrees where
     the caller holds scope_group.view. Archived ones only with include_deleted (requires scope_group.archive), and only
     where scope_group.archive is in effect. corps_ids follows the filter scope rule with scope_group.view, the records
@@ -111,7 +110,6 @@ async def list_brigades(
 
 @router.post(
     BrigadeRoutes.ROOT.value,
-    response_model=BrigadeResponse,
     status_code=status.HTTP_201_CREATED,
     responses=problems(
         *PLACEMENT_PROBLEMS, ErrorCode.SCOPE_GROUP_NAME_TAKEN, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
@@ -125,7 +123,7 @@ async def create_brigade(
             AuthContext,
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_CREATE])),
         ]
-):
+) -> BrigadeResponse:
     """Create a brigade in a corps: scope_group.create covering the corps (403 permission_required_for_action).
     The corps unknown, archived or outside the caller's scope_group.view: 404; corps_id of a brigade or a plain
     group: 409 scope_group_parent_not_allowed. Names are unique within one corps, case-insensitive."""
@@ -153,14 +151,13 @@ async def create_brigade(
 
 @router.get(
     BrigadeRoutes.BRIGADE_BY_ID.value,
-    response_model=BrigadeResponse,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
 )
 async def get_brigade(
         brigade_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> BrigadeResponse:
     """Get a brigade by ID. Archived, another kind of group, or outside the caller's scope_group.view: 404 like an
     unknown one."""
     return brigade_to_response(await get_unit(session, auth, BRIGADE, brigade_id), auth)
@@ -291,7 +288,6 @@ async def update_brigade(
 
 @router.post(
     BrigadeRoutes.BRIGADE_ARCHIVE.value,
-    response_model=BrigadeResponse,
     responses=problems(
         ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
@@ -309,7 +305,7 @@ async def archive_brigade(
             AuthContext,
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE])),
         ]
-):
+) -> BrigadeResponse:
     """Archive a brigade (is_deleted=true); the answer is the brigade. scope_group.archive must cover its corps.
     Without cascade its active posts move into its corps, which needs post.update and post.view covering the brigade
     and the corps; with cascade=true they are archived, which needs post.archive and post.view covering the brigade,
@@ -324,7 +320,6 @@ async def archive_brigade(
 
 @router.post(
     BrigadeRoutes.BRIGADE_RESTORE.value,
-    response_model=BrigadeResponse,
     responses=problems(
         ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_ARCHIVED,
         AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, *GUARDED,
@@ -338,7 +333,7 @@ async def restore_brigade(
             AuthContext,
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_ARCHIVE])),
         ]
-):
+) -> BrigadeResponse:
     """Restore an archived brigade (is_deleted=false) in its corps: the brigade only; its archived posts are
     listed with include_deleted (GET /{brigade_id}/posts) and restored one by one. scope_group.archive must cover its
     corps (403). Not archived: 409; its corps archived (restore the corps first), unknown, another kind or outside
@@ -350,7 +345,6 @@ async def restore_brigade(
 
 @router.get(
     BrigadeRoutes.BRIGADE_POSTS.value,
-    response_model=List[PostResponse],
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.FILTER_OUTSIDE_SCOPE,
                        AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
@@ -359,7 +353,7 @@ async def list_brigade_posts(
         filters: Annotated[PostFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.POST_VIEW]))]
-):
+) -> List[PostResponse]:
     """The posts of a brigade where post.view is in effect, with the post filters. Archived posts only with
     include_deleted (requires post.archive), and only where post.archive is in effect. The brigade: 404 as on
     GET /brigades/{brigade_id}. group_ids, corps_ids and brigade_ids keep the groups the caller may be told of and drop
@@ -376,7 +370,6 @@ async def list_brigade_posts(
 
 @router.get(
     BrigadeRoutes.BRIGADE_OBSERVATION_STATS.value,
-    response_model=UnitObservationStatsResponse,
     responses=problems(
         ErrorCode.PERIOD_REVERSED, ErrorCode.PERIOD_TOO_LONG, ErrorCode.STATS_PERIOD_OUT_OF_RANGE,
         ErrorCode.UNKNOWN_TIME_ZONE, ErrorCode.SCOPE_GROUP_NOT_FOUND,
@@ -411,7 +404,7 @@ async def get_brigade_observation_stats(
         ] = False,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
-):
+) -> UnitObservationStatsResponse:
     """Observation counters of a brigade by created_at, as for a post: all time, last 24 hours, and the period per
     hour or per day with every bucket included; not_archived and archived never overlap. Only the posts where
     observation.view is in effect are counted. The brigade must lie where the caller holds scope_group.view or

@@ -107,12 +107,12 @@ _logger = get_api_logger()
 # ---------------------------------------------------------------------------
 
 
-@router.get(MediaRoutes.FORMATS.value, response_model=MediaFormatsResponse, responses=problems(*GUARDED))
+@router.get(MediaRoutes.FORMATS.value, responses=problems(*GUARDED))
 async def get_media_formats(
     response: Response,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
-):
+) -> MediaFormatsResponse:
     """Accepted upload formats (active rows of media_formats): Content-Type, extensions and size limit per media type. Also sent as Accept-Post."""
     registry = await formats.observation_registry(session)
     response.headers["Accept-Post"] = registry.accept_post_header()
@@ -124,8 +124,7 @@ async def get_media_formats(
 
 
 @router.get(
-    MediaRoutes.ROOT.value, response_model=List[MediaFileInfo],
-    responses=problems(
+    MediaRoutes.ROOT.value, responses=problems(
         AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
 )
@@ -133,7 +132,7 @@ async def list_media_files(
     filters: Annotated[MediaFilterParams, Query()],
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
-):
+) -> List[MediaFileInfo]:
     """List media files with filters. Each item carries thumbnail_status and signed thumbnail_urls.
 
     Media of the posts where media.view is in effect; archived media only with include_deleted (requires
@@ -168,11 +167,11 @@ async def get_storage_statistics(
 # Poster queue administration (declared before the /{media_id} routes)
 # ---------------------------------------------------------------------------
 
-@router.get(MediaRoutes.POSTERS_STATUS.value, response_model=PosterStatusResponse, responses=problems(*GUARDED))
+@router.get(MediaRoutes.POSTERS_STATUS.value, responses=problems(*GUARDED))
 async def get_poster_status(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_MONITOR]))]
-):
+) -> PosterStatusResponse:
     """Poster queue depth by status and the media worker heartbeats (media.monitor)."""
     counts = await jobs.poster_counts(session)
     workers = []
@@ -187,7 +186,7 @@ async def get_poster_status(
     return PosterStatusResponse(posters=counts, workers=workers, worker_alive=alive)
 
 
-@router.post(MediaRoutes.POSTERS_RECONCILE.value, response_model=PosterReconcileResponse, responses=problems(*GUARDED))
+@router.post(MediaRoutes.POSTERS_RECONCILE.value, responses=problems(*GUARDED))
 async def reconcile_posters(
     request: Request,
     body: PosterReconcileRequest,
@@ -196,7 +195,7 @@ async def reconcile_posters(
         AuthContext,
         Depends(require(at_root=[Permissions.MEDIA_VIEW, Permissions.MEDIA_UPDATE, Permissions.MEDIA_MONITOR])),
     ]
-):
+) -> PosterReconcileResponse:
     """Re-queue videos whose poster is missing on disk or untracked; optionally retry failed ones. Acts on every post,
     so media.view, media.update and media.monitor must all be in effect at the root (403 permission_denied, the
     `at_root` of required): the same permissions held at a post or a group do not count."""
@@ -216,7 +215,6 @@ async def reconcile_posters(
 
 @router.get(
     MediaRoutes.MEDIA_INFO.value,
-    response_model=MediaFileInfo,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, ErrorCode.MEDIA_NOT_FOUND,
         ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, *GUARDED,
@@ -226,7 +224,7 @@ async def get_media_info(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
-):
+) -> MediaFileInfo:
     """Information about a media file, including thumbnail readiness and signed thumbnail URLs."""
     media_query = select(MediaFile).options(selectinload(MediaFile.user)).where(
         MediaFile.id == media_id,
@@ -345,7 +343,6 @@ async def _set_media_archived(request: Request, session: AsyncSession, auth: Aut
 
 @router.post(
     MediaRoutes.MEDIA_ARCHIVE.value,
-    response_model=MediaFileInfo,
     responses=problems(
         AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
         AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_FOUND,
@@ -357,7 +354,7 @@ async def archive_media_file(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_ARCHIVE]))]
-):
+) -> MediaFileInfo:
     """Archive a media file (is_deleted=true): hidden from its observation and from lists, the file stays on disk
     and stays linked to the observation so it can be restored. Regular users may only archive files they uploaded
     within their post while the observation is active; media.manage_any overrides. Undo with POST /{media_id}/restore.
@@ -368,7 +365,6 @@ async def archive_media_file(
 
 @router.post(
     MediaRoutes.MEDIA_RESTORE.value,
-    response_model=MediaFileInfo,
     responses=problems(
         AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
         AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_FOUND,
@@ -380,7 +376,7 @@ async def restore_media_file(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_ARCHIVE]))]
-):
+) -> MediaFileInfo:
     """Restore an archived media file (is_deleted=false). Same ownership rules as archive. Not archived: 409."""
     return await _set_media_archived(request, session, auth, media_id, archived=False)
 
@@ -392,7 +388,6 @@ async def restore_media_file(
 
 @router.post(
     MediaRoutes.UPLOAD.value,
-    response_model=UploadResultResponse,
     responses=problems(
         ErrorCode.MEDIA_FILE_EMPTY, ErrorCode.MEDIA_UPLOAD_SOURCE_MISSING,
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED,
@@ -410,7 +405,7 @@ async def upload_complete_file(
     file: Annotated[UploadFile, File()],
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_CREATE]))],
-):
+) -> UploadResultResponse:
     """
     Multipart upload. The body is spooled to a temp file in 1 MB chunks and hashed
     while streaming; it is never held in memory. Users can only upload for observations of their post; an archived
@@ -461,7 +456,6 @@ async def upload_complete_file(
 
 @router.post(
     MediaRoutes.NGINX_UPLOAD.value,
-    response_model=UploadResultResponse,
     responses=problems(
         ErrorCode.MEDIA_FILE_EMPTY, ErrorCode.MEDIA_UPLOAD_SOURCE_MISSING,
         ErrorCode.NGINX_FILE_NAME_MISSING, ErrorCode.NGINX_FILE_NAME_INVALID, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED,
@@ -482,7 +476,7 @@ async def nginx_upload_file(
     x_original_filename: Annotated[Optional[str], Header(include_in_schema=False)] = None,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_CREATE]))],
-):
+) -> UploadResultResponse:
     """
     Upload via nginx offloading (client_body_in_file_only): nginx writes the raw body to a temp
     file and forwards its path in X-File-Name; the original filename comes in X-Original-Filename (its UTF-8 bytes,
@@ -543,7 +537,6 @@ async def nginx_upload_file(
 
 @router.post(
     MediaRoutes.LIST_ALL_ATTACHED_MEDIA.value,
-    response_model=List[MediaFileInfo],
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, ErrorCode.OBSERVATION_NOT_FOUND, *GUARDED,
     ),
@@ -552,7 +545,7 @@ async def list_media_for_observation(
     request: ListAttachedMediaRequest,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
-):
+) -> List[MediaFileInfo]:
     """List all media files for a specific observation. Users can only list media from their post."""
     observation = (await session.exec(
         select(Observation).where(Observation.id == request.observation_id, Observation.is_deleted == false())
@@ -801,7 +794,6 @@ async def share_media_thumbnail(
 
 @router.post(
     MediaRoutes.MEDIA_THUMBNAIL_REGENERATE.value,
-    response_model=ThumbnailRegenerateResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
         AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_FOUND,
@@ -812,7 +804,7 @@ async def regenerate_thumbnail(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_UPDATE]))],
-):
+) -> ThumbnailRegenerateResponse:
     """Video: delete the poster and queue extraction again. Images are rendered on demand, nothing to regenerate.
     Needs media.view and media.update in effect at the post of the media (media.update at the root for media
     without an observation). Media of an archived post: 409 post_archived."""
