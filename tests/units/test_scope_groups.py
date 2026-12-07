@@ -2,7 +2,7 @@
 import sqlite3
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT as ROOT_NODE
@@ -44,7 +44,7 @@ async def test_create_nested_groups_and_tree(client, db, headers):
     assert [p["id"] for p in east_node["groups"][0]["posts"]] == [post_a.id]
     assert post_c.id in [p["id"] for p in tree["posts"]]
 
-    audit = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "scope_group"))).all()
+    audit = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "scope_group"))).all()
     assert [a.action for a in audit] == ["create", "create"]
 
 
@@ -172,7 +172,7 @@ async def _caller(db, node: Node, *perms, user_type: UserType = UserType.ANALYST
 async def _group_admin(db, node: Node):
     """Type administrator with the built-in administrator role (every tree permission) at the node"""
     user = await make_user(db, user_type=UserType.ADMINISTRATOR)
-    role = (await db.exec(select(Role).where(Role.builtin_key == UserType.ADMINISTRATOR.value))).one()
+    role = (await db.exec(select(Role).where(col(Role.builtin_key) == UserType.ADMINISTRATOR.value))).one()
     await assign(db, user, role, node)
     return user
 

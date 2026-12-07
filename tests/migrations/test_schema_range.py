@@ -10,7 +10,7 @@ import os
 
 import pytest
 import sqlalchemy as sa
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend import build_info as build_info_module
 from app.backend.bootstrap import schema_range, startup
@@ -199,7 +199,7 @@ async def give_extra_permission_to_administrator(db) -> None:
     extra = Permission(name="future.view", display_name="future", level="tree")
     db.add(extra)
     await db.flush()
-    role = (await db.exec(select(Role).where(Role.builtin_key == BuiltinRole.ADMINISTRATOR.value))).one()
+    role = (await db.exec(select(Role).where(col(Role.builtin_key) == BuiltinRole.ADMINISTRATOR.value))).one()
     db.add(RolePermission(role_id=role.id, permission_id=extra.id))
     await db.commit()
 

@@ -66,7 +66,7 @@ def test_mapped_attribute_refuses_what_is_not_a_mapped_attribute(value):
 def test_select_columns_is_the_statement_of_select(dialect):
     """select_columns builds the class select() builds for two columns or more: same SQL, rows of the same shape"""
     columns = (User.id, User.is_active, User.is_deleted, User.username, User.post_id)
-    old = select(*columns).where(User.id == 3).with_for_update(read=True)
+    old = select(*columns).where(col(User.id) == 3).with_for_update(read=True)
     new = select_columns(*columns).where(col(User.id) == 3).with_for_update(read=True)
     assert type(new) is type(old)
     assert compiled(new, dialect) == compiled(old, dialect)

@@ -4,7 +4,7 @@ idle end where it was."""
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import update
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.service import AuthService
@@ -22,13 +22,13 @@ BACKGROUND = {"X-Activity": ActivityHint.BACKGROUND.value}
 async def _session_of(session_maker, token_headers) -> UserSession:
     claims = AuthService.verify_token(token_headers["Authorization"].split(" ", 1)[1], "access")
     async with session_maker() as fresh:
-        return (await fresh.exec(select(UserSession).where(UserSession.id == claims["sid"]))).one()
+        return (await fresh.exec(select(UserSession).where(col(UserSession.id) == claims["sid"]))).one()
 
 
 async def _age(db, session_id: str, minutes: int = 5) -> datetime:
     """The session's last activity lies this far back, older than the touch interval, its end 30 minutes after it"""
     then = datetime.now(timezone.utc) - timedelta(minutes=minutes)
-    await db.exec(update(UserSession).where(UserSession.id == session_id)
+    await db.exec(update(UserSession).where(col(UserSession.id) == session_id)
                   .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
     await db.commit()
     return then
@@ -68,7 +68,7 @@ async def test_a_background_refresh_rotates_the_token_and_keeps_the_idle_end(cli
     assert answer.status_code == 200, answer.text
     assert answer.json()["refresh_token"] != refresh_token
     async with session_maker() as fresh:
-        stored = (await fresh.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        stored = (await fresh.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
     assert abs(utc(stored.last_activity) - then) < timedelta(seconds=1)
     assert abs(utc(stored.expires_at) - (then + timedelta(minutes=30))) < timedelta(seconds=1)
     # the old token is used now: the rotation happened
@@ -83,7 +83,7 @@ async def test_a_normal_refresh_still_touches(client, db, session_maker):
     then = await _age(db, row.id)
     assert (await client.post(REFRESH, json={"refresh_token": refresh_token})).status_code == 200
     async with session_maker() as fresh:
-        stored = (await fresh.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        stored = (await fresh.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
     assert utc(stored.last_activity) > then + timedelta(minutes=4)
 
 
@@ -94,7 +94,7 @@ async def test_a_background_request_is_authorized_like_any_other(client, db, hea
     row = await _session_of(session_maker, token)
     # an idle session past its end: session_expired with the header too
     then = datetime.now(timezone.utc) - timedelta(hours=2)
-    await db.exec(update(UserSession).where(UserSession.id == row.id)
+    await db.exec(update(UserSession).where(col(UserSession.id) == row.id)
                   .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
     await db.commit()
     answer = await client.get(ME, headers={**token, **BACKGROUND})

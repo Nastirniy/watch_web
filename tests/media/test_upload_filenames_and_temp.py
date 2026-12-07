@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 import pytest
+from sqlmodel import col
 
 from app.backend.api.v1 import V1
 from app.backend.config import settings
@@ -167,7 +168,7 @@ async def test_a_file_above_the_format_limit_is_413_from_the_store(client, db, h
     from app.backend.models.media_format import MediaFormat
     from app.backend.services.files import formats
     post, user, observation = await _scene(db)
-    png = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/png"))).one()
+    png = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "image/png"))).one()
     png.max_file_size_bytes = 10
     db.add(png)
     await db.commit()
@@ -286,7 +287,7 @@ async def test_nginx_upload_audit_row_names_the_transport(client, db, headers, s
     post, user, observation = await _scene(db)
     response = await post_nginx_upload(client, headers, user, observation, make_nginx_temp_file(temp_dir, "0000000042"))
     assert response.status_code in (200, 201), response.text
-    row = (await db.exec(select(AuditLog).where(AuditLog.event == "media.create"))).one()
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.event) == "media.create"))).one()
     assert row.scope_key == f"p:{observation.post_id}"
     assert row.params == {"observation_id": observation.id, "file_name": "photo.png", "media_type": "image",
                           "via": "nginx_offload"}

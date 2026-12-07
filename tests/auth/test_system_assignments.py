@@ -1,7 +1,7 @@
 """Authorization v3: system role assignments (GET/POST /users/{user_id}/system-assignments, DELETE
 /users/{user_id}/system-assignments/{assignment_id}); the tree assignment API refuses system roles; the last
 system_administrator stays (Review Focus 4); type changes give and take system base roles."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.privileges import holds_admin_at_root
@@ -31,7 +31,7 @@ def problem(response, status: int, code: str) -> dict:
 
 async def system_rows(db, user) -> list:
     return list((await db.exec(select(SystemRoleAssignment.role_id).where(
-        SystemRoleAssignment.user_id == user.id).order_by(SystemRoleAssignment.id))).all())
+        col(SystemRoleAssignment.user_id) == user.id).order_by(SystemRoleAssignment.id))).all())
 
 
 async def test_list_requires_user_view_covering(client, db, headers):
@@ -65,7 +65,7 @@ async def test_create_tag_editor_for_operator_and_audit(client, db, headers):
     removed = await client.delete(system_one(operator.id, created.json()["id"]), headers=headers(admin))
     assert removed.status_code == 204, removed.text
     actions = (await db.exec(select(AuditLog.action, AuditLog.old_values).where(
-        AuditLog.resource_type == "system_role_assignment").order_by(AuditLog.id))).all()
+        col(AuditLog.resource_type) == "system_role_assignment").order_by(AuditLog.id))).all()
     assert [action for action, _ in actions] == ["create", "delete"]
     assert actions[1][1]["role_id"] == editor.id and actions[1][1]["user_id"] == operator.id
 
@@ -128,7 +128,7 @@ async def test_the_last_assignment_counts_both_tables(client, db, headers):
 async def _system_admin_assignment(db, user) -> int:
     role = await builtin_role(db, BuiltinRole.SYSTEM_ADMINISTRATOR)
     return (await db.exec(select(SystemRoleAssignment.id).where(
-        SystemRoleAssignment.user_id == user.id, SystemRoleAssignment.role_id == role.id))).one()
+        col(SystemRoleAssignment.user_id) == user.id, col(SystemRoleAssignment.role_id) == role.id))).one()
 
 
 async def _manager(db):
@@ -178,14 +178,14 @@ async def test_type_change_administrator_to_system_administrator_and_back(client
     up = await client.patch(user_url, data={"user_type": "system_administrator"}, headers=headers(admin))
     assert up.status_code == 200, up.text
     tree = (await db.exec(select(RoleAssignment.role_id, RoleAssignment.scope_key).where(
-        RoleAssignment.user_id == user.id))).all()
+        col(RoleAssignment.user_id) == user.id))).all()
     assert tree == [(administrator.id, "root")]
     assert await system_rows(db, user) == [(await builtin_role(db, BuiltinRole.SYSTEM_ADMINISTRATOR)).id]
 
     down = await client.patch(user_url, data={"user_type": "administrator"}, headers=headers(admin))
     assert down.status_code == 200, down.text
     assert await system_rows(db, user) == []
-    log = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "user", AuditLog.action == "update",
-                                                AuditLog.resource_id == user.id).order_by(AuditLog.id))).all()
+    log = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "user", col(AuditLog.action) == "update",
+                                                col(AuditLog.resource_id) == user.id).order_by(AuditLog.id))).all()
     assert log[0].new_values["added_system_assignments"][0]["user_id"] == user.id
     assert log[1].new_values["removed_system_assignments"][0]["user_id"] == user.id

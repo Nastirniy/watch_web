@@ -7,7 +7,7 @@ write with the parent row locks, and the transaction that inserts a media row be
 locks (MariaDB error 1020 on those inserts while an archive ran)."""
 import pytest
 from sqlalchemy import event
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.audit import AuditEvent
@@ -59,7 +59,7 @@ async def test_an_observation_archive_cancels_its_uploads(client, db, headers, s
     for upload_id in (pending, fresh):
         await _assert_cancelled(client, headers, db, storage, admin, upload_id, data, "observation_not_found")
     assert (await stored_upload(db, elsewhere)).status == "open" and upload_part_path(storage, elsewhere).exists()
-    aborts = (await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.UPLOAD_SESSION_ABORT.code))).all()
+    aborts = (await db.exec(select(AuditLog).where(col(AuditLog.event) == AuditEvent.UPLOAD_SESSION_ABORT.code))).all()
     assert sorted(row.params["upload_id"] for row in aborts) == sorted([pending, fresh])
 
     # A new session for the archived observation: 404 as before
@@ -102,7 +102,7 @@ async def test_a_unit_archive_cancels_uploads_only_when_it_archives_the_posts(cl
 
 async def _archive_directly(db, observation):
     """An observation archived without the route (before this change, or a restored backup): its session stays open"""
-    row = (await db.exec(select(Observation).where(Observation.id == observation.id))).one()
+    row = (await db.exec(select(Observation).where(col(Observation.id) == observation.id))).one()
     row.is_deleted = True
     db.add(row)
     await db.commit()

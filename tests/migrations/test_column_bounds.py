@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import sqlalchemy as sa
 from pydantic import ValidationError
-from sqlmodel import select
+from sqlmodel import col, select
 from starlette.requests import Request
 
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -84,7 +84,7 @@ async def test_disappeared_duration_that_does_not_fit_int_is_refused(client, db,
     url = DISAPPEARED.format(observation_id=observation.id)
 
     # the bounds of a request body keep a duration this long out of reach; only a row stored before them can have it
-    row = (await db.exec(select(Observation).where(Observation.id == observation.id))).one()
+    row = (await db.exec(select(Observation).where(col(Observation.id) == observation.id))).one()
     row.observed_at = datetime(1900, 1, 1)
     db.add(row)
     await db.commit()

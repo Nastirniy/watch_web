@@ -5,7 +5,7 @@ from datetime import datetime
 
 import pytest
 from cryptography import x509
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
@@ -128,7 +128,7 @@ async def test_revoke_ends_only_that_devices_sessions(client, db, headers, pki, 
     # The session ended with the revocation (end_reason revoked): the ended session answers session_expired
     assert gone.status_code == 401 and problem_code_of(gone) == "session_expired"
     assert (await client.get(ME, headers=second_headers)).status_code == 200
-    rows = (await db.exec(select(UserSession).where(UserSession.user_id == user.id)
+    rows = (await db.exec(select(UserSession).where(col(UserSession.user_id) == user.id)
                           .execution_options(populate_existing=True))).all()
     ended = [row for row in rows if row.ended_at is not None]
     assert len(ended) == 1 and (ended[0].end_reason, ended[0].revoke_cause) == ("revoked", "certificate_revoked")

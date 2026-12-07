@@ -1,6 +1,6 @@
 """/brigades: CRUD of brigades (scope groups of kind brigade inside a corps), moves between corps, posts of a brigade."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
@@ -31,10 +31,10 @@ async def test_create_in_a_corps(client, db, headers):
     assert r.status_code == 201, r.text
     body = r.json()
     assert (body["corps_id"], body["name"], body["description"], body["post_count"]) == (corps.id, "Brigade 10", "d", 0)
-    row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == body["id"]))).one()
+    row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == body["id"]))).one()
     assert (row.kind, row.parent_id, row.parent_key) == ("brigade", corps.id, corps.id)
-    audit = (await db.exec(select(AuditLog.action).where(AuditLog.resource_id == body["id"],
-                                                         AuditLog.resource_type == "scope_group"))).all()
+    audit = (await db.exec(select(AuditLog.action).where(col(AuditLog.resource_id) == body["id"],
+                                                         col(AuditLog.resource_type) == "scope_group"))).all()
     assert list(audit) == ["create"]
 
 
@@ -109,7 +109,7 @@ async def test_move_takes_posts_along(client, db, headers):
     r = await client.patch(_one(brigade.id), json={"corps_id": c2.id}, headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["corps_id"] == c2.id
-    row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == brigade.id))).one()
+    row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == brigade.id))).one()
     await db.refresh(row)
     assert (row.parent_id, row.parent_key) == (c2.id, c2.id)
     shown = (await client.get(V1.path(PostRoutes.POST_BY_ID, post_id=post.id), headers=h)).json()
@@ -145,7 +145,7 @@ async def test_move_without_post_update_at_the_new_corps_changes_nothing(client,
     await assign(db, user, await make_role(db, [Permissions.POST_UPDATE]), Node.group(c1.id))
     r = await client.patch(_one(brigade.id), json={"corps_id": c2.id}, headers=headers(user))
     assert r.status_code == 403 and r.json()["code"] == "permission_required_for_action"
-    row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == brigade.id))).one()
+    row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == brigade.id))).one()
     await db.refresh(row)
     assert row.parent_id == c1.id
 
@@ -160,7 +160,7 @@ async def test_move_without_post_rights_at_the_old_corps_changes_nothing(client,
     await assign(db, user, await make_role(db, [Permissions.POST_UPDATE, Permissions.POST_VIEW]), Node.group(c2.id))
     r = await client.patch(_one(brigade.id), json={"corps_id": c2.id}, headers=headers(user))
     assert r.status_code == 403 and r.json()["code"] == "permission_required_for_action"
-    row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == brigade.id))).one()
+    row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == brigade.id))).one()
     await db.refresh(row)
     assert row.parent_id == c1.id
 

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from cryptography.hazmat.primitives import hashes
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.certificates import CN_SCHEME_CURRENT, CN_SCHEME_LEGACY, hash_cn, hash_data
@@ -36,13 +36,13 @@ async def create(client, headers, admin, username: str, cert=None, **data):
 
 async def rows_of(db, user_id: int) -> list:
     """The certificate rows of the user as stored now (the routes write them through their own sessions)"""
-    result = await db.exec(select(UserCertificate).where(UserCertificate.user_id == user_id)
+    result = await db.exec(select(UserCertificate).where(col(UserCertificate.user_id) == user_id)
                            .order_by(UserCertificate.id).execution_options(populate_existing=True))
     return result.all()
 
 
 async def user_named(db, username: str):
-    return (await db.exec(select(User).where(User.username == username))).first()
+    return (await db.exec(select(User).where(col(User.username) == username))).first()
 
 
 def fingerprint(cert) -> str:
@@ -216,7 +216,7 @@ async def test_session_of_a_revoked_certificate_ends(client, db, headers, produc
     assert ended.status_code == 401 and ended.json()["code"] == "token_certificate_mismatch", ended.text
     assert (await client.get(ME, headers=other_device)).status_code == 200, "the user's other device stays logged in"
 
-    sessions = (await db.exec(select(UserSession).where(UserSession.user_id == user.id)
+    sessions = (await db.exec(select(UserSession).where(col(UserSession.user_id) == user.id)
                               .execution_options(populate_existing=True))).all()
     by_certificate = {s.certificate_fingerprint_hash: s for s in sessions}
     revoked = by_certificate[row.fingerprint_hash]

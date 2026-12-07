@@ -4,7 +4,7 @@ import io
 from hashlib import sha256
 
 import openpyxl
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1 import observations as observations_routes
@@ -31,7 +31,7 @@ ENTRIES = V1.path(AuditRoutes.ROOT)
 
 
 async def _rows(db) -> list:
-    result = await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
+    result = await db.exec(select(AuditLog).where(col(AuditLog.event) == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
                            .order_by(AuditLog.id).execution_options(populate_existing=True))
     return result.all()
 

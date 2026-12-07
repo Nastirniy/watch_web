@@ -5,7 +5,7 @@ import pytest
 from cryptography import x509
 from cryptography.x509.oid import NameOID
 from loguru import logger
-from sqlmodel import select, update
+from sqlmodel import col, select, update
 
 from app.backend.api.v1 import V1
 from app.backend.auth.certificates import hash_data, parse_cn
@@ -42,7 +42,7 @@ async def test_unverified_certificate_is_refused(client, db, headers, production
 
 async def _certificate_row(db, cert: x509.Certificate) -> UserCertificate:
     fingerprint_hash = await hash_data(nginx_headers(cert)["X-SSL-Client-Fingerprint"])
-    return (await db.exec(select(UserCertificate).where(UserCertificate.fingerprint_hash == fingerprint_hash))).one()
+    return (await db.exec(select(UserCertificate).where(col(UserCertificate.fingerprint_hash) == fingerprint_hash))).one()
 
 
 @pytest.mark.asyncio
@@ -51,7 +51,7 @@ async def test_a_user_logs_in_with_each_of_its_certificates(client, db, headers,
     login and leaves the new one's session"""
     old = make_certificate("cn-replace", 0x2222)
     user_id = await create_certificate_user(client, db, headers, "replaced", old)
-    user = (await db.exec(select(User).where(User.id == user_id))).one()
+    user = (await db.exec(select(User).where(col(User.id) == user_id))).one()
     new = make_certificate("cn-replace-new", 0x3333)
     await make_certificate_row(db, user, cert=new)
 
@@ -115,7 +115,7 @@ async def test_a_used_refresh_token_with_another_certificate_ends_the_session(cl
     sid = refreshed.json()["access_token"]
     async with session_maker() as fresh:
         stored = (await fresh.exec(select(UserSession).where(
-            UserSession.id == token_claims(sid)["sid"]))).one()
+            col(UserSession.id) == token_claims(sid)["sid"]))).one()
     assert (stored.end_reason, stored.revoke_cause) == ("revoked", "refresh_token_reused")
     me = await client.get(ME, headers={**nginx_headers(own), "Authorization": f"Bearer {sid}"})
     assert me.status_code == 401 and me.json()["code"] == "session_expired"
@@ -181,7 +181,7 @@ async def test_a_session_of_a_revoked_certificate_ends_on_its_next_request(clien
     assert refresh.status_code == 401 and refresh.json()["code"] == "token_certificate_mismatch"
 
     db.expire_all()
-    rows = (await db.exec(select(UserSession).where(UserSession.user_id == user_id))).all()
+    rows = (await db.exec(select(UserSession).where(col(UserSession.user_id) == user_id))).all()
     assert len(rows) == 2
     assert all((row.end_reason, row.revoke_cause) == ("revoked", "certificate_revoked") and row.ended_at for row in rows)
     again = await client.get(ME, headers={**nginx_headers(old), "Authorization": f"Bearer {on_request['access_token']}"})
@@ -202,10 +202,10 @@ async def test_the_current_refresh_token_with_another_certificate_is_audited(cli
     assert refused.status_code == 401 and refused.json()["code"] == "token_certificate_mismatch", refused.text
 
     async with session_maker() as fresh:
-        owner = (await fresh.exec(select(User).where(User.username == "auditowner"))).one()
+        owner = (await fresh.exec(select(User).where(col(User.username) == "auditowner"))).one()
         rows = (await fresh.exec(select(AuditLog).where(
-            AuditLog.event == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code))).all()
-        live = (await fresh.exec(select(UserSession).where(UserSession.user_id == owner.id))).one()
+            col(AuditLog.event) == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code))).all()
+        live = (await fresh.exec(select(UserSession).where(col(UserSession.user_id) == owner.id))).one()
     assert [(row.user_id, row.resource_id, row.session_id) for row in rows] == [(owner.id, owner.id, live.id)]
     assert rows[0].params == {"username": "auditowner", "token_kind": "refresh"}
     assert live.ended_at is None and live.revoke_cause is None
@@ -229,7 +229,7 @@ async def test_an_access_token_with_another_certificate_is_audited_once_in_the_i
     async def mismatch_rows():
         async with session_maker() as fresh:
             return (await fresh.exec(select(AuditLog).where(
-                AuditLog.event == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code))).all()
+                col(AuditLog.event) == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code))).all()
 
     for _ in range(3):
         stolen = await client.get(ME, headers={**nginx_headers(other), **bearer})
@@ -240,7 +240,7 @@ async def test_an_access_token_with_another_certificate_is_audited_once_in_the_i
     assert len(rows) == 1 and rows[0].params == {"username": "accessowner", "token_kind": "access"}
 
     async with session_maker() as other_session:
-        await other_session.exec(update(AuditLog).where(AuditLog.id == rows[0].id).values(
+        await other_session.exec(update(AuditLog).where(col(AuditLog.id) == rows[0].id).values(
             created_at=datetime.now(timezone.utc) - timedelta(minutes=6)))
         await other_session.commit()
     stolen = await client.get(ME, headers={**nginx_headers(other), **bearer})

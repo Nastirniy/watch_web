@@ -10,7 +10,7 @@ import io
 
 import openpyxl
 import pytest
-from sqlmodel import delete, select
+from sqlmodel import col, delete, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.query.users import UserFilterParams
@@ -85,8 +85,8 @@ def with_grants(db):
     """await with_grants(user, *grants): the user's role assignments become exactly these, one new role holding the
     grant's permissions at the grant's node each"""
     async def set_grants(user, *grants):
-        await db.exec(delete(RoleAssignment).where(RoleAssignment.user_id == user.id))
-        await db.exec(delete(SystemRoleAssignment).where(SystemRoleAssignment.user_id == user.id))
+        await db.exec(delete(RoleAssignment).where(col(RoleAssignment.user_id) == user.id))
+        await db.exec(delete(SystemRoleAssignment).where(col(SystemRoleAssignment.user_id) == user.id))
         await db.commit()
         for granted in grants:
             await give(db, user, granted.permissions, granted.node)
@@ -741,7 +741,7 @@ async def test_regenerate_needs_media_update_at_the_post(client, db, headers, wi
 
 # ----------------------------------------------------------------- the view and the change permission at different posts
 async def _band_ids(db, observation) -> list:
-    rows = await db.exec(select(ObservationFrequency.id).where(ObservationFrequency.observation_id == observation.id)
+    rows = await db.exec(select(ObservationFrequency.id).where(col(ObservationFrequency.observation_id) == observation.id)
                          .order_by(ObservationFrequency.id))
     return list(rows.all())
 

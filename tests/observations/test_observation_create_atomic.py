@@ -7,7 +7,7 @@ second read view; a lock wait timeout; a lost connection) answered 500 for an ob
 client retrying the 500 created it twice and the audit row was missing."""
 from sqlalchemy import event, func
 from sqlalchemy.exc import OperationalError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import ObservationRoutes
@@ -86,8 +86,8 @@ async def test_the_audit_row_is_committed_with_the_observation(client, db, heade
     assert any(statement.startswith("INSERT INTO audit_logs") for statement in write), write
     created = response.json()
     async with session_maker() as fresh:
-        (audit,) = (await fresh.exec(select(AuditLog).where(AuditLog.action == "create",
-                                                            AuditLog.resource_type == "observation"))).all()
+        (audit,) = (await fresh.exec(select(AuditLog).where(col(AuditLog.action) == "create",
+                                                            col(AuditLog.resource_type) == "observation"))).all()
     assert audit.resource_id == created["id"] and audit.user_id == admin.id
     assert audit.new_values["id"] == created["id"] and audit.new_values["post_id"] == post.id
     (band,) = audit.new_values["frequencies"]
@@ -140,7 +140,7 @@ async def test_a_conflict_on_the_first_attempt_is_retried(client, db, headers, s
     assert (observations, bands, audits) == (1, 1, 1)
     assert units == 2  # the corps and the brigade, written once
     async with session_maker() as fresh:
-        (audit,) = (await fresh.exec(select(AuditLog).where(AuditLog.resource_type == "observation"))).all()
+        (audit,) = (await fresh.exec(select(AuditLog).where(col(AuditLog.resource_type) == "observation"))).all()
     assert audit.resource_id == response.json()["id"]
 
 

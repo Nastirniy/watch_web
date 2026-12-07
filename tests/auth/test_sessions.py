@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import sessions as session_lifetimes
@@ -285,11 +285,11 @@ async def test_admin_ends_all_sessions_the_account_stays(client, db, headers):
     user_id = user.id
     db.expire_all()  # the API changed the rows through its own session
     reasons = sorted((r.end_reason, r.revoke_cause or "") for r in (await db.exec(
-        select(UserSession).where(UserSession.user_id == user_id))).all())
+        select(UserSession).where(col(UserSession.user_id) == user_id))).all())
     assert reasons == [("expired", ""), ("revoked", "ended_by_admin"), ("revoked", "ended_by_admin")]
 
     db.expire_all()
-    account = (await db.exec(select(User).where(User.id == user_id))).one()
+    account = (await db.exec(select(User).where(col(User.id) == user_id))).one()
     assert account.is_active and not account.is_deleted
     fresh = await make_session(db, account)
     assert (await client.get(ME, headers=bearer(user, fresh))).status_code == 200, "the user can log in again"
@@ -311,5 +311,5 @@ async def test_refused_move_leaves_the_patch_unsaved(client, db, headers):
                                       data={"username": "renamed_user", "post_id": str(post_id)})
         assert response.json()["code"] == code, response.text
         db.expire_all()
-        assert (await db.exec(select(User).where(User.id == user_id))).one().username == username, \
+        assert (await db.exec(select(User).where(col(User.id) == user_id))).one().username == username, \
             "a refused home post leaves the other fields unsaved"

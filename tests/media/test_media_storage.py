@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import event
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.helpers.upload_helper import validation_config_for
 from app.backend.enums.errors import ErrorCode
@@ -105,7 +105,7 @@ async def test_a_move_the_storage_refuses_removes_the_row(db, tmp_path, monkeypa
     with pytest.raises(CodedError) as refused:
         await manager.store_file_from_path(db, observation.id, str(source), "clip.mp4", "video", user_id=user.id)
     assert refused.value.code == ErrorCode.MEDIA_STORE_FAILED
-    assert (await db.exec(select(MediaFile).where(MediaFile.observation_id == observation.id))).all() == []
+    assert (await db.exec(select(MediaFile).where(col(MediaFile.observation_id) == observation.id))).all() == []
 
 
 def _spec(filename: str):
@@ -141,7 +141,7 @@ async def test_a_stored_file_keeps_the_detected_type(db, tmp_path):
     spec = _spec("photo.png")
     media_id = await manager.store_file_from_path(db, observation.id, str(source), "Photo.PNG", "image",
                                                   user_id=user.id, validation_config=validation_config_for(spec))
-    row = (await db.exec(select(MediaFile).where(MediaFile.id == media_id))).one()
+    row = (await db.exec(select(MediaFile).where(col(MediaFile.id) == media_id))).one()
     assert (row.mime_type, row.file_extension) == ("image/png", ".png")
 
 
@@ -252,7 +252,7 @@ async def test_an_alias_upload_stores_the_canonical_type(db, tmp_path, monkeypat
     source.write_bytes(PNG_BYTES if media_type == "image" else b"\x1a\x45\xdf\xa3" + b"\x00" * 64)
     media_id = await manager.store_file_from_path(db, observation.id, str(source), filename, media_type,
                                                   user_id=user.id, validation_config=validation_config_for(_spec(filename)))
-    row = (await db.exec(select(MediaFile).where(MediaFile.id == media_id))).one()
+    row = (await db.exec(select(MediaFile).where(col(MediaFile.id) == media_id))).one()
     assert row.mime_type == canonical and type(row.mime_type) is str
     response = original_file_response(row, "inline")
     assert response.headers["content-type"] == canonical

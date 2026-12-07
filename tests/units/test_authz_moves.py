@@ -12,7 +12,7 @@ L1: every user write route needs user.view in effect at the target first: the sa
 GET /users/{id}.
 """
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import AuthContext, load_scope_tree
@@ -41,7 +41,7 @@ STRUCTURE = [P.POST_VIEW, P.POST_UPDATE, P.SCOPE_GROUP_VIEW, P.SCOPE_GROUP_UPDAT
 
 
 async def _builtin(db, key: BuiltinRole) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == key.value))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == key.value))).one()
 
 
 async def _user(db, user_type: UserType, post_id=None) -> User:
@@ -87,12 +87,12 @@ def _grant_refused(response, *missing: P) -> None:
 
 async def _post_group(db, post_id: int):
     await db.commit()   # a fresh read of what the request committed
-    return (await db.exec(select(Post.group_id).where(Post.id == post_id))).one()
+    return (await db.exec(select(Post.group_id).where(col(Post.id) == post_id))).one()
 
 
 async def _group_parent(db, group_id: int):
     await db.commit()   # a fresh read of what the request committed
-    return (await db.exec(select(ScopeGroup.parent_id).where(ScopeGroup.id == group_id))).one()
+    return (await db.exec(select(ScopeGroup.parent_id).where(col(ScopeGroup.id) == group_id))).one()
 
 
 # ---------------------------------------------------------------- H1: moves
@@ -238,7 +238,7 @@ async def test_post_restore_reviving_grants_beyond_the_caller_is_refused(client,
     url = V1.path(PostRoutes.POST_RESTORE, post_id=post.id)
     _grant_refused(await client.post(url, headers=headers(archivist)), P.USER_UPDATE)
     await db.commit()   # a fresh read of what the request committed
-    assert (await db.exec(select(Post.is_deleted).where(Post.id == post.id))).one() is True
+    assert (await db.exec(select(Post.is_deleted).where(col(Post.id) == post.id))).one() is True
 
     restored = await client.post(url, headers=headers(await make_admin(db)))
     assert restored.status_code == 200, restored.text
@@ -308,7 +308,7 @@ async def test_type_change_cannot_revive_permissions_the_caller_does_not_hold(cl
     assert changed.json()["code"] == "target_user_more_privileged", changed.text
     assert P.USER_UPDATE.value in changed.json()["missing"]
     await db.commit()   # a fresh read of what the request committed
-    assert (await db.exec(select(User.user_type).where(User.id == target.id))).one() == UserType.OPERATOR.value
+    assert (await db.exec(select(User.user_type).where(col(User.id) == target.id))).one() == UserType.OPERATOR.value
     assert not await _can(client, headers, target, [P.USER_UPDATE], elsewhere.id)
 
     # Any other change of the target is judged the same way
@@ -391,7 +391,7 @@ async def test_user_writes_without_user_view_at_the_target_answer_like_get(clien
     for write in system_writes:
         self_only(await write(headers(at_root)))
     await db.commit()   # a fresh read of what the request committed
-    assert (await db.exec(select(User.username_alias).where(User.id == target.id))).one() == "x"
+    assert (await db.exec(select(User.username_alias).where(col(User.id) == target.id))).one() == "x"
 
 
 # ---------------------------------------------------------------- review of 367bf02: what can never act, per user

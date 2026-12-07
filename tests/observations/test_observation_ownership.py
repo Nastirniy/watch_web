@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes
@@ -16,8 +16,8 @@ OPERATOR = ["observation.view", "observation.update", "media.view", "media.archi
 
 
 async def grant(db, user, permission_name: str):
-    role_id = (await db.exec(select(RoleAssignment.role_id).where(RoleAssignment.user_id == user.id))).first()
-    permission = (await db.exec(select(Permission).where(Permission.name == permission_name))).one()
+    role_id = (await db.exec(select(RoleAssignment.role_id).where(col(RoleAssignment.user_id) == user.id))).first()
+    permission = (await db.exec(select(Permission).where(col(Permission.name) == permission_name))).one()
     db.add(RolePermission(role_id=role_id, permission_id=permission.id))
     await db.commit()
 

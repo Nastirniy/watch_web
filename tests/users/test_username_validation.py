@@ -1,7 +1,7 @@
 """Username rules on POST /users/ and PATCH /users/{id}: structured 422, case kept, case-insensitive uniqueness."""
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from tests.helpers import USER_URL, create_user_with_certificate, make_admin, make_user
 
@@ -84,7 +84,7 @@ async def test_username_race_answers_400_not_certificate_error(client, db, heade
     """Another request took the name between the check and the commit: the unique index answers, reported as 400"""
     from app.backend.api.v1 import users as users_routes
     from app.backend.models.user import User
-    monkeypatch.setattr(users_routes, "_username_taken", lambda *args, **kwargs: select(User).where(User.id == -1))
+    monkeypatch.setattr(users_routes, "_username_taken", lambda *args, **kwargs: select(User).where(col(User.id) == -1))
 
     admin = await make_admin(db)
     await make_user(db, username="race_name")

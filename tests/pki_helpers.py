@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.certificates import certificate_values
@@ -151,19 +151,19 @@ def loaded_package(body: dict):
 
 async def certificate_rows_of(db, user_id: int) -> list:
     """The certificate rows of the user as stored now (the routes write them through their own sessions)"""
-    result = await db.exec(select(UserCertificate).where(UserCertificate.user_id == user_id)
+    result = await db.exec(select(UserCertificate).where(col(UserCertificate.user_id) == user_id)
                            .order_by(UserCertificate.id).execution_options(populate_existing=True))
     return result.all()
 
 
 async def certificate_audit_rows(db, action: str) -> list:
-    result = await db.exec(select(AuditLog).where(AuditLog.resource_type == "user_certificate",
-                                                  AuditLog.action == action).order_by(AuditLog.id))
+    result = await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "user_certificate",
+                                                  col(AuditLog.action) == action).order_by(AuditLog.id))
     return result.all()
 
 
 async def builtin_role_of_type(db, user_type: UserType) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == user_type.value))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == user_type.value))).one()
 
 
 def problem_code_of(response) -> str:

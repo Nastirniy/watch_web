@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import update
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import sessions as session_lifetimes
@@ -28,14 +28,14 @@ ME = V1.path(AuthRoutes.ME)
 
 async def _stored(session_maker, session_id) -> UserSession:
     async with session_maker() as fresh:
-        return (await fresh.exec(select(UserSession).where(UserSession.id == session_id))).one()
+        return (await fresh.exec(select(UserSession).where(col(UserSession.id) == session_id))).one()
 
 
 async def _rotated_ago(session_maker, session_id, ago: timedelta) -> None:
     """Move the last rotation of the session back in time"""
     async with session_maker() as other:
-        row = (await other.exec(select(UserSession).where(UserSession.id == session_id))).one()
-        await other.exec(update(UserSession).where(UserSession.id == session_id)
+        row = (await other.exec(select(UserSession).where(col(UserSession.id) == session_id))).one()
+        await other.exec(update(UserSession).where(col(UserSession.id) == session_id)
                          .values(refresh_rotated_at=session_lifetimes.utc(row.refresh_rotated_at) - ago))
         await other.commit()
 
@@ -52,7 +52,7 @@ async def _refresh(client, token, **kwargs):
 async def _reuse_logged(session_maker, user_id):
     async with session_maker() as fresh:
         return (await fresh.exec(select(AuditLog).where(
-            AuditLog.action == "end", AuditLog.resource_id == user_id))).all()
+            col(AuditLog.action) == "end", col(AuditLog.resource_id) == user_id))).all()
 
 
 def _bearer(access_token: str) -> dict:

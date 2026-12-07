@@ -15,7 +15,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.v1 import V1
@@ -192,8 +192,8 @@ async def _grant(db: AsyncSession, role: Role, names: Iterable[str]) -> None:
 
 
 async def _permission_names(db: AsyncSession, role_id: int) -> frozenset:
-    rows = await db.exec(select(Permission.name).join(RolePermission, RolePermission.permission_id == Permission.id)
-                         .where(RolePermission.role_id == role_id))
+    rows = await db.exec(select(Permission.name).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
+                         .where(col(RolePermission.role_id) == role_id))
     return frozenset(rows.all())
 
 
@@ -290,16 +290,16 @@ async def _fit_type(db: AsyncSession, user: User) -> None:
         return
     rows = (await db.exec(
         select(Role.kind, Permission.name).select_from(RoleAssignment)
-        .join(Role, Role.id == RoleAssignment.role_id)
-        .join(RolePermission, RolePermission.role_id == Role.id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
-        .where(RoleAssignment.user_id == user.id)
+        .join(Role, col(Role.id) == col(RoleAssignment.role_id))
+        .join(RolePermission, col(RolePermission.role_id) == col(Role.id))
+        .join(Permission, col(Permission.id) == col(RolePermission.permission_id))
+        .where(col(RoleAssignment.user_id) == user.id)
         .union_all(
             select(Role.kind, Permission.name).select_from(SystemRoleAssignment)
-            .join(Role, Role.id == SystemRoleAssignment.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(SystemRoleAssignment.user_id == user.id))
+            .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
+            .join(RolePermission, col(RolePermission.role_id) == col(Role.id))
+            .join(Permission, col(Permission.id) == col(RolePermission.permission_id))
+            .where(col(SystemRoleAssignment.user_id) == user.id))
     )).all()
     tree = {name for kind, name in rows if kind == RoleKind.TREE.value}
     system = {name for kind, name in rows if kind == RoleKind.SYSTEM.value}
@@ -311,7 +311,7 @@ async def _fit_type(db: AsyncSession, user: User) -> None:
         f"test fit_types to widen it")
     fitting = next(t for t in USER_TYPES
                    if tree <= boundary(t, RoleKind.TREE) and system <= boundary(t, RoleKind.SYSTEM))
-    await db.exec(User.__table__.update().where(User.id == user.id).values(user_type=fitting.value))
+    await db.exec(User.__table__.update().where(col(User.id) == user.id).values(user_type=fitting.value))
     user.user_type = fitting.value
 
 
@@ -320,21 +320,21 @@ async def _convert_v3(db: AsyncSession, user: User, written: list, v2_type: str)
     role_ids = sorted({row.role_id for row in written})
     roles = {}
     for role_id in role_ids:
-        row = (await db.exec(select(Role).where(Role.id == role_id))).one()
+        row = (await db.exec(select(Role).where(col(Role.id) == role_id))).one()
         roles[role_id] = V2Role(row.id, row.name, row.display_name, row.is_deleted, row.builtin_key,
                                 await _permission_names(db, row.id))
     assignments = [V2Assignment(row.id, user.id, row.role_id, row.scope_key) for row in written]
     taken = (await db.exec(select(Role.name))).all()
     plan = plan_v3(roles, assignments, [V2User(user.id, v2_type)], taken)
     for role_id, kind in plan.role_kinds.items():
-        row = (await db.exec(select(Role).where(Role.id == role_id))).one()
+        row = (await db.exec(select(Role).where(col(Role.id) == role_id))).one()
         if row.builtin_key is None:
             row.kind = kind
             db.add(row)
     for role_id, removed in plan.role_permissions_removed.items():
         ids = (await db.exec(select(Permission.id).where(Permission.name.in_(sorted(removed))))).all()
         await db.exec(RolePermission.__table__.delete().where(
-            RolePermission.role_id == role_id, RolePermission.permission_id.in_(ids)))
+            col(RolePermission.role_id) == role_id, RolePermission.permission_id.in_(ids)))
     splits = {}
     for split in plan.split_roles:
         row = Role(name=split.name, display_name=split.display_name, is_deleted=split.is_deleted,
@@ -353,7 +353,7 @@ async def _convert_v3(db: AsyncSession, user: User, written: list, v2_type: str)
 
 
 async def builtin_role(db: AsyncSession, key: BuiltinRole) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == key.value))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == key.value))).one()
 
 
 async def make_admin(db: AsyncSession, post_id: Optional[int] = None) -> User:

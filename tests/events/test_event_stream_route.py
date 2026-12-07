@@ -6,7 +6,7 @@ from typing import get_args
 
 import pytest
 from sqlalchemy import update
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.events import StreamMessage, render_v1
@@ -138,14 +138,14 @@ async def test_a_stream_does_not_touch_the_session(client, db, headers, hub, ses
     async with session_maker():     # stores the login session
         pass
     then = datetime.now(timezone.utc) - timedelta(minutes=5)
-    await db.exec(update(UserSession).where(UserSession.id == claims["sid"])
+    await db.exec(update(UserSession).where(col(UserSession.id) == claims["sid"])
                   .values(last_activity=then, expires_at=then + timedelta(minutes=30)))
     await db.commit()
     stream = await open_stream(fastapi_app, STREAM, token)
     await stream.chunk()
     await stream.disconnect()
     async with session_maker() as fresh:
-        stored = (await fresh.exec(select(UserSession).where(UserSession.id == claims["sid"]))).one()
+        stored = (await fresh.exec(select(UserSession).where(col(UserSession.id) == claims["sid"]))).one()
     assert abs(utc(stored.last_activity) - then) < timedelta(seconds=1)
 
 

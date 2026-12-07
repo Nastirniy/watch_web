@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import event
 from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import Session
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.request.observations import ObservationFrequencyCreate
@@ -55,7 +55,7 @@ def test_new_band_center_must_lie_inside_the_band(center):
 @pytest.mark.asyncio
 async def test_band_put_checks_center_on_the_merged_band(client, db, headers):
     _, _, user, observation = await setup_observation(db)
-    band_id = (await db.exec(select(ObservationFrequency.id).where(ObservationFrequency.observation_id == observation.id))).one()
+    band_id = (await db.exec(select(ObservationFrequency.id).where(col(ObservationFrequency.observation_id) == observation.id))).one()
     url = BAND.format(observation_id=observation.id, frequency_id=band_id)
 
     outside = await client.put(url, json={"frequency_center": "250"}, headers=headers(user))
@@ -90,7 +90,7 @@ async def test_archiving_a_band_reads_the_other_bands_with_a_lock(client, db, he
     post, ids, user, _ = await setup_observation(db)
     observation = await make_observation(db, user, post, ids["signal_type_id"], bands=[("rc", "100", "200"), ("video", "300", "400")])
     first_id, second_id = (await db.exec(
-        select(ObservationFrequency.id).where(ObservationFrequency.observation_id == observation.id).order_by(ObservationFrequency.id))).all()
+        select(ObservationFrequency.id).where(col(ObservationFrequency.observation_id) == observation.id).order_by(ObservationFrequency.id))).all()
 
     statements = []
 

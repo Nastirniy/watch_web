@@ -5,7 +5,7 @@ The auth fields are what the web client builds its interface from: pages by user
 from dataclasses import dataclass
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
@@ -49,7 +49,7 @@ async def tree(db) -> Tree:
 
 
 async def builtin(db, user_type: UserType) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == user_type.value))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == user_type.value))).one()
 
 
 async def operator_of_kharkiv(db, tree: Tree):

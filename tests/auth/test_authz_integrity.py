@@ -2,7 +2,7 @@
 and the authorization part of /health (counts only)."""
 import pytest
 from loguru import logger
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.auth.integrity import authorization_report
 from app.backend.auth.scope import Node
@@ -55,7 +55,7 @@ async def test_archived_or_inactive_administrators_do_not_count(db):
 
 async def test_catalog_check_refuses_a_level_changed_without_migration(db):
     await check_authorization_catalog(db)
-    row = (await db.exec(select(Permission).where(Permission.name == "audit.view"))).one()
+    row = (await db.exec(select(Permission).where(col(Permission.name) == "audit.view"))).one()
     row.level = "tree"
     db.add(row)
     await db.commit()
@@ -65,7 +65,7 @@ async def test_catalog_check_refuses_a_level_changed_without_migration(db):
 
 async def test_catalog_check_refuses_a_builtin_role_out_of_sync(db):
     role = await builtin_role(db, BuiltinRole.AUDITOR)
-    await db.exec(RolePermission.__table__.delete().where(RolePermission.role_id == role.id))
+    await db.exec(RolePermission.__table__.delete().where(col(RolePermission.role_id) == role.id))
     await db.commit()
     with pytest.raises(RuntimeError, match="auditor"):
         await check_authorization_catalog(db)

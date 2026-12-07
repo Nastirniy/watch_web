@@ -5,7 +5,7 @@ production databases. Responses must decode them, and new input must not be
 escaped in the first place.
 """
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import ObservationRoutes, PostRoutes, SearchRoutes, TagRoutes
@@ -111,7 +111,7 @@ async def test_new_input_is_stored_without_entities(client, db, headers):
     assert response.json()["name"] == payload["name"]
     assert response.json()["description"] == payload["description"]
 
-    stored = (await db.exec(select(Post).where(Post.code == "PN-1"))).one()
+    stored = (await db.exec(select(Post).where(col(Post.code) == "PN-1"))).one()
     assert stored.name == payload["name"]
     assert stored.description == payload["description"]
     assert "&#" not in stored.name and "&amp;" not in stored.description

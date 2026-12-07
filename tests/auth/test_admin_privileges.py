@@ -9,7 +9,7 @@ default assignment of a new user, audit of user changes (auth/privileges.py, spe
 - An active, non-archived user always holds the built-in admin role at the root, and nobody removes it from themselves.
 """
 import pytest
-from sqlmodel import delete, select
+from sqlmodel import col, delete, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
@@ -51,16 +51,16 @@ VIEW = sorted(USER_TYPES[UserType.VIEWER].base_permissions)
 
 
 async def builtin_role(db, key: str = "system_administrator") -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == key))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == key))).one()
 
 
 async def permission_id(db, name: str) -> int:
-    return (await db.exec(select(Permission.id).where(Permission.name == name))).one()
+    return (await db.exec(select(Permission.id).where(col(Permission.name) == name))).one()
 
 
 async def stored_assignments(db, user_id: int) -> set:
     """(role id, scope key) of every assignment of the user"""
-    rows = await db.exec(select(RoleAssignment.role_id, RoleAssignment.scope_key).where(RoleAssignment.user_id == user_id))
+    rows = await db.exec(select(RoleAssignment.role_id, RoleAssignment.scope_key).where(col(RoleAssignment.user_id) == user_id))
     return set(rows.all())
 
 
@@ -72,8 +72,8 @@ async def own_role_id(db, user_id: int) -> int:
 
 async def stored_permissions(db, role_id: int) -> list:
     rows = await db.exec(
-        select(Permission.name).join(RolePermission, RolePermission.permission_id == Permission.id)
-        .where(RolePermission.role_id == role_id)
+        select(Permission.name).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
+        .where(col(RolePermission.role_id) == role_id)
     )
     return sorted(rows.all())
 
@@ -106,7 +106,7 @@ async def test_admin_role_cannot_be_renamed(client, db, headers):
 
     problem(await client.patch(ROLE.format(role_id=role.id), headers=headers(admin), json={"name": "chief"}),
             409, "builtin_role_not_renamable")
-    assert (await db.exec(select(Role.name).where(Role.id == role.id))).one() == "system_administrator"
+    assert (await db.exec(select(Role.name).where(col(Role.id) == role.id))).one() == "system_administrator"
     problem(await client.post(ROLE_ARCHIVE.format(role_id=role.id), headers=headers(admin)), 409, "builtin_role_not_archivable")
 
     # the unchanged name and the other fields stay editable
@@ -126,7 +126,7 @@ async def test_admin_role_permissions_cannot_be_changed(client, db, headers):
     before = await stored_permissions(db, role.id)
     audit_view = await permission_id(db, "audit.view")
     # every permission of the role (the system role holds every system permission)
-    every = sorted((await db.exec(select(RolePermission.permission_id).where(RolePermission.role_id == role.id))).all())
+    every = sorted((await db.exec(select(RolePermission.permission_id).where(col(RolePermission.role_id) == role.id))).all())
 
     for caller in (editor, admin):
         problem(await client.delete(ROLE_PERMISSION.format(role_id=role.id, permission_id=audit_view), headers=headers(caller)),
@@ -149,7 +149,7 @@ async def test_admin_role_gains_permissions_only_by_seeding(client, db, headers)
     role = await builtin_role(db)
     audit_view = await permission_id(db, "audit.view")
     await db.exec(RolePermission.__table__.delete().where(
-        RolePermission.role_id == role.id, RolePermission.permission_id == audit_view))
+        col(RolePermission.role_id) == role.id, col(RolePermission.permission_id) == audit_view))
     await db.commit()
 
     problem(await client.put(ROLE_PERMISSION.format(role_id=role.id, permission_id=audit_view), headers=headers(admin)),
@@ -207,7 +207,7 @@ async def test_create_user_only_with_a_base_role_within_the_callers_permissions(
                                      data={"username": name, "username_alias": "Would be", **fields})
         body = problem(response, 403, "grant_exceeds_own_permissions")
         assert body["missing"], body
-        assert (await db.exec(select(User).where(User.username == name))).first() is None
+        assert (await db.exec(select(User).where(col(User.username) == name))).first() is None
     # the viewer at the root needs the views at the root; the caller holds them at the home post only
     assert "observation.view" in body["missing"] and "post.view" not in body["missing"]
 
@@ -244,7 +244,7 @@ async def test_role_update_holder_cannot_extend_their_own_role(client, db, heade
     own_role = await own_role_id(db, editor.id)
     before = await stored_permissions(db, own_role)
     # the editor's tree role (role.view; role.update came with a system role): every tree permission
-    every = list((await db.exec(select(Permission.id).where(Permission.level == "tree"))).all())
+    every = list((await db.exec(select(Permission.id).where(col(Permission.level) == "tree"))).all())
 
     body = problem(await client.patch(ROLE.format(role_id=own_role), headers=headers(editor), json={"permission_ids": every}),
                    403, "grant_exceeds_own_permissions")
@@ -289,7 +289,7 @@ async def test_create_role_only_with_held_permissions(client, db, headers):
         "permission_ids": [await permission_id(db, "audit.view")]}),
         403, "grant_exceeds_own_permissions")
     assert body["missing"] == ["audit.view"]
-    assert (await db.exec(select(Role).where(Role.name == "auditors"))).first() is None
+    assert (await db.exec(select(Role).where(col(Role.name) == "auditors"))).first() is None
 
     allowed = await client.post(ROLES, headers=headers(creator), json={
         "name": "role_viewers", "display_name": "Role viewers", "kind": "tree",
@@ -314,7 +314,7 @@ async def test_archive_and_restore_of_a_role_need_every_permission_of_the_role(c
     body = problem(await client.post(ROLE_RESTORE.format(role_id=beyond.id), headers=headers(archiver)),
                    403, "grant_exceeds_own_permissions")
     assert body["missing"] == ["audit.view"]
-    assert (await db.exec(select(Role.is_deleted).where(Role.id == beyond.id))).one() is True
+    assert (await db.exec(select(Role.is_deleted).where(col(Role.id) == beyond.id))).one() is True
 
 
 # ----------------------------------------------------------------- users holding more than the caller
@@ -339,7 +339,7 @@ async def test_limited_admin_cannot_change_a_more_privileged_user(client, db, he
                    403, "target_user_more_privileged")
     assert "audit.view" in body["missing"]
     row = (await db.exec(select(User.username, User.username_alias, User.post_id, User.is_active)
-                         .where(User.id == admin_id))).one()
+                         .where(col(User.id) == admin_id))).one()
     assert tuple(row) == stored_before
     assert await stored_assignments(db, admin_id) == assignments_before
 
@@ -369,7 +369,7 @@ async def test_limited_admin_cannot_end_sessions_of_a_more_privileged_user(clien
                                  headers=headers(manager))
 
     async def ended(target):
-        return (await db.exec(select(UserSession.ended_at).where(UserSession.id == sessions[target.id].id))).one()
+        return (await db.exec(select(UserSession.ended_at).where(col(UserSession.id) == sessions[target.id].id))).one()
 
     body = problem(await call(admin), 403, "target_user_more_privileged")
     assert "audit.view" in body["missing"]
@@ -396,7 +396,7 @@ async def test_limited_admin_cannot_archive_or_restore_a_more_privileged_user(cl
     assert (await client.post(USER_ARCHIVE.format(user_id=second_admin.id), headers=headers(admin))).status_code == 200
     problem(await client.post(USER_RESTORE.format(user_id=second_admin.id), headers=headers(archiver)),
             403, "target_user_more_privileged")
-    assert (await db.exec(select(User.is_deleted).where(User.id == second_admin.id))).one() is True
+    assert (await db.exec(select(User.is_deleted).where(col(User.id) == second_admin.id))).one() is True
 
 
 @pytest.mark.fit_types
@@ -437,7 +437,7 @@ async def test_moving_a_user_needs_user_update_covering_the_new_post(client, db,
     body = problem(await client.patch(USER.format(user_id=target.id), headers=headers(caller), data={"post_id": str(b.id)}),
                    403, "permission_required_for_action")
     assert body["permission"] == "user.update" and body["action"] == "move_user"
-    assert (await db.exec(select(User.post_id).where(User.id == target.id))).one() == a.id
+    assert (await db.exec(select(User.post_id).where(col(User.id) == target.id))).one() == a.id
 
     await assign(db, caller, role, Node.post(b.id))
     moved = await client.patch(USER.format(user_id=target.id), headers=headers(caller), data={"post_id": str(b.id)})
@@ -525,7 +525,7 @@ async def test_the_only_admin_cannot_drop_their_admin_at_root(db):
     auth = await load_auth_context(db, admin)
     held_before = await holds_admin_at_root(db, admin.id)
     assert held_before
-    await db.exec(delete(SystemRoleAssignment).where(SystemRoleAssignment.user_id == admin.id))
+    await db.exec(delete(SystemRoleAssignment).where(col(SystemRoleAssignment.user_id) == admin.id))
     with pytest.raises(ApiError) as caught:
         await check_admin_kept(db, auth, held_before)
     assert caught.value.code is ErrorCode.CANNOT_REMOVE_OWN_ADMIN
@@ -542,7 +542,7 @@ async def test_the_last_admin_role_at_root_cannot_go_by_someone_else(db):
     auth = await load_auth_context(db, manager)
     held_before = await holds_admin_at_root(db, manager.id)
     assert not held_before                     # every permission through a custom role: not the administrator
-    await db.exec(delete(SystemRoleAssignment).where(SystemRoleAssignment.user_id == admin.id))
+    await db.exec(delete(SystemRoleAssignment).where(col(SystemRoleAssignment.user_id) == admin.id))
     with pytest.raises(ApiError) as caught:
         await check_admin_kept(db, auth, held_before)
     assert caught.value.code is ErrorCode.LAST_ADMIN_REQUIRED
@@ -556,14 +556,14 @@ async def test_an_admin_cannot_drop_their_own_admin_while_others_remain(db):
     auth = await load_auth_context(db, admin)
     held_before = await holds_admin_at_root(db, admin.id)
 
-    await db.exec(delete(SystemRoleAssignment).where(SystemRoleAssignment.user_id == admin.id))
+    await db.exec(delete(SystemRoleAssignment).where(col(SystemRoleAssignment.user_id) == admin.id))
     with pytest.raises(ApiError) as caught:
         await check_admin_kept(db, auth, held_before)
     assert caught.value.code is ErrorCode.CANNOT_REMOVE_OWN_ADMIN
     await db.rollback()
     await db.refresh(admin)
 
-    await db.exec(delete(SystemRoleAssignment).where(SystemRoleAssignment.user_id == peer_id))
+    await db.exec(delete(SystemRoleAssignment).where(col(SystemRoleAssignment.user_id) == peer_id))
     await check_admin_kept(db, auth, held_before)   # someone else's: allowed while the caller stays
     await db.rollback()
 
@@ -625,11 +625,11 @@ async def test_create_user_makes_default_assignment(client, db, headers):
     administrator = await create("second_admin", user_type="system_administrator", post_id=str(post.id))
     assert await stored_assignments(db, administrator) == {(admin_role.id, "root")}
     assert (await db.exec(select(SystemRoleAssignment.role_id).where(
-        SystemRoleAssignment.user_id == administrator))).all() == [system_role.id]
+        col(SystemRoleAssignment.user_id) == administrator))).all() == [system_role.id]
 
     types = dict((await db.exec(select(User.id, User.user_type).where(User.id.in_([at_post, at_root, administrator])))).all())
     assert types == {at_post: "operator", at_root: "operator", administrator: "system_administrator"}
-    (row,) = (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == at_post))).all()
+    (row,) = (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == at_post))).all()
     assert row.scope_post_id == post.id and row.scope_group_id is None and row.created_by == admin.id
 
     missing = await client.post(USERS, headers=headers(admin), files=certificate_file("cn-typeless"),
@@ -654,13 +654,13 @@ async def test_user_audit_records_type_assignment_certificate_and_changes(client
 
     async def audit_rows(action):
         rows = await db.exec(select(AuditLog).where(
-            AuditLog.resource_type == "user", AuditLog.resource_id == user_id, AuditLog.action == action).order_by(AuditLog.id))
+            col(AuditLog.resource_type) == "user", col(AuditLog.resource_id) == user_id, col(AuditLog.action) == action).order_by(AuditLog.id))
         return rows.all()
 
     (create_row,) = await audit_rows("create")
     assert create_row.new_values["user_type"] == "operator"
     assert create_row.new_values["assignments"] == [{"role_id": operator.id, "scope": f"p:{post.id}"}]
-    certificate_id = (await db.exec(select(UserCertificate.id).where(UserCertificate.user_id == user_id))).one()
+    certificate_id = (await db.exec(select(UserCertificate.id).where(col(UserCertificate.user_id) == user_id))).one()
     assert create_row.new_values["certificate_id"] == certificate_id
 
     alias = await client.patch(USER.format(user_id=user_id), headers=headers(admin), data={"username_alias": "Renamed"})

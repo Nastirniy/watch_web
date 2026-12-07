@@ -6,7 +6,7 @@ import json
 
 import pytest
 from cryptography.hazmat.primitives import serialization
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
@@ -315,7 +315,7 @@ async def test_role_writes_publish_role_changed_to_role_view_anywhere(client, db
     role_id = created.json()["id"]
     url = V1.path(RoleRoutes.ROLE_BY_ID, role_id=role_id)
     assert (await client.patch(url, headers=h, json={"description": "note"})).status_code == 200
-    permission = (await db.exec(select(Permission).where(Permission.name == "tag.view"))).one()
+    permission = (await db.exec(select(Permission).where(col(Permission.name) == "tag.view"))).one()
     perm_url = V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role_id, permission_id=permission.id)
     assert (await client.put(perm_url, headers=h)).status_code == 200
     assert (await client.delete(perm_url, headers=h)).status_code == 200
@@ -498,8 +498,8 @@ async def test_a_role_change_moves_the_rights_of_its_holders(client, db, engine,
     hub = await _hub(engine)
     stream = await _attach(hub, db, holder)
     h = headers(admin)
-    tag_view = (await db.exec(select(Permission).where(Permission.name == "tag.view"))).one()
-    role_view = (await db.exec(select(Permission).where(Permission.name == "role.view"))).one()
+    tag_view = (await db.exec(select(Permission).where(col(Permission.name) == "tag.view"))).one()
+    role_view = (await db.exec(select(Permission).where(col(Permission.name) == "role.view"))).one()
     added = await client.put(V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role.id, permission_id=tag_view.id),
                              headers=h)
     assert added.status_code == 200, added.text
@@ -546,7 +546,7 @@ async def test_a_role_permission_change_tells_its_holders_without_role_view(clie
     hub = await _hub(engine)
     streams = {name: await _attach(hub, db, user) for name, user in (
         ("holder", holder), ("twice", twice), ("stranger", stranger), ("watcher", watcher))}
-    observation_view = (await db.exec(select(Permission).where(Permission.name == "observation.view"))).one()
+    observation_view = (await db.exec(select(Permission).where(col(Permission.name) == "observation.view"))).one()
     url = V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role.id, permission_id=observation_view.id)
 
     added = await client.put(url, headers=headers(admin))
@@ -578,7 +578,7 @@ async def test_a_permission_outside_the_type_changes_nothing_in_effect(client, d
     await db.commit()
     hub = await _hub(engine)
     stream = await _attach(hub, db, viewer)
-    post_update = (await db.exec(select(Permission).where(Permission.name == "post.update"))).one()
+    post_update = (await db.exec(select(Permission).where(col(Permission.name) == "post.update"))).one()
     removed = await client.delete(V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role.id,
                                           permission_id=post_update.id), headers=headers(admin))
     assert removed.status_code == 200, removed.text

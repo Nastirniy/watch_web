@@ -2,7 +2,7 @@
 an archived category is not restored, an observation of an archived signal type is not restored, and a PUT that keeps
 the observation's own signal type does not check it again."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import CategoryRoutes, ObservationRoutes, SignalTypeRoutes, TagRoutes
@@ -14,7 +14,7 @@ from tests.helpers import make_admin, make_dictionary, make_observation, make_po
 async def test_tag_create_with_archived_name_is_refused(client, db, headers):
     admin = await make_admin(db)
     ids = await make_dictionary(db)
-    tag = (await db.exec(select(Tag).where(Tag.id == ids["tag_id"]))).one()
+    tag = (await db.exec(select(Tag).where(col(Tag.id) == ids["tag_id"]))).one()
     name = tag.name
     assert (await client.post(V1.path(TagRoutes.TAG_ARCHIVE, tag_id=tag.id), headers=headers(admin))).status_code == 200
 
@@ -48,7 +48,7 @@ async def test_category_create_with_archived_name_is_refused(client, db, headers
 async def test_signal_type_create_with_archived_code_is_refused(client, db, headers):
     admin = await make_admin(db)
     ids = await make_dictionary(db)
-    signal_type = (await db.exec(select(SignalType).where(SignalType.id == ids["signal_type_id"]))).one()
+    signal_type = (await db.exec(select(SignalType).where(col(SignalType.id) == ids["signal_type_id"]))).one()
     code = signal_type.code
     assert (await client.post(V1.path(SignalTypeRoutes.SIGNAL_TYPE_ARCHIVE, signal_type_id=signal_type.id),
                               headers=headers(admin))).status_code == 200
@@ -140,7 +140,7 @@ async def test_put_with_the_own_signal_type_skips_its_checks(client, db, headers
     ids = await make_dictionary(db)
     user = await make_user(db, perms=["observation.view", "observation.update"], post_id=post.id)
     observation = await make_observation(db, user, post, ids["signal_type_id"])
-    signal_type = (await db.exec(select(SignalType).where(SignalType.id == ids["signal_type_id"]))).one()
+    signal_type = (await db.exec(select(SignalType).where(col(SignalType.id) == ids["signal_type_id"]))).one()
     for field, value in change.items():
         setattr(signal_type, field, value)
     db.add(signal_type)
@@ -152,7 +152,7 @@ async def test_put_with_the_own_signal_type_skips_its_checks(client, db, headers
     assert response.status_code == 200, response.text
 
     other = await make_dictionary(db)
-    other_type = (await db.exec(select(SignalType).where(SignalType.id == other["signal_type_id"]))).one()
+    other_type = (await db.exec(select(SignalType).where(col(SignalType.id) == other["signal_type_id"]))).one()
     other_type.is_active = False
     db.add(other_type)
     await db.commit()

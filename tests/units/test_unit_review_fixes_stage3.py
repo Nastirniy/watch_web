@@ -1,7 +1,7 @@
 """Minor findings of the corps follow-ups: the filters need the unit argument, a detach of a unit with no active post
 needs no post rights, one post.view scope per unit list."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import context
@@ -154,9 +154,9 @@ async def test_a_post_that_arrives_after_the_tree_was_read_is_checked_before_the
     r = await client.post(V1.path(CorpsRoutes.CORPS_ARCHIVE, corps_id=corps_id), headers=headers(user))
     assert r.status_code == 403 and r.json()["code"] == "permission_required_for_action", r.text
     assert r.json()["missing"] and r.json()["required"], r.text
-    unit_row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == corps_id).execution_options(
+    unit_row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == corps_id).execution_options(
         populate_existing=True))).one()
-    moved = (await db.exec(select(Post).where(Post.id == post_id).execution_options(populate_existing=True))).one()
+    moved = (await db.exec(select(Post).where(col(Post.id) == post_id).execution_options(populate_existing=True))).one()
     assert unit_row.is_deleted is False and moved.group_id == corps_id and moved.is_deleted is False
     audited = (await db.exec(select(AuditLog).where(AuditLog.resource_type.in_(["scope_group", "post"])))).all()
     assert not [row for row in audited if row.action in ("archive", "update")]
@@ -176,5 +176,5 @@ async def test_a_post_that_arrives_late_is_detached_for_a_caller_with_the_post_r
     monkeypatch.setattr(context, "load_scope_tree", old_tree)
     r = await client.post(V1.path(CorpsRoutes.CORPS_ARCHIVE, corps_id=corps.id), headers=headers(user))
     assert r.status_code == 200, r.text
-    moved = (await db.exec(select(Post).where(Post.id == post_id).execution_options(populate_existing=True))).one()
+    moved = (await db.exec(select(Post).where(col(Post.id) == post_id).execution_options(populate_existing=True))).one()
     assert moved.group_id is None

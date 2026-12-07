@@ -11,7 +11,7 @@ Tree of every test: East > Kharkiv > post A, East > brigade Bravo > post C; corp
 from dataclasses import dataclass
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.builtin_roles import SENIOR_OPERATOR
@@ -57,7 +57,7 @@ def assignments_url(user_id: int) -> str:
 
 
 async def builtin(db, user_type: UserType) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == user_type.value))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == user_type.value))).one()
 
 
 async def caller_with(db, perms, node: Node = ROOT) -> User:

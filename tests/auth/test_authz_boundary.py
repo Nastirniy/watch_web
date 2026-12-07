@@ -2,6 +2,7 @@
 and checks that they never open access: a permission puts in effect only what its level and the boundary of the
 user's type allow (auth/integrity.py)."""
 from loguru import logger
+from sqlmodel import col
 
 from app.backend.api.v1 import V1
 from app.backend.auth import context
@@ -67,7 +68,7 @@ async def test_boundary_applies_from_the_next_request(client, db, headers):
     assert await allowed(client, login, ["media.update"], post.id)
 
     # a narrower boundary for this user (a release that moved the user's type, a hand edit): the same token
-    await db.exec(User.__table__.update().where(User.id == senior.id).values(user_type=UserType.OPERATOR.value))
+    await db.exec(User.__table__.update().where(col(User.id) == senior.id).values(user_type=UserType.OPERATOR.value))
     await db.commit()
     assert not await allowed(client, login, ["media.update"], post.id)
     assert await allowed(client, login, ["media.view"], post.id)
@@ -81,7 +82,7 @@ async def test_archived_system_role_grants_nothing_and_restore_revives(client, d
     assert (await client.get(STATUS, headers=login)).status_code == 200
 
     for archived, expected in ((True, 403), (False, 200)):
-        await db.exec(Role.__table__.update().where(Role.id == status_reader.id).values(is_deleted=archived))
+        await db.exec(Role.__table__.update().where(col(Role.id) == status_reader.id).values(is_deleted=archived))
         await db.commit()
         assert (await client.get(STATUS, headers=login)).status_code == expected
 

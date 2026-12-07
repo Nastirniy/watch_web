@@ -3,7 +3,7 @@ from typing import Dict, List
 
 import pytest
 from sqlalchemy import delete, func
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.cli.units import main, report_lines
@@ -36,8 +36,8 @@ async def _old(client, h, ids, post, count) -> List[int]:
 
 async def _kinds(db, observation_id) -> Dict[str, int]:
     rows = await db.exec(select(ScopeGroup.kind, ScopeGroup.id)
-                         .join(ObservationUnit, ObservationUnit.group_id == ScopeGroup.id)
-                         .where(ObservationUnit.observation_id == observation_id))
+                         .join(ObservationUnit, col(ObservationUnit.group_id) == col(ScopeGroup.id))
+                         .where(col(ObservationUnit.observation_id) == observation_id))
     return {kind: group_id for kind, group_id in rows.all()}
 
 
@@ -89,7 +89,7 @@ async def test_second_run_and_dry_run_write_nothing(client, db, headers):
     assert dry.dry_run and dry.rows == 6 and dry.observations == 3
     assert [(u.kind, u.observations) for u in dry.units] == [("brigade", 3), ("corps", 3)]
     assert await _kinds(db, old_ids[0]) == {}
-    assert (await db.exec(select(func.count()).select_from(AuditLog).where(AuditLog.action == "fill_history"))).one() == 0
+    assert (await db.exec(select(func.count()).select_from(AuditLog).where(col(AuditLog.action) == "fill_history"))).one() == 0
 
     await fill_unit_history(db)
     again = await fill_unit_history(db)
@@ -106,7 +106,7 @@ async def test_brigade_only_rows_are_history_and_stay(client, db, headers):
     saved = await _old(client, h, ids, post, 2)
     assert await _kinds(db, saved[0]) == {"brigade": b1.id, "corps": k1.id}
     # an observation that has any unit row is history, also a partial one: keep only the brigade rows
-    await db.exec(delete(ObservationUnit).where(ObservationUnit.group_id == k1.id))
+    await db.exec(delete(ObservationUnit).where(col(ObservationUnit.group_id) == k1.id))
     await db.commit()
     assert [await _kinds(db, o) for o in saved] == [{"brigade": b1.id}, {"brigade": b1.id}]
 
@@ -293,12 +293,12 @@ async def test_audit_row_only_when_written(client, db, headers):
 
     await fill_unit_history(db)
 
-    row = (await db.exec(select(AuditLog).where(AuditLog.action == "fill_history"))).one()
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.action) == "fill_history"))).one()
     assert row.resource_type == "observation_units" and row.user_id is None
     assert row.new_values == {"units": {str(b1.id): 3, str(k1.id): 3}, "observations": 3, "rows": 6}
     await fill_unit_history(db)
     await fill_unit_history(db, dry_run=True)
-    assert len((await db.exec(select(AuditLog).where(AuditLog.action == "fill_history"))).all()) == 1
+    assert len((await db.exec(select(AuditLog).where(col(AuditLog.action) == "fill_history"))).all()) == 1
 
 
 def test_report_lines():

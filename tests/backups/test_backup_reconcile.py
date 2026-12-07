@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.cli.restore_reconcile import run
 from app.backend.models.audit import AuditLog
@@ -158,10 +158,10 @@ async def test_cli_dry_run_then_apply(db, media, capsys):
     out = capsys.readouterr().out
     assert "f/8_orphan.jpg" in out and "dry run" in out
     assert (media / "f/8_orphan.jpg").exists()
-    assert (await db.exec(select(AuditLog).where(AuditLog.action == "reconcile"))).first() is None
+    assert (await db.exec(select(AuditLog).where(col(AuditLog.action) == "reconcile"))).first() is None
     assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW) == 0
     assert not (media / "f/8_orphan.jpg").exists()
-    row = (await db.exec(select(AuditLog).where(AuditLog.action == "reconcile"))).one()
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.action) == "reconcile"))).one()
     assert row.resource_type == "database" and row.event == "database.reconcile"
     assert row.params["orphan_files"] == 1 and row.details is None
 
@@ -339,7 +339,7 @@ async def test_cli_reports_guide_files(db, media, capsys):
     assert (media / "_guides/7/71/stray.pdf").exists()
     assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW) == 0
     assert (media / "_orphaned" / STAMP / "_guides/7/71/stray.pdf").exists()
-    row = (await db.exec(select(AuditLog).where(AuditLog.action == "reconcile"))).one()
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.action) == "reconcile"))).one()
     # the event params are in the contract: guide files are counted with the media ones
     assert row.params["orphan_files"] == 1 and row.params["missing_originals"] == 1
     again = await plan_reconcile(db, media, None, NOW)

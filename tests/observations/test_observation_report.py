@@ -7,7 +7,7 @@ from decimal import Decimal
 import openpyxl
 import pytest
 from sqlalchemy import inspect as sa_inspect
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
@@ -201,7 +201,7 @@ async def test_band_rows_all_shows_archived_bands_only_with_include_deleted(clie
     """D11: the rows are the bands the observation may show, by the archive rule of the report rows"""
     admin, (observation,) = await _observations(db, [("rc", "100", "110"), ("rc", "400", "410")])
     low = (await db.exec(select(ObservationFrequency).where(
-        ObservationFrequency.observation_id == observation.id, ObservationFrequency.frequency_min == Decimal("100")
+        col(ObservationFrequency.observation_id) == observation.id, col(ObservationFrequency.frequency_min) == Decimal("100")
     ))).one()
     low.is_deleted = True
     db.add(low)
@@ -750,7 +750,7 @@ async def test_grouped_preset_shows_link_group(client, db, headers):
     admin, (grouped, plain) = await _observations(
         db, [("rc", "2400", "2480"), ("rc", "868", "870"), ("video", "5800", "5820")], [("rc", "433", "434")])
     bands = (await db.exec(select(ObservationFrequency).where(
-        ObservationFrequency.observation_id == grouped.id).order_by(ObservationFrequency.id))).all()
+        col(ObservationFrequency.observation_id) == grouped.id).order_by(ObservationFrequency.id))).all()
     for band, group in zip(bands, (1, 2, 1), strict=True):
         band.link_group = group
         db.add(band)

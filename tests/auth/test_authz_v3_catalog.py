@@ -1,6 +1,6 @@
 """Authorization v3 catalog: built-in roles of two kinds, user types as positions with a boundary, seeding of
 levels and kinds, system role assignments as grants at the root."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
 from app.backend.auth.context import load_auth_context
@@ -95,16 +95,16 @@ async def test_admin_factory_is_a_system_administrator(db):
     admin = await make_admin(db)
     assert admin.user_type == UserType.SYSTEM_ADMINISTRATOR.value
     tree = (await db.exec(select(Role.builtin_key, RoleAssignment.scope_key).select_from(RoleAssignment).join(
-        Role, Role.id == RoleAssignment.role_id).where(RoleAssignment.user_id == admin.id))).all()
+        Role, col(Role.id) == col(RoleAssignment.role_id)).where(col(RoleAssignment.user_id) == admin.id))).all()
     assert tree == [("administrator", "root")]
     system = (await db.exec(select(Role.builtin_key).select_from(SystemRoleAssignment).join(
-        Role, Role.id == SystemRoleAssignment.role_id).where(SystemRoleAssignment.user_id == admin.id))).all()
+        Role, col(Role.id) == col(SystemRoleAssignment.role_id)).where(col(SystemRoleAssignment.user_id) == admin.id))).all()
     assert system == ["system_administrator"]
 
 
 async def test_system_assignment_is_a_root_grant(db):
     user = await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR)
-    auditor = (await db.exec(select(Role).where(Role.builtin_key == BuiltinRole.AUDITOR.value))).one()
+    auditor = (await db.exec(select(Role).where(col(Role.builtin_key) == BuiltinRole.AUDITOR.value))).one()
     db.add(SystemRoleAssignment(user_id=user.id, role_id=auditor.id))
     await db.commit()
     auth = await load_auth_context(db, user)

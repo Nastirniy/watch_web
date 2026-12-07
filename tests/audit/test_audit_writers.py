@@ -4,7 +4,7 @@ import io
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
@@ -49,7 +49,7 @@ from tests.helpers import (
 
 
 async def rows_of_event(db, event: AuditEvent) -> list:
-    result = await db.exec(select(AuditLog).where(AuditLog.event == event.code).order_by(AuditLog.id)
+    result = await db.exec(select(AuditLog).where(col(AuditLog.event) == event.code).order_by(AuditLog.id)
                            .execution_options(populate_existing=True))
     return result.all()
 
@@ -266,7 +266,7 @@ async def test_role_writes(client, db, headers):
     check_row(row, AuditEvent.ROLE_UPDATE, None, {"role_name": "night_watch", "role_kind": "tree"})
     assert row.details is None
 
-    permission = (await db.exec(select(Permission).where(Permission.name == "tag.view"))).one()
+    permission = (await db.exec(select(Permission).where(col(Permission.name) == "tag.view"))).one()
     perm_url = V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role_id, permission_id=permission.id)
     assert (await client.put(perm_url, headers=h)).status_code == 200
     (row,) = await rows_of_event(db, AuditEvent.ROLE_PERMISSION_ADD)

@@ -6,7 +6,7 @@ import io
 
 import openpyxl
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
@@ -179,7 +179,7 @@ async def test_report_names_a_recorded_unit_of_the_callers_history(client, db, h
 async def test_archived_observation_counts_only_where_the_list_shows_it(client, db, headers):
     """An observation the list cannot show (archived, without include_deleted) does not make its unit within"""
     s = await _scene(client, db, headers)
-    row = (await db.exec(select(Observation).where(Observation.id == s["o1"]))).one()
+    row = (await db.exec(select(Observation).where(col(Observation.id) == s["o1"]))).one()
     row.is_deleted = True
     db.add(row)
     await db.commit()
@@ -285,7 +285,7 @@ async def test_report_dropped_count_leaves_out_the_ids_the_history_keeps(client,
     body = {"report_type": "all_fields", "placement": "recorded"}
     assert len(_data_rows(await client.post(REPORT, json={**body, "brigade_ids": [x]}, headers=h))) == 1
     assert len(_data_rows(await client.post(REPORT, json={**body, "brigade_ids": [x, z]}, headers=h))) == 1
-    rows = (await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
+    rows = (await db.exec(select(AuditLog).where(col(AuditLog.event) == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
                           .order_by(AuditLog.id).execution_options(populate_existing=True))).all()
     clean, dropped = rows
     assert "dropped_count" not in clean.params

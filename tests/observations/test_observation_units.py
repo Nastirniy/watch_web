@@ -1,6 +1,6 @@
 """Observations record their units at create (observation_units): one row per unit above the post then, never changed
 after; answers show the recorded units with today's names."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import context
@@ -21,7 +21,7 @@ async def _create(client, h, post_id, signal_type_id):
 
 
 async def _units(db, observation_id):
-    rows = (await db.exec(select(ObservationUnit).where(ObservationUnit.observation_id == observation_id)
+    rows = (await db.exec(select(ObservationUnit).where(col(ObservationUnit.observation_id) == observation_id)
                           .order_by(ObservationUnit.group_id))).all()
     return [(row.group_id, row.created_at) for row in rows]
 
@@ -39,7 +39,7 @@ async def test_rows_written_at_create(client, db, headers):
 
     rows = await _units(db, in_brigade["id"])
     assert [group_id for group_id, _ in rows] == [corps.id, brigade.id]
-    created = (await db.exec(select(Observation.created_at).where(Observation.id == in_brigade["id"]))).one()
+    created = (await db.exec(select(Observation.created_at).where(col(Observation.id) == in_brigade["id"]))).one()
     assert all(at == created for _, at in rows)
     assert [group_id for group_id, _ in await _units(db, in_corps["id"])] == [corps.id]
     assert await _units(db, in_plain["id"]) == []

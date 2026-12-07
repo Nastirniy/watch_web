@@ -1,7 +1,7 @@
 """Filters of the role lists (GET /roles and GET /search/roles): permissions (roles holding any of them; a
 column-value filter, it only narrows and never answers 403). The id filter stays an exact single, as on every list."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT
@@ -51,7 +51,7 @@ async def test_permissions_match_system_roles_and_builtin_ones(client, db, heade
     response = await client.get(path, params={"page_size": 200, "is_builtin": True,
                                               "permissions": [P.AUDIT_VIEW.value]}, headers=h)
     items = response.json()["items"] if path == SEARCH_ROLES else response.json()
-    builtin = (await db.exec(select(Role.id).where(Role.builtin_key == "system_administrator"))).one()
+    builtin = (await db.exec(select(Role.id).where(col(Role.builtin_key) == "system_administrator"))).one()
     assert builtin in {item["id"] for item in items}
 
 

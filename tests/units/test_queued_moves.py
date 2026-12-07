@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import update
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
@@ -70,22 +70,22 @@ def _cancel_url(move_id: int) -> str:
 
 
 async def _group_of(db, post) -> int:
-    return (await db.exec(select(Post.group_id).where(Post.id == post.id)
+    return (await db.exec(select(Post.group_id).where(col(Post.id) == post.id)
                           .execution_options(populate_existing=True))).one()
 
 
 async def _parent_of(db, group) -> int:
-    return (await db.exec(select(ScopeGroup.parent_id).where(ScopeGroup.id == group.id)
+    return (await db.exec(select(ScopeGroup.parent_id).where(col(ScopeGroup.id) == group.id)
                           .execution_options(populate_existing=True))).one()
 
 
 async def _move(db, move_id: int) -> PendingMove:
-    return (await db.exec(select(PendingMove).where(PendingMove.id == move_id)
+    return (await db.exec(select(PendingMove).where(col(PendingMove.id) == move_id)
                           .execution_options(populate_existing=True))).one()
 
 
 async def _events(db, event: AuditEvent) -> list:
-    return list((await db.exec(select(AuditLog).where(AuditLog.event == event.code).order_by(AuditLog.id))).all())
+    return list((await db.exec(select(AuditLog).where(col(AuditLog.event) == event.code).order_by(AuditLog.id))).all())
 
 
 async def _chunk(client, headers, user, upload_id: str, offset: int, size: int):
@@ -101,7 +101,7 @@ async def _send_rest(client, headers, user, upload_id: str, offset: int):
 async def _age(db, upload_id: str, seconds: int = 3600) -> None:
     """The last chunk of the session lies this far back"""
     moment = datetime.now(timezone.utc) - timedelta(seconds=seconds)
-    await db.exec(update(UploadSession).where(UploadSession.id == upload_id).values(last_chunk_at=moment))
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == upload_id).values(last_chunk_at=moment))
     await db.commit()
 
 
@@ -161,7 +161,7 @@ async def test_a_post_move_with_an_upload_waits(client, db, headers, storage):
 async def test_a_group_move_waits_for_an_upload_of_any_post_below_it(client, db, headers, storage):
     admin = await make_admin(db)
     top, middle, there = await make_group(db), await make_group(db), await make_group(db)
-    await db.exec(update(ScopeGroup).where(ScopeGroup.id == middle.id).values(parent_id=top.id, parent_key=top.id))
+    await db.exec(update(ScopeGroup).where(col(ScopeGroup.id) == middle.id).values(parent_id=top.id, parent_key=top.id))
     await db.commit()
     post, beside = await make_post(db, group_id=middle.id), await make_post(db, group_id=top.id)
     observation = await make_upload_observation(db, admin, post)
@@ -341,7 +341,7 @@ async def test_a_session_that_never_received_a_chunk_counts_from_its_creation(cl
     await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "waiting"
     moment = datetime.now(timezone.utc) - timedelta(hours=1)
-    await db.exec(update(UploadSession).where(UploadSession.id == scene.upload_id).values(created_at=moment))
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == scene.upload_id).values(created_at=moment))
     await db.commit()
     await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "done"
@@ -359,7 +359,7 @@ async def test_a_completion_that_runs_holds_the_move(client, db, headers, storag
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)
     now = datetime.now(timezone.utc)
-    await db.exec(update(UploadSession).where(UploadSession.id == scene.upload_id).values(
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == scene.upload_id).values(
         status="completing", writer_token="t" * 32, writer_since=now, last_chunk_at=now - timedelta(hours=1)))
     await db.commit()
     await make_media_worker(session_maker, storage).check_moves()
@@ -373,7 +373,7 @@ async def test_a_completion_gone_silent_stops_holding_the_move(client, db, heade
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)
     moment = datetime.now(timezone.utc) - timedelta(seconds=settings.moves.upload_stale_seconds + 60)
-    await db.exec(update(UploadSession).where(UploadSession.id == scene.upload_id).values(
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == scene.upload_id).values(
         status="completing", writer_token="t" * 32, writer_since=moment, last_chunk_at=moment))
     await db.commit()
     await make_media_worker(session_maker, storage).check_moves()
@@ -386,7 +386,7 @@ async def test_an_expired_session_no_longer_holds_the_move(client, db, headers, 
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)
     moment = datetime.now(timezone.utc) - timedelta(minutes=1)
-    await db.exec(update(UploadSession).where(UploadSession.id == scene.upload_id).values(expires_at=moment))
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == scene.upload_id).values(expires_at=moment))
     await db.commit()
     await make_media_worker(session_maker, storage).check_moves()
     assert (await stored_upload(db, scene.upload_id)).status == "open"
@@ -396,7 +396,7 @@ async def test_an_expired_session_no_longer_holds_the_move(client, db, headers, 
 async def test_a_refused_move_touches_no_upload(client, db, headers, storage, session_maker):
     """D4: the checks of the run come first, a look never changes a session"""
     scene, mover, move_id = await _mover_scene(client, db, headers, storage)
-    for grant in (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == mover.id))).all():
+    for grant in (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == mover.id))).all():
         await db.delete(grant)
     await db.commit()
     await _age(db, scene.upload_id)
@@ -426,7 +426,7 @@ async def test_a_worker_tick_recovers_a_move_nothing_holds(client, db, headers, 
     """The crash between the end of the last upload and the run: the worker finishes it"""
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)
-    await db.exec(update(UploadSession).where(UploadSession.id == scene.upload_id).values(status="completed"))
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == scene.upload_id).values(status="completed"))
     await db.commit()
     await make_media_worker(session_maker, storage).check_moves()
     assert (await _move(db, move_id)).status == "done"
@@ -506,7 +506,7 @@ async def test_an_upload_refused_by_a_move_that_is_held_runs_nothing(client, db,
 
 async def test_a_due_move_refused_at_its_run_lets_the_upload_through_at_the_old_place(client, db, headers, storage):
     scene, mover, move_id = await _mover_scene(client, db, headers, storage)
-    for grant in (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == mover.id))).all():
+    for grant in (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == mover.id))).all():
         await db.delete(grant)
     await db.commit()
     await _age(db, scene.upload_id)
@@ -579,7 +579,7 @@ async def test_a_failed_run_does_not_break_the_answer_of_the_upload_that_caused_
     second = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=elsewhere),
                               json={"group_id": target.id, "expected_group_id": None}, headers=headers(scene.admin))
     assert second.status_code == 202 and second.json()["id"] > move_id, second.text
-    for grant in (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == mover.id))).all():
+    for grant in (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == mover.id))).all():
         await db.delete(grant)
     await db.commit()
 
@@ -655,7 +655,7 @@ async def test_health_counts_the_waiting_moves(client, db, headers, storage, mon
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)
     moment = datetime.now(timezone.utc) - timedelta(minutes=10)
-    await db.exec(update(PendingMove).where(PendingMove.id == move_id).values(requested_at=moment))
+    await db.exec(update(PendingMove).where(col(PendingMove.id) == move_id).values(requested_at=moment))
     await db.commit()
     part = (await client.get(SystemRoutes.HEALTH.value)).json()["moves"]
     assert part["waiting"] == 1 and 600 <= part["oldest_waiting_seconds"] < 700
@@ -666,7 +666,7 @@ async def test_health_counts_the_waiting_moves(client, db, headers, storage, mon
 async def test_two_runs_of_one_move_change_it_once(client, db, headers, storage, session_maker):
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)
-    await db.exec(update(UploadSession).where(UploadSession.id == scene.upload_id).values(status="completed"))
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == scene.upload_id).values(status="completed"))
     await db.commit()
     for _ in range(2):
         async with session_maker() as session:
@@ -700,7 +700,7 @@ async def test_force_runs_at_once_and_uploads_continue(client, db, headers, stor
     elif kind == "group":
         target = await make_group(db)
         plain = await make_group(db)
-        await db.exec(update(Post).where(Post.id == post.id).values(group_id=plain.id))
+        await db.exec(update(Post).where(col(Post.id) == post.id).values(group_id=plain.id))
         await db.commit()
         moved = await client.patch(V1.path(ScopeGroupRoutes.GROUP_BY_ID, group_id=plain.id),
                                    json={"parent_id": target.id, "expected_parent_id": None, "force": True}, headers=headers(admin))
@@ -739,7 +739,7 @@ async def test_after_a_forced_move_complete_needs_the_right_at_the_new_place(cli
     upload_id = await open_upload_session(client, headers, uploader, await make_upload_observation(db, admin, post), DATA, 10)
     await _send_rest(client, headers, uploader, upload_id, 10)
     # the grant lay on the group the post leaves
-    grants = (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == uploader.id))).all()
+    grants = (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == uploader.id))).all()
     for grant in grants:
         await db.delete(grant)
     await db.commit()
@@ -1235,13 +1235,13 @@ async def test_a_requester_who_lost_the_right_reads_the_end_of_the_move(client, 
     answer = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(mover))
     assert answer.status_code == 202, answer.text
     move_id = answer.json()["id"]
-    for grant in (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == mover.id))).all():
+    for grant in (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == mover.id))).all():
         await db.delete(grant)
     await db.commit()
 
     seen = await client.get(_move_url(move_id), headers=headers(mover))
     assert seen.status_code == 200 and seen.json()["uploads"] == [], "no upload details without the right"
-    await db.exec(update(UploadSession).where(UploadSession.id == scene.upload_id).values(status="completed"))
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == scene.upload_id).values(status="completed"))
     await db.commit()
     await make_media_worker(session_maker, storage).check_moves()
     seen = await client.get(_move_url(move_id), headers=headers(mover))
@@ -1264,7 +1264,7 @@ async def test_a_holder_at_the_post_alone_is_not_told_the_target(client, db, hea
 
 async def test_the_requester_always_sees_the_target_of_their_move(client, db, headers, storage):
     scene, mover, move_id = await _mover_scene(client, db, headers, storage)
-    for grant in (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == mover.id))).all():
+    for grant in (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == mover.id))).all():
         await db.delete(grant)
     await db.commit()
     seen = await client.get(_move_url(move_id), headers=headers(mover))
@@ -1300,7 +1300,7 @@ async def _end_upload(client, headers, scene):
 
 async def test_a_mover_who_lost_the_permission_fails_the_move(client, db, headers, storage):
     scene, mover, move_id = await _mover_scene(client, db, headers, storage)
-    for grant in (await db.exec(select(RoleAssignment).where(RoleAssignment.user_id == mover.id))).all():
+    for grant in (await db.exec(select(RoleAssignment).where(col(RoleAssignment.user_id) == mover.id))).all():
         await db.delete(grant)
     await db.commit()
     await _end_upload(client, headers, scene)
@@ -1319,7 +1319,7 @@ async def test_a_deactivated_mover_fails_the_move(client, db, headers, storage):
     from app.backend.models.user import User
 
     scene, mover, move_id = await _mover_scene(client, db, headers, storage)
-    await db.exec(update(User).where(User.id == mover.id).values(is_active=False))
+    await db.exec(update(User).where(col(User.id) == mover.id).values(is_active=False))
     await db.commit()
     await _end_upload(client, headers, scene)
     assert (await _move(db, move_id)).error == "permission_required_for_action"
@@ -1408,7 +1408,7 @@ async def test_an_archive_of_a_group_cancels_its_waiting_move(client, db, header
     answer = await client.patch(V1.path(ScopeGroupRoutes.GROUP_BY_ID, group_id=home.id),
                                 json={"parent_id": there.id, "expected_parent_id": None}, headers=headers(admin))
     assert answer.status_code == 202, answer.text
-    await db.exec(update(UploadSession).where(UploadSession.id == upload_id).values(
+    await db.exec(update(UploadSession).where(col(UploadSession.id) == upload_id).values(
         status="completing", writer_token="t" * 32, writer_since=datetime.now(timezone.utc)))
     await db.commit()
     assert (await client.post(V1.path(PostRoutes.POST_ARCHIVE, post_id=post.id), headers=headers(admin))).status_code == 200
@@ -1500,7 +1500,7 @@ async def test_the_posts_of_a_group_move_are_locked_by_id_first(client, db, head
     first, then the index, for what the tree of the request did not know"""
     admin = await make_admin(db)
     top, inner, there = await make_group(db), await make_group(db), await make_group(db)
-    await db.exec(update(ScopeGroup).where(ScopeGroup.id == inner.id).values(parent_id=top.id, parent_key=top.id))
+    await db.exec(update(ScopeGroup).where(col(ScopeGroup.id) == inner.id).values(parent_id=top.id, parent_key=top.id))
     await db.commit()
     await make_post(db, group_id=inner.id)
     await make_post(db, group_id=top.id)

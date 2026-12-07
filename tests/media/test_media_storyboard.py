@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlmodel import col
 
 from app.backend.api.v1 import V1
 from app.backend.config import settings
@@ -159,7 +160,7 @@ async def test_the_answer_follows_the_row_the_route_loaded(client, db, headers, 
 
     async def requeued_meanwhile(session, media_file):
         await session.exec(
-            update(VideoStoryboard).where(VideoStoryboard.media_id == media_file.id).values(status="pending")
+            update(VideoStoryboard).where(col(VideoStoryboard.media_id) == media_file.id).values(status="pending")
         )
         return await real(session, media_file)
 

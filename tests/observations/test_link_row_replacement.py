@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.users import taken_error_code
@@ -25,7 +25,7 @@ async def permission_ids(db, names):
 
 
 async def stored_permissions(db, role_id):
-    rows = await db.exec(select(RolePermission.permission_id).where(RolePermission.role_id == role_id))
+    rows = await db.exec(select(RolePermission.permission_id).where(col(RolePermission.role_id) == role_id))
     return sorted(rows.all())
 
 
@@ -45,7 +45,7 @@ async def test_role_permissions_replaced_by_difference(client, db, headers, curr
 
     assert response.status_code == 200, response.text
     assert await stored_permissions(db, role.id) == sorted(wanted)
-    audit = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role", AuditLog.action == "update"))).all()
+    audit = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role", col(AuditLog.action) == "update"))).all()
     assert audit, "the change is still audited"
 
 

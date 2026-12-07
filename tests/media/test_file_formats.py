@@ -2,7 +2,7 @@
 import ast
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.general import UploadPurpose
@@ -138,7 +138,7 @@ def test_default_formats_have_unique_content_types_and_extensions():
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/markdown", "text/csv"])
 async def test_seeded_document_row_can_be_updated_archived_and_restored(client, db, headers, content_type):
     admin = await make_admin(db)
-    row = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == content_type))).one()
+    row = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == content_type))).one()
     url = BY_ID.format(format_id=row.id)
     updated = await client.put(url, json={"label": "Renamed"}, headers=headers(admin))
     assert updated.status_code == 200, updated.text
@@ -249,7 +249,7 @@ async def test_a_forbidden_type_written_before_the_rule_never_accepts(client, db
         logger.remove(sink)
     # a format left with nothing it accepts is no accepted format: not in the registry at all
     assert all(".svg" not in spec.extensions for spec in registry.specs)
-    svg_row = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/svg+xml"))).one()
+    svg_row = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "image/svg+xml"))).one()
     assert formats.FormatSpec.from_row(svg_row).all_mimes == ()
     old = next(spec for spec in registry.formats_for("document") if spec.content_type == "application/x-old")
     assert old.all_mimes == ("application/x-old", "application/x-old2")

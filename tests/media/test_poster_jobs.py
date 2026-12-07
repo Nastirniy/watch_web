@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from loguru import logger
 from PIL import Image
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
@@ -157,7 +157,7 @@ async def test_a_video_is_claimable_only_after_its_file_is_in_storage(db, sessio
         # The row is committed, the file is still on its way: a worker polls now and half an hour later
         now = datetime.now(timezone.utc)
         async with session_maker() as worker_session:
-            row = (await worker_session.exec(select(MediaFile).where(MediaFile.observation_id == observation.id))).one()
+            row = (await worker_session.exec(select(MediaFile).where(col(MediaFile.observation_id) == observation.id))).one()
             seen["thumbnail_status"] = row.thumbnail_status
             seen["claims"] = [
                 await jobs.claim_next_poster(worker_session, "w1", now=moment)
@@ -207,13 +207,13 @@ async def test_release_and_reconcile(db, tmp_path):
     assert (await _reload(db, ready.id)).poster_status == "pending"
 
     await db.exec(
-        MediaFile.__table__.update().where(MediaFile.id == ready.id).values(poster_status="ready")
+        MediaFile.__table__.update().where(col(MediaFile.id) == ready.id).values(poster_status="ready")
     )
     await db.exec(
-        MediaFile.__table__.update().where(MediaFile.id == untracked.id).values(poster_status=None)
+        MediaFile.__table__.update().where(col(MediaFile.id) == untracked.id).values(poster_status=None)
     )
     await db.exec(
-        MediaFile.__table__.update().where(MediaFile.id == failed.id).values(poster_status="failed", poster_attempts=3)
+        MediaFile.__table__.update().where(col(MediaFile.id) == failed.id).values(poster_status="failed", poster_attempts=3)
     )
     await db.commit()
 
@@ -226,7 +226,7 @@ async def test_release_and_reconcile(db, tmp_path):
     poster = (await _reload(db, ready.id)).resolve_poster_path(tmp_path)
     poster.parent.mkdir(parents=True)
     poster.write_bytes(b"x")
-    await db.exec(MediaFile.__table__.update().where(MediaFile.id == ready.id).values(poster_status="ready"))
+    await db.exec(MediaFile.__table__.update().where(col(MediaFile.id) == ready.id).values(poster_status="ready"))
     await db.commit()
     assert (await jobs.reconcile_posters(db, tmp_path))["requeued_missing"] == 0
 

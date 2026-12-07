@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.general import ObservationReportType
@@ -81,7 +81,7 @@ async def test_band_lifecycle(client, db, headers):
     ids = await make_dictionary(db)
     user = await make_user(db, perms=OPERATOR, post_id=post.id)
     observation = await make_observation(db, user, post, ids["signal_type_id"])
-    first_id = (await db.exec(select(ObservationFrequency.id).where(ObservationFrequency.observation_id == observation.id))).one()
+    first_id = (await db.exec(select(ObservationFrequency.id).where(col(ObservationFrequency.observation_id) == observation.id))).one()
 
     added = await client.post(BANDS.format(observation_id=observation.id),
                               json={"kind": "video", "frequency_min": "5720", "frequency_max": "5800"}, headers=headers(user))
@@ -171,7 +171,7 @@ async def test_list_filters_match_one_band(client, db, headers):
     assert await found(frequency_center_from="140", frequency_center_to="160", bandwidth_from="100") == [observation.id]
     assert await found(frequency_center_from="140", frequency_center_to="160", bandwidth_from="101") == []
 
-    video_id = (await db.exec(select(ObservationFrequency.id).where(ObservationFrequency.kind == "video"))).one()
+    video_id = (await db.exec(select(ObservationFrequency.id).where(col(ObservationFrequency.kind) == "video"))).one()
     assert (await client.post(BAND_ARCHIVE.format(observation_id=observation.id, frequency_id=video_id), headers=headers(user))).status_code == 200
     assert await found(frequency_kind="video") == [], "archived bands do not match"
 
@@ -212,7 +212,7 @@ async def test_report_rows_are_bands_of_visible_observations(db):
     ])
     archived = await make_observation(db, user, post, ids["signal_type_id"], bands=[("rc", "100", "200")])
     elsewhere = await make_observation(db, user, other_post, ids["signal_type_id"], bands=[("rc", "100", "200")])
-    archived_row = (await db.exec(select(Observation).where(Observation.id == archived.id))).one()
+    archived_row = (await db.exec(select(Observation).where(col(Observation.id) == archived.id))).one()
     archived_row.is_deleted = True
     db.add(archived_row)
     await db.commit()

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import event
 from sqlalchemy import inspect as sa_inspect
+from sqlmodel import col
 
 from app.backend.api.v1 import V1
 from app.backend.auth.service import AuthService
@@ -134,5 +135,5 @@ async def test_upload_writes_its_media_row_as_the_worker_left_it(client, db, hea
     finally:
         reset_media_manager()
     assert response.status_code in (200, 201), response.text
-    audit = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "media", AuditLog.action == "create"))).one()
+    audit = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "media", col(AuditLog.action) == "create"))).one()
     assert audit.new_values["poster_status"] == "processing" and audit.new_values["duration_seconds"] == 3.0

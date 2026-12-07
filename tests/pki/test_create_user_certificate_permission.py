@@ -1,7 +1,7 @@
 """POST /users with a certificate file registers a login certificate: like POST /users/{user_id}/certificates/upload
 it needs certificate.view and certificate.create in effect at the new user's home node (owner decisions 2026-10-29,
 audit L9). Without a certificate nothing changes."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
@@ -35,7 +35,7 @@ async def _create(client, headers, caller, username, post_id=None, with_certific
 
 
 async def _exists(db, username) -> bool:
-    return (await db.exec(select(User.id).where(User.username == username))).first() is not None
+    return (await db.exec(select(User.id).where(col(User.username) == username))).first() is not None
 
 
 async def test_a_certificate_needs_certificate_create_at_the_home_node(client, db, headers):

@@ -1,6 +1,6 @@
 """Built-in roles: the catalog of auth/builtin_roles.py, seeded and re-synced at every start, read-only in the API,
 clonable."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
@@ -19,18 +19,18 @@ ROLE_PERMISSION = V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID)
 
 
 async def builtin(db, key: str) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == key))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == key))).one()
 
 
 async def permission_names(db, role_id: int) -> set:
     rows = await db.exec(
-        select(Permission.name).join(RolePermission, RolePermission.permission_id == Permission.id)
-        .where(RolePermission.role_id == role_id))
+        select(Permission.name).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
+        .where(col(RolePermission.role_id) == role_id))
     return set(rows.all())
 
 
 async def permission_id(db, name: str) -> int:
-    return (await db.exec(select(Permission.id).where(Permission.name == name))).one()
+    return (await db.exec(select(Permission.id).where(col(Permission.name) == name))).one()
 
 
 async def test_seed_creates_and_resyncs_builtin_roles(db):
@@ -44,7 +44,7 @@ async def test_seed_creates_and_resyncs_builtin_roles(db):
     db.add(RolePermission(role_id=viewer.id, permission_id=await permission_id(db, "user.update")))
     dropped = await permission_id(db, "media.create")
     await db.exec(RolePermission.__table__.delete().where(
-        RolePermission.role_id == operator.id, RolePermission.permission_id == dropped))
+        col(RolePermission.role_id) == operator.id, col(RolePermission.permission_id) == dropped))
     operator.display_name = "changed"
     operator.is_deleted = True
     db.add(operator)
@@ -60,7 +60,7 @@ async def test_seed_creates_and_resyncs_builtin_roles(db):
 
 async def test_seed_claims_a_role_named_like_a_key(db):
     custom = await make_role(db, ["tag.view"], name="analyst_old")
-    await db.exec(Role.__table__.update().where(Role.id == (await builtin(db, "analyst")).id).values(builtin_key=None))
+    await db.exec(Role.__table__.update().where(col(Role.id) == (await builtin(db, "analyst")).id).values(builtin_key=None))
     await db.commit()
     await seed_roles_and_permissions(db)
     analyst = await builtin(db, "analyst")
@@ -105,7 +105,7 @@ async def test_clone_builtin_role(client, db, headers):
     assert await permission_names(db, body["id"]) == await permission_names(db, operator.id)
 
     log = (await db.exec(select(AuditLog).where(
-        AuditLog.resource_type == "role", AuditLog.resource_id == body["id"], AuditLog.action == "clone"))).one()
+        col(AuditLog.resource_type) == "role", col(AuditLog.resource_id) == body["id"], col(AuditLog.action) == "clone"))).one()
     assert log.params["cloned_from"] == operator.name and log.params["cloned_from_id"] == operator.id
 
     taken = await client.post(CLONE.format(role_id=operator.id), headers=headers(admin),

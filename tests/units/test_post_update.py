@@ -1,6 +1,6 @@
 """POST /posts/ and PUT /posts/{id}: required fields, code uniqueness and updated_at."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import PostRoutes
@@ -90,7 +90,7 @@ async def test_post_can_change_only_the_case_of_own_code(client, db, headers):
 async def test_code_race_answers_400(client, db, headers, monkeypatch):
     """Another request took the code between the check and the commit: the unique index answers, reported as 400"""
     from app.backend.api.v1 import posts as posts_routes
-    monkeypatch.setattr(posts_routes, "_code_taken", lambda *args, **kwargs: select(Post).where(Post.id == -1))
+    monkeypatch.setattr(posts_routes, "_code_taken", lambda *args, **kwargs: select(Post).where(col(Post.id) == -1))
 
     admin = await make_admin(db)
     taken = await make_post(db)

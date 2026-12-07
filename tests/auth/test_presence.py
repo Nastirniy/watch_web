@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.service import AuthService
@@ -48,7 +48,7 @@ async def test_request_touches_session_and_me_reports_presence(client, db):
     assert body["online_threshold_seconds"] == settings.security.online_threshold_seconds
     assert body["last_activity_at"] is not None
 
-    refreshed = (await db.exec(select(UserSession).where(UserSession.id == user_session.id))).one()
+    refreshed = (await db.exec(select(UserSession).where(col(UserSession.id) == user_session.id))).one()
     await db.refresh(refreshed)
     touched = refreshed.last_activity
     touched = touched if touched.tzinfo else touched.replace(tzinfo=timezone.utc)
@@ -61,7 +61,7 @@ async def test_touch_is_throttled(client, db):
     recent = datetime.now(timezone.utc) - timedelta(seconds=5)
     user_session = await make_session(db, user, recent)
     await client.get(ME, headers=session_headers(user, user_session))
-    row = (await db.exec(select(UserSession).where(UserSession.id == user_session.id))).one()
+    row = (await db.exec(select(UserSession).where(col(UserSession.id) == user_session.id))).one()
     await db.refresh(row)
     stored = row.last_activity if row.last_activity.tzinfo else row.last_activity.replace(tzinfo=timezone.utc)
     assert abs((stored - recent).total_seconds()) < 1, "a session touched 5 seconds ago must not be rewritten"

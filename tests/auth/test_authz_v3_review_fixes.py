@@ -1,7 +1,7 @@
 """Authorization v3, fixes of the final review: the role row is locked before any plain read of an assignment write
 (R40), the administrator is a user holding system_administrator AND administrator at the root, a grant puts nothing
 in effect when its role's kind differs from its table."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import assignments as assignment_rules
@@ -69,8 +69,8 @@ async def test_system_assignment_locks_the_role_before_reading(client, db, heade
 async def _administrator_at_root(db, user) -> int:
     role = await builtin_role(db, BuiltinRole.ADMINISTRATOR)
     return (await db.exec(select(RoleAssignment.id).where(
-        RoleAssignment.user_id == user.id, RoleAssignment.role_id == role.id,
-        RoleAssignment.scope_key == ROOT.key))).one()
+        col(RoleAssignment.user_id) == user.id, col(RoleAssignment.role_id) == role.id,
+        col(RoleAssignment.scope_key) == ROOT.key))).one()
 
 
 async def test_the_administrator_holds_both_base_roles(db):

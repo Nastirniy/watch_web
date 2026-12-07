@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import func
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import object_session
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.helpers import upload_helper
 from app.backend.api.v1 import V1, media_uploads, search
@@ -291,7 +291,7 @@ async def _stored(session_maker, case: Case, ids):
 async def _audit_count(session_maker, resource_type):
     async with session_maker() as fresh:
         return (await fresh.exec(select(func.count()).select_from(AuditLog).where(
-            AuditLog.resource_type == resource_type))).one()
+            col(AuditLog.resource_type) == resource_type))).one()
 
 
 @pytest.mark.parametrize("name", list(WRITES))
@@ -327,8 +327,8 @@ async def test_the_change_and_one_audit_row_are_stored(client, db, headers, sess
     assert after != before
     async with session_maker() as fresh:
         (audit,) = (await fresh.exec(select(AuditLog).where(
-            AuditLog.resource_type == case.resource_type, AuditLog.action == case.action,
-            AuditLog.resource_id == audited))).all()
+            col(AuditLog.resource_type) == case.resource_type, col(AuditLog.action) == case.action,
+            col(AuditLog.resource_id) == audited))).all()
     assert audit.user_id == ids["user"].id
     if case.row_id is None:
         assert audit.new_values["id"] == audited
@@ -390,7 +390,7 @@ async def _open_upload_session(client, headers, user, observation, storage):
 async def _audit_rows(session_maker, resource_type, action):
     async with session_maker() as fresh:
         return (await fresh.exec(select(AuditLog).where(
-            AuditLog.resource_type == resource_type, AuditLog.action == action))).all()
+            col(AuditLog.resource_type) == resource_type, col(AuditLog.action) == action))).all()
 
 
 async def test_a_failed_audit_row_opens_no_upload_session(client, db, headers, session_maker, monkeypatch, storage):
@@ -460,7 +460,7 @@ async def test_a_failed_audit_row_keeps_the_poster_hold_of_an_upload(client, db,
     response = await _upload_video(client, headers, user, observation)
     assert response.status_code == 500 and response.json()["code"] == "internal_error", response.text
     async with session_maker() as fresh:
-        (row,) = (await fresh.exec(select(MediaFile).where(MediaFile.observation_id == observation.id))).all()
+        (row,) = (await fresh.exec(select(MediaFile).where(col(MediaFile.observation_id) == observation.id))).all()
     assert row.resolve_path(storage).exists()
     assert (row.poster_status, row.poster_attempts) == ("pending", 0)
     assert row.poster_locked_until is not None, "still held"

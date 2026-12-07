@@ -10,7 +10,7 @@ that was dead without admin.true is held nowhere). There is no admin gate: admin
 refusal is permission_denied.
 """
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.auth.context import load_auth_context
 from app.backend.auth.privileges import role_nodes
@@ -58,9 +58,9 @@ async def test_route_gate(client, db, headers, entry, persona):
     ids = await make_dictionary(db)
     observation = await make_observation(db, user, post, ids["signal_type_id"])
     media = await make_media(db, observation, user)
-    role_id = (await db.exec(select(RoleAssignment.role_id).where(RoleAssignment.user_id == user.id)
+    role_id = (await db.exec(select(RoleAssignment.role_id).where(col(RoleAssignment.user_id) == user.id)
                              .order_by(RoleAssignment.id))).first() or 1
-    assignment_id = (await db.exec(select(RoleAssignment.id).where(RoleAssignment.user_id == user.id)
+    assignment_id = (await db.exec(select(RoleAssignment.id).where(col(RoleAssignment.user_id) == user.id)
                                    .order_by(RoleAssignment.id))).first() or 1
     ids.update({
         "user_id": user.id,
@@ -68,7 +68,7 @@ async def test_route_gate(client, db, headers, entry, persona):
         "observation_id": observation.id,
         "media_id": media.id,
         "frequency_id": (await db.exec(select(ObservationFrequency.id).where(
-            ObservationFrequency.observation_id == observation.id))).first(),
+            col(ObservationFrequency.observation_id) == observation.id))).first(),
         "role_id": role_id,
         "assignment_id": assignment_id,
         # a permission the persona holds (where the role is assigned): granting or revoking one the caller lacks

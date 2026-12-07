@@ -8,7 +8,7 @@ import io
 
 import openpyxl
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.access_control import AccessControlService
@@ -154,7 +154,7 @@ def _texts(response) -> set:
 
 
 async def _report_rows(db) -> list:
-    result = await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
+    result = await db.exec(select(AuditLog).where(col(AuditLog.event) == AuditEvent.OBSERVATION_REPORT_EXPORT.code)
                            .order_by(AuditLog.id).execution_options(populate_existing=True))
     return result.all()
 
@@ -376,6 +376,6 @@ async def test_search_audit_row_keeps_the_asked_ids(client, db, headers):
     asked = [s["a"].id, s["b"].id, UNKNOWN]
     response = await client.get(V1.path(SearchRoutes.OBSERVATIONS), params={"post_ids": asked}, headers=h)
     assert _list_ids(response) == [s["observations"][s["a"].id]]
-    row = (await db.exec(select(AuditLog).where(AuditLog.event == AuditEvent.SEARCH_OBSERVATIONS.code)
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.event) == AuditEvent.SEARCH_OBSERVATIONS.code)
                          .execution_options(populate_existing=True))).one()
     assert row.new_values["params"]["post_ids"] == asked

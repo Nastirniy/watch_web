@@ -1,6 +1,6 @@
 """Tokens of a deactivated or archived user stop working at once, whatever way the flag changed."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.service import AuthService
@@ -23,7 +23,7 @@ async def login(db, user):
 
 
 async def live_sessions(db, user_id: int):
-    result = await db.exec(select(UserSession).where(UserSession.user_id == user_id, UserSession.ended_at.is_(None)))
+    result = await db.exec(select(UserSession).where(col(UserSession.user_id) == user_id, UserSession.ended_at.is_(None)))
     return result.all()
 
 

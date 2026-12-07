@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT
@@ -73,7 +73,7 @@ async def test_expired_session_is_rejected_and_closed(client, db):
     response = await client.get(ME, headers=bearer(user, expired))
     assert response.status_code == 401
     assert response.json()["code"] == "session_expired"
-    row = (await db.exec(select(UserSession).where(UserSession.id == expired.id))).one()
+    row = (await db.exec(select(UserSession).where(col(UserSession.id) == expired.id))).one()
     await db.refresh(row)
     assert row.ended_at is not None and row.end_reason == "expired"
 
@@ -98,7 +98,7 @@ async def test_role_permission_toggle(client, db, headers):
     role = await make_role(db, [])
     user = await make_user(db)
     await assign(db, user, role, ROOT)   # an empty legacy role converts to no assignment: assign it directly
-    permission = (await db.exec(select(Permission).where(Permission.name == "tag.view"))).one()
+    permission = (await db.exec(select(Permission).where(col(Permission.name) == "tag.view"))).one()
     url = V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role.id, permission_id=permission.id)
 
     added = await client.put(url, headers=headers(admin))
@@ -211,7 +211,7 @@ async def test_observation_archive_and_restore(client, db, headers):
     assert [o["id"] for o in (await client.get(LIST, headers=headers(owner))).json()] == [observation.id]
 
     from app.backend.models.audit import AuditLog
-    actions = (await db.exec(select(AuditLog.action).where(AuditLog.resource_type == "observation"))).all()
+    actions = (await db.exec(select(AuditLog.action).where(col(AuditLog.resource_type) == "observation"))).all()
     assert {"archive", "restore"} <= set(actions)
 
 

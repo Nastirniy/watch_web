@@ -1,6 +1,6 @@
 """Findings of the corps and brigades bug hunt (2026-10-20)."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
@@ -31,7 +31,7 @@ async def test_cascade_and_detach_need_post_view_too(client, db, headers):
     detach = await _root_user(db, Permissions.SCOPE_GROUP_ARCHIVE, Permissions.POST_UPDATE)
     r = await client.post(V1.path(BrigadeRoutes.BRIGADE_ARCHIVE, brigade_id=brigade.id), headers=headers(detach))
     assert r.status_code == 403 and r.json()["code"] == "permission_required_for_action", r.text
-    row = (await db.exec(select(Post).where(Post.id == post.id))).one()
+    row = (await db.exec(select(Post).where(col(Post.id) == post.id))).one()
     await db.refresh(row)
     assert (row.group_id, row.is_deleted) == (brigade.id, False)
 
@@ -48,7 +48,7 @@ async def test_brigade_and_group_moves_need_post_view_too(client, db, headers):
               await client.patch(V1.path(ScopeGroupRoutes.GROUP_BY_ID, group_id=brigade.id), json={"parent_id": c2.id},
                                  headers=headers(mover))):
         assert r.status_code == 403 and r.json()["code"] == "permission_required_for_action", r.text
-    row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == brigade.id))).one()
+    row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == brigade.id))).one()
     await db.refresh(row)
     assert row.parent_id == c1.id
 

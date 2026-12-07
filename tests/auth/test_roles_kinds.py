@@ -1,6 +1,6 @@
 """Authorization v3: roles of two kinds in the API. A role holds permissions of one level (tree or system), its kind
 is set at creation and never changes; a permission of the other level is refused (409 permission_level_mismatch)."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT
@@ -20,7 +20,7 @@ ALL_PERMISSIONS = V1.path(RoleRoutes.ALL_PERMISSIONS)
 
 
 async def permission_id(db, name: str) -> int:
-    return (await db.exec(select(Permission.id).where(Permission.name == name))).one()
+    return (await db.exec(select(Permission.id).where(col(Permission.name) == name))).one()
 
 
 def mismatch(response, role_kind: str, permissions: list) -> None:
@@ -112,7 +112,7 @@ async def test_hard_delete_of_a_system_role_removes_its_system_assignments(clien
 
     deleted = await client.delete(ROLE.format(role_id=role.id), headers=h)
     assert deleted.status_code == 204, deleted.text
-    assert (await db.exec(select(SystemRoleAssignment).where(SystemRoleAssignment.id == row.id))).first() is None
-    log = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role", AuditLog.action == "delete"))).one()
+    assert (await db.exec(select(SystemRoleAssignment).where(col(SystemRoleAssignment.id) == row.id))).first() is None
+    log = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role", col(AuditLog.action) == "delete"))).one()
     assert [a["id"] for a in log.old_values["system_assignments"]] == [row.id]
     assert log.old_values["system_assignments"][0]["user_id"] == holder.id

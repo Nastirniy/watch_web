@@ -3,7 +3,7 @@ and POST /observations/create without observed_at uses the current UTC time."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import (
@@ -53,7 +53,7 @@ async def target(db, kind):
     observation = await make_observation(db, admin, post, ids["signal_type_id"])
     if kind == "observation":
         return admin, V1.path(ObservationRoutes.OBSERVATION_BY_ID, observation_id=observation.id)
-    band = (await db.exec(select(ObservationFrequency).where(ObservationFrequency.observation_id == observation.id))).first()
+    band = (await db.exec(select(ObservationFrequency).where(col(ObservationFrequency.observation_id) == observation.id))).first()
     return admin, V1.path(ObservationRoutes.OBSERVATION_FREQUENCY_BY_ID,
                           observation_id=observation.id, frequency_id=band.id)
 

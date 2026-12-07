@@ -1,6 +1,6 @@
 """/corps: CRUD of corps (scope groups of kind corps under the root), the brigades and the posts of a corps."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
@@ -28,9 +28,9 @@ async def test_create_corps(client, db, headers):
     corps = await _create(client, h, "Corps 1", description="First")
     assert corps["name"] == "Corps 1" and corps["description"] == "First"
     assert corps["brigade_count"] == 0 and corps["post_count"] == 0 and corps["is_deleted"] is False
-    row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == corps["id"]))).one()
+    row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == corps["id"]))).one()
     assert row.kind == "corps" and row.parent_id is None
-    audit = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "scope_group"))).all()
+    audit = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "scope_group"))).all()
     assert [(a.action, a.resource_id) for a in audit] == [("create", corps["id"])]
 
 
@@ -76,8 +76,8 @@ async def test_get_and_update(client, db, headers):
     assert r.status_code == 200 and (r.json()["name"], r.json()["description"]) == ("Corps One", "x")
     r = await client.patch(_one(corps["id"]), json={"name": None}, headers=h)
     assert r.status_code == 422
-    audit = (await db.exec(select(AuditLog.action).where(AuditLog.resource_id == corps["id"],
-                                                         AuditLog.resource_type == "scope_group"))).all()
+    audit = (await db.exec(select(AuditLog.action).where(col(AuditLog.resource_id) == corps["id"],
+                                                         col(AuditLog.resource_type) == "scope_group"))).all()
     assert list(audit) == ["create", "update"]
 
 

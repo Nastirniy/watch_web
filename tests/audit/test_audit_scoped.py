@@ -4,7 +4,7 @@ root; rows without a scope (system rows) never. The device fields (ip_address, u
 stay with audit.view. An entry that exists outside the caller's scope is 403 audit_entry_access_denied; the scope
 filters (post_ids, group_ids, corps_ids, brigade_ids) follow the owner rule of 2026-11-28 (see the filters section)."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
@@ -332,5 +332,5 @@ async def test_new_permission_is_tree_level_and_in_administrator(db):
     assert holders == {UserType.ADMINISTRATOR, UserType.SYSTEM_ADMINISTRATOR}
     assert all(name not in boundary(user_type, RoleKind.SYSTEM) for user_type in USER_TYPES)
     # seeding inserted the row with its level
-    row = (await db.exec(select(Permission).where(Permission.name == name))).one()
+    row = (await db.exec(select(Permission).where(col(Permission.name) == name))).one()
     assert row.level == PermissionLevel.TREE.value and row.display_name

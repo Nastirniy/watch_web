@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import event, false
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
 from app.backend.api.v1 import V1
@@ -174,7 +174,7 @@ async def test_role_create_race_answers_taken(client, db, headers):
     assert fired
     assert response.status_code == 400, response.text
     assert response.json()["code"] == "role_name_taken"
-    assert len((await db.exec(select(Role).where(Role.name == "racing"))).all()) == 1
+    assert len((await db.exec(select(Role).where(col(Role.name) == "racing"))).all()) == 1
 
 
 @pytest.mark.asyncio
@@ -194,7 +194,7 @@ async def test_role_rename_race_answers_taken(client, db, headers):
 async def test_role_permission_put_race_is_idempotent(client, db, headers):
     admin = await make_admin(db)
     role = await make_role(db, ["tag.view"])
-    permission = (await db.exec(select(Permission).where(Permission.name == "tag.view"))).one()
+    permission = (await db.exec(select(Permission).where(col(Permission.name) == "tag.view"))).one()
     with blind_select("from role_permissions", "role_permissions.permission_id = :") as fired:
         response = await client.put(
             V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role.id, permission_id=permission.id),
@@ -202,7 +202,7 @@ async def test_role_permission_put_race_is_idempotent(client, db, headers):
     assert fired
     assert response.status_code == 200, response.text
     assert [item["name"] for item in response.json()] == ["tag.view"]
-    rows = (await db.exec(select(RolePermission).where(RolePermission.role_id == role.id))).all()
+    rows = (await db.exec(select(RolePermission).where(col(RolePermission.role_id) == role.id))).all()
     assert len(rows) == 1
 
 
@@ -217,7 +217,7 @@ async def test_user_create_race_answers_taken_and_leaves_one_user(client, db, he
     assert fired
     assert response.status_code == 400, response.text
     assert response.json()["code"] == "username_or_certificate_taken"
-    names = (await db.exec(select(User.username).where(User.username == "racing"))).all()
+    names = (await db.exec(select(User.username).where(col(User.username) == "racing"))).all()
     assert names == ["racing"]
 
 
@@ -231,7 +231,7 @@ async def test_user_create_writes_user_and_assignment_in_one_commit(client, db, 
     monkeypatch.setattr(users_module, "RoleAssignment", refuse)
     response = await create_user_with_certificate(client, headers(admin), "halfmade")
     assert response.status_code == 500
-    assert (await db.exec(select(User).where(User.username == "halfmade"))).first() is None
+    assert (await db.exec(select(User).where(col(User.username) == "halfmade"))).first() is None
 
 
 # ----------------------------------------------------------------- helper

@@ -11,7 +11,7 @@ from typing import get_type_hints
 
 import pytest
 from pydantic_core import PydanticCustomError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
@@ -70,9 +70,9 @@ async def test_seeding_writes_them_and_grants_them_to_system_administrator(db):
         Permission.name.in_(GUIDE_PERMISSIONS)))).all())
     assert levels == {name: "system" for name in GUIDE_PERMISSIONS}
     held = set((await db.exec(select(Permission.name).select_from(RolePermission).join(
-        Permission, Permission.id == RolePermission.permission_id).join(
-        Role, Role.id == RolePermission.role_id).where(
-        Role.builtin_key == BuiltinRole.SYSTEM_ADMINISTRATOR.value))).all())
+        Permission, col(Permission.id) == col(RolePermission.permission_id)).join(
+        Role, col(Role.id) == col(RolePermission.role_id)).where(
+        col(Role.builtin_key) == BuiltinRole.SYSTEM_ADMINISTRATOR.value))).all())
     assert set(GUIDE_PERMISSIONS) <= held
 
 
@@ -166,7 +166,7 @@ async def test_a_guide_and_a_file_round_trip(db):
                          file_path=f"_guides/{guide.id}/1/start.pdf", content_type="application/pdf", format_id=1,
                          size_bytes=5_000_000_000, sha256="cd" * 32, created_by=1))
     await db.commit()
-    stored = (await db.exec(select(UserGuideFile).where(UserGuideFile.guide_id == guide.id))).one()
+    stored = (await db.exec(select(UserGuideFile).where(col(UserGuideFile.guide_id) == guide.id))).one()
     assert (stored.size_bytes, stored.is_deleted, stored.language) == (5_000_000_000, False, None)
     assert (guide.sort_order, guide.is_deleted, guide.audience_key, guide.description) == (0, False, None, None)
     assert get_type_hints(UserGuide)["sort_order"] is int
@@ -207,7 +207,7 @@ async def _create(client, headers, user, **body):
 
 async def _audit_rows(db, guide_id: int):
     return (await db.exec(select(AuditLog).where(
-        AuditLog.resource_type == "user_guide", AuditLog.resource_id == guide_id).order_by(AuditLog.id))).all()
+        col(AuditLog.resource_type) == "user_guide", col(AuditLog.resource_id) == guide_id).order_by(AuditLog.id))).all()
 
 
 async def test_create_returns_the_guide(client, db, headers):
@@ -621,7 +621,7 @@ async def _uploaded(client, headers, user, guide_id: int, **kwargs) -> dict:
 
 async def _file_audit_rows(db, file_id: int):
     return (await db.exec(select(AuditLog).where(
-        AuditLog.resource_type == "user_guide_file", AuditLog.resource_id == file_id).order_by(AuditLog.id))).all()
+        col(AuditLog.resource_type) == "user_guide_file", col(AuditLog.resource_id) == file_id).order_by(AuditLog.id))).all()
 
 
 async def test_upload_a_pdf(client, db, headers, storage):
@@ -640,7 +640,7 @@ async def test_upload_a_pdf(client, db, headers, storage):
     row = await db.get(UserGuideFile, body["id"])
     assert row.file_path == f"_guides/{guide['id']}/{row.id}/{row.stored_name}"
     assert len(row.stored_name) == 36 and row.stored_name.endswith(".pdf")
-    pdf_format = (await db.exec(select(MediaFormat.id).where(MediaFormat.content_type == "application/pdf"))).one()
+    pdf_format = (await db.exec(select(MediaFormat.id).where(col(MediaFormat.content_type) == "application/pdf"))).one()
     assert (row.guide_id, row.created_by, row.format_id) == (guide["id"], admin.id, pdf_format)
     assert (storage / "media" / row.file_path).read_bytes() == PDF
     folder = f"media/_guides/{guide['id']}/{row.id}"
@@ -755,7 +755,7 @@ async def test_file_writes_need_their_permissions(client, db, headers, storage):
 async def test_an_upload_above_the_format_limit_is_413(client, db, headers, storage):
     admin = await make_admin(db)
     guide = await _create(client, headers, admin)
-    pdf = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "application/pdf"))).one()
+    pdf = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "application/pdf"))).one()
     pdf.max_file_size_bytes = 100
     db.add(pdf)
     await db.commit()
@@ -803,7 +803,7 @@ async def test_an_upload_above_the_limit_the_store_reads_is_413(client, db, head
 
     admin = await make_admin(db)
     guide = await _create(client, headers, admin)
-    pdf = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "application/pdf"))).one()
+    pdf = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "application/pdf"))).one()
     pdf.max_file_size_bytes = 100
     db.add(pdf)
     await db.commit()
@@ -1014,7 +1014,7 @@ async def test_a_failed_store_leaves_no_file_and_no_row(client, db, headers, sto
     assert "space" not in response.text
     assert (await db.exec(select(UserGuideFile))).all() == []
     assert _stored_files(storage) == []
-    assert (await db.exec(select(AuditLog).where(AuditLog.resource_type == "user_guide_file"))).all() == []
+    assert (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "user_guide_file"))).all() == []
 
 
 async def test_a_failed_audit_row_leaves_no_file_and_no_row(client, db, headers, storage, monkeypatch):

@@ -1,7 +1,7 @@
 """Accepted media formats: the managed registry, its admin CRUD, GET /media/formats, and 415 / 413 answers."""
 import pytest
 from sqlalchemy import false
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.config import settings
@@ -96,7 +96,7 @@ async def test_upload_rejects_formats_outside_the_registry(client, db, headers):
 async def test_upload_respects_per_format_size_limit_and_deactivation(client, db, headers):
     user, observation = await make_media_scene(db)
     data = {"observation_id": observation.id, "media_type": "image"}
-    png = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/png"))).one()
+    png = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "image/png"))).one()
 
     png.max_file_size_bytes = 10
     await db.commit()
@@ -210,7 +210,7 @@ async def test_media_format_crud(client, db, headers):
 
     # audit trail exists for the dictionary
     from app.backend.models.audit import AuditLog
-    actions = (await db.exec(select(AuditLog.action).where(AuditLog.resource_type == "media_format"))).all()
+    actions = (await db.exec(select(AuditLog.action).where(col(AuditLog.resource_type) == "media_format"))).all()
     assert {"create", "update", "archive", "restore"} <= set(actions)
 
 
@@ -235,7 +235,7 @@ async def test_restoring_through_create_needs_the_archive_permission(client, db,
     assert refused.status_code == 403 and refused.json()["code"] == "permission_denied"
     assert refused.json()["missing"] == ["media_format.archive"]
     assert "media_format.archive" in refused.json()["required"]["all"]
-    row = (await db.exec(select(MediaFormat).where(MediaFormat.id == format_id))).one()
+    row = (await db.exec(select(MediaFormat).where(col(MediaFormat.id) == format_id))).one()
     await db.refresh(row)
     assert row.is_deleted is True and row.label == "AVIF", "nothing was restored"
 
@@ -258,24 +258,24 @@ async def test_media_formats_searchable(client, db, headers):
 
 @pytest.mark.asyncio
 async def test_seeding_skips_a_default_whose_extension_or_alias_belongs_to_another_row(db):
-    jpeg = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/jpeg"))).one()
+    jpeg = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "image/jpeg"))).one()
     jpeg.content_type = "image/x-photo"          # an admin renamed the default
     await db.commit()
 
     assert await formats.seed_media_formats(db) == 0
-    owners = (await db.exec(select(MediaFormat).where(MediaFormat.is_deleted == false()))).all()
+    owners = (await db.exec(select(MediaFormat).where(col(MediaFormat.is_deleted) == false()))).all()
     jpg_owners = [row.content_type for row in owners if ".jpg" in (row.extensions or [])]
     assert jpg_owners == ["image/x-photo"]
     assert "image/jpeg" not in {row.content_type for row in owners}
     assert await formats.seed_media_formats(db) == 0
 
     # an alias equal to another row's content_type no longer blocks a default (aliases may be shared)
-    png = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/png"))).one()
+    png = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "image/png"))).one()
     png.content_type = "image/x-png"
     png.aliases = ["image/webp"]
     await db.commit()
     await db.refresh(png)
-    webp = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/webp"))).one()
+    webp = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "image/webp"))).one()
     webp.content_type = "image/x-webp"
     webp.extensions = [".wbp"]
     await db.commit()
@@ -301,7 +301,7 @@ async def test_registry_read_before_an_invalidate_is_not_cached(db):
     assert "image/png" in stale.content_types()
     assert formats._cache[1] is None, "a registry read before the invalidate must not be stored"
 
-    png = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "image/png"))).one()
+    png = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "image/png"))).one()
     png.is_active = False
     await db.commit()
     fresh = await formats.load_registry(db)
@@ -312,7 +312,7 @@ async def test_registry_read_before_an_invalidate_is_not_cached(db):
 @pytest.mark.asyncio
 async def test_lowered_ceiling_caps_every_limit(client, db, headers, monkeypatch):
     user, observation = await make_media_scene(db)
-    mp4 = (await db.exec(select(MediaFormat).where(MediaFormat.content_type == "video/mp4"))).one()
+    mp4 = (await db.exec(select(MediaFormat).where(col(MediaFormat.content_type) == "video/mp4"))).one()
     mp4.max_file_size_bytes = 5 * formats.GB
     await db.commit()
     formats.invalidate_registry_cache()

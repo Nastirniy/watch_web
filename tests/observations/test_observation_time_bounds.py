@@ -3,7 +3,7 @@ not bound by it (one row stored with observed_at 9999-12-31 broke the Excel repo
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import ObservationRoutes
@@ -91,7 +91,7 @@ async def test_update_without_observed_at_keeps_a_stored_9999_row(client, db, he
     """Rows stored before the bounds are not touched: an update that does not send the time still works"""
     post, ids, user = await setup(db)
     observation = await make_observation(db, user, post, ids["signal_type_id"])
-    row = (await db.exec(select(Observation).where(Observation.id == observation.id))).one()
+    row = (await db.exec(select(Observation).where(col(Observation.id) == observation.id))).one()
     row.observed_at = datetime(9999, 12, 31)
     db.add(row)
     await db.commit()

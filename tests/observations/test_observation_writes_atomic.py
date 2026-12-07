@@ -9,7 +9,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import func
 from sqlalchemy.exc import OperationalError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import ObservationRoutes
@@ -37,21 +37,21 @@ async def _setup(db, session_maker):
                                          bands=[("rc", "100.000", "200.000"), ("video", "5720", "5800")])
     async with session_maker() as fresh:
         first, second = (await fresh.exec(select(ObservationFrequency.id).where(
-            ObservationFrequency.observation_id == observation.id).order_by(ObservationFrequency.id))).all()
+            col(ObservationFrequency.observation_id) == observation.id).order_by(ObservationFrequency.id))).all()
     return user, observation, first, second
 
 
 async def _bands(session_maker, observation_id):
     async with session_maker() as fresh:
         rows = (await fresh.exec(select(ObservationFrequency).where(
-            ObservationFrequency.observation_id == observation_id).order_by(ObservationFrequency.id))).all()
+            col(ObservationFrequency.observation_id) == observation_id).order_by(ObservationFrequency.id))).all()
         return [(r.id, r.kind, r.frequency_min, r.frequency_max, r.link_group, r.is_deleted) for r in rows]
 
 
 async def _audit_count(session_maker, resource_type):
     async with session_maker() as fresh:
         return (await fresh.exec(select(func.count()).select_from(AuditLog).where(
-            AuditLog.resource_type == resource_type))).one()
+            col(AuditLog.resource_type) == resource_type))).one()
 
 
 def _calls(client, headers, user, observation_id, second):
@@ -121,7 +121,7 @@ async def test_the_change_and_one_audit_row_are_stored(client, db, headers, sess
     assert response.status_code == 200, response.text
     async with session_maker() as fresh:
         (audit,) = (await fresh.exec(select(AuditLog).where(
-            AuditLog.resource_type == resource_type, AuditLog.action == action))).all()
+            col(AuditLog.resource_type) == resource_type, col(AuditLog.action) == action))).all()
     assert audit.user_id == user.id
     bands = await _bands(session_maker, observation.id)
     if name == "add_band":
@@ -147,7 +147,7 @@ async def test_restore_writes_one_audit_row(client, db, headers, session_maker):
     assert restored.status_code == 200 and restored.json()["is_deleted"] is False
     async with session_maker() as fresh:
         (audit,) = (await fresh.exec(select(AuditLog).where(
-            AuditLog.resource_type == "observation_frequency", AuditLog.action == "restore"))).all()
+            col(AuditLog.resource_type) == "observation_frequency", col(AuditLog.action) == "restore"))).all()
     assert audit.resource_id == second and audit.new_values["is_deleted"] is False
 
 
@@ -190,7 +190,7 @@ async def test_observation_archive_and_restore_write_one_audit_row_each(client, 
     async with session_maker() as fresh:
         for action, flag in (("archive", True), ("restore", False)):
             (audit,) = (await fresh.exec(select(AuditLog).where(
-                AuditLog.resource_type == "observation", AuditLog.action == action))).all()
+                col(AuditLog.resource_type) == "observation", col(AuditLog.action) == action))).all()
             assert audit.resource_id == observation.id and audit.user_id == user.id
             assert audit.new_values["is_deleted"] is flag and audit.old_values["is_deleted"] is (not flag)
 
@@ -205,7 +205,7 @@ async def test_a_failed_audit_row_stores_no_tag_change(client, db, headers, sess
     async def tags_of():
         async with session_maker() as fresh:
             return (await fresh.exec(select(ObservationTag.tag_id).where(
-                ObservationTag.observation_id == observation.id))).all()
+                col(ObservationTag.observation_id) == observation.id))).all()
 
     assert await tags_of() == []
     monkeypatch.setattr(observations_module, "create_audit_log", _audit_fails)

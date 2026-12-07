@@ -4,7 +4,7 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 from starlette.requests import ClientDisconnect
 
 from app.backend.api.v1 import V1
@@ -358,7 +358,7 @@ async def _received_session(client, headers, user, observation, data: bytes, **o
 
 
 async def _media_create_audits(db) -> int:
-    return len((await db.exec(select(AuditLog).where(AuditLog.action == "create", AuditLog.resource_type == "media"))).all())
+    return len((await db.exec(select(AuditLog).where(col(AuditLog.action) == "create", col(AuditLog.resource_type) == "media"))).all())
 
 
 async def _outcome(awaitable):
@@ -409,7 +409,7 @@ async def test_concurrent_complete_stores_once(client, db, headers, storage, mon
 
     final = (await client.get(SESSION.format(upload_id=upload_id), headers=headers(user))).json()
     assert final["status"] == "completed" and final["media_file_id"] == done.json()["media_file_id"] and final["error"] is None
-    stored = (await db.exec(select(MediaFile).where(MediaFile.observation_id == observation.id))).all()
+    stored = (await db.exec(select(MediaFile).where(col(MediaFile.observation_id) == observation.id))).all()
     assert [m.id for m in stored] == [done.json()["media_file_id"]]
     assert await _media_create_audits(db) == 1
 
@@ -649,7 +649,7 @@ async def test_resumable_completion_audit_row_names_the_session(client, db, head
     _, user, observation = await _scene(db)
     upload_id = await _received_session(client, headers, user, observation, make_png())
     assert (await client.post(COMPLETE.format(upload_id=upload_id), headers=headers(user))).status_code == 200
-    row = (await db.exec(select(AuditLog).where(AuditLog.event == "media.create"))).one()
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.event) == "media.create"))).one()
     assert row.scope_key == f"p:{observation.post_id}"
     assert row.params["via"] == "resumable" and row.params["upload_id"] == upload_id
     assert row.params["observation_id"] == observation.id

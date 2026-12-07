@@ -6,7 +6,7 @@ never the group itself. An administrator may hold the three (boundary), the oper
 from typing import Optional
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import context
@@ -174,7 +174,7 @@ async def test_root_holder_manages_every_unit_as_before(client, db, headers):
 
 
 async def _builtin(db, user_type: UserType) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == user_type.value))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == user_type.value))).one()
 
 
 async def _assign_through_api(client, db, headers, user_type: UserType, corps):
@@ -293,7 +293,7 @@ async def test_creating_a_corps_needs_scope_group_view_at_the_root_before_the_na
     for name in ("Blind corps", taken.name):
         _missing_view(await client.post(V1.path(CorpsRoutes.ROOT), json={"name": name}, headers=headers(blind)),
                       "create_corps")
-    assert (await db.exec(select(ScopeGroup).where(ScopeGroup.name == "Blind corps"))).first() is None
+    assert (await db.exec(select(ScopeGroup).where(col(ScopeGroup.name) == "Blind corps"))).first() is None
 
     sighted = await _holder(db, [([Permissions.SCOPE_GROUP_CREATE, Permissions.SCOPE_GROUP_VIEW], ROOT)])
     r = await client.post(V1.path(CorpsRoutes.ROOT), json={"name": "Blind corps"}, headers=headers(sighted))
@@ -418,9 +418,9 @@ async def test_cascade_of_a_unit_the_tree_shows_empty_checks_a_post_that_arrived
     r = await client.post(V1.path(BrigadeRoutes.BRIGADE_ARCHIVE, brigade_id=brigade_id), params={"cascade": "true"},
                           headers=headers(user))
     _refused(r, "archive_brigade")
-    unit_row = (await db.exec(select(ScopeGroup).where(ScopeGroup.id == brigade_id).execution_options(
+    unit_row = (await db.exec(select(ScopeGroup).where(col(ScopeGroup.id) == brigade_id).execution_options(
         populate_existing=True))).one()
-    late = (await db.exec(select(Post).where(Post.id == post_id).execution_options(populate_existing=True))).one()
+    late = (await db.exec(select(Post).where(col(Post.id) == post_id).execution_options(populate_existing=True))).one()
     assert unit_row.is_deleted is False and late.is_deleted is False
     audited = (await db.exec(select(AuditLog).where(AuditLog.resource_type.in_(["scope_group", "post"])))).all()
     assert not [row for row in audited if row.action == "archive"]
@@ -438,7 +438,7 @@ async def test_cascade_with_a_late_post_succeeds_for_a_caller_with_the_post_righ
     r = await client.post(V1.path(BrigadeRoutes.BRIGADE_ARCHIVE, brigade_id=brigade_id), params={"cascade": "true"},
                           headers=headers(user))
     assert r.status_code == 200, r.text
-    late = (await db.exec(select(Post).where(Post.id == post_id).execution_options(populate_existing=True))).one()
+    late = (await db.exec(select(Post).where(col(Post.id) == post_id).execution_options(populate_existing=True))).one()
     assert late.is_deleted is True
 
 

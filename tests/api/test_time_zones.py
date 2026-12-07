@@ -8,7 +8,7 @@ import pytest
 from fastapi.dependencies.utils import get_flat_dependant
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.request.observations import ObservationReportParams
@@ -66,7 +66,7 @@ def datetimes_in(body) -> int:
 
 async def stored(db, column, observation_id: int):
     """The value in the database (a column select, never an object of the identity map)"""
-    return (await db.exec(select(column).where(Observation.id == observation_id))).one()
+    return (await db.exec(select(column).where(col(Observation.id) == observation_id))).one()
 
 
 async def observation_at(db, user, post, signal_type_id: int, observed_at: Optional[datetime] = None, created_at: Optional[datetime] = None):

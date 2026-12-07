@@ -1,7 +1,7 @@
 """AuthContext: the grants of the user's role assignments on the scope tree. Users are built with the legacy-shaped
 factory of tests/helpers.py (written as migration 023 converts them) or with real assignments (assign)."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.auth.context import load_auth_context, load_scope_tree
 from app.backend.auth.scope import ROOT, Node
@@ -46,8 +46,8 @@ async def test_admin_sees_every_post_record(db):
     auth = await load_auth_context(db, admin)
     assert auth.posts_with(P.POST_VIEW) is None and auth.has_at_root(P.TAG_CREATE)
     tree, system = auth.grants
-    administrator = (await db.exec(select(Role).where(Role.builtin_key == "administrator"))).one()
-    system_administrator = (await db.exec(select(Role).where(Role.builtin_key == "system_administrator"))).one()
+    administrator = (await db.exec(select(Role).where(col(Role.builtin_key) == "administrator"))).one()
+    system_administrator = (await db.exec(select(Role).where(col(Role.builtin_key) == "system_administrator"))).one()
     assert tree.node == ROOT and tree.role_is_builtin and tree.role_id == administrator.id and tree.kind == "tree"
     assert system.node == ROOT and system.role_id == system_administrator.id and system.kind == "system"
     for grant in auth.grants:
@@ -191,7 +191,7 @@ async def test_grants_come_from_role_assignments(db):
     auth = await load_auth_context(db, user)
     assert auth.posts_with(P.OBSERVATION_VIEW) == {a.id, b.id, outside.id}
     assert auth.covers(P.OBSERVATION_VIEW, Node.post(a.id)) and not auth.covers(P.OBSERVATION_VIEW, ROOT)
-    assert (await db.exec(select(RoleAssignment.scope_key).where(RoleAssignment.id == at_group.id))).one() == f"g:{east.id}"
+    assert (await db.exec(select(RoleAssignment.scope_key).where(col(RoleAssignment.id) == at_group.id))).one() == f"g:{east.id}"
 
 
 async def test_grants_at_archived_nodes_are_held_nowhere(db):

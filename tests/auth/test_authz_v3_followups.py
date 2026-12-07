@@ -1,7 +1,7 @@
 """Authorization v3, the deferred minors of the final review: the items of user_type_ceiling_exceeded name the table
 of their assignment (kind), a type change checks every assignment against the boundary of its own kind, and a type
 change locks the roles of the user before any plain read (a concurrent permission add to one of them is seen whole)."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1 import users as users_routes
@@ -76,5 +76,5 @@ async def test_type_change_locks_the_roles_of_the_user_first(client, db, headers
     entity = next(i for i, call in enumerate(calls) if call[:2] == ("one", "entity"))
     roles = next(i for i, call in enumerate(calls) if call == ("all", "Role", True))
     assert roles < entity, calls
-    stored = (await db.exec(select(User.user_type).where(User.id == senior.id))).one()
+    stored = (await db.exec(select(User.user_type).where(col(User.id) == senior.id))).one()
     assert stored == "operator"

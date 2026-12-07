@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import event
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.auth.sessions import TouchResult, touch_session, utc
 from app.backend.models.user import UserSession
@@ -24,7 +24,7 @@ async def _row(db, user, last_activity):
 
 async def _stored(session_maker, session_id):
     async with session_maker() as fresh:
-        return (await fresh.exec(select(UserSession).where(UserSession.id == session_id))).one()
+        return (await fresh.exec(select(UserSession).where(col(UserSession.id) == session_id))).one()
 
 
 async def test_touch_moves_activity_and_end(db, session_maker):
@@ -32,7 +32,7 @@ async def test_touch_moves_activity_and_end(db, session_maker):
     then = datetime.now(timezone.utc) - timedelta(minutes=5)
     row = await _row(db, user, then)
     async with session_maker() as session:
-        read = (await session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        read = (await session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         assert await touch_session(session, read) is TouchResult.TOUCHED
     stored = await _stored(session_maker, row.id)
     assert utc(stored.last_activity) > then + timedelta(minutes=4)
@@ -44,8 +44,8 @@ async def test_a_request_that_read_an_older_activity_changes_nothing(db, session
     then = datetime.now(timezone.utc) - timedelta(minutes=5)
     row = await _row(db, user, then)
     async with session_maker() as slow, session_maker() as fast:
-        stale = (await slow.exec(select(UserSession).where(UserSession.id == row.id))).one()
-        current = (await fast.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        stale = (await slow.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
+        current = (await fast.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         assert await touch_session(fast, current) is TouchResult.TOUCHED
         moved = (await _stored(session_maker, row.id)).last_activity
         assert await touch_session(slow, stale) is TouchResult.BEHIND
@@ -61,9 +61,9 @@ async def test_an_end_recorded_by_another_request_is_kept(db, session_maker):
     then = datetime.now(timezone.utc) - timedelta(days=2)
     row = await _row(db, user, then)
     async with session_maker() as stale_session:
-        stale = (await stale_session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        stale = (await stale_session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         async with session_maker() as admin:
-            ended = (await admin.exec(select(UserSession).where(UserSession.id == row.id))).one()
+            ended = (await admin.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
             ended.ended_at, ended.end_reason = datetime.now(timezone.utc), SessionEndReason.REVOKED.value
             ended.revoke_cause = SessionRevokeCause.ENDED_BY_ADMIN.value
             admin.add(ended)
@@ -78,13 +78,13 @@ async def test_touch_never_moves_an_ended_session_and_updates_the_row_in_memory(
     then = datetime.now(timezone.utc) - timedelta(minutes=5)
     row = await _row(db, user, then)
     async with session_maker() as session:
-        read = (await session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        read = (await session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         assert await touch_session(session, read) is TouchResult.TOUCHED
         assert utc(read.last_activity) > then + timedelta(minutes=4)     # the caller's copy shows the touch
     async with session_maker() as session:
-        read = (await session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        read = (await session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         async with session_maker() as other:
-            ended = (await other.exec(select(UserSession).where(UserSession.id == row.id))).one()
+            ended = (await other.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
             ended.ended_at, ended.end_reason = datetime.now(timezone.utc), "logout"
             other.add(ended)
             await other.commit()
@@ -102,15 +102,15 @@ async def test_ending_a_session_of_an_inactive_certificate_twice_keeps_the_first
     db.add(row)
     await db.commit()
     async with session_maker() as first, session_maker() as second:
-        a = (await first.exec(select(UserSession).where(UserSession.id == row.id))).one()
-        b = (await second.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        a = (await first.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
+        b = (await second.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         assert await AuthService.end_session_of_revoked_certificate(first, a, user) is True
         assert await AuthService.end_session_of_revoked_certificate(second, b, user) is True
     stored = await _stored(session_maker, row.id)
     assert stored.end_reason == "revoked" and stored.revoke_cause == "certificate_revoked"
     async with session_maker() as fresh:
-        logged = (await fresh.exec(select(AuditLog).where(AuditLog.action == "end",
-                                                          AuditLog.session_id == row.id))).all()
+        logged = (await fresh.exec(select(AuditLog).where(col(AuditLog.action) == "end",
+                                                          col(AuditLog.session_id) == row.id))).all()
     assert len(logged) == 1
 
 
@@ -149,7 +149,7 @@ async def test_touch_takes_a_shared_lock_on_its_user_first(db, session_maker, en
     user = await make_user(db)
     row = await _row(db, user, datetime.now(timezone.utc) - timedelta(minutes=5))
     async with session_maker() as session:
-        read = (await session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        read = (await session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         seen, stop = _statements(engine)
         try:
             assert await touch_session(session, read) is TouchResult.TOUCHED
@@ -260,7 +260,7 @@ async def test_ending_a_session_of_an_inactive_certificate_shares_the_user_lock_
     db.add(row)
     await db.commit()
     async with session_maker() as session:
-        read = (await session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        read = (await session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         seen, stop = _statements(engine)
         try:
             assert await AuthService.end_session_of_revoked_certificate(session, read, user) is True
@@ -276,7 +276,7 @@ async def test_recording_an_end_shares_the_user_lock_first(db, session_maker, en
     user = await make_user(db)
     row = await _row(db, user, datetime.now(timezone.utc) - timedelta(days=2))
     async with session_maker() as session:
-        read = (await session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        read = (await session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         seen, stop = _statements(engine)
         try:
             await record_end(session, read, session_state(read))
@@ -356,13 +356,13 @@ def _end_session(session_maker, session_id, cause, deactivate_user_id=None, arch
 
     async def change():
         async with session_maker() as other:
-            row = (await other.exec(select(UserSession).where(UserSession.id == session_id))).one()
+            row = (await other.exec(select(UserSession).where(col(UserSession.id) == session_id))).one()
             row.ended_at, row.end_reason = datetime.now(timezone.utc), SessionEndReason.REVOKED.value
             row.revoke_cause = cause.value
             other.add(row)
             for user_id, field in ((deactivate_user_id, "is_active"), (archive_user_id, "is_deleted")):
                 if user_id is not None:
-                    user = (await other.exec(select(User).where(User.id == user_id))).one()
+                    user = (await other.exec(select(User).where(col(User.id) == user_id))).one()
                     setattr(user, field, field == "is_deleted")
                     other.add(user)
             await other.commit()
@@ -377,7 +377,7 @@ async def test_touch_tells_an_end_from_another_touch(db, session_maker):
     user = await make_user(db)
     row = await _row(db, user, datetime.now(timezone.utc) - timedelta(minutes=5))
     async with session_maker() as session:
-        read = (await session.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        read = (await session.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         await _end_session(session_maker, row.id, SessionRevokeCause.CERTIFICATE_REVOKED)()
         assert await touch_session(session, read) is TouchResult.ENDED
         assert read.ended_at is not None and read.revoke_cause == "certificate_revoked"
@@ -388,8 +388,8 @@ async def test_touch_after_another_touch_is_behind(db, session_maker):
     user = await make_user(db)
     row = await _row(db, user, datetime.now(timezone.utc) - timedelta(minutes=5))
     async with session_maker() as slow, session_maker() as fast:
-        stale = (await slow.exec(select(UserSession).where(UserSession.id == row.id))).one()
-        current = (await fast.exec(select(UserSession).where(UserSession.id == row.id))).one()
+        stale = (await slow.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
+        current = (await fast.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
         assert await touch_session(fast, current) is TouchResult.TOUCHED
         assert await touch_session(slow, stale) is TouchResult.BEHIND
 
@@ -458,7 +458,7 @@ async def test_a_request_whose_touch_lost_to_another_touch_goes_on(client, db, s
 
     async def another_request_touched():
         async with session_maker() as other:
-            moved = (await other.exec(select(UserSession).where(UserSession.id == row.id))).one()
+            moved = (await other.exec(select(UserSession).where(col(UserSession.id) == row.id))).one()
             moved.last_activity = datetime.now(timezone.utc)
             other.add(moved)
             await other.commit()
@@ -492,8 +492,8 @@ async def test_logout_is_one_conditional_update_after_the_user_lock(client, db, 
     stored = await _stored(session_maker, row.id)
     assert stored.end_reason == "logout" and stored.ended_at is not None and stored.revoke_cause is None
     async with session_maker() as fresh:
-        logged = (await fresh.exec(select(AuditLog).where(AuditLog.action == "logout",
-                                                          AuditLog.session_id == row.id))).all()
+        logged = (await fresh.exec(select(AuditLog).where(col(AuditLog.action) == "logout",
+                                                          col(AuditLog.session_id) == row.id))).all()
     assert len(logged) == 1
 
 
@@ -510,8 +510,8 @@ async def test_logout_of_a_session_ended_meanwhile_is_already_invalidated(client
     stored = await _stored(session_maker, row.id)
     assert (stored.end_reason, stored.revoke_cause) == ("revoked", "ended_by_admin")
     async with session_maker() as fresh:
-        logged = (await fresh.exec(select(AuditLog).where(AuditLog.action == "logout",
-                                                          AuditLog.session_id == row.id))).all()
+        logged = (await fresh.exec(select(AuditLog).where(col(AuditLog.action) == "logout",
+                                                          col(AuditLog.session_id) == row.id))).all()
     assert logged == []
 
 
@@ -519,7 +519,7 @@ async def test_logout_of_a_session_ended_meanwhile_is_already_invalidated(client
 
 async def _deactivate(db, user, archived: bool = False):
     from app.backend.models.user import User
-    stored = (await db.exec(select(User).where(User.id == user.id))).one()
+    stored = (await db.exec(select(User).where(col(User.id) == user.id))).one()
     if archived:
         stored.is_deleted = True
     else:
@@ -569,8 +569,8 @@ async def test_the_sessions_of_an_inactive_user_end_once(client, db, session_mak
     assert (stored_idle.end_reason, stored_idle.revoke_cause) == ("idle_timeout", None)
     assert utc(stored_idle.ended_at) < datetime.now(timezone.utc) - timedelta(days=1)
     async with session_maker() as fresh:
-        logged = (await fresh.exec(select(AuditLog).where(AuditLog.action == "end",
-                                                          AuditLog.resource_id == user.id))).all()
+        logged = (await fresh.exec(select(AuditLog).where(col(AuditLog.action) == "end",
+                                                          col(AuditLog.resource_id) == user.id))).all()
     assert len(logged) == 1 and logged[0].params["cause"] == "account_deactivated"
 
 
@@ -606,7 +606,7 @@ def _reactivate(session_maker, user_id):
 
     async def change():
         async with session_maker() as other:
-            row = (await other.exec(select(User).where(User.id == user_id))).one()
+            row = (await other.exec(select(User).where(col(User.id) == user_id))).one()
             row.is_active, row.is_deleted = True, False
             other.add(row)
             await other.commit()
@@ -616,10 +616,10 @@ def _reactivate(session_maker, user_id):
 async def _ended_and_logged(session_maker, user_id):
     from app.backend.models.audit import AuditLog
     async with session_maker() as fresh:
-        ended = (await fresh.exec(select(UserSession).where(UserSession.user_id == user_id,
+        ended = (await fresh.exec(select(UserSession).where(col(UserSession.user_id) == user_id,
                                                             UserSession.ended_at.is_not(None)))).all()
-        logged = (await fresh.exec(select(AuditLog).where(AuditLog.action == "end",
-                                                          AuditLog.resource_id == user_id))).all()
+        logged = (await fresh.exec(select(AuditLog).where(col(AuditLog.action) == "end",
+                                                          col(AuditLog.resource_id) == user_id))).all()
     return ended, logged
 
 
@@ -710,10 +710,10 @@ async def test_a_login_that_raced_a_deactivation_is_refused(client, db, headers,
             if field == "revoked_at":
                 fingerprint_hash = await hash_data(nginx_headers(cert)["X-SSL-Client-Fingerprint"])
                 row = (await other.exec(select(UserCertificate).where(
-                    UserCertificate.fingerprint_hash == fingerprint_hash))).one()
+                    col(UserCertificate.fingerprint_hash) == fingerprint_hash))).one()
                 row.revoked_at = datetime.now(timezone.utc)
             else:
-                row = (await other.exec(select(User).where(User.id == user_id))).one()
+                row = (await other.exec(select(User).where(col(User.id) == user_id))).one()
                 setattr(row, field, field == "is_deleted")
             other.add(row)
             await other.commit()
@@ -721,7 +721,7 @@ async def test_a_login_that_raced_a_deactivation_is_refused(client, db, headers,
     _before_the_session_is_stored(monkeypatch, change)
     response = await client.post(V1.path(AuthRoutes.LOGIN), headers=nginx_headers(cert))
     async with session_maker() as fresh:
-        live = (await fresh.exec(select(UserSession).where(UserSession.user_id == user_id, live_clause()))).all()
+        live = (await fresh.exec(select(UserSession).where(col(UserSession.user_id) == user_id, live_clause()))).all()
     assert response.status_code == 401 and response.json()["code"] == code, response.text
     assert live == []
 
@@ -801,7 +801,7 @@ async def test_a_login_reads_the_certificate_as_committed_when_the_session_still
 
     async def authenticate_and_hold(session, *args, **kwargs):
         result = await authenticate(session, *args, **kwargs)
-        held.extend((await session.exec(select(UserCertificate).where(UserCertificate.user_id == user_id))).all())
+        held.extend((await session.exec(select(UserCertificate).where(col(UserCertificate.user_id) == user_id))).all())
         return result
 
     monkeypatch.setattr(AuthService, "authenticate_pki", staticmethod(authenticate_and_hold))
@@ -810,7 +810,7 @@ async def test_a_login_reads_the_certificate_as_committed_when_the_session_still
         async with session_maker() as other:
             fingerprint_hash = await hash_data(nginx_headers(cert)["X-SSL-Client-Fingerprint"])
             row = (await other.exec(select(UserCertificate).where(
-                UserCertificate.fingerprint_hash == fingerprint_hash))).one()
+                col(UserCertificate.fingerprint_hash) == fingerprint_hash))).one()
             row.revoked_at = datetime.now(timezone.utc)
             other.add(row)
             await other.commit()
@@ -818,7 +818,7 @@ async def test_a_login_reads_the_certificate_as_committed_when_the_session_still
     _before_the_session_is_stored(monkeypatch, change)
     response = await client.post(V1.path(AuthRoutes.LOGIN), headers=nginx_headers(cert))
     async with session_maker() as fresh:
-        live = (await fresh.exec(select(UserSession).where(UserSession.user_id == user_id, live_clause()))).all()
+        live = (await fresh.exec(select(UserSession).where(col(UserSession.user_id) == user_id, live_clause()))).all()
     assert held, "the stale copy has to be held by the session"
     assert response.status_code == 401 and response.json()["code"] == "certificate_revoked", response.text
     assert live == []
@@ -843,7 +843,7 @@ async def test_a_refresh_that_met_a_reactivated_account_twice_answers_session_ex
     def set_active(value):
         async def change():
             async with session_maker() as other:
-                stored = (await other.exec(select(User).where(User.id == user.id))).one()
+                stored = (await other.exec(select(User).where(col(User.id) == user.id))).one()
                 stored.is_active = value
                 other.add(stored)
                 await other.commit()

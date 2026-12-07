@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth import assignments as assignment_rules
@@ -61,7 +61,7 @@ async def tree(db) -> Tree:
 
 
 async def builtin(db, user_type: UserType) -> Role:
-    return (await db.exec(select(Role).where(Role.builtin_key == user_type.value))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == user_type.value))).one()
 
 
 async def typed_user(db, user_type: UserType, post_id=None, node: Node = None) -> User:
@@ -101,7 +101,7 @@ def body_of(role: Role, kind: str, node_id: Optional[int] = None) -> dict:
 
 
 async def assignment_ids(db, user: User) -> list:
-    rows = await db.exec(select(RoleAssignment.id).where(RoleAssignment.user_id == user.id).order_by(RoleAssignment.id))
+    rows = await db.exec(select(RoleAssignment.id).where(col(RoleAssignment.user_id) == user.id).order_by(RoleAssignment.id))
     return list(rows.all())
 
 
@@ -134,10 +134,10 @@ async def test_group_admin_assigns_inside_own_subtree(client, db, headers, tree)
     ]
     assert listed.json()[1] == body
 
-    row = (await db.exec(select(RoleAssignment).where(RoleAssignment.id == body["id"]))).one()
+    row = (await db.exec(select(RoleAssignment).where(col(RoleAssignment.id) == body["id"]))).one()
     assert (row.role_id, row.scope_key, row.scope_group_id, row.scope_post_id, row.created_by) == (
         operator.id, f"g:{tree.kharkiv.id}", tree.kharkiv.id, None, group_admin.id)
-    audit = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role_assignment"))).one()
+    audit = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role_assignment"))).one()
     assert (audit.action, audit.resource_id, audit.user_id) == ("create", body["id"], group_admin.id)
     assert set(audit.new_values) == ASSIGNMENT_COLUMNS and audit.new_values["user_id"] == target.id
 
@@ -173,7 +173,7 @@ async def test_group_admin_cannot_assign_outside_own_subtree(client, db, headers
 
     for user in (target, outsider):
         assert await assignment_ids(db, user) == before[user.id]
-    assert not (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role_assignment"))).all()
+    assert not (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role_assignment"))).all()
 
 
 async def test_group_admin_removes_inside_own_subtree(client, db, headers, tree):
@@ -184,7 +184,7 @@ async def test_group_admin_removes_inside_own_subtree(client, db, headers, tree)
     removed = await client.delete(assignment_url(target.id, extra.id), headers=headers(group_admin))
     assert removed.status_code == 204, removed.text
     assert len(await assignment_ids(db, target)) == 1
-    audit = (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role_assignment"))).one()
+    audit = (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role_assignment"))).one()
     assert (audit.action, audit.resource_id, audit.user_id) == ("delete", extra.id, group_admin.id)
     # A full copy of the removed row: every column
     assert set(audit.old_values) == ASSIGNMENT_COLUMNS
@@ -257,7 +257,7 @@ async def test_a_role_without_permissions_needs_user_update_at_the_node(client, 
     assert all(answer == answers[0] for answer in answers), answers
     assert answers[0]["missing"] == ["user.update"]
     assert await assignment_ids(db, target) == before
-    assert not (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role_assignment"))).all()
+    assert not (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role_assignment"))).all()
 
     created = await client.post(assignments_url(target.id), json=body_of(empty, "group", tree.kharkiv.id),
                                 headers=headers(group_admin))
@@ -419,7 +419,7 @@ async def test_a_concurrent_duplicate_is_refused_by_the_unique_index(client, db,
                                 headers=headers(admin))
     problem(refused, 409, "assignment_exists")
     assert await assignment_ids(db, target) == before
-    assert not (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role_assignment"))).all()
+    assert not (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role_assignment"))).all()
 
 
 # ----------------------------------------------------------------- reads and archived users

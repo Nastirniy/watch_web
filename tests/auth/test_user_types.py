@@ -4,7 +4,7 @@ role's holders, and the user_type filter of the user list."""
 from dataclasses import dataclass
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1 import users as users_routes
@@ -143,7 +143,7 @@ ROLE_PERMISSION = V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID)
 async def builtin(db, user_type: UserType) -> Role:
     """The tree base role of the type"""
     key = USER_TYPES[user_type].tree_base.role.value
-    return (await db.exec(select(Role).where(Role.builtin_key == key))).one()
+    return (await db.exec(select(Role).where(col(Role.builtin_key) == key))).one()
 
 
 async def typed_user(db, user_type: UserType, post_id=None, node: Node = None) -> User:
@@ -157,24 +157,24 @@ async def typed_user(db, user_type: UserType, post_id=None, node: Node = None) -
 
 
 async def permission_id(db, name: str) -> int:
-    return (await db.exec(select(Permission.id).where(Permission.name == name))).one()
+    return (await db.exec(select(Permission.id).where(col(Permission.name) == name))).one()
 
 
 async def role_permissions(db, role: Role) -> set:
-    rows = await db.exec(select(Permission.name).join(RolePermission, RolePermission.permission_id == Permission.id)
-                         .where(RolePermission.role_id == role.id))
+    rows = await db.exec(select(Permission.name).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
+                         .where(col(RolePermission.role_id) == role.id))
     return set(rows.all())
 
 
 async def assignment_rows(db, user: User) -> list:
     """(id, role id, scope key) of every assignment of the user, by id"""
     rows = await db.exec(select(RoleAssignment.id, RoleAssignment.role_id, RoleAssignment.scope_key)
-                         .where(RoleAssignment.user_id == user.id).order_by(RoleAssignment.id))
+                         .where(col(RoleAssignment.user_id) == user.id).order_by(RoleAssignment.id))
     return [tuple(row) for row in rows.all()]
 
 
 async def stored_type(db, user: User) -> str:
-    return (await db.exec(select(User.user_type).where(User.id == user.id))).one()
+    return (await db.exec(select(User.user_type).where(col(User.id) == user.id))).one()
 
 
 async def change_type(client, login: dict, target: User, user_type: str):
@@ -190,8 +190,8 @@ def problem(response, status: int, code: str) -> dict:
 
 
 async def update_audit(db, user: User) -> AuditLog:
-    return (await db.exec(select(AuditLog).where(AuditLog.resource_type == "user", AuditLog.action == "update",
-                                                 AuditLog.resource_id == user.id))).one()
+    return (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "user", col(AuditLog.action) == "update",
+                                                 col(AuditLog.resource_id) == user.id))).one()
 
 
 # ----------------------------------------------------------------- type change
@@ -213,7 +213,7 @@ async def test_type_change_swaps_base_role_and_ends_sessions(client, db, headers
     refused = await client.get(ME, headers=old_login)
     assert refused.status_code == 401 and refused.json()["code"] == "session_expired"
     ended = (await db.exec(select(UserSession.end_reason, UserSession.revoke_cause)
-                           .where(UserSession.user_id == operator.id))).all()
+                           .where(col(UserSession.user_id) == operator.id))).all()
     assert [tuple(row) for row in ended] == [("revoked", "user_type_changed")]
 
     audit = await update_audit(db, operator)
@@ -250,7 +250,7 @@ async def test_downgrade_above_ceiling_refused(client, db, headers, tree):
     assert await stored_type(db, senior) == "senior_operator"
     assert await assignment_rows(db, senior) == before
     assert (await client.get(ME, headers=login)).status_code == 200
-    assert not (await db.exec(select(AuditLog).where(AuditLog.resource_type == "user"))).all()
+    assert not (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "user"))).all()
 
 
 async def test_ceiling_counts_assignments_of_archived_roles(client, db, headers, tree):
@@ -401,7 +401,7 @@ async def test_type_change_and_deactivation_in_one_request(client, db, headers, 
     senior = await builtin(db, UserType.SENIOR_OPERATOR)
     assert await assignment_rows(db, operator) == [(before[0], senior.id, f"p:{tree.a.id}")]
     ended = (await db.exec(select(UserSession.end_reason, UserSession.revoke_cause)
-                           .where(UserSession.user_id == operator.id))).all()
+                           .where(col(UserSession.user_id) == operator.id))).all()
     assert [tuple(row) for row in ended] == [("revoked", "account_deactivated")]   # the deactivation names the cause
     assert len((await update_audit(db, operator)).new_values["replaced_assignments"]) == 1
     assert (await client.get(ME, headers=login)).status_code == 401
@@ -423,7 +423,7 @@ async def test_a_concurrent_base_role_assignment_is_refused_by_the_unique_index(
     problem(await change_type(client, headers(admin), operator, "senior_operator"), 409, "assignment_exists")
     assert await assignment_rows(db, operator) == before and await stored_type(db, operator) == "operator"
     assert (await client.get(ME, headers=login)).status_code == 200
-    assert not (await db.exec(select(AuditLog).where(AuditLog.resource_type == "user"))).all()
+    assert not (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "user"))).all()
 
 
 async def test_a_username_race_with_a_type_change_answers_username_taken(client, db, headers, tree, monkeypatch):
@@ -431,7 +431,7 @@ async def test_a_username_race_with_a_type_change_answers_username_taken(client,
     admin = await make_admin(db)
     operator = await typed_user(db, UserType.OPERATOR, post_id=tree.a.id)
     other = await make_user(db, post_id=tree.a.id)
-    monkeypatch.setattr(users_routes, "_username_taken", lambda username, exclude_user_id=None: select(User).where(User.id == -1))
+    monkeypatch.setattr(users_routes, "_username_taken", lambda username, exclude_user_id=None: select(User).where(col(User.id) == -1))
 
     refused = await client.patch(V1.path(UserRoutes.USER_BY_ID, user_id=operator.id), headers=headers(admin),
                                  data={"username": other.username, "user_type": "senior_operator"})
@@ -507,7 +507,7 @@ async def test_role_update_refused_above_holder_ceiling(client, db, headers, tre
     assert problem(put, 409, "role_holders_exceed_user_type")["users"] == expected
     # The role is unchanged
     assert await role_permissions(db, reader) == {"observation.view"}
-    assert (await db.exec(select(Role.display_name).where(Role.id == reader.id))).one() == reader.display_name
+    assert (await db.exec(select(Role.display_name).where(col(Role.id) == reader.id))).one() == reader.display_name
 
     # Within the ceiling of every holder
     stats_id = await permission_id(db, "statistics.view")
@@ -602,9 +602,9 @@ async def test_added_permissions_need_the_editor_at_every_node_of_the_role(clien
     admin = await make_admin(db)
     editor = await role_editor(db, tree)
     login = headers(editor)
-    own_role = (await db.exec(select(RoleAssignment.role_id).where(RoleAssignment.user_id == editor.id,
-                                                                    RoleAssignment.scope_key == ROOT.key))).one()
-    own = (await db.exec(select(Role).where(Role.id == own_role))).one()
+    own_role = (await db.exec(select(RoleAssignment.role_id).where(col(RoleAssignment.user_id) == editor.id,
+                                                                    col(RoleAssignment.scope_key) == ROOT.key))).one()
+    own = (await db.exec(select(Role).where(col(Role.id) == own_role))).one()
     operator = await make_user(db, post_id=tree.b.id, user_type=UserType.OPERATOR)
     at_west = await make_role(db, ["observation.view"])
     await assign(db, operator, at_west, Node.group(tree.west.id))
@@ -619,7 +619,7 @@ async def test_added_permissions_need_the_editor_at_every_node_of_the_role(clien
                                      json={"display_name": "Changed", "permission_ids": wanted})
         assert problem(patched, 403, "grant_exceeds_own_permissions")["missing"] == ["observation.update"]
         assert await role_permissions(db, role) == kept
-        assert (await db.exec(select(Role.display_name).where(Role.id == role.id))).one() == role.display_name
+        assert (await db.exec(select(Role.display_name).where(col(Role.id) == role.id))).one() == role.display_name
     me = (await client.get(ME, headers=login)).json()
     assert "observation.update" not in me["root_permissions"]
 
@@ -666,7 +666,7 @@ async def test_role_restore_needs_its_permissions_at_every_node_of_the_role(clie
 
     refused = await client.post(restore.format(role_id=at_b.id), headers=headers(restorer))
     assert problem(refused, 403, "grant_exceeds_own_permissions")["missing"] == ["observation.view"]
-    assert (await db.exec(select(Role.is_deleted).where(Role.id == at_b.id))).one() is True
+    assert (await db.exec(select(Role.is_deleted).where(col(Role.id) == at_b.id))).one() is True
 
     # Held at the node of every assignment (post A), or held anywhere for a role assigned nowhere
     for role in (at_a, unassigned):

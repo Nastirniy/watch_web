@@ -1,7 +1,7 @@
 """Seeding: the administrator roles always end up with every permission of their kind (tree and system);
 admin.true and post.access_all are no permissions."""
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.general import Permissions
@@ -29,10 +29,10 @@ async def test_seed_is_idempotent_and_complete(db):
 
 @pytest.mark.asyncio
 async def test_seed_regrants_removed_permission(db):
-    admin = (await db.exec(select(Role).where(Role.name == "system_administrator"))).one()
-    admin_perm = (await db.exec(select(Permission).where(Permission.name == Permissions.AUDIT_VIEW.value))).one()
+    admin = (await db.exec(select(Role).where(col(Role.name) == "system_administrator"))).one()
+    admin_perm = (await db.exec(select(Permission).where(col(Permission.name) == Permissions.AUDIT_VIEW.value))).one()
     row = (await db.exec(select(RolePermission).where(
-        RolePermission.role_id == admin.id, RolePermission.permission_id == admin_perm.id))).one()
+        col(RolePermission.role_id) == admin.id, col(RolePermission.permission_id) == admin_perm.id))).one()
     await db.delete(row)
     await db.commit()
     assert admin_perm.id not in await admin_grants(db)

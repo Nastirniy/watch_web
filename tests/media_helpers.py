@@ -3,7 +3,7 @@
 import base64
 import io
 
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import MediaRoutes, PostRoutes
@@ -50,7 +50,7 @@ async def open_upload_session(client, headers, admin, observation, data, sent: i
 
 
 async def stored_upload(db, upload_id) -> UploadSession:
-    return (await db.exec(select(UploadSession).where(UploadSession.id == upload_id)
+    return (await db.exec(select(UploadSession).where(col(UploadSession.id) == upload_id)
                           .execution_options(populate_existing=True))).one()
 
 

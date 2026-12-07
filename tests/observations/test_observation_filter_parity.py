@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.enums.general import BandRows, FrequencyKind, ObservationReportType, ObservationStatus, TagMatch
 from app.backend.filters.observation_filter import (
@@ -36,7 +36,7 @@ async def scene(db):
     made = []
     for user, ids, status, duration, day, bands in rows:
         observation = await make_observation(db, user, post, ids["signal_type_id"], bands=bands)
-        row = (await db.exec(select(Observation).where(Observation.id == observation.id))).one()
+        row = (await db.exec(select(Observation).where(col(Observation.id) == observation.id))).one()
         row.status = status.value
         row.duration_seconds = duration
         row.created_at = NOW.replace(day=day)

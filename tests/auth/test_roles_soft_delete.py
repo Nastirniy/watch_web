@@ -4,7 +4,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
@@ -65,7 +65,7 @@ async def test_archive_lifecycle(client, db, headers):
     me = (await client.get(V1.path(AuthRoutes.ME), headers=headers(user))).json()
     assert [(a["role"]["id"], a["role"]["is_deleted"]) for a in me["assignments"]] == [(role.id, True)]
     assert me["permissions"] == [] and me["post_permissions"] == {} and me["root_permissions"] == []
-    assert (await db.exec(select(RoleAssignment).where(RoleAssignment.role_id == role.id))).first() is not None
+    assert (await db.exec(select(RoleAssignment).where(col(RoleAssignment.role_id) == role.id))).first() is not None
 
     # restore
     restored = await client.post(RESTORE.format(role_id=role.id), headers=headers(admin))
@@ -73,7 +73,7 @@ async def test_archive_lifecycle(client, db, headers):
     assert (await client.get(TAGS, headers=headers(user))).status_code == 200
     assert role.id in {r["id"] for r in (await client.get(ROLES, headers=headers(admin))).json()}
 
-    actions = (await db.exec(select(AuditLog.action).where(AuditLog.resource_type == "role", AuditLog.resource_id == role.id))).all()
+    actions = (await db.exec(select(AuditLog.action).where(col(AuditLog.resource_type) == "role", col(AuditLog.resource_id) == role.id))).all()
     assert actions == ["archive", "restore"]
 
 
@@ -123,12 +123,12 @@ async def test_permanent_delete_preconditions_and_effect(client, db, headers):
     # unassign the active holder, archive the other one: its assignment row will be removed by the delete (it keeps
     # another assignment, R38)
     await db.exec(RoleAssignment.__table__.delete().where(
-        RoleAssignment.user_id == holder.id, RoleAssignment.role_id == role.id))
+        col(RoleAssignment.user_id) == holder.id, col(RoleAssignment.role_id) == role.id))
     archived_holder.is_deleted = True
     db.add(archived_holder)
     await db.commit()
     await assign(db, archived_holder, await make_role(db, ["tag.view"]), Node.post(post.id))
-    (removed_row,) = (await db.exec(select(RoleAssignment).where(RoleAssignment.role_id == role.id))).all()
+    (removed_row,) = (await db.exec(select(RoleAssignment).where(col(RoleAssignment.role_id) == role.id))).all()
     removed_row.created_by = admin.id
     db.add(removed_row)
     await db.commit()
@@ -141,9 +141,9 @@ async def test_permanent_delete_preconditions_and_effect(client, db, headers):
     deleted = await client.delete(url, headers=headers(admin))
     assert deleted.status_code == 204, deleted.text
 
-    assert (await db.exec(select(Role).where(Role.id == role.id))).first() is None
-    assert (await db.exec(select(RolePermission).where(RolePermission.role_id == role.id))).all() == []
-    assert (await db.exec(select(RoleAssignment).where(RoleAssignment.role_id == role.id))).all() == []
+    assert (await db.exec(select(Role).where(col(Role.id) == role.id))).first() is None
+    assert (await db.exec(select(RolePermission).where(col(RolePermission.role_id) == role.id))).all() == []
+    assert (await db.exec(select(RoleAssignment).where(col(RoleAssignment.role_id) == role.id))).all() == []
     assert (await client.get(url, headers=headers(admin))).status_code == 404
     assert (await client.delete(url, headers=headers(admin))).status_code == 404
     assert (await client.get(TAGS, headers=headers(holder))).status_code == 403, "nothing is granted any more"
@@ -155,7 +155,7 @@ async def test_permanent_delete_preconditions_and_effect(client, db, headers):
 
     # the audit row keeps everything that was removed
     log = (await db.exec(select(AuditLog).where(
-        AuditLog.resource_type == "role", AuditLog.resource_id == role.id, AuditLog.action == "delete"))).one()
+        col(AuditLog.resource_type) == "role", col(AuditLog.resource_id) == role.id, col(AuditLog.action) == "delete"))).one()
     assert log.old_values["name"] == "temporary"
     assert log.old_values["permissions"] == ["post.view", "tag.view"]
     assert log.old_values["assigned_archived_users"] == [{"id": archived_holder.id, "username": archived_holder.username}]
@@ -184,16 +184,16 @@ async def test_permanent_delete_never_leaves_a_holder_without_an_assignment(clie
 
     refused = await client.delete(ROLE.format(role_id=role.id), headers=login)
     assert refused.status_code == 409 and refused.json()["code"] == "last_assignment_required", refused.text
-    assert (await db.exec(select(Role.id).where(Role.id == role.id))).first() == role.id
-    assert (await db.exec(select(RoleAssignment.id).where(RoleAssignment.role_id == role.id))).all() == [only.id]
-    assert (await db.exec(select(RolePermission).where(RolePermission.role_id == role.id))).first() is not None
-    assert not (await db.exec(select(AuditLog).where(AuditLog.resource_type == "role",
-                                                     AuditLog.action == "delete"))).all()
+    assert (await db.exec(select(Role.id).where(col(Role.id) == role.id))).first() == role.id
+    assert (await db.exec(select(RoleAssignment.id).where(col(RoleAssignment.role_id) == role.id))).all() == [only.id]
+    assert (await db.exec(select(RolePermission).where(col(RolePermission.role_id) == role.id))).first() is not None
+    assert not (await db.exec(select(AuditLog).where(col(AuditLog.resource_type) == "role",
+                                                     col(AuditLog.action) == "delete"))).all()
 
     other = await assign(db, holder, await make_role(db, ["tag.view"]), Node.post(post.id))
     deleted = await client.delete(ROLE.format(role_id=role.id), headers=login)
     assert deleted.status_code == 204, deleted.text
-    left = (await db.exec(select(RoleAssignment.id).where(RoleAssignment.user_id == holder.id))).all()
+    left = (await db.exec(select(RoleAssignment.id).where(col(RoleAssignment.user_id) == holder.id))).all()
     assert left == [other.id]
 
 
@@ -225,7 +225,7 @@ async def test_permanent_delete_removes_legacy_holder_rows(client, db, headers):
     left = (await db.exec(text("SELECT id, role_id FROM user_roles_v1 ORDER BY id"))).all()
     assert [tuple(row) for row in left] == [(6, kept.id)]
     log = (await db.exec(select(AuditLog).where(
-        AuditLog.resource_type == "role", AuditLog.resource_id == role.id, AuditLog.action == "delete"))).one()
+        col(AuditLog.resource_type) == "role", col(AuditLog.resource_id) == role.id, col(AuditLog.action) == "delete"))).one()
     assert log.old_values["user_roles_v1"] == [
         {"id": 5, "user_id": holder.id, "role_id": role.id, "assigned_at": "2026-01-01 00:00:00"}]
 
@@ -233,7 +233,7 @@ async def test_permanent_delete_removes_legacy_holder_rows(client, db, headers):
 @pytest.mark.asyncio
 async def test_admin_role_can_neither_be_archived_nor_deleted(client, db, headers):
     admin = await make_admin(db)
-    admin_role = (await db.exec(select(Role).where(Role.name == "system_administrator"))).one()
+    admin_role = (await db.exec(select(Role).where(col(Role.name) == "system_administrator"))).one()
     assert (await client.post(ARCHIVE.format(role_id=admin_role.id), headers=headers(admin))).status_code == 409
     assert (await client.delete(ROLE.format(role_id=admin_role.id), headers=headers(admin))).status_code == 409
     assert (await client.get(ROLE.format(role_id=admin_role.id), headers=headers(admin))).json()["is_deleted"] is False
@@ -241,7 +241,7 @@ async def test_admin_role_can_neither_be_archived_nor_deleted(client, db, header
 
 @pytest.mark.asyncio
 async def test_seed_restores_deleted_admin_role(db):
-    admin_role = (await db.exec(select(Role).where(Role.name == "system_administrator"))).one()
+    admin_role = (await db.exec(select(Role).where(col(Role.name) == "system_administrator"))).one()
     admin_role.is_deleted = True
     db.add(admin_role)
     await db.commit()
@@ -252,7 +252,7 @@ async def test_seed_restores_deleted_admin_role(db):
 
 @pytest.mark.asyncio
 async def test_seed_refreshes_permission_texts(db):
-    row = (await db.exec(select(Permission).where(Permission.name == Permissions.ROLE_DELETE.value))).one()
+    row = (await db.exec(select(Permission).where(col(Permission.name) == Permissions.ROLE_DELETE.value))).one()
     original = (row.display_name, row.description)
     assert original[0].startswith("Остаточне") and "НЕБЕЗПЕЧНО" in original[1]
     row.display_name, row.description = "stale", "stale"
@@ -284,7 +284,7 @@ async def test_assignments_are_unique(db):
         await db.commit()
     await db.rollback()
 
-    permission_id = (await db.exec(select(Permission.id).where(Permission.name == "tag.view"))).one()
+    permission_id = (await db.exec(select(Permission.id).where(col(Permission.name) == "tag.view"))).one()
     db.add(RolePermission(role_id=role_id, permission_id=permission_id))
     await db.commit()
     db.add(RolePermission(role_id=role_id, permission_id=permission_id))

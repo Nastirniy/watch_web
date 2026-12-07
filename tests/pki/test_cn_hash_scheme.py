@@ -10,7 +10,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.certificates import CN_SCHEME_LEGACY, certificate_values, hash_cn, hash_data, parse_cn
@@ -31,12 +31,12 @@ BEFORE_019 = "018_media_file_size_bigint"
 
 
 async def _user(db, username: str) -> User:
-    return (await db.exec(select(User).where(User.username == username))).one()
+    return (await db.exec(select(User).where(col(User.username) == username))).one()
 
 
 async def _rows(db, username: str) -> list:
     user = await _user(db, username)
-    return (await db.exec(select(UserCertificate).where(UserCertificate.user_id == user.id)
+    return (await db.exec(select(UserCertificate).where(col(UserCertificate.user_id) == user.id)
                           .order_by(UserCertificate.id).execution_options(populate_existing=True))).all()
 
 

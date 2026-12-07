@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import select, update
+from sqlmodel import col, select, update
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
@@ -48,14 +48,14 @@ async def _tokens(client, cert) -> dict:
 
 async def _events(session_maker) -> list:
     async with session_maker() as fresh:
-        return list((await fresh.exec(select(OutboxEvent).where(OutboxEvent.type == MISMATCH)
+        return list((await fresh.exec(select(OutboxEvent).where(col(OutboxEvent.type) == MISMATCH)
                                       .order_by(OutboxEvent.id))).all())
 
 
 async def _audit_rows(session_maker) -> list:
     async with session_maker() as fresh:
         return list((await fresh.exec(select(AuditLog).where(
-            AuditLog.event == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code).order_by(AuditLog.id))).all())
+            col(AuditLog.event) == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code).order_by(AuditLog.id))).all())
 
 
 async def test_one_event_with_each_audit_row_never_more(client, db, production, session_maker, events_on):
@@ -80,7 +80,7 @@ async def test_one_event_with_each_audit_row_never_more(client, db, production, 
 
     # The interval passes: the next attempt writes a second audit row, and a second event with it
     async with session_maker() as other_session:
-        await other_session.exec(update(AuditLog).where(AuditLog.id == audit.id).values(
+        await other_session.exec(update(AuditLog).where(col(AuditLog.id) == audit.id).values(
             created_at=datetime.now(timezone.utc) - timedelta(minutes=6)))
         await other_session.commit()
     refused = await client.post(REFRESH, json={"refresh_token": tokens["refresh_token"]}, headers=nginx_headers(other))

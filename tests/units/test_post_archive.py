@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import pytest
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.enums.general import Permissions as P
@@ -122,7 +122,7 @@ def _restore_path(post_id: int) -> str:
 
 async def _audit_actions(db, post_id: int) -> list:
     rows = (await db.exec(
-        select(AuditLog).where(AuditLog.resource_type == "post", AuditLog.resource_id == post_id).order_by(AuditLog.id)
+        select(AuditLog).where(col(AuditLog.resource_type) == "post", col(AuditLog.resource_id) == post_id).order_by(AuditLog.id)
     )).all()
     return [row.action for row in rows]
 
@@ -239,7 +239,7 @@ async def test_home_and_access_row_users_lose_the_data_and_get_it_back_after_res
         assert str(scene.post.id) not in me["post_permissions"]
     # The access row is kept; the reader still reads its home post
     assert set((await client.get(ME, headers=headers(scene.reader))).json()["post_permissions"]) == {str(scene.other.id)}
-    assert (await db.exec(select(RoleAssignment).where(RoleAssignment.scope_post_id == scene.post.id))).all() != []
+    assert (await db.exec(select(RoleAssignment).where(col(RoleAssignment.scope_post_id) == scene.post.id))).all() != []
 
     assert (await client.post(_restore_path(scene.post.id), headers=headers(scene.admin))).status_code == 200
     for user in (scene.home, scene.reader):
@@ -329,7 +329,7 @@ async def _load_scene(db) -> Scene:
     """The scene with the bands of the observation loaded"""
     scene = await _scene(db)
     scene.observation = (await db.exec(
-        select(Observation).where(Observation.id == scene.observation.id).options(selectinload(Observation.all_frequencies))
+        select(Observation).where(col(Observation.id) == scene.observation.id).options(selectinload(Observation.all_frequencies))
     )).one()
     return scene
 
@@ -478,7 +478,7 @@ async def test_existing_assignments_of_an_archived_post_stay(client, db, headers
     moved = await client.patch(V1.path(UserRoutes.USER_BY_ID, user_id=scene.home.id), headers=headers(scene.admin),
                                data={"post_id": str(scene.other.id)})
     assert moved.status_code == 200, moved.text
-    assert (await db.exec(select(RoleAssignment).where(RoleAssignment.scope_post_id == scene.post.id))).all() != []
+    assert (await db.exec(select(RoleAssignment).where(col(RoleAssignment.scope_post_id) == scene.post.id))).all() != []
 
 
 # ----------------------------------------------------------------- migration

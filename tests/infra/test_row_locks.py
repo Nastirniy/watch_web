@@ -5,7 +5,7 @@ rules over several rows holding under concurrency) needs a real server and paral
 2026-10-19 against MariaDB 11.8. These tests pin what the helper itself promises.
 """
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.models.observation import Tag
 from app.backend.models.scope_group import ScopeGroup
@@ -19,17 +19,17 @@ async def test_lock_first_reads_the_row_as_committed(db, session_maker):
     tag = Tag(name="before")
     db.add(tag)
     await db.commit()
-    stale = (await db.exec(select(Tag).where(Tag.id == tag.id))).one()
+    stale = (await db.exec(select(Tag).where(col(Tag.id) == tag.id))).one()
 
     async with session_maker() as other:
-        row = (await other.exec(select(Tag).where(Tag.id == tag.id))).one()
+        row = (await other.exec(select(Tag).where(col(Tag.id) == tag.id))).one()
         row.name = "after"
         other.add(row)
         await other.commit()
 
-    locked = await lock_first(db, select(Tag).where(Tag.id == tag.id))
+    locked = await lock_first(db, select(Tag).where(col(Tag.id) == tag.id))
     assert locked is stale and locked.name == "after"
-    assert await lock(db, select(Tag).where(Tag.id == -1)) is None
+    assert await lock(db, select(Tag).where(col(Tag.id) == -1)) is None
 
 
 @pytest.mark.asyncio
@@ -47,7 +47,7 @@ async def test_a_write_cannot_begin_after_a_change(db):
     with pytest.raises(RuntimeError):
         await lock_first(db, select(Tag))
     await db.rollback()
-    assert (await db.exec(select(Tag).where(Tag.name == "pending"))).first() is None
+    assert (await db.exec(select(Tag).where(col(Tag.name) == "pending"))).first() is None
 
 
 @pytest.mark.asyncio
@@ -71,8 +71,8 @@ def test_a_shared_lock_is_lock_in_share_mode_on_mysql():
     from app.backend.models.post import Post
     from app.backend.utils.row_locks import locking
 
-    shared = str(locking(select(Post).where(Post.id == 1), shared=True).compile(dialect=mysql.dialect()))
-    exclusive = str(locking(select(Post).where(Post.id == 1)).compile(dialect=mysql.dialect()))
+    shared = str(locking(select(Post).where(col(Post.id) == 1), shared=True).compile(dialect=mysql.dialect()))
+    exclusive = str(locking(select(Post).where(col(Post.id) == 1)).compile(dialect=mysql.dialect()))
     assert shared.rstrip().endswith("LOCK IN SHARE MODE"), shared
     assert exclusive.rstrip().endswith("FOR UPDATE"), exclusive
 

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from loguru import logger
+from sqlmodel import col
 
 from app.backend.auth.context import load_auth_context
 from app.backend.auth.scope import ROOT, Node
@@ -323,7 +324,7 @@ async def test_the_rights_refresh_follows_a_lost_grant(engine, db, events_on):
     from sqlmodel import delete
 
     from app.backend.models.role_assignment import RoleAssignment
-    await db.exec(delete(RoleAssignment).where(RoleAssignment.user_id == user.id))
+    await db.exec(delete(RoleAssignment).where(col(RoleAssignment.user_id) == user.id))
     await db.commit()
     await hub.refresh_rights()
     assert list(hub.rights.holders("p:7", P.POST_VIEW.value)) == [] and connection.open
