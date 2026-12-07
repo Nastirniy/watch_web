@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 
 import jwt
 from sqlalchemy import update
-from sqlmodel import and_, select
+from sqlmodel import and_, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth import sessions as session_lifetimes
@@ -255,10 +255,10 @@ class AuthService:
 
         # Find the certificate and its user (without status filters first); the fingerprint hash is unique
         result = await session.exec(
-            select(UserCertificate, User).join(User, User.id == UserCertificate.user_id).where(
+            select(UserCertificate, User).join(User, col(User.id) == col(UserCertificate.user_id)).where(
                 and_(
                     await cn_hash_matches(certificate_cn),
-                    UserCertificate.serial_hash.in_(stored_serial_forms),
+                    col(UserCertificate.serial_hash).in_(stored_serial_forms),
                     UserCertificate.fingerprint_hash == fingerprint_hash,
                 )
             )
@@ -338,7 +338,8 @@ class AuthService:
         await session_lifetimes.begin_session_write(session, user_id)
         result = await session.exec(
             update(UserSession)
-            .where(UserSession.id == session_id, UserSession.user_id == user_id, UserSession.ended_at.is_(None))
+            .where(col(UserSession.id) == session_id, col(UserSession.user_id) == user_id,
+                   col(UserSession.ended_at).is_(None))
             .values(ended_at=datetime.now(timezone.utc), end_reason=SessionEndReason.LOGOUT.value, revoke_cause=None)
             .execution_options(synchronize_session=False)
         )
@@ -378,7 +379,7 @@ class AuthService:
         published here. Database errors propagate either way. Returns the number of sessions revoked.
         """
         result = await session.exec(
-            select(UserSession).where(UserSession.user_id == user_id, UserSession.ended_at.is_(None))
+            select(UserSession).where(UserSession.user_id == user_id, col(UserSession.ended_at).is_(None))
         )
         not_ended = result.all()
 
@@ -386,7 +387,7 @@ class AuthService:
         now = datetime.now(timezone.utc)
         for user_session in not_ended:
             state = session_lifetimes.session_state(user_session, now)
-            if state.status is SessionStatus.ENDED:
+            if state.status is SessionStatus.ENDED and state.end_reason is not None:
                 session_lifetimes.end(user_session, state.end_reason, at=state.ends_at)
             else:
                 session_lifetimes.end(user_session, SessionEndReason.REVOKED, cause, at=now)
@@ -431,7 +432,7 @@ class AuthService:
         result = await session.exec(select(UserSession).where(
             UserSession.user_id == user_id,
             UserSession.certificate_fingerprint_hash == fingerprint_hash,
-            UserSession.ended_at.is_(None),
+            col(UserSession.ended_at).is_(None),
         ))
         not_ended = result.all()
 
@@ -439,7 +440,7 @@ class AuthService:
         now = datetime.now(timezone.utc)
         for user_session in not_ended:
             state = session_lifetimes.session_state(user_session, now)
-            if state.status is SessionStatus.ENDED:
+            if state.status is SessionStatus.ENDED and state.end_reason is not None:
                 session_lifetimes.end(user_session, state.end_reason, at=state.ends_at)
             else:
                 session_lifetimes.end(user_session, SessionEndReason.REVOKED, cause, at=now)
@@ -509,7 +510,7 @@ class AuthService:
             await session_lifetimes.begin_session_write(session, user.id)
         result = await session.exec(
             update(UserSession)
-            .where(UserSession.id == user_session.id, UserSession.ended_at.is_(None))
+            .where(col(UserSession.id) == user_session.id, col(UserSession.ended_at).is_(None))
             .values(ended_at=ended_at, end_reason=SessionEndReason.REVOKED.value, revoke_cause=cause.value)
             .execution_options(synchronize_session=False)
         )
@@ -611,18 +612,18 @@ class AuthService:
         cause = SessionRevokeCause.ACCOUNT_ARCHIVED if account.is_deleted else SessionRevokeCause.ACCOUNT_DEACTIVATED
         revoked = await session.exec(
             update(UserSession)
-            .where(UserSession.user_id == user_id, live_clause())
+            .where(col(UserSession.user_id) == user_id, live_clause())
             .values(ended_at=datetime.now(timezone.utc), end_reason=SessionEndReason.REVOKED.value,
                     revoke_cause=cause.value)
             .execution_options(synchronize_session=False)
         )
         count = revoked.rowcount
         past = await lock_all(session, select(UserSession).where(
-            UserSession.user_id == user_id, UserSession.ended_at.is_(None)).order_by(UserSession.id))
+            UserSession.user_id == user_id, col(UserSession.ended_at).is_(None)).order_by(UserSession.id))
         now = datetime.now(timezone.utc)
         for user_session in past:
             state = session_lifetimes.session_state(user_session, now)
-            if state.status is SessionStatus.ENDED:
+            if state.status is SessionStatus.ENDED and state.end_reason is not None:
                 session_lifetimes.end(user_session, state.end_reason, at=state.ends_at)
             else:                # live by the computation only after a clock step back: revoked as well
                 session_lifetimes.end(user_session, SessionEndReason.REVOKED, cause, at=now)
