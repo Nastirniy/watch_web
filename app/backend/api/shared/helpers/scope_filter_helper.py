@@ -31,7 +31,7 @@ async def narrow_data_filters(session: AsyncSession, auth: AuthContext, params: 
     empty set when archived rows are not shown; media: the media rows a media list shows, None for other lists;
     placement: the placement field of params)"""
     recorded: FrozenSet[int] = frozenset()
-    if UnitPlacement(placement) is UnitPlacement.RECORDED:
+    if placement is UnitPlacement.RECORDED:
         refused = AccessControlService.refused_unit_ids(auth, params, *rights)
         if refused:
             recorded = await units_service.recorded_units_within(

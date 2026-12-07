@@ -18,7 +18,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple, Union
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple, Union
 
 from sqlalchemy import true
 from sqlmodel import col, select
@@ -361,7 +361,7 @@ async def observation_registry(session: AsyncSession) -> FormatRegistry:
 
 
 def find_conflict(rows: Iterable[MediaFormat], extensions: Iterable[str], aliases: Iterable[str],
-                  content_type: str, exclude_id: Optional[int] = None) -> Optional[Tuple[ErrorCode, Dict[str, object]]]:
+                  content_type: str, exclude_id: Optional[int] = None) -> Optional[Tuple[ErrorCode, Dict[str, Any]]]:
     """The first non-deleted row sharing an extension or the content_type with the candidate, as (code, params), else None.
     Aliases only list what a detector may report for the format's files: formats may share them, and an alias may
     equal another row's content_type. Unique are the content_type and each extension (`resolve` picks by extension)."""

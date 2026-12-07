@@ -77,7 +77,7 @@ def select_row(column: ColumnElement[T]) -> Select[Tuple[T]]:
 def union_rows(compound: CompoundSelect) -> Select[Any]:
     """The rows of a UNION / UNION ALL as a select session.exec takes (sqlmodel types exec for no compound select):
     SELECT <its columns> FROM (<the union>) AS anon_1, one statement, the same rows (duplicates as the union keeps
-    them). Rows by position or by name; `.scalars()` gives the first column of each, one column or several. An
-    ORDER BY or LIMIT on the compound stays inside the derived table and does not order the outer rows: sort in the
-    caller."""
+    them). Rows by position or by name (session.exec types the result as a TupleResult, which has no typed
+    `.scalars()`: read row[0] for the first column). An ORDER BY or LIMIT on the compound stays inside the derived
+    table and does not order the outer rows: sort in the caller."""
     return Select(*compound.subquery().c)

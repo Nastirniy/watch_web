@@ -57,7 +57,7 @@ async def _check_conflicts(session: AsyncSession, media_type: str, extensions: L
     clash = find_conflict(rows, extensions, aliases, content_type, exclude_id=exclude_id)
     if clash is not None:
         code, params = clash
-        raise ApiError(code, headers=None, **params)
+        raise ApiError(code, **params)
 
 
 async def _store_with_audit(session: AsyncSession, row: MediaFormat, content_type: str, *,
