@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from sqlalchemy import false
 from sqlalchemy.orm import QueryableAttribute
 from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.selectable import CompoundSelect
 from sqlmodel import col
 from sqlmodel.sql.expression import Select
 
@@ -44,3 +45,10 @@ def select_columns(*columns: Any) -> Select[Any]:
     if len(columns) <= SELECT_TYPED_COLUMNS:
         raise TypeError(f"select_columns is for more than {SELECT_TYPED_COLUMNS} columns: use select()")
     return Select(*columns)
+
+
+def union_rows(compound: CompoundSelect) -> Select[Any]:
+    """The rows of a UNION / UNION ALL as a select session.exec takes (sqlmodel types exec for no compound select):
+    SELECT <its columns> FROM (<the union>) AS anon_1, one statement, the same rows (duplicates as the union keeps
+    them). Rows by position or by name; `.scalars()` gives the first column of each, one column or several."""
+    return Select(*compound.subquery().c)

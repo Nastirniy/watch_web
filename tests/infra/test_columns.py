@@ -1,16 +1,16 @@
 """utils/columns.py: the typed column shapes build the SQL the plain expressions built (D1 of the type work: the SQL
 text stays the same, so every index use stays)."""
 import pytest
-from sqlalchemy import false
+from sqlalchemy import false, union, union_all
 from sqlalchemy.dialects import mysql, sqlite
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from app.backend.models.media import MediaFile
-from app.backend.models.observation import Observation
+from app.backend.models.observation import Observation, Tag
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.utils.columns import mapped_attribute, not_archived, select_columns
+from app.backend.utils.columns import mapped_attribute, not_archived, select_columns, union_rows
 
 DIALECTS = [mysql.dialect(), sqlite.dialect()]
 
@@ -61,3 +61,48 @@ def test_select_columns_is_the_statement_of_select(dialect):
 def test_select_columns_refuses_what_select_types(count):
     with pytest.raises(TypeError):
         select_columns(*(User.id,) * count)
+
+
+def _halves(*columns):
+    """Two selects of the tags table that overlap: ids up to 3 and ids from 2 (2 and 3 in both)"""
+    return (select(*columns).where(col(Tag.id) <= 3), select(*columns).where(col(Tag.id) >= 2))
+
+
+@pytest.fixture
+async def tags(db):
+    db.add_all([Tag(name=f"tag {number}") for number in range(1, 5)])
+    await db.commit()
+
+
+@pytest.mark.parametrize("combine", [union, union_all], ids=["union", "union_all"])
+@pytest.mark.parametrize("columns", [(Tag.id,), (Tag.id, Tag.name)], ids=["one_column", "two_columns"])
+async def test_union_rows_reads_the_rows_of_the_union(db, tags, combine, columns):
+    """The rows of the derived table are those of the bare compound: UNION ALL keeps the overlap twice, UNION once"""
+    compound = combine(*_halves(*columns))
+    bare = sorted(tuple(row) for row in (await (await db.connection()).execute(compound)).all())
+    rows = sorted(tuple(row) for row in (await db.exec(union_rows(compound))).all())
+    assert rows == bare
+    ids = [row[0] for row in rows]
+    assert ids == ([1, 2, 2, 3, 3, 4] if combine is union_all else [1, 2, 3, 4])
+
+
+async def test_union_rows_gives_rows_by_position_and_scalars(db, tags):
+    """The two reads the later callers make: row[0] of a one-column union (api/v1/roles.py) and .scalars().all()
+    (services/units.py)"""
+    compound = union(*_halves(Tag.id))
+    assert sorted(row[0] for row in (await db.exec(union_rows(compound))).all()) == [1, 2, 3, 4]
+    assert sorted((await db.exec(union_rows(compound))).scalars().all()) == [1, 2, 3, 4]
+    named = union_all(*_halves(Tag.id, Tag.name))
+    assert sorted((await db.exec(union_rows(named))).scalars().all()) == [1, 2, 2, 3, 3, 4]
+    assert {row.name for row in (await db.exec(union_rows(named))).all()} == {f"tag {number}" for number in range(1, 5)}
+
+
+@pytest.mark.parametrize("dialect", DIALECTS, ids=lambda dialect: dialect.name)
+@pytest.mark.parametrize("combine, keyword", [(union, "UNION"), (union_all, "UNION ALL")], ids=["union", "union_all"])
+def test_union_rows_is_one_statement_with_the_union_in_from(dialect, combine, keyword):
+    """The union stays one statement: the derived table in FROM (its columns labelled by name), nothing else"""
+    marker = "%s" if dialect.name == "mysql" else "?"
+    part = "SELECT tags.id AS id, tags.name AS name FROM tags WHERE tags.id {} " + marker
+    sql = " ".join(compiled(union_rows(combine(*_halves(Tag.id, Tag.name))), dialect).split())
+    assert sql == (f"SELECT anon_1.id, anon_1.name FROM ({part.format('<=')} {keyword} {part.format('>=')}) "
+                   "AS anon_1")

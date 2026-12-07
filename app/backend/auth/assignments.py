@@ -90,6 +90,7 @@ from app.backend.models.role_assignment import RoleAssignment, scope_columns
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
+from app.backend.utils.columns import union_rows
 from app.backend.utils.row_locks import lock
 
 
@@ -433,16 +434,15 @@ async def check_role_permissions_added(session: AsyncSession, role_id: int, adde
     if not added:
         return
     kind = RoleKind((await session.exec(select(Role.kind).where(Role.id == role_id))).one())
-    # The holders through each table: two reads of one transaction, the rows the UNION ALL of both gave
-    rows = [*(await session.exec(
+    rows = (await session.exec(union_rows(
         select(User.id, User.username, User.user_type)
         .join(RoleAssignment, col(RoleAssignment.user_id) == col(User.id))
         .where(RoleAssignment.role_id == role_id)
-    )).all(), *(await session.exec(
-        select(User.id, User.username, User.user_type)
-        .join(SystemRoleAssignment, col(SystemRoleAssignment.user_id) == col(User.id))
-        .where(SystemRoleAssignment.role_id == role_id)
-    )).all()]
+        .union_all(
+            select(User.id, User.username, User.user_type)
+            .join(SystemRoleAssignment, col(SystemRoleAssignment.user_id) == col(User.id))
+            .where(SystemRoleAssignment.role_id == role_id))
+    ))).all()
 
     holders: Dict[int, dict] = {}
     for user_id, username, user_type in sorted(rows):
