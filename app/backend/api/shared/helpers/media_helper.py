@@ -5,7 +5,7 @@ from typing import Iterator, Optional, Tuple
 
 from fastapi import Request, Response
 from fastapi.responses import StreamingResponse
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
@@ -34,7 +34,7 @@ def storage_root() -> Path:
 async def get_observation_from_media(session: AsyncSession, media_file: MediaFile) -> Observation:
     """Observation the media belongs to; 404 when it is missing or deleted"""
     obs_query = select(Observation).where(
-        Observation.id == media_file.observation_id,
+        col(Observation.id) == media_file.observation_id,
         not_archived(Observation)
     )
     result = await session.exec(obs_query)
@@ -49,7 +49,7 @@ async def get_observation_from_media(session: AsyncSession, media_file: MediaFil
 async def get_media_or_404(session: AsyncSession, media_id: int, include_deleted: bool = False,
                            lock: bool = False) -> MediaFile:
     """The media file; lock=True locks it as the first statement of the write (utils/row_locks.py)"""
-    query = select(MediaFile).where(MediaFile.id == media_id)
+    query = select(MediaFile).where(col(MediaFile.id) == media_id)
     if not include_deleted:
         query = query.where(not_archived(MediaFile))
     if lock:

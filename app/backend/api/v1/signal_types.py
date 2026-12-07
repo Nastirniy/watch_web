@@ -5,7 +5,7 @@ from typing import Annotated, List
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -72,7 +72,7 @@ async def create_signal_type(
     if signal_type_data.category_id is not None:
         category_result = await session.exec(
             select(Category).where(
-                Category.id == signal_type_data.category_id,
+                col(Category.id) == signal_type_data.category_id,
                 not_archived(Category)
             )
         )
@@ -136,7 +136,7 @@ async def get_signal_type(
 ) -> SignalTypeWithCategoryResponse:
     result = await session.exec(
         select(SignalType).where(
-            SignalType.id == signal_type_id,
+            col(SignalType.id) == signal_type_id,
             not_archived(SignalType)
         ).options(selectinload(mapped_attribute(SignalType.category)))
     )
@@ -168,7 +168,7 @@ async def update_signal_type(
 ) -> SignalType:
     current_user = auth.user
     signal_type = await lock_first(session, select(SignalType).where(
-        SignalType.id == signal_type_id,
+        col(SignalType.id) == signal_type_id,
         not_archived(SignalType)
     ))
 
@@ -182,7 +182,7 @@ async def update_signal_type(
         existing_result = await session.exec(
             select(SignalType).where(
                 func.lower(SignalType.code) == func.lower(signal_type_data.code),
-                SignalType.id != signal_type_id
+                col(SignalType.id) != signal_type_id
             )
         )
         existing_signal_type = existing_result.first()
@@ -194,7 +194,7 @@ async def update_signal_type(
     if signal_type_data.category_id is not None:
         category_result = await session.exec(
             select(Category).where(
-                Category.id == signal_type_data.category_id,
+                col(Category.id) == signal_type_data.category_id,
                 not_archived(Category)
             )
         )
@@ -248,12 +248,12 @@ async def archive_signal_type(
     """Archive a signal type (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{signal_type_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
-    row = await lock_first(session, select(SignalType).where(SignalType.id == signal_type_id, not_archived(SignalType)))
+    row = await lock_first(session, select(SignalType).where(col(SignalType.id) == signal_type_id, not_archived(SignalType)))
     if not row:
         raise ApiError(ErrorCode.SIGNAL_TYPE_NOT_FOUND)
 
     observation_result = await session.exec(
-        select(Observation).where(Observation.signal_type_id == signal_type_id, not_archived(Observation)).limit(1)
+        select(Observation).where(col(Observation.signal_type_id) == signal_type_id, not_archived(Observation)).limit(1)
     )
     if observation_result.first() is not None:
         raise ApiError(ErrorCode.SIGNAL_TYPE_HAS_OBSERVATIONS)
@@ -294,13 +294,13 @@ async def restore_signal_type(
 ) -> SignalTypeResponse:
     """Restore an archived signal type (is_deleted=false). Not archived: 409."""
     current_user = auth.user
-    row = await lock_first(session, select(SignalType).where(SignalType.id == signal_type_id))
+    row = await lock_first(session, select(SignalType).where(col(SignalType.id) == signal_type_id))
     if not row:
         raise ApiError(ErrorCode.SIGNAL_TYPE_NOT_FOUND)
     if not row.is_deleted:
         raise ApiError(ErrorCode.SIGNAL_TYPE_NOT_ARCHIVED)
     if row.category_id is not None:
-        category_result = await session.exec(select(Category).where(Category.id == row.category_id))
+        category_result = await session.exec(select(Category).where(col(Category.id) == row.category_id))
         category = category_result.first()
         if category is not None and category.is_deleted:
             raise ApiError(ErrorCode.SIGNAL_TYPE_CATEGORY_ARCHIVED)

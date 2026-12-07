@@ -242,7 +242,7 @@ async def update_role(
     if role_update.permission_ids is not None:
         # Replace by difference: the flush writes INSERTs before DELETEs, so a kept row must not be re-inserted
         wanted = set(role_update.permission_ids)
-        current = await session.exec(select(RolePermission).where(RolePermission.role_id == role_id))
+        current = await session.exec(select(RolePermission).where(col(RolePermission.role_id) == role_id))
         present = set()
         for assignment in current.all():
             if assignment.permission_id in wanted:
@@ -400,7 +400,7 @@ async def clone_role(
     session.add(role)
     async with unique_violation_as(session, ErrorCode.ROLE_NAME_TAKEN):
         await session.flush()
-        grants = await session.exec(select(RolePermission.permission_id).where(RolePermission.role_id == source_id))
+        grants = await session.exec(select(RolePermission.permission_id).where(col(RolePermission.role_id) == source_id))
         for permission_id in grants.all():
             session.add(RolePermission(role_id=role.id, permission_id=permission_id))
         await session.flush()
@@ -456,11 +456,11 @@ async def delete_role(
     assigned = await session.exec(union_rows(
         select(User.id, User.username, User.is_deleted)
         .join(RoleAssignment, col(RoleAssignment.user_id) == col(User.id))
-        .where(RoleAssignment.role_id == role_id)
+        .where(col(RoleAssignment.role_id) == role_id)
         .union(
             select(User.id, User.username, User.is_deleted)
             .join(SystemRoleAssignment, col(SystemRoleAssignment.user_id) == col(User.id))
-            .where(SystemRoleAssignment.role_id == role_id))
+            .where(col(SystemRoleAssignment.role_id) == role_id))
     ))
     assigned_rows = sorted(assigned.all())
     active_users = [{"id": uid, "username": name} for uid, name, deleted in assigned_rows if not deleted]
@@ -470,9 +470,9 @@ async def delete_role(
     # Spec section 6 rule 6: every archived holder keeps another assignment (of any role: a restore gives it back)
     holder_ids = [user["id"] for user in archived_users]
     kept = set(row[0] for row in (await session.exec(union_rows(
-        select(RoleAssignment.user_id).where(col(RoleAssignment.user_id).in_(holder_ids), RoleAssignment.role_id != role_id)
+        select(RoleAssignment.user_id).where(col(RoleAssignment.user_id).in_(holder_ids), col(RoleAssignment.role_id) != role_id)
         .union(select(SystemRoleAssignment.user_id).where(col(SystemRoleAssignment.user_id).in_(holder_ids),
-                                                          SystemRoleAssignment.role_id != role_id))
+                                                          col(SystemRoleAssignment.role_id) != role_id))
     ))).all()) if holder_ids else set()
     stranded = [user for user in archived_users if user["id"] not in kept]
     if stranded:
@@ -481,16 +481,16 @@ async def delete_role(
         raise ApiError(ErrorCode.LAST_ASSIGNMENT_REQUIRED)
     # A full copy of every role_assignments row the delete removes: every column
     assignments = [assignment.model_dump() for assignment in (await session.exec(
-        select(RoleAssignment).where(RoleAssignment.role_id == role_id).order_by(col(RoleAssignment.id))
+        select(RoleAssignment).where(col(RoleAssignment.role_id) == role_id).order_by(col(RoleAssignment.id))
     )).all()]
     system_assignments = [assignment.model_dump() for assignment in (await session.exec(
-        select(SystemRoleAssignment).where(SystemRoleAssignment.role_id == role_id).order_by(col(SystemRoleAssignment.id))
+        select(SystemRoleAssignment).where(col(SystemRoleAssignment.role_id) == role_id).order_by(col(SystemRoleAssignment.id))
     )).all()]
 
     permissions = await session.exec(
         select(Permission.name)
         .join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
-        .where(RolePermission.role_id == role_id)
+        .where(col(RolePermission.role_id) == role_id)
         .order_by(Permission.name)
     )
     permission_names = list(permissions.all())
@@ -537,7 +537,7 @@ async def list_role_permissions(
     result = await session.exec(
         select(Permission)
         .join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
-        .where(RolePermission.role_id == role_id)
+        .where(col(RolePermission.role_id) == role_id)
     )
 
     permissions = result.all()
@@ -548,7 +548,7 @@ async def list_role_permissions(
 
 async def _role_permissions(session: AsyncSession, role_id: Annotated[int, Path(ge=1)]) -> List[PermissionResponse]:
     result = await session.exec(
-        select(Permission).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id)).where(RolePermission.role_id == role_id)
+        select(Permission).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id)).where(col(RolePermission.role_id) == role_id)
     )
     return [permission_to_response(perm) for perm in result.all()]
 
@@ -580,7 +580,7 @@ async def add_role_permission(
     permission = await get_permission_or_404(session, permission_id)
 
     existing = await session.exec(
-        select(RolePermission).where(RolePermission.role_id == role_id, RolePermission.permission_id == permission_id)
+        select(RolePermission).where(col(RolePermission.role_id) == role_id, col(RolePermission.permission_id) == permission_id)
     )
     if not existing.first():
         if role.builtin_key is not None:
@@ -640,7 +640,7 @@ async def remove_role_permission(
     permission = await get_permission_or_404(session, permission_id)
 
     existing = await session.exec(
-        select(RolePermission).where(RolePermission.role_id == role_id, RolePermission.permission_id == permission_id)
+        select(RolePermission).where(col(RolePermission.role_id) == role_id, col(RolePermission.permission_id) == permission_id)
     )
     row = existing.first()
     if not row:

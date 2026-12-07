@@ -99,7 +99,7 @@ OBSERVATION_LOAD_OPTIONS = (
 async def _load_observation(session: AsyncSession, observation_id: int) -> Observation:
     """Re-select with every relationship the response needs (refresh() does not load relationships)"""
     result = await session.exec(
-        select(Observation).where(Observation.id == observation_id).options(*OBSERVATION_LOAD_OPTIONS)
+        select(Observation).where(col(Observation.id) == observation_id).options(*OBSERVATION_LOAD_OPTIONS)
     )
     return result.one()
 
@@ -207,7 +207,7 @@ async def create_observation(
         # the post or of a unit above it waits for them, and a create after it sees the archived post. Without it the
         # insert met a post row archived after the request's snapshot (MariaDB 1020, a 500). A post the request's tree does
         # not know is not locked (no gap lock on a row that may not exist): it is read and answers 404.
-        of_post = select(Post).where(Post.id == observation_data.post_id)
+        of_post = select(Post).where(col(Post.id) == observation_data.post_id)
         if observation_data.post_id in auth.tree.post_group:
             post = await lock_first(session, of_post, shared=True)
         else:
@@ -219,7 +219,7 @@ async def create_observation(
         # Validate signal_type exists and is active
         signal_type_result = await session.exec(
             select(SignalType).where(
-                SignalType.id == observation_data.signal_type_id,
+                col(SignalType.id) == observation_data.signal_type_id,
                 not_archived(SignalType)
             )
         )
@@ -313,7 +313,7 @@ async def update_observation(
     current_user = auth.user
     # Get observation by ID with tags and bands pre-loaded, locked: concurrent changes run one after another
     query = select(Observation).where(
-        Observation.id == observation_id
+        col(Observation.id) == observation_id
     ).options(selectinload(mapped_attribute(Observation.tags)), selectinload(mapped_attribute(Observation.all_frequencies)))
     observation = await lock_first(session, query)
 
@@ -335,7 +335,7 @@ async def update_observation(
     if observation_data.signal_type_id is not None and observation_data.signal_type_id != observation.signal_type_id:
         signal_type_result = await session.exec(
             select(SignalType).where(
-                SignalType.id == observation_data.signal_type_id,
+                col(SignalType.id) == observation_data.signal_type_id,
                 not_archived(SignalType)
             )
         )
@@ -411,7 +411,7 @@ async def mark_observation_disappeared(
     """
     current_user = auth.user
     observation = await lock_first(session, select(Observation).where(
-        Observation.id == observation_id,
+        col(Observation.id) == observation_id,
         not_archived(Observation)
     ))
 
@@ -674,8 +674,8 @@ async def _observation_params(session: AsyncSession, observation: Observation) -
     columns; create has both rows loaded and names them itself)"""
     post_name, signal_type_code = (await session.exec(
         select(
-            select(Post.name).where(Post.id == observation.post_id).scalar_subquery(),
-            select(SignalType.code).where(SignalType.id == observation.signal_type_id).scalar_subquery(),
+            select(Post.name).where(col(Post.id) == observation.post_id).scalar_subquery(),
+            select(SignalType.code).where(col(SignalType.id) == observation.signal_type_id).scalar_subquery(),
         )
     )).one()
     return {"post_name": post_name, "observation_id": observation.id, "signal_type_code": signal_type_code}
@@ -694,7 +694,7 @@ async def _set_observation_archived(
     post.archive in effect at the post archive and restore; everyone else gets 409 post_archived. An archive cancels
     the pending uploads of the observation in its transaction (upload_helper.cancel_pending_uploads)."""
     current_user = auth.user
-    observation = await lock_first(session, select(Observation).where(Observation.id == observation_id))
+    observation = await lock_first(session, select(Observation).where(col(Observation.id) == observation_id))
     if not observation:
         raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
     # Its pending upload sessions next, before any plain read (the snapshot): a chunk writer renewing its claim waits
@@ -715,7 +715,7 @@ async def _set_observation_archived(
 
     if not archived:
         signal_type = (await session.exec(
-            select(SignalType).where(SignalType.id == observation.signal_type_id)
+            select(SignalType).where(col(SignalType.id) == observation.signal_type_id)
         )).first()
         if signal_type is not None and signal_type.is_deleted:
             raise ApiError(ErrorCode.OBSERVATION_SIGNAL_TYPE_ARCHIVED)
@@ -844,7 +844,7 @@ async def list_observation_frequencies(
     """Bands of one observation. Archived bands and bands of an archived observation need include_deleted=true
     (requires observation.archive) and observation.archive in effect at the observation's post."""
     archived = AccessControlService.archived_scope(auth, params, Permissions.OBSERVATION_ARCHIVE)
-    observation = (await session.exec(select(Observation).where(Observation.id == observation_id))).first()
+    observation = (await session.exec(select(Observation).where(col(Observation.id) == observation_id))).first()
     if not observation:
         raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
     AccessControlService.check_post(auth, Permissions.OBSERVATION_VIEW, observation.post_id, "observation")

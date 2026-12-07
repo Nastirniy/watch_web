@@ -112,7 +112,7 @@ async def get_category(
 ) -> CategoryResponse:
     result = await session.exec(
         select(Category).where(
-            Category.id == category_id,
+            col(Category.id) == category_id,
             not_archived(Category)
         )
     )
@@ -141,7 +141,7 @@ async def update_category(
 ) -> Category:
     current_user = auth.user
     category = await lock_first(session, select(Category).where(
-        Category.id == category_id,
+        col(Category.id) == category_id,
         not_archived(Category)
     ))
 
@@ -155,7 +155,7 @@ async def update_category(
         existing_result = await session.exec(
             select(Category).where(
                 func.lower(Category.name) == func.lower(category_data.name),
-                Category.id != category_id
+                col(Category.id) != category_id
             )
         )
         existing_category = existing_result.first()
@@ -204,12 +204,12 @@ async def archive_category(
     """Archive a category (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{category_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
-    row = await lock_first(session, select(Category).where(Category.id == category_id, not_archived(Category)))
+    row = await lock_first(session, select(Category).where(col(Category.id) == category_id, not_archived(Category)))
     if not row:
         raise ApiError(ErrorCode.CATEGORY_NOT_FOUND)
 
     signal_type_result = await session.exec(
-        select(SignalType.id).where(SignalType.category_id == category_id, not_archived(SignalType)).limit(1)
+        select(SignalType.id).where(col(SignalType.category_id) == category_id, not_archived(SignalType)).limit(1)
     )
     if signal_type_result.first() is not None:
         raise ApiError(ErrorCode.CATEGORY_HAS_SIGNAL_TYPES)
@@ -244,7 +244,7 @@ async def restore_category(
 ) -> CategoryResponse:
     """Restore an archived category (is_deleted=false). Not archived: 409."""
     current_user = auth.user
-    row = await lock_first(session, select(Category).where(Category.id == category_id))
+    row = await lock_first(session, select(Category).where(col(Category.id) == category_id))
     if not row:
         raise ApiError(ErrorCode.CATEGORY_NOT_FOUND)
     if not row.is_deleted:
@@ -283,7 +283,7 @@ async def list_category_signal_types(
 ) -> List[SignalTypeResponse]:
     category_result = await session.exec(
         select(Category).where(
-            Category.id == category_id,
+            col(Category.id) == category_id,
             not_archived(Category)
         )
     )
@@ -293,12 +293,12 @@ async def list_category_signal_types(
         raise ApiError(ErrorCode.CATEGORY_NOT_FOUND)
 
     query = select(SignalType).where(
-        SignalType.category_id == category_id,
+        col(SignalType.category_id) == category_id,
         not_archived(SignalType)
     )
 
     if not include_inactive:
-        query = query.where(SignalType.is_active == true())
+        query = query.where(col(SignalType.is_active) == true())
 
     result = await session.exec(query.order_by(col(SignalType.sort_order), col(SignalType.id)).offset((page - 1) * page_size).limit(page_size))
     signal_types = result.all()

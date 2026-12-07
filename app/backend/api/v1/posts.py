@@ -190,7 +190,7 @@ async def get_post(
     AccessControlService.check_post(auth, Permissions.POST_VIEW, post_id)
 
     result = await session.exec(
-        select(Post).where(Post.id == post_id)
+        select(Post).where(col(Post.id) == post_id)
     )
 
     post = result.first()
@@ -246,7 +246,7 @@ async def get_post_observation_stats(
     """
     AccessControlService.check_post(auth, Permissions.POST_VIEW, post_id)
     AccessControlService.check_post(auth, Permissions.OBSERVATION_VIEW, post_id)
-    if (await session.exec(select(Post.id).where(Post.id == post_id))).first() is None:
+    if (await session.exec(select(Post.id).where(col(Post.id) == post_id))).first() is None:
         raise ApiError(ErrorCode.POST_NOT_FOUND)
     try:
         stats = await post_observation_stats(
@@ -318,7 +318,7 @@ async def update_post(
     move_locks = None
     if "group_id" in post_data.model_fields_set and moves.takes_move_locks(auth.tree, Node.post(post_id), post_data.group_id):
         move_locks = await moves.lock_for_move(session, auth.tree, Node.post(post_id), post_data.group_id)
-    post = await (lock if move_locks else lock_first)(session, select(Post).where(Post.id == post_id))
+    post = await (lock if move_locks else lock_first)(session, select(Post).where(col(Post.id) == post_id))
 
     if not post or post.is_deleted:
         raise ApiError(ErrorCode.POST_NOT_FOUND)
@@ -399,11 +399,11 @@ async def _set_post_archived(
         # The post row by its id (the entity's presence subqueries are a plain read: the snapshot), then its pending
         # upload sessions and its waiting move, before that snapshot: a chunk writer renewing its claim, a cancel or
         # a run of the move wait for the archive
-        await (lock if started else lock_first)(session, select(Post.id).where(Post.id == post_id))
+        await (lock if started else lock_first)(session, select(Post.id).where(col(Post.id) == post_id))
         pending = await uploads.lock_pending(session, post_ids=[post_id])
         waiting_moves = await move_queue.lock_waiting(session, [Node.post(post_id)])
         started = True
-    post = await (lock if started else lock_first)(session, select(Post).where(Post.id == post_id))
+    post = await (lock if started else lock_first)(session, select(Post).where(col(Post.id) == post_id))
     if not post or (archived and post.is_deleted):
         raise ApiError(ErrorCode.POST_NOT_FOUND)
     if not archived and not post.is_deleted:

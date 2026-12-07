@@ -77,7 +77,7 @@ async def get_unit(session: AsyncSession, auth: AuthContext, kind: ScopeGroupKin
     outside the caller's scope_group.view or of another kind (a brigade id on /corps/{id}). lock=True locks it as
     the first statement of the write (utils/row_locks.py)."""
     check_visible(auth, unit_id)
-    query = select(ScopeGroup).where(ScopeGroup.id == unit_id, ScopeGroup.kind == ScopeGroupKind(kind).value)
+    query = select(ScopeGroup).where(col(ScopeGroup.id) == unit_id, col(ScopeGroup.kind) == ScopeGroupKind(kind).value)
     if not include_deleted:
         query = query.where(not_archived(ScopeGroup))
     if lock:
@@ -111,9 +111,9 @@ async def lock_unit(session: AsyncSession, auth: AuthContext, kind: Optional[Sco
     write has begun already (a move: services/moves.py lock_for_move)."""
     check_visible(auth, unit_id)
     parent_id = auth.tree.group_parent.get(unit_id)
-    query = select(ScopeGroup).where(ScopeGroup.id == unit_id)
+    query = select(ScopeGroup).where(col(ScopeGroup.id) == unit_id)
     if kind is not None:
-        query = query.where(ScopeGroup.kind == ScopeGroupKind(kind).value)
+        query = query.where(col(ScopeGroup.kind) == ScopeGroupKind(kind).value)
     if not include_deleted:
         query = query.where(not_archived(ScopeGroup))
     began = await lock_groups(session, auth.tree, [parent_id, *also], started=started)
@@ -121,7 +121,7 @@ async def lock_unit(session: AsyncSession, auth: AuthContext, kind: Optional[Sco
     if unit is None:
         raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     if unit.parent_id is not None and unit.parent_id != parent_id:
-        await lock(session, select(ScopeGroup).where(ScopeGroup.id == unit.parent_id))
+        await lock(session, select(ScopeGroup).where(col(ScopeGroup.id) == unit.parent_id))
     return unit
 
 
@@ -251,7 +251,7 @@ async def unit_observation_stats(session: AsyncSession, auth: AuthContext, kind:
             or visible is None or visible & unit_post_ids(auth.tree, kind, unit_id)):
         raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     found = (await session.exec(select(ScopeGroup.id).where(
-        ScopeGroup.id == unit_id, ScopeGroup.kind == ScopeGroupKind(kind).value))).first()
+        col(ScopeGroup.id) == unit_id, col(ScopeGroup.kind) == ScopeGroupKind(kind).value))).first()
     if found is None:
         raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     recorded = UnitPlacement(placement) is UnitPlacement.RECORDED

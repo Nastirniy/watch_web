@@ -13,7 +13,7 @@ from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
 from fastapi import status as fapi_status
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.requests import ClientDisconnect
 
@@ -167,7 +167,7 @@ async def _refuse_archived_observation(session: AsyncSession, row: UploadSession
     here). archived: the flag of the locked row, read here otherwise."""
     if archived is None:
         archived = (await session.exec(
-            select(Observation.is_deleted).where(Observation.id == row.observation_id))).first()
+            select(Observation.is_deleted).where(col(Observation.id) == row.observation_id))).first()
     if archived is None or archived:
         raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND, headers=_session_headers(row))
 

@@ -15,7 +15,7 @@ another request is changing.
 from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Form, Path, Query, Request, Response, status
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
@@ -82,7 +82,7 @@ async def _certificate_owner(session: AsyncSession, auth: AuthContext, user_id: 
     if lock:
         user = await lock_certificate_owner(session, user_id, administrators=administrators)
     else:
-        user = (await session.exec(select(User).where(User.id == user_id))).first()
+        user = (await session.exec(select(User).where(col(User.id) == user_id))).first()
     if not user:
         raise ApiError(ErrorCode.USER_NOT_FOUND)
     # Visibility before the state: an outsider gets the same 403 for an archived and a live user

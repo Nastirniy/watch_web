@@ -119,7 +119,7 @@ async def _base_assignments(
     AccessControlService.check_covers(auth, Permissions.USER_CREATE, node, "create_user")
     base: List[Tuple[Role, Optional[Node]]] = []
     for item in (tree, *spec.system_bases):
-        role = (await session.exec(select(Role).where(Role.builtin_key == item.role.value))).one()
+        role = (await session.exec(select(Role).where(col(Role.builtin_key) == item.role.value))).one()
         check_grant_at(auth, await role_permission_names(session, [role.id]), node if item is tree else ROOT)
         base.append((role, node if item is tree else None))
     return base
@@ -222,7 +222,7 @@ async def create_user(
         for permission in (Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE):
             AccessControlService.check_covers(auth, permission, home, "register_certificate")
     if user_data.post_id is not None:
-        post = (await session.exec(select(Post).where(Post.id == user_data.post_id))).first()
+        post = (await session.exec(select(Post).where(col(Post.id) == user_data.post_id))).first()
         if not post:
             raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=user_data.post_id)
         refuse_archived_post(post)
@@ -309,10 +309,10 @@ async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int
     so a concurrent edit of the role's permissions is seen whole, before or after (R40), never a 1020."""
     if administrators:
         await lock_administrators(session)
-        await lock_row(session, select(Role.id).where(Role.id == role_id), shared=True)
+        await lock_row(session, select(Role.id).where(col(Role.id) == role_id), shared=True)
     else:
-        await lock_first(session, select(Role.id).where(Role.id == role_id), shared=True)
-    user = await lock_row(session, select(User).where(User.id == user_id))
+        await lock_first(session, select(Role.id).where(col(Role.id) == role_id), shared=True)
+    user = await lock_row(session, select(User).where(col(User.id) == user_id))
     if not user:
         raise ApiError(ErrorCode.USER_NOT_FOUND)
     return user
@@ -326,16 +326,16 @@ async def _lock_user_and_roles(session: AsyncSession, user_id: int) -> User:
     after, and one of the two answers 409, never both succeed. The assignments of the user stay as read: every
     writer of them locks the user first. An archived user takes no role locks (the route answers 404)."""
     await lock_administrators(session)
-    found = await lock_row(session, select(User.id, User.is_deleted).where(User.id == user_id))
+    found = await lock_row(session, select(User.id, User.is_deleted).where(col(User.id) == user_id))
     if found is not None and not found[1]:
         role_ids = {
-            *await lock_all(session, select(RoleAssignment.role_id).where(RoleAssignment.user_id == user_id), shared=True),
-            *await lock_all(session, select(SystemRoleAssignment.role_id).where(SystemRoleAssignment.user_id == user_id),
+            *await lock_all(session, select(RoleAssignment.role_id).where(col(RoleAssignment.user_id) == user_id), shared=True),
+            *await lock_all(session, select(SystemRoleAssignment.role_id).where(col(SystemRoleAssignment.user_id) == user_id),
                             shared=True),
         }
         if role_ids:
             await lock_all(session, select(Role.id).where(col(Role.id).in_(sorted(role_ids))).order_by(col(Role.id)), shared=True)
-    user = await lock_row(session, select(User).where(User.id == user_id))
+    user = await lock_row(session, select(User).where(col(User.id) == user_id))
     if not user:
         raise ApiError(ErrorCode.USER_NOT_FOUND)
     return user
@@ -348,7 +348,7 @@ async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[s
     user, its assignments included, run one after another and each sees the one before (a user keeps at least one
     assignment); "administrators" first locks the built-in admin role (lock_administrators) for writes that may take
     it from someone, then the user."""
-    query = select(User).where(User.id == user_id)
+    query = select(User).where(col(User.id) == user_id)
     if lock == "administrators":
         await lock_administrators(session)
         user = await lock_row(session, query)
@@ -476,7 +476,7 @@ async def update_user(
             # A move: user.update must cover the new home post as well as the old one (check_target_user). Scope
             # before the post: an outsider gets the same 403 for an unknown, an archived and a live post outside it
             AccessControlService.check_covers(auth, Permissions.USER_UPDATE, Node.post(update_data.post_id), "move_user")
-        post = (await session.exec(select(Post).where(Post.id == update_data.post_id))).first()
+        post = (await session.exec(select(Post).where(col(Post.id) == update_data.post_id))).first()
         if not post:
             raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=update_data.post_id)
         if moving:
@@ -719,7 +719,7 @@ async def list_user_sessions(
     AccessControlService.check_user_view(auth, target)
     if target.is_deleted and not auth.covers_user(Permissions.USER_ARCHIVE, target):
         raise ApiError(ErrorCode.USER_NOT_FOUND)
-    query = select(UserSession).where(UserSession.user_id == user_id)
+    query = select(UserSession).where(col(UserSession.user_id) == user_id)
     if not include_ended:
         query = query.where(live_clause())
     rows = (await session.exec(query.order_by(col(UserSession.created_at).desc()).limit(limit))).all()
@@ -787,7 +787,7 @@ async def end_user_session(
     if target.is_deleted:
         raise ApiError(ErrorCode.USER_NOT_FOUND)
     row = (await session.exec(
-        select(UserSession).where(UserSession.id == session_id, UserSession.user_id == user_id)
+        select(UserSession).where(col(UserSession.id) == session_id, col(UserSession.user_id) == user_id)
     )).first()
     if not row:
         raise ApiError(ErrorCode.SESSION_NOT_FOUND)

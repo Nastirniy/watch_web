@@ -149,7 +149,7 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
     (MediaManager.store_file_from_path, refuse_waiting_move)."""
     if not lock_parents:
         observation = (await session.exec(
-            select(Observation).where(Observation.id == observation_id, not_archived(Observation))
+            select(Observation).where(col(Observation.id) == observation_id, not_archived(Observation))
         )).first()
         if not observation:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
@@ -158,11 +158,11 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
         await ensure_post_not_archived(session, observation.post_id)
     else:
         # An observation never changes its post: read in the request's read transaction, which lock_first ends
-        post_id = (await session.exec(select(Observation.post_id).where(Observation.id == observation_id))).first()
+        post_id = (await session.exec(select(Observation.post_id).where(col(Observation.id) == observation_id))).first()
         if post_id is None:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
         post = await lock_first(session, select(Post.id, Post.is_deleted).where(col(Post.id) == post_id), shared=True)
-        observation = await lock(session, select(Observation).where(Observation.id == observation_id), shared=True)
+        observation = await lock(session, select(Observation).where(col(Observation.id) == observation_id), shared=True)
         if observation is None or observation.is_deleted:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
         AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, observation.post_id, "media")
@@ -238,7 +238,7 @@ async def record_upload(
     other media types).
 
     transport: how the file came (the audit param via)."""
-    media_file = (await session.exec(select(MediaFile).where(MediaFile.id == media_file_id))).one()
+    media_file = (await session.exec(select(MediaFile).where(col(MediaFile.id) == media_file_id))).one()
     await start_write(session)
     metadata = None
     if media_file.media_type in TIMED_MEDIA_TYPES:

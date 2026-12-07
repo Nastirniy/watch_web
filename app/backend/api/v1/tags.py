@@ -3,7 +3,7 @@ from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -106,7 +106,7 @@ async def get_tag(
 ) -> TagResponse:
     result = await session.exec(
         select(Tag).where(
-            Tag.id == tag_id,
+            col(Tag.id) == tag_id,
             not_archived(Tag)
         )
     )
@@ -134,7 +134,7 @@ async def update_tag(
 ) -> TagResponse:
     current_user = auth.user
     tag = await lock_first(session, select(Tag).where(
-        Tag.id == tag_id,
+        col(Tag.id) == tag_id,
         not_archived(Tag)
     ))
 
@@ -148,7 +148,7 @@ async def update_tag(
         existing_result = await session.exec(
             select(Tag).where(
                 func.lower(Tag.name) == func.lower(tag_data.name),
-                Tag.id != tag_id
+                col(Tag.id) != tag_id
             )
         )
         existing_tag = existing_result.first()
@@ -197,7 +197,7 @@ async def archive_tag(
     """Archive a tag (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{tag_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
-    row = await lock_first(session, select(Tag).where(Tag.id == tag_id, not_archived(Tag)))
+    row = await lock_first(session, select(Tag).where(col(Tag.id) == tag_id, not_archived(Tag)))
     if not row:
         raise ApiError(ErrorCode.TAG_NOT_FOUND)
 
@@ -231,7 +231,7 @@ async def restore_tag(
 ) -> TagResponse:
     """Restore an archived tag (is_deleted=false). Not archived: 409."""
     current_user = auth.user
-    row = await lock_first(session, select(Tag).where(Tag.id == tag_id))
+    row = await lock_first(session, select(Tag).where(col(Tag.id) == tag_id))
     if not row:
         raise ApiError(ErrorCode.TAG_NOT_FOUND)
     if not row.is_deleted:

@@ -13,7 +13,7 @@ from typing import Annotated, Awaitable, Callable, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
@@ -75,7 +75,7 @@ async def _store_with_audit(session: AsyncSession, row: MediaFormat, content_typ
         await session.rollback()
         if not is_unique_violation(exc):
             raise
-        other = (await session.exec(select(MediaFormat).where(MediaFormat.content_type == content_type))).first()
+        other = (await session.exec(select(MediaFormat).where(col(MediaFormat.content_type) == content_type))).first()
         if other is None:
             raise
         raise ApiError(ErrorCode.MEDIA_FORMAT_EXISTS, content_type=content_type, format_id=other.id) from exc
@@ -91,7 +91,7 @@ def _check_size(max_file_size_bytes: int) -> None:
 async def _get_format(session: AsyncSession, format_id: int, include_deleted: bool = False,
                       lock: bool = False) -> MediaFormat:
     """The format; lock=True locks it as the first statement of the write (utils/row_locks.py)"""
-    query = select(MediaFormat).where(MediaFormat.id == format_id)
+    query = select(MediaFormat).where(col(MediaFormat.id) == format_id)
     if not include_deleted:
         query = query.where(not_archived(MediaFormat))
     if lock:
@@ -141,7 +141,7 @@ async def create_media_format(
     current_user = auth.user
     _check_size(data.max_file_size_bytes)
 
-    existing = (await session.exec(select(MediaFormat).where(MediaFormat.content_type == data.content_type))).first()
+    existing = (await session.exec(select(MediaFormat).where(col(MediaFormat.content_type) == data.content_type))).first()
     if existing and not existing.is_deleted:
         raise ApiError(ErrorCode.MEDIA_FORMAT_EXISTS, content_type=data.content_type, format_id=existing.id)
     if existing and not auth.has_anywhere(Permissions.MEDIA_FORMAT_ARCHIVE):
@@ -226,7 +226,7 @@ async def update_media_format(
     if "max_file_size_bytes" in changes:
         _check_size(changes["max_file_size_bytes"])
     if "content_type" in changes and content_type != row.content_type:
-        other = (await session.exec(select(MediaFormat).where(MediaFormat.content_type == content_type))).first()
+        other = (await session.exec(select(MediaFormat).where(col(MediaFormat.content_type) == content_type))).first()
         if other:
             raise ApiError(ErrorCode.MEDIA_FORMAT_EXISTS, content_type=content_type, format_id=other.id)
     await _check_conflicts(

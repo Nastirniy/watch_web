@@ -16,7 +16,7 @@ async def get_role_or_404(session: AsyncSession, role_id: int, include_deleted: 
     """Get role by ID or raise 404. Soft-deleted roles are 404 unless include_deleted is set.
     lock=True: the row locked as the first statement of the write and read as committed (utils/row_locks.py), before
     the checks of any change of the role: changes of one role run one after another, each sees the one before."""
-    query = select(Role).where(Role.id == role_id)
+    query = select(Role).where(col(Role.id) == role_id)
     if lock:
         role = await lock_first(session, query)
     else:
@@ -30,7 +30,7 @@ async def get_role_or_404(session: AsyncSession, role_id: int, include_deleted: 
 
 async def get_permission_or_404(session: AsyncSession, permission_id: int) -> Permission:
     """Get permission by ID or raise 404"""
-    result = await session.exec(select(Permission).where(Permission.id == permission_id))
+    result = await session.exec(select(Permission).where(col(Permission.id) == permission_id))
     permission = result.first()
     if not permission:
         raise ApiError(ErrorCode.PERMISSION_NOT_FOUND)
@@ -39,9 +39,9 @@ async def get_permission_or_404(session: AsyncSession, permission_id: int) -> Pe
 
 async def check_role_name_exists(session: AsyncSession, name: str, exclude_id: Optional[int] = None) -> None:
     """Check if role name already exists"""
-    query = select(Role).where(Role.name == name)
+    query = select(Role).where(col(Role.name) == name)
     if exclude_id:
-        query = query.where(Role.id != exclude_id)
+        query = query.where(col(Role.id) != exclude_id)
     result = await session.exec(query)
     existing = result.first()
     if existing:

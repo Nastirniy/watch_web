@@ -88,20 +88,20 @@ async def get_statistics(
 
     posts = PostStatistics(
         total=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts)),
-        active=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts, Post.is_active == true())),
-        online=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts, Post.online_user_count > 0)),
+        active=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts, col(Post.is_active) == true())),
+        online=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts, col(Post.online_user_count) > 0)),
     )
 
     online_ids = online_user_ids_select()
     users = UserStatistics(
         total=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, not_archived(User))),
-        active=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, not_archived(User), User.is_active == true())),
+        active=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, not_archived(User), col(User.is_active) == true())),
         online=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, not_archived(User), col(User.id).in_(online_ids))),
-        deleted=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == true())),
+        deleted=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, col(User.is_deleted) == true())),
     )
 
     # Observations count by created_at (when they were recorded), not observed_at
-    in_period = (Observation.created_at >= date_from, Observation.created_at <= date_to, *in_observation_posts)
+    in_period = (col(Observation.created_at) >= date_from, col(Observation.created_at) <= date_to, *in_observation_posts)
     status_rows = (await session.exec(
         select(Observation.status, func.count())
         .where(*in_period, not_archived(Observation))
@@ -116,7 +116,7 @@ async def get_statistics(
     )).all()
     observations = ObservationStatistics(
         total_in_period=sum(count for _, count in status_rows),
-        deleted_in_period=await _scalar(session, select(func.count()).select_from(Observation).where(*in_period, Observation.is_deleted == true())),
+        deleted_in_period=await _scalar(session, select(func.count()).select_from(Observation).where(*in_period, col(Observation.is_deleted) == true())),
         by_status={status_value: int(count) for status_value, count in status_rows},
         by_post=[ObservationsByPost(post_id=post_id, post_name=name, count=int(count)) for post_id, name, count in post_rows],
     )

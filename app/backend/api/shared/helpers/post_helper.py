@@ -6,7 +6,7 @@ refuse_archived_post: every write into the data of a post (observations, bands, 
 making it a user's home post answers 409 post_archived. Call it after the scope and ownership checks, so an outsider
 still gets its 403 first.
 """
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.errors import ErrorCode
@@ -22,5 +22,5 @@ def refuse_archived_post(post: Post) -> None:
 
 async def ensure_post_not_archived(session: AsyncSession, post_id: int) -> None:
     """409 post_archived when the post is archived; a missing post passes (the caller answers its own 404)"""
-    if (await session.exec(select(Post.is_deleted).where(Post.id == post_id))).first():
+    if (await session.exec(select(Post.is_deleted).where(col(Post.id) == post_id))).first():
         raise ApiError(ErrorCode.POST_ARCHIVED, post_id=post_id)

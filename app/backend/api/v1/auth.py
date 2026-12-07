@@ -196,7 +196,7 @@ async def _claim_for_active_user(session: AsyncSession, user_id: int, session_id
 
     # Verify user still exists (as committed: the user lock keeps it so until the commit)
     user = (await session.exec(
-        select(User).where(User.id == user_id).execution_options(populate_existing=True)
+        select(User).where(col(User.id) == user_id).execution_options(populate_existing=True)
     )).first()
     if not user:
         raise ApiError(AuthErrorCode.ACCOUNT_NOT_FOUND)
@@ -211,7 +211,7 @@ async def _claim_for_active_user(session: AsyncSession, user_id: int, session_id
     # The account as committed now (a new transaction after that write's commit). Reactivated between the
     # rollback and its lock (nothing ended): the refresh runs again as for an active user
     user = (await session.exec(
-        select(User).where(User.id == user_id).execution_options(populate_existing=True)
+        select(User).where(col(User.id) == user_id).execution_options(populate_existing=True)
     )).first()
     if user is None:
         raise ApiError(AuthErrorCode.ACCOUNT_NOT_FOUND)
@@ -397,7 +397,7 @@ async def get_user_sessions(
     caller's own sessions are never masked)"""
     rows = (await session.exec(
         select(UserSession)
-        .where(UserSession.user_id == auth.user.id, live_clause())
+        .where(col(UserSession.user_id) == auth.user.id, live_clause())
         .order_by(col(UserSession.created_at).desc())
     )).all()
     now = datetime.now(timezone.utc)
