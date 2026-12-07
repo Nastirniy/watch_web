@@ -1,6 +1,6 @@
 import hashlib
 from datetime import datetime, timezone
-from typing import Annotated, Dict, List, Optional
+from typing import Annotated, Dict, List, Optional, Set
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
@@ -8,7 +8,7 @@ from loguru import logger
 from sqlalchemy import false, or_
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -79,6 +79,7 @@ from app.backend.services.units import (
     unit_ids_of_kind,
     unit_labels,
 )
+from app.backend.utils.columns import mapped_attribute, not_archived
 from app.backend.utils.db_errors import is_write_conflict
 from app.backend.utils.logging_config import request_id_context
 from app.backend.utils.row_locks import lock_first, start_write
@@ -87,11 +88,11 @@ router = APIRouter(prefix=ObservationRoutes.BASE.value, tags=[ObservationRoutes.
 
 
 OBSERVATION_LOAD_OPTIONS = (
-    selectinload(Observation.media_files),
-    selectinload(Observation.tags),
-    selectinload(Observation.user),
-    selectinload(Observation.disappeared_by_user),
-    selectinload(Observation.all_frequencies),
+    selectinload(mapped_attribute(Observation.media_files)),
+    selectinload(mapped_attribute(Observation.tags)),
+    selectinload(mapped_attribute(Observation.user)),
+    selectinload(mapped_attribute(Observation.disappeared_by_user)),
+    selectinload(mapped_attribute(Observation.all_frequencies)),
 )
 
 
@@ -114,11 +115,11 @@ async def _validate_and_get_tags(session: AsyncSession, tag_ids: List[int], keep
     so editing an observation never silently drops history.
     Returns a list of Tag instances ready to be associated with an observation.
     """
-    condition = Tag.is_deleted == false()
+    condition = not_archived(Tag)
     if keep_ids:
-        condition = or_(condition, Tag.id.in_(list(keep_ids)))
+        condition = or_(condition, col(Tag.id).in_(list(keep_ids)))
     result = await session.exec(
-        select(Tag).where(Tag.id.in_(tag_ids), condition)
+        select(Tag).where(col(Tag.id).in_(tag_ids), condition)
     )
     tags = list(result.all())
 
@@ -169,7 +170,6 @@ async def list_observations(
 
 @router.post(
     ObservationRoutes.CREATE.value,
-    response_model=ObservationWithMedia,
     responses=problems(
         ErrorCode.SIGNAL_TYPE_INACTIVE, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED,
         AccessErrorCode.POST_WRITE_DENIED, ErrorCode.POST_NOT_FOUND, ErrorCode.POST_ARCHIVED, ErrorCode.SIGNAL_TYPE_NOT_FOUND,
@@ -184,7 +184,7 @@ async def create_observation(
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_CREATE])),
         ]
-):
+) -> ObservationWithMedia:
     """
     Create new observation.
     Needs observation.view and observation.create in effect at the post. An archived post: 409 post_archived.
@@ -240,11 +240,12 @@ async def create_observation(
             observed_at=observation_data.observed_at,
             duration_seconds=observation_data.duration_seconds,
             comment=observation_data.comment,
-            confidence_level=observation_data.confidence_level,
             user_id=user_id,
             tags=tags,
             all_frequencies=frequency_rows(observation_data.frequencies),
         )
+        if observation_data.confidence_level is not None:    # omitted: the model's default (medium)
+            observation.confidence_level = observation_data.confidence_level
 
         session.add(observation)
         await session.flush()
@@ -278,7 +279,8 @@ async def create_observation(
         if not is_write_conflict(exc):
             raise
         await session.rollback()
-        logger.warning("observation create: write conflict (database error {}), retrying once", exc.orig.args[0])
+        logger.warning("observation create: write conflict (database error {}), retrying once",
+                       exc.orig.args[0] if exc.orig else None)     # a write conflict always has its error number
         observation_id = await write()
 
     logger.info(f"User {username} created observation {observation_id}")
@@ -312,7 +314,7 @@ async def update_observation(
     # Get observation by ID with tags and bands pre-loaded, locked: concurrent changes run one after another
     query = select(Observation).where(
         Observation.id == observation_id
-    ).options(selectinload(Observation.tags), selectinload(Observation.all_frequencies))
+    ).options(selectinload(mapped_attribute(Observation.tags)), selectinload(mapped_attribute(Observation.all_frequencies)))
     observation = await lock_first(session, query)
 
     if not observation:
@@ -452,11 +454,11 @@ async def mark_observation_disappeared(
     return MessageResponse(message="Observation marked as disappeared")
 
 
-@router.get(ObservationRoutes.REPORT_TYPES.value, response_model=List[ReportTypeChoice], responses=problems(*GUARDED))
+@router.get(ObservationRoutes.REPORT_TYPES.value, responses=problems(*GUARDED))
 async def get_report_types(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW]))]
-):
+) -> List[ReportTypeChoice]:
     """
     Returns available observation report types for web UI select/dropdown.
     Each entry: {value, label (Ukrainian), description (Ukrainian)}
@@ -468,17 +470,17 @@ async def get_report_types(
 _TAG_READ_BATCH = 1000
 
 
-async def _tags_on_rows(session: AsyncSession, tag_ids: List[int], observation_ids: List[int]) -> set:
+async def _tags_on_rows(session: AsyncSession, tag_ids: List[int], observation_ids: List[int]) -> Set[int]:
     """The tags of tag_ids attached to an observation of the report (a preset loads no tags): read in batches,
     stopping once every one is found"""
-    found: set = set()
+    found: Set[int] = set()
     for start in range(0, len(observation_ids), _TAG_READ_BATCH):
         wanted = [tag_id for tag_id in tag_ids if tag_id not in found]
         if not wanted:
             break
         rows = await session.exec(select(ObservationTag.tag_id).distinct().where(
-            ObservationTag.tag_id.in_(wanted),
-            ObservationTag.observation_id.in_(observation_ids[start:start + _TAG_READ_BATCH])))
+            col(ObservationTag.tag_id).in_(wanted),
+            col(ObservationTag.observation_id).in_(observation_ids[start:start + _TAG_READ_BATCH])))
         found.update(rows.all())
     return found
 
@@ -493,32 +495,32 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
     observations = {band.observation_id: band.observation for band in frequencies}.values()
     names: Dict[str, Dict[int, str]] = {}
     if params.post_ids:
-        rows = await session.exec(select(Post.id, Post.name, Post.is_deleted).where(Post.id.in_(params.post_ids)))
-        names["posts"] = {post_id: archived_name(name, archived) for post_id, name, archived in rows.all()}
+        post_rows = await session.exec(select(Post.id, Post.name, Post.is_deleted).where(col(Post.id).in_(params.post_ids)))
+        names["posts"] = {post_id: archived_name(name, archived) for post_id, name, archived in post_rows.all()}
     if params.signal_type_ids:
         in_rows = {observation.signal_type_id for observation in observations}
         named_types = [type_id for type_id in params.signal_type_ids
                        if type_id in in_rows or auth.has_anywhere(Permissions.SIGNAL_TYPE_VIEW)]
         if named_types:
-            rows = await session.exec(select(SignalType.id, SignalType.name, SignalType.is_deleted)
-                                      .where(SignalType.id.in_(named_types)))
-            names["signal_types"] = {type_id: archived_name(name, archived) for type_id, name, archived in rows.all()}
+            type_rows = await session.exec(select(SignalType.id, SignalType.name, SignalType.is_deleted)
+                                           .where(col(SignalType.id).in_(named_types)))
+            names["signal_types"] = {type_id: archived_name(name, archived) for type_id, name, archived in type_rows.all()}
     if params.tag_ids:
         named_tags = list(params.tag_ids)
         if not auth.has_anywhere(Permissions.TAG_VIEW):
             named_tags = sorted(await _tags_on_rows(session, named_tags, [o.id for o in observations]))
         if named_tags:
-            rows = await session.exec(select(Tag.id, Tag.name, Tag.is_deleted).where(Tag.id.in_(named_tags)))
-            names["tags"] = {tag_id: archived_name(name, archived) for tag_id, name, archived in rows.all()}
+            tag_rows = await session.exec(select(Tag.id, Tag.name, Tag.is_deleted).where(col(Tag.id).in_(named_tags)))
+            names["tags"] = {tag_id: archived_name(name, archived) for tag_id, name, archived in tag_rows.all()}
     asked_users = set(params.user_ids or ()) | set(params.disappeared_by_ids or ())
     if asked_users:
-        in_rows = ({observation.user_id for observation in observations}
-                   | {observation.disappeared_by for observation in observations})
-        rows = await session.exec(select(User.id, User.username, User.username_alias, User.post_id)
-                                  .where(User.id.in_(sorted(asked_users))))
+        users_in_rows: Set[Optional[int]] = {observation.user_id for observation in observations}
+        users_in_rows |= {observation.disappeared_by for observation in observations}
+        user_rows = await session.exec(select(User.id, User.username, User.username_alias, User.post_id)
+                                       .where(col(User.id).in_(sorted(asked_users))))
         names["users"] = {
-            row.id: row.username_alias or row.username for row in rows.all()
-            if row.id == auth.user.id or row.id in in_rows or auth.covers_home(Permissions.USER_VIEW, row.post_id)
+            user_id: alias or username for user_id, username, alias, home in user_rows.all()
+            if user_id == auth.user.id or user_id in users_in_rows or auth.covers_home(Permissions.USER_VIEW, home)
         }
     return names
 
@@ -541,7 +543,7 @@ async def generate_observation_report(
         params: ObservationReportParams,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE]))]
-):
+) -> Response:
     """
     Generate an Excel (.xlsx) report for observations (observation.view and export.create).
     Every export writes one audit row (category exports) and the file carries the request id it is written under.

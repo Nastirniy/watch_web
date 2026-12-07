@@ -20,7 +20,6 @@ from typing import Iterable, List, Optional, Union
 from sqlalchemy import and_, func, or_
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.sql.selectable import Select
 from sqlalchemy.sql.util import ClauseAdapter
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
@@ -130,7 +129,7 @@ class ObservationFrequencyFilter:
         access_post_ids: Optional[Iterable[int]] = None,
         include_deleted: bool = False,
         archived_post_ids: Optional[Iterable[int]] = None,
-    ) -> Select:
+    ) -> SelectOfScalar[ObservationFrequency]:
         """Bands joined with their observation, archive flags and post scope applied.
         include_deleted also returns archived bands and bands of archived observations, at archived_post_ids only
         (None: every post)."""

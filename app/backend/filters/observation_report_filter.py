@@ -13,12 +13,13 @@ the observation list matches active bands only.
 """
 
 from dataclasses import dataclass
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Union
 
+from pydantic import BaseModel
 from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.enums.general import BandRows, ObservationReportType
 from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
@@ -72,12 +73,12 @@ class ObservationReportFilter:
     @classmethod
     def build_query(
             cls,
-            params: ObservationReportCriteria,
+            params: Union[ObservationReportCriteria, BaseModel],
             access_post_ids: Optional[Iterable[int]] = None,
             archived_post_ids: Optional[Iterable[int]] = None,
             *,
             unit_condition: Optional[ColumnElement],
-    ) -> Select:
+    ) -> SelectOfScalar[ObservationFrequency]:
         """Bands matching the report filters, their observation and its report relations eager-loaded.
         access_post_ids: the posts covered (None: every post); archived_post_ids: with include_deleted, the posts
         whose archived bands and observations are included (None: every post); unit_condition: corps_ids /

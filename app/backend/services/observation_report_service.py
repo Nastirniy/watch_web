@@ -30,9 +30,10 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Dict, Hashable, Iterable, List, Mapping, Optional, Protocol, Tuple, TypeVar
+from typing import Dict, Hashable, Iterable, List, Mapping, Optional, Protocol, Tuple, TypeVar, Union
 from zoneinfo import ZoneInfo
 
+from pydantic import BaseModel
 from xlsxwriter import Workbook
 from xlsxwriter.format import Format
 from xlsxwriter.worksheet import Worksheet
@@ -500,7 +501,7 @@ class ObservationReportService:
     def generate_excel(
         cls,
         frequencies: List[ObservationFrequency],
-        params: ObservationReportCriteria,
+        params: Union[ObservationReportCriteria, BaseModel],
         units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
         unit_filters: Optional[Dict[int, UnitLabel]] = None,
         export_id: Optional[str] = None,
