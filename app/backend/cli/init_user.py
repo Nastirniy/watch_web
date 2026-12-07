@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Awaitable, Optional
 
 from loguru import logger
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.auth.scope import ROOT
 from app.backend.auth.user_types import USER_TYPES
@@ -82,7 +82,7 @@ async def create_user(
     async with session_maker() as session:
         # Check username uniqueness
         result = await session.exec(
-            select(User).where(User.username == username)
+            select(User).where(col(User.username) == username)
         )
         if result.first():
             logger.error(f"User with username '{username}' already exists")
@@ -92,7 +92,7 @@ async def create_user(
         spec = USER_TYPES[user_type]
         roles = []
         for base in spec.base_roles:
-            role = (await session.exec(select(Role).where(Role.builtin_key == base.role.value))).first()
+            role = (await session.exec(select(Role).where(col(Role.builtin_key) == base.role.value))).first()
             if not role:
                 logger.error(f"Built-in role '{base.role.value}' not found. Run migrations and seed first:")
                 logger.info("  python -m app.backend.cli.migrations_manager migrate")
