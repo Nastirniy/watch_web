@@ -53,7 +53,7 @@ class PostFilterService(SimpleFilterEngine[PostCriteria]):
         """Posts with (true) or without (false) a home user online now"""
         if value is None:
             return query
-        return query.where(Post.online_user_count > 0 if value else Post.online_user_count == 0)
+        return query.where(col(Post.online_user_count) > 0 if value else col(Post.online_user_count) == 0)
 
     @classmethod
     def apply_filters(
