@@ -193,7 +193,7 @@ async def lock_for_move(session: AsyncSession, tree: ScopeTree, node: Node, new_
     if node.kind == "post":
         await groups_service.lock_groups(session, tree, [tree.post_group.get(node_id), new_parent], started=True)
         group_ids: List[int] = []
-        post_ids = await lock_all(session, select(Post.id).where(Post.id == node_id))
+        post_ids = await lock_all(session, select(Post.id).where(col(Post.id) == node_id))
     else:
         await groups_service.lock_groups(session, tree, [tree.group_parent.get(node_id), new_parent, node_id],
                                          started=True)
@@ -204,7 +204,7 @@ async def lock_for_move(session: AsyncSession, tree: ScopeTree, node: Node, new_
 
 
 async def get_move(session: AsyncSession, move_id: int) -> Optional[PendingMove]:
-    return (await session.exec(select(PendingMove).where(PendingMove.id == move_id)
+    return (await session.exec(select(PendingMove).where(col(PendingMove.id) == move_id)
                                .execution_options(populate_existing=True))).first()
 
 
@@ -245,7 +245,7 @@ async def _audit_params(session: AsyncSession, move: PendingMove) -> dict:
     node_name = (await session.exec(select(table.name).where(table.id == move.node_id))).first()
     target_name = None
     if move.target_group_id is not None:
-        target_name = (await session.exec(select(ScopeGroup.name).where(ScopeGroup.id == move.target_group_id))).first()
+        target_name = (await session.exec(select(ScopeGroup.name).where(col(ScopeGroup.id) == move.target_group_id))).first()
     return {"move_id": move.id, "node_kind": move.node_kind, "node_id": move.node_id, "node_name": node_name,
             "target_group_id": move.target_group_id, "target_name": target_name}
 
@@ -370,7 +370,7 @@ async def cancel_locked(session: AsyncSession, moves: Iterable[PendingMove], cau
 
 async def _mover(session: AsyncSession, move: PendingMove) -> AuthContext:
     """The user who asked, with the grants and the tree of now; a user who can no longer act holds nothing"""
-    user = (await session.exec(select(User).where(User.id == move.requested_by))).first()
+    user = (await session.exec(select(User).where(col(User.id) == move.requested_by))).first()
     if user is None or user.is_deleted or not user.is_active:
         raise CodedError(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION)
     return await load_auth_context(session, user)
@@ -387,7 +387,7 @@ async def _check_mover(session: AsyncSession, auth: AuthContext, kind: MoveNodeK
 
 async def _apply_post(session: AsyncSession, move: PendingMove, auth: AuthContext) -> Optional[Node]:
     """The post moved: where it was (None: it was at the target already)"""
-    post = await lock(session, select(Post).where(Post.id == move.node_id))
+    post = await lock(session, select(Post).where(col(Post.id) == move.node_id))
     if post is None or post.is_deleted:
         raise CodedError(ErrorCode.POST_NOT_FOUND)
     if post.group_id == move.target_group_id:
@@ -411,7 +411,7 @@ async def _apply_post(session: AsyncSession, move: PendingMove, auth: AuthContex
 
 async def _apply_group(session: AsyncSession, move: PendingMove, auth: AuthContext) -> Optional[Node]:
     """The group moved: where it was (None: it was at the target already)"""
-    group = await lock(session, select(ScopeGroup).where(ScopeGroup.id == move.node_id))
+    group = await lock(session, select(ScopeGroup).where(col(ScopeGroup.id) == move.node_id))
     if group is None or group.is_deleted:
         raise CodedError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     target = move.target_group_id

@@ -285,13 +285,13 @@ async def list_entries(session: AsyncSession, criteria: AuditCriteria, visibilit
 
 async def entry_exists(session: AsyncSession, audit_id: int) -> bool:
     """A row with the id exists, visible or not (tells a hidden entry from a missing one)"""
-    return (await session.exec(select(AuditLog.id).where(AuditLog.id == audit_id))).first() is not None
+    return (await session.exec(select(AuditLog.id).where(col(AuditLog.id) == audit_id))).first() is not None
 
 
 async def get_entry(session: AsyncSession, audit_id: int, visibility: AuditVisibility) -> Optional[AuditEntry]:
     """One row by id, None when there is none or the caller may not see it (entry_exists tells which)"""
     row = (await session.exec(
-        select(AuditLog).where(AuditLog.id == audit_id, visible_clause(visibility)))).first()
+        select(AuditLog).where(col(AuditLog.id) == audit_id, visible_clause(visibility)))).first()
     if row is None:
         return None
     (entry,) = await _entries(session, [row], visibility)

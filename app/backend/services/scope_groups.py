@@ -38,7 +38,7 @@ UNIT_KINDS: Tuple[ScopeGroupKind, ...] = (ScopeGroupKind.CORPS, ScopeGroupKind.B
 
 async def get_group(session: AsyncSession, group_id: int, include_deleted: bool = False, lock: bool = False) -> ScopeGroup:
     """The group; lock=True locks it as the first statement of the write (utils/row_locks.py)"""
-    query = select(ScopeGroup).where(ScopeGroup.id == group_id)
+    query = select(ScopeGroup).where(col(ScopeGroup.id) == group_id)
     if not include_deleted:
         query = query.where(not_archived(ScopeGroup))
     if lock:
@@ -53,10 +53,10 @@ async def get_group(session: AsyncSession, group_id: int, include_deleted: bool 
 async def name_taken(session: AsyncSession, name: str, parent_id: Optional[int], exclude_id: Optional[int] = None) -> bool:
     """Case-insensitive, archived groups included: the name is unique within its parent (parent_key 0 is the root)"""
     query = select(ScopeGroup.id).where(
-        ScopeGroup.parent_key == (parent_id or 0), func.lower(ScopeGroup.name) == name.lower(),
+        col(ScopeGroup.parent_key) == (parent_id or 0), func.lower(ScopeGroup.name) == name.lower(),
     )
     if exclude_id is not None:
-        query = query.where(ScopeGroup.id != exclude_id)
+        query = query.where(col(ScopeGroup.id) != exclude_id)
     return (await session.exec(query)).first() is not None
 
 
@@ -73,7 +73,7 @@ async def lock_groups(session: AsyncSession, tree: ScopeTree, group_ids: Iterabl
     ordered = sorted({group_id for group_id in group_ids if group_id is not None and group_id in tree.group_parent},
                      key=lambda g: _top_down(tree, g))
     for position, group_id in enumerate(ordered):
-        await (lock if position or started else lock_first)(session, select(ScopeGroup).where(ScopeGroup.id == group_id))
+        await (lock if position or started else lock_first)(session, select(ScopeGroup).where(col(ScopeGroup.id) == group_id))
     return started or bool(ordered)
 
 
@@ -160,10 +160,10 @@ async def check_new_parent(session: AsyncSession, group_id: Optional[int], paren
 async def check_empty(session: AsyncSession, group_id: int) -> None:
     """No live subgroup and no live post in the group"""
     groups = (await session.exec(
-        select(func.count()).select_from(ScopeGroup).where(ScopeGroup.parent_id == group_id, not_archived(ScopeGroup))
+        select(func.count()).select_from(ScopeGroup).where(col(ScopeGroup.parent_id) == group_id, not_archived(ScopeGroup))
     )).one()
     posts = (await session.exec(
-        select(func.count()).select_from(Post).where(Post.group_id == group_id, not_archived(Post))
+        select(func.count()).select_from(Post).where(col(Post.group_id) == group_id, not_archived(Post))
     )).one()
     if groups or posts:
         raise CodedError(ErrorCode.SCOPE_GROUP_NOT_EMPTY)
@@ -174,7 +174,7 @@ async def check_placement(session: AsyncSession, kind: ScopeGroupKind, parent_id
     row (archived ones included: existence is check_new_parent's). 409 scope_group_parent_not_allowed otherwise."""
     parent_kind: Optional[ScopeGroupKind] = None
     if parent_id is not None:
-        stored = (await session.exec(select(ScopeGroup.kind).where(ScopeGroup.id == parent_id))).first()
+        stored = (await session.exec(select(ScopeGroup.kind).where(col(ScopeGroup.id) == parent_id))).first()
         if stored is None:
             raise CodedError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
         parent_kind = ScopeGroupKind(stored)

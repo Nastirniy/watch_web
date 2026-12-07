@@ -159,7 +159,7 @@ async def get_session_row(session: AsyncSession, upload_id: str, lock: bool = Fa
     """The upload session as committed; lock=True locks it as the first statement of the write (utils/row_locks.py),
     so a chunk, a complete and an abort of one session claim it one after another. first=False: a later lock of a
     write that began with another one (complete locks the observation first)."""
-    query = select(UploadSession).where(UploadSession.id == upload_id)
+    query = select(UploadSession).where(col(UploadSession.id) == upload_id)
     if lock:
         return await (lock_first if first else lock_row)(session, query)
     return (await session.exec(query.execution_options(populate_existing=True))).first()
@@ -170,7 +170,7 @@ async def lock_observation(session: AsyncSession, observation_id: int) -> Option
     statement of a complete's write: an archive of the observation (FOR UPDATE, then its pending sessions) waits for
     the claim, or the complete sees the observation archived. None when there is none."""
     row = await lock_first(session, select(Observation.id, Observation.is_deleted)
-                           .where(Observation.id == observation_id), shared=True)
+                           .where(col(Observation.id) == observation_id), shared=True)
     if row is None:
         return None
     _, archived = row
@@ -191,7 +191,7 @@ async def lock_pending(session: AsyncSession, observation_id: Optional[int] = No
     status index the two deadlock (found live, MariaDB 11.8, error 1213). The parent columns never change."""
     query = select(UploadSession).where(col(UploadSession.status).in_(PENDING_STATUSES))
     if observation_id is not None:
-        query = query.where(UploadSession.observation_id == observation_id)
+        query = query.where(col(UploadSession.observation_id) == observation_id)
         index = "ix_upload_sessions_observation_id"
     else:
         ids = sorted(set(post_ids))
@@ -276,9 +276,9 @@ async def list_sessions(
         others = sorted(others_post_ids)
         query = query.where(or_(own, col(UploadSession.post_id).in_(others)) if others else own)
     if status:
-        query = query.where(UploadSession.status == status)
+        query = query.where(col(UploadSession.status) == status)
     if observation_id is not None:
-        query = query.where(UploadSession.observation_id == observation_id)
+        query = query.where(col(UploadSession.observation_id) == observation_id)
     return list((await session.exec(query.order_by(col(UploadSession.created_at).desc()))).all())
 
 
@@ -476,7 +476,7 @@ async def finish_completion(session: AsyncSession, upload_id: str, token: str, m
 
 async def completed_media(session: AsyncSession, row: UploadSession) -> MediaFile:
     """The media file a completed session stored"""
-    return (await session.exec(select(MediaFile).where(MediaFile.id == row.media_file_id))).one()
+    return (await session.exec(select(MediaFile).where(col(MediaFile.id) == row.media_file_id))).one()
 
 
 async def abort_session(
@@ -545,7 +545,7 @@ async def expire_sessions(session: AsyncSession, storage_root: Path, now: Option
     cutoff = now - timedelta(hours=2 * settings.storage.upload.session_ttl_hours)
     finished = (await session.exec(
         select(UploadSession).where(
-            col(UploadSession.status).in_((STATUS_COMPLETED, STATUS_ABORTED, STATUS_EXPIRED)), UploadSession.updated_at < cutoff)
+            col(UploadSession.status).in_((STATUS_COMPLETED, STATUS_ABORTED, STATUS_EXPIRED)), col(UploadSession.updated_at) < cutoff)
     )).all()
     for row in finished:
         part = resolve_part(row, storage_root)

@@ -2,7 +2,7 @@
 node of a user. No FastAPI (auth/ and the CLI use it too)."""
 from typing import Optional, Tuple
 
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.scope import ROOT, Node
@@ -27,7 +27,7 @@ def home_scope(user: User) -> Node:
 async def user_facts(session: AsyncSession, user_id: int) -> Tuple[str, Node]:
     """(username, home node) of a user by id, plain columns only (never the User entity: its presence column
     properties read user_sessions, see auth/sessions.py)"""
-    username, post_id = (await session.exec(select(User.username, User.post_id).where(User.id == user_id))).one()
+    username, post_id = (await session.exec(select(User.username, User.post_id).where(col(User.id) == user_id))).one()
     return username, home_node(post_id)
 
 
@@ -43,7 +43,7 @@ async def role_name(session: AsyncSession, role_id: int) -> str:
 async def node_name(session: AsyncSession, node: Node) -> str:
     """The name of a post or group as it is now, "root" for the root"""
     if node.kind == "post":
-        return (await session.exec(select(Post.name).where(Post.id == node.id))).one()
+        return (await session.exec(select(Post.name).where(col(Post.id) == node.id))).one()
     if node.kind == "group":
-        return (await session.exec(select(ScopeGroup.name).where(ScopeGroup.id == node.id))).one()
+        return (await session.exec(select(ScopeGroup.name).where(col(ScopeGroup.id) == node.id))).one()
     return ROOT_NAME

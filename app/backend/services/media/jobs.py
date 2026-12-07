@@ -178,7 +178,7 @@ async def claim_next_poster(
         await session.commit()
         if result.rowcount == 1:
             return (await session.exec(
-                select(MediaFile).where(MediaFile.id == candidate).execution_options(populate_existing=True)
+                select(MediaFile).where(col(MediaFile.id) == candidate).execution_options(populate_existing=True)
             )).one()
     return None
 
@@ -273,7 +273,7 @@ async def fail_poster(
     """
     now = now or utcnow()
     row = (await session.exec(
-        select(MediaFile).where(MediaFile.id == media_id).execution_options(populate_existing=True)
+        select(MediaFile).where(col(MediaFile.id) == media_id).execution_options(populate_existing=True)
     )).first()
     if row is None or row.poster_worker != worker or row.poster_status != PosterStatus.PROCESSING.value:
         return None
@@ -334,7 +334,7 @@ async def reconcile_posters(session: AsyncSession, storage_root: Path, retry_fai
     counts["failed_abandoned"] = await fail_exhausted_posters(session)
     videos = (await session.exec(
         select(MediaFile)
-        .where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
+        .where(not_archived(MediaFile), col(MediaFile.media_type) == MediaType.VIDEO.value)
         .execution_options(populate_existing=True)
     )).all()
     for media in videos:
@@ -357,7 +357,7 @@ async def poster_counts(session: AsyncSession, post_ids: Optional[Iterable[int]]
     """Videos by poster status; post_ids limits the count to media of observations of those posts"""
     query = (
         select(MediaFile.poster_status, func.count())
-        .where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
+        .where(not_archived(MediaFile), col(MediaFile.media_type) == MediaType.VIDEO.value)
         .group_by(MediaFile.poster_status)
     )
     if post_ids is not None:

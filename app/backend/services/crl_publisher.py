@@ -41,7 +41,7 @@ class CrlStatus:
 
 async def _state(session: AsyncSession, lock: bool = False) -> CertificateAuthorityState:
     """The state row, inserted when missing (migration 024 inserts it; a schema made from the models has none)"""
-    query = select(CertificateAuthorityState).where(CertificateAuthorityState.id == STATE_ID)
+    query = select(CertificateAuthorityState).where(col(CertificateAuthorityState.id) == STATE_ID)
     if lock:
         query = query.with_for_update()
     state = (await session.exec(query)).first()

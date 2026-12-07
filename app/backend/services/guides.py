@@ -194,7 +194,7 @@ async def get_guide(session: AsyncSession, guide_id: int, auth: AuthContext, inc
     """The guide (archived only with include_deleted) when the caller sees it (guide_visible); lock=True locks it
     as the first statement of the write (utils/row_locks.py). Unknown, archived without include_deleted, or not
     for the caller: guide_not_found, one answer for all three."""
-    query = select(UserGuide).where(UserGuide.id == guide_id)
+    query = select(UserGuide).where(col(UserGuide.id) == guide_id)
     if not include_deleted:
         query = query.where(not_archived(UserGuide))
     if lock:
@@ -250,7 +250,7 @@ async def get_guide_file(session: AsyncSession, guide_id: int, file_id: int, inc
     """A file of the guide (archived only with include_deleted); lock=True locks it, inside a write that began with
     the guide's lock (lock_first: the guide row first). Unknown, of another guide, or archived without
     include_deleted: guide_file_not_found."""
-    query = select(UserGuideFile).where(UserGuideFile.id == file_id, UserGuideFile.guide_id == guide_id)
+    query = select(UserGuideFile).where(col(UserGuideFile.id) == file_id, col(UserGuideFile.guide_id) == guide_id)
     if not include_deleted:
         query = query.where(not_archived(UserGuideFile))
     if lock:

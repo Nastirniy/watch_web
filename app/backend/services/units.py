@@ -50,7 +50,7 @@ async def current_units_of_group(session: AsyncSession, group_id: Optional[int])
     seen = set()
     while group_id is not None and group_id not in seen:
         seen.add(group_id)
-        row = (await session.exec(select(ScopeGroup.parent_id, ScopeGroup.kind).where(ScopeGroup.id == group_id))).first()
+        row = (await session.exec(select(ScopeGroup.parent_id, ScopeGroup.kind).where(col(ScopeGroup.id) == group_id))).first()
         if row is None:
             break
         chain.append((group_id, row[1]))
@@ -237,14 +237,14 @@ def _recorded_on_shown(unit_id: int, post_scope: Optional[FrozenSet[int]], archi
     """SELECT unit_id WHERE EXISTS (an observation_units row of the unit on an observation the list could show)"""
     rows = (select(ObservationUnit.observation_id)
             .join(Observation, col(Observation.id) == col(ObservationUnit.observation_id))
-            .where(ObservationUnit.group_id == unit_id))
+            .where(col(ObservationUnit.group_id) == unit_id))
     if post_scope is not None:
         rows = rows.where(col(Observation.post_id).in_(sorted(post_scope)))
     observations = _shown(archived_post_ids, Observation, col(Observation.post_id))
     if observations is not None:
         rows = rows.where(observations)
     if media is not None:
-        files = select(MediaFile.id).where(MediaFile.observation_id == Observation.id)
+        files = select(MediaFile.id).where(col(MediaFile.observation_id) == col(Observation.id))
         shown = _shown(media.archived_post_ids, MediaFile, col(Observation.post_id))
         if shown is not None:
             files = files.where(shown)
@@ -303,9 +303,9 @@ def recorded_in(units: List[int], created_from: Optional[datetime] = None,
     a range of the primary key (group_id, created_at, observation_id) of observation_units)"""
     rows = select(ObservationUnit.observation_id).where(col(ObservationUnit.group_id).in_(units))
     if created_from is not None:
-        rows = rows.where(ObservationUnit.created_at >= created_from)
+        rows = rows.where(col(ObservationUnit.created_at) >= created_from)
     if created_to is not None:
-        rows = rows.where(ObservationUnit.created_at <= created_to)
+        rows = rows.where(col(ObservationUnit.created_at) <= created_to)
     return col(Observation.id).in_(rows)
 
 

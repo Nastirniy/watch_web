@@ -41,11 +41,11 @@ def kind_of(node: Node) -> MoveNodeKind:
 
 async def lock_moves(session: AsyncSession) -> None:
     """The first statement of a write that moves a node: moves run one after another"""
-    await lock_first(session, select(MoveLock.id).where(MoveLock.id == MOVE_LOCK_ID))
+    await lock_first(session, select(MoveLock.id).where(col(MoveLock.id) == MOVE_LOCK_ID))
 
 
 async def waiting_moves(session: AsyncSession) -> List[PendingMove]:
-    query = select(PendingMove).where(PendingMove.status == MoveStatus.WAITING.value).order_by(col(PendingMove.id))
+    query = select(PendingMove).where(col(PendingMove.status) == MoveStatus.WAITING.value).order_by(col(PendingMove.id))
     return list((await session.exec(query.execution_options(populate_existing=True))).all())
 
 
@@ -81,7 +81,7 @@ class WaitingReport:
 
 async def waiting_report(session: AsyncSession) -> WaitingReport:
     count, oldest = (await session.exec(select(func.count(), func.min(PendingMove.requested_at))
-                                        .where(PendingMove.status == MoveStatus.WAITING.value))).one()
+                                        .where(col(PendingMove.status) == MoveStatus.WAITING.value))).one()
     return WaitingReport(count, oldest)
 
 
@@ -97,6 +97,6 @@ async def lock_waiting(session: AsyncSession, nodes: Iterable[Node]) -> List[Pen
         if ids:
             found += await lock_all(session, select(PendingMove).with_hint(
                 PendingMove, "FORCE INDEX (ix_pending_moves_node)", "mysql").where(
-                PendingMove.status == MoveStatus.WAITING.value, PendingMove.node_kind == kind.value,
+                col(PendingMove.status) == MoveStatus.WAITING.value, col(PendingMove.node_kind) == kind.value,
                 col(PendingMove.node_id).in_(ids)).order_by(col(PendingMove.id)))
     return found

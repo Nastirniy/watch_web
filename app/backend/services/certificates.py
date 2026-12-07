@@ -140,7 +140,7 @@ async def register_certificate(
         _logger.warning(f"Certificate file not parsed for user_id={user.id}: {exc}")
         raise CodedError(ErrorCode.CERTIFICATE_INVALID) from None
     cn_hash, serial_hash, fingerprint_hash = await hash_certificate_data(values.cn, values.serial, values.fingerprint)
-    taken = await session.exec(select(UserCertificate.id).where(UserCertificate.fingerprint_hash == fingerprint_hash))
+    taken = await session.exec(select(UserCertificate.id).where(col(UserCertificate.fingerprint_hash) == fingerprint_hash))
     if taken.first() is not None:
         _logger.warning(f"Certificate already registered: CN={values.cn}, serial={values.serial}")
         raise CodedError(ErrorCode.CERTIFICATE_TAKEN)
@@ -170,8 +170,8 @@ async def register_certificate(
 async def active_certificate(session: AsyncSession, user_id: int, fingerprint_hash: str) -> Optional[UserCertificate]:
     """The user's active certificate with this fingerprint hash (one indexed lookup), None when there is none"""
     result = await session.exec(select(UserCertificate).where(
-        UserCertificate.fingerprint_hash == fingerprint_hash,
-        UserCertificate.user_id == user_id,
+        col(UserCertificate.fingerprint_hash) == fingerprint_hash,
+        col(UserCertificate.user_id) == user_id,
         state_clause(CertificateState.ACTIVE),
     ))
     return result.first()
@@ -219,13 +219,13 @@ async def get_user_certificate(session: AsyncSession, user_id: int, certificate_
 
 
 def _certificate_query(user_id: int, certificate_id: int) -> SelectOfScalar[UserCertificate]:
-    return select(UserCertificate).where(UserCertificate.id == certificate_id, UserCertificate.user_id == user_id)
+    return select(UserCertificate).where(col(UserCertificate.id) == certificate_id, col(UserCertificate.user_id) == user_id)
 
 
 async def user_certificates(session: AsyncSession, user_id: int,
                             state: Optional[CertificateState] = None) -> List[UserCertificate]:
     """Every certificate of the user (in `state` when given), oldest first"""
-    query = select(UserCertificate).where(UserCertificate.user_id == user_id)
+    query = select(UserCertificate).where(col(UserCertificate.user_id) == user_id)
     if state is not None:
         query = query.where(state_clause(state))
     return list((await session.exec(query.order_by(col(UserCertificate.id)))).all())
@@ -240,7 +240,7 @@ async def session_certificate(session: AsyncSession, user_id: int,
     result = await session.exec(
         select(UserCertificate)
         .join(UserSession, col(UserSession.certificate_fingerprint_hash) == col(UserCertificate.fingerprint_hash))
-        .where(UserSession.id == session_id, UserSession.user_id == user_id, UserCertificate.user_id == user_id)
+        .where(col(UserSession.id) == session_id, col(UserSession.user_id) == user_id, col(UserCertificate.user_id) == user_id)
     )
     return result.first()
 
@@ -259,7 +259,7 @@ async def lock_certificate_owner(session: AsyncSession, user_id: int, administra
     # integrity imports this module (state_clause): imported here to avoid the cycle
     from app.backend.auth.integrity import lock_administrators
 
-    user_row = select(User.id).where(User.id == user_id)
+    user_row = select(User.id).where(col(User.id) == user_id)
     if administrators:
         await lock_administrators(session)
         found = await lock_row(session, user_row)
@@ -267,13 +267,13 @@ async def lock_certificate_owner(session: AsyncSession, user_id: int, administra
         found = await lock_first(session, user_row)
     if found is None:
         return None
-    return await lock_row(session, select(User).where(User.id == user_id))
+    return await lock_row(session, select(User).where(col(User.id) == user_id))
 
 
 async def _lock_live_user(session: AsyncSession, user: User) -> User:
     """The user row, locked again (the caller began the write with lock_certificate_owner) and read as committed;
     CodedError user_not_found when it is archived. An inactive user may receive a certificate."""
-    locked = await lock_row(session, select(User).where(User.id == user.id))
+    locked = await lock_row(session, select(User).where(col(User.id) == user.id))
     if locked is None or locked.is_deleted:
         raise CodedError(ErrorCode.USER_NOT_FOUND)
     return locked
@@ -445,7 +445,7 @@ async def revoke_certificate(
     from app.backend.auth.integrity import an_administrator_exists, is_administrator, login_requires_client_certificate
     from app.backend.auth.service import AuthService
 
-    await lock_row(session, select(User.id).where(User.id == certificate.user_id))
+    await lock_row(session, select(User.id).where(col(User.id) == certificate.user_id))
     row = await lock_row(session, _certificate_query(certificate.user_id, certificate.id))
     if row is None:
         raise CodedError(ErrorCode.CERTIFICATE_NOT_FOUND)

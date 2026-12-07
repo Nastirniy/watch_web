@@ -79,7 +79,7 @@ def _claimable(now: datetime) -> ColumnElement[bool]:
     )
     retry = and_(_expired(now), col(VideoStoryboard.attempts) < settings.storage.storyboard.max_attempts)
     live_video = col(VideoStoryboard.media_id).in_(
-        select(MediaFile.id).where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
+        select(MediaFile.id).where(not_archived(MediaFile), col(MediaFile.media_type) == MediaType.VIDEO.value)
     )
     return and_(live_video, or_(pending, retry))
 
@@ -143,7 +143,7 @@ async def claim_next_storyboard(
         await session.commit()
         if result.rowcount == 1:
             return (await session.exec(
-                select(VideoStoryboard).where(VideoStoryboard.media_id == candidate).execution_options(populate_existing=True)
+                select(VideoStoryboard).where(col(VideoStoryboard.media_id) == candidate).execution_options(populate_existing=True)
             )).one()
     return None
 
@@ -226,7 +226,7 @@ async def fail_storyboard(
     """
     now = now or utcnow()
     row = (await session.exec(
-        select(VideoStoryboard).where(VideoStoryboard.media_id == media_id).execution_options(populate_existing=True)
+        select(VideoStoryboard).where(col(VideoStoryboard.media_id) == media_id).execution_options(populate_existing=True)
     )).first()
     if row is None or row.worker != worker or row.status != StoryboardJobStatus.PROCESSING.value:
         return None
@@ -335,8 +335,8 @@ async def queue_missing_storyboards(session: AsyncSession) -> int:
         select(MediaFile.id)
         .where(
             not_archived(MediaFile),
-            MediaFile.media_type == MediaType.VIDEO.value,
-            MediaFile.poster_status == PosterStatus.READY.value,
+            col(MediaFile.media_type) == MediaType.VIDEO.value,
+            col(MediaFile.poster_status) == PosterStatus.READY.value,
             col(MediaFile.duration_seconds).is_not(None),
             col(MediaFile.duration_seconds) >= config.min_duration_seconds,
             col(MediaFile.id).not_in(select(VideoStoryboard.media_id)),
@@ -374,7 +374,7 @@ async def reconcile_storyboards(session: AsyncSession, storage_root: Path, retry
     counts["failed_abandoned"] = await fail_exhausted_storyboards(session)
     counts["queued_missing_rows"] = await queue_missing_storyboards(session)
     live_videos = set((await session.exec(
-        select(MediaFile.id).where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
+        select(MediaFile.id).where(not_archived(MediaFile), col(MediaFile.media_type) == MediaType.VIDEO.value)
     )).all())
     rows = [
         row
@@ -408,7 +408,7 @@ async def latest_storyboard_errors(session: AsyncSession, limit: int = 5) -> Lis
     """(media_id, status, attempts, error) of rows with a non-empty error, highest media_id first (operators only)"""
     rows = (await session.exec(
         select(VideoStoryboard.media_id, VideoStoryboard.status, VideoStoryboard.attempts, VideoStoryboard.error)
-        .where(col(VideoStoryboard.error).is_not(None), VideoStoryboard.error != "")
+        .where(col(VideoStoryboard.error).is_not(None), col(VideoStoryboard.error) != "")
         .order_by(col(VideoStoryboard.media_id).desc())
         .limit(limit)
     )).all()

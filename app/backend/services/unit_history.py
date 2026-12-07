@@ -56,7 +56,7 @@ class HistoryFill:
 def _without_unit(post_id: int, after_id: int) -> Select[Tuple[int, datetime]]:
     """The observations of the post after after_id that have no observation_units row at all (id, created_at)"""
     return (select(Observation.id, Observation.created_at)
-            .where(Observation.post_id == post_id, Observation.id > after_id,
+            .where(col(Observation.post_id) == post_id, col(Observation.id) > after_id,
                    ~exists().where(col(ObservationUnit.observation_id) == col(Observation.id)))
             .order_by(col(Observation.id)))
 
@@ -75,7 +75,7 @@ async def fill_unit_history(session: AsyncSession, dry_run: bool = False, chunk_
 
     for post_id in post_ids:
         # plain pre-check, no lock: skips a post in no unit and a post with nothing to fill; the read ends here
-        post_row = (await session.exec(select(Post.id, Post.group_id).where(Post.id == post_id))).first()
+        post_row = (await session.exec(select(Post.id, Post.group_id).where(col(Post.id) == post_id))).first()
         if post_row is None:                                   # deleted meanwhile
             await session.commit()
             continue
@@ -90,7 +90,7 @@ async def fill_unit_history(session: AsyncSession, dry_run: bool = False, chunk_
 
         after_id = 0
         while True:
-            query = select(Post).where(Post.id == post_id)
+            query = select(Post).where(col(Post.id) == post_id)
             if dry_run:
                 post = (await session.exec(query.execution_options(populate_existing=True))).first()
             else:
