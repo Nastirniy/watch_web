@@ -4,12 +4,14 @@ SQLModel types a column attribute as its Python value (`Model.is_deleted` is a `
 expression over it does not type-check; `col()` from sqlmodel gives the column its SQL type and returns the same
 object at runtime, so the SQL text is unchanged. The frequent shapes get a helper here that hides the `col()`.
 The select helpers give session.exec a typed sqlmodel Select where select() has none: select_columns past four
-columns (same SQL), union_rows over a UNION (one statement, the union as a derived table).
+columns (same SQL), union_rows over a UNION (one statement, the union as a derived table). table_of gives the Table
+of a table model for Core statements (SQLModel does not type `Model.__table__`).
 Only sqlalchemy and sqlmodel are imported: models, filters and services can all use it without an import cycle.
 """
 from typing import Any, Protocol
 
-from sqlalchemy import false
+from sqlalchemy import Table, false
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import QueryableAttribute
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import CompoundSelect
@@ -25,6 +27,15 @@ class Archivable(Protocol):
 def not_archived(model: type[Archivable]) -> ColumnElement[bool]:
     """The rows of model that are not archived: `is_deleted = false`, the text `Model.is_deleted == false()` gives"""
     return col(model.is_deleted) == false()
+
+
+def table_of(model: type[Any]) -> Table:
+    """The Table of a table model (`Model.__table__`, the mapper's local table), as Core statements take it
+    (`delete(table)`, `table.c`); a model mapped to anything but one Table is a TypeError"""
+    table = sa_inspect(model).local_table
+    if not isinstance(table, Table):
+        raise TypeError(f"{model!r} is not mapped to one table")
+    return table
 
 
 def mapped_attribute(attribute: object) -> QueryableAttribute[Any]:

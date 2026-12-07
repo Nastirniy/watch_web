@@ -120,7 +120,7 @@ def publish(session: AsyncSession, event: EventType, *, scope: Union[Node, Audie
 def publish_scope_changed(session: AsyncSession, nodes: Iterable[Node]) -> None:
     """scope.changed once per distinct node, for post.view holders: a node that moved (to the new and the old parent:
     the second reaches those who just lost it), archived or restored. One per operation, never per row."""
-    seen = set()
+    seen: set[str] = set()
     for node in nodes:
         if node.key not in seen:
             seen.add(node.key)
@@ -133,7 +133,7 @@ def publish_user_changed(session: AsyncSession, user_id: int, *homes: Node) -> N
     """user.changed: to user.view in effect at the user's home node (AccessControlService.check_user_view: the home
     post, the root without one) and to the user. A move of the home passes the new and the old one: the second
     reaches those who just lost sight of the user (the user only on the first). Conflated per user."""
-    seen = set()
+    seen: set[str] = set()
     for home in homes:
         if home.key not in seen:
             publish(session, EventType.USER_CHANGED, scope=home, permission=Permissions.USER_VIEW,

@@ -10,7 +10,7 @@ nobody writes it.
 from typing import Sequence, Set
 
 from sqlalchemy import and_, exists, or_
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.general import CertificateState
@@ -27,15 +27,15 @@ async def live_sessions(session: AsyncSession, session_ids: Sequence[str], chunk
     for start in range(0, len(ids), chunk):
         query = (
             select(UserSession.id)
-            .join(User, User.id == UserSession.user_id)
+            .join(User, col(User.id) == col(UserSession.user_id))
             .where(
-                UserSession.id.in_(ids[start:start + chunk]),
+                col(UserSession.id).in_(ids[start:start + chunk]),
                 live_clause(),
-                User.is_active.is_(True),
-                User.is_deleted.is_(False),
-                or_(UserSession.certificate_fingerprint_hash.is_(None),
-                    exists().where(and_(UserCertificate.fingerprint_hash == UserSession.certificate_fingerprint_hash,
-                                        UserCertificate.user_id == UserSession.user_id,
+                col(User.is_active).is_(True),
+                col(User.is_deleted).is_(False),
+                or_(col(UserSession.certificate_fingerprint_hash).is_(None),
+                    exists().where(and_(col(UserCertificate.fingerprint_hash) == col(UserSession.certificate_fingerprint_hash),
+                                        col(UserCertificate.user_id) == col(UserSession.user_id),
                                         state_clause(CertificateState.ACTIVE)))),
             )
         )

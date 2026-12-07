@@ -36,9 +36,10 @@ Reach = Tuple[FrozenSet[int], FrozenSet[int]]       # the posts and the groups b
 
 
 class RightsIndex:
-    def __init__(self, tree: ScopeTree = None):
+    def __init__(self, tree: Optional[ScopeTree] = None) -> None:
         self.tree = tree if tree is not None else ScopeTree.empty()
-        self.index: Dict[Tuple[str, str], Set[int]] = {}
+        # (node key, permission) -> users; looked up with the permission of a row, None for a row without one
+        self.index: Dict[Tuple[str, Optional[str]], Set[int]] = {}
         self.grants: Dict[int, Tuple[Grant, ...]] = {}
         # permission -> user -> the nodes the user holds it at (held anywhere: one of them not archived)
         self.anywhere: Dict[str, Dict[int, Set[Node]]] = {}
@@ -78,7 +79,7 @@ class RightsIndex:
 
     def _nodes(self, scope_key: str) -> Tuple[Node, ...]:
         node = Node.parse(scope_key)
-        if node.kind == "post":
+        if node.kind == "post" and node.id is not None:     # a post node always has an id
             return self.tree.nodes_in_effect_at_post(node.id)
         if node.kind == "group":
             return self.tree.nodes_on_path(node)
@@ -133,5 +134,6 @@ class RightsIndex:
                 key = (grant.node, grant.kind)
                 before = held.get(key)
                 held[key] = grant.permissions if before is None else before | grant.permissions
-        reach = frozenset((node.id, self._reach_of(node.id)) for node, _ in held if node.kind == "group")
+        reach = frozenset((node.id, self._reach_of(node.id)) for node, _ in held
+                          if node.kind == "group" and node.id is not None)
         return frozenset(held.items()), reach

@@ -4,14 +4,16 @@ a derived table (one statement, the same rows), and they pin that SQL and those 
 import pytest
 from sqlalchemy import false, union, union_all
 from sqlalchemy.dialects import mysql, sqlite
+from sqlalchemy.exc import NoInspectionAvailable
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation, Tag
+from app.backend.models.outbox_event import OutboxEvent
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.utils.columns import mapped_attribute, not_archived, select_columns, union_rows
+from app.backend.utils.columns import mapped_attribute, not_archived, select_columns, table_of, union_rows
 
 DIALECTS = [mysql.dialect(), sqlite.dialect()]
 
@@ -40,6 +42,17 @@ def test_mapped_attribute_returns_columns_and_relationships_unchanged():
     old = select(Observation).options(selectinload(Observation.tags))
     new = select(Observation).options(selectinload(mapped_attribute(Observation.tags)))
     assert compiled(new, DIALECTS[0]) == compiled(old, DIALECTS[0])
+
+
+@pytest.mark.parametrize("model", [OutboxEvent, Post], ids=lambda model: model.__name__)
+def test_table_of_is_the_table_of_the_model(model):
+    assert table_of(model) is model.__table__
+
+
+@pytest.mark.parametrize("value", [str, 3])
+def test_table_of_refuses_what_is_no_table_model(value):
+    with pytest.raises(NoInspectionAvailable):
+        table_of(value)
 
 
 @pytest.mark.parametrize("value", ["tags", None, 3])
@@ -88,8 +101,8 @@ async def test_union_rows_reads_the_rows_of_the_union(db, tags, combine, columns
 
 
 async def test_union_rows_gives_rows_by_position_and_scalars(db, tags):
-    """The two reads the later callers make: row[0] of a one-column union (api/v1/roles.py) and .scalars().all()
-    (services/units.py)"""
+    """The two reads the later callers make: row[0] of a one-column union (api/v1/roles.py, services/units.py) and
+    .scalars().all() (a Result method sqlmodel's TupleResult does not type)"""
     compound = union(*_halves(Tag.id))
     assert sorted(row[0] for row in (await db.exec(union_rows(compound))).all()) == [1, 2, 3, 4]
     assert sorted((await db.exec(union_rows(compound))).scalars().all()) == [1, 2, 3, 4]

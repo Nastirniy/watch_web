@@ -37,14 +37,16 @@ import socket
 import time
 from collections import deque
 from datetime import datetime, timezone
-from typing import Callable, Deque, Dict, Hashable, Iterable, List, Optional, Protocol, Set, Tuple
+from types import FrameType
+from typing import Callable, Deque, Dict, Hashable, Iterable, List, Optional, Protocol, Set, Tuple, Union
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_grants_of, load_scope_tree
+from app.backend.auth.scope import ScopeTree
 from app.backend.config import EventsConfig
 from app.backend.enums.events import EventType, StreamCloseReason
 from app.backend.models.user import User
@@ -72,7 +74,7 @@ class EveryUser:
 EVERY_USER = EveryUser()
 
 
-def grants_to_reload(rows: Iterable[OutboxRow]):
+def grants_to_reload(rows: Iterable[OutboxRow]) -> Union[EveryUser, Set[int]]:
     """Whose grants a tick reloads before it delivers: EVERY_USER after a role.changed (the holders of a role are not
     known for a restored one: an archived role has no grant in the index; roles change rarely, one batch is cheap),
     else the subject of each user.changed (an assignment, a type change, an archive), else nobody (an empty set)"""
@@ -210,7 +212,7 @@ class EventHub:
         them first. Its own handler goes on running: it is called after ours. Tested on asyncio and uvloop."""
         previous = signal.getsignal(signal.SIGTERM)
 
-        def on_term(signum, frame):
+        def on_term(signum: int, frame: Optional[FrameType]) -> None:
             loop.call_soon_threadsafe(self.drain)
             if callable(previous):
                 previous(signum, frame)
@@ -225,7 +227,7 @@ class EventHub:
         self._loads += 1
         return self._loads
 
-    def _set_tree(self, tree, load: int) -> None:
+    def _set_tree(self, tree: ScopeTree, load: int) -> None:
         if load > self._tree_load:
             self._tree_load = load
             self.rights.set_tree(tree)
@@ -257,8 +259,10 @@ class EventHub:
             if tree_changed:
                 await self.reload_tree()
             reload = grants_to_reload(rows)
-            if reload:
-                await self.reload_grants(None if reload is EVERY_USER else reload)
+            if isinstance(reload, EveryUser):       # EVERY_USER, the only one
+                await self.reload_grants(None)
+            elif reload:
+                await self.reload_grants(reload)
             now = self.clock()
             self.gaps.saw((row.id for row in rows), now)
             self.gaps.expire(now)
@@ -266,7 +270,7 @@ class EventHub:
             self.cursor = cursor_token(self.position, late)
             for row in rows:
                 self._deliver(row, before.get(row.id, set()))
-            if tree_changed or reload is EVERY_USER:
+            if tree_changed or isinstance(reload, EveryUser):
                 self._tell_rights_changed(list(self.by_user))
             elif reload:
                 self._tell_rights_changed(reload)
@@ -342,8 +346,10 @@ class EventHub:
                 connection.offer(block(self.cursor, body))
             # A tab back with its position: told when its rights moved while it was away (since the user's last tab
             # here left, or since the open tabs were last told) or when the other tabs were told after its position
+            # a replay (not None) means _replay parsed last_event_id: its position is known
+            position = parse_position(last_event_id)
             if last_event_id is not None and known is not None and (
-                    known != fingerprint or (told_at is not None and told_at >= parse_position(last_event_id))):
+                    known != fingerprint or (told_at is not None and position is not None and told_at >= position)):
                 self._told_at[user_id] = self.position
                 connection.offer(block(self.cursor, self.render.rights_changed(self._refetch_window(1))),
                                  RIGHTS_CHANGED_KEY)
@@ -418,8 +424,8 @@ class EventHub:
 
     async def check_sessions(self) -> None:
         """Streams of sessions that ended (logout, idle, revocation, an account or certificate change) close"""
-        session_ids = {connection.session_id for connection in self.connections if connection.open}
-        session_ids.discard(None)
+        session_ids = {connection.session_id for connection in self.connections
+                       if connection.open and connection.session_id is not None}
         if not session_ids:
             return
         async with self.sessions() as session:
@@ -460,7 +466,7 @@ class EventHub:
 
     @staticmethod
     async def _load_grants(session: AsyncSession, user_ids: List[int]) -> Dict[int, tuple]:
-        users = list((await session.exec(select(User).where(User.id.in_(user_ids)))).all()) if user_ids else []
+        users = list((await session.exec(select(User).where(col(User.id).in_(user_ids)))).all()) if user_ids else []
         return await load_grants_of(session, users)
 
     def _set_grants(self, user_ids: List[int], grants: Dict[int, tuple], load: int) -> None:
