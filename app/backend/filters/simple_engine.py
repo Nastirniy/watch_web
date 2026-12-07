@@ -46,6 +46,8 @@ class ListCriteria:
 
 
 CriteriaT = TypeVar("CriteriaT", bound=ListCriteria)
+# The query a filter narrows: a select of any shape (sqlmodel's select() included); every helper returns the same type
+QueryT = TypeVar("QueryT", bound=Select[Any])
 
 
 def as_criteria(criteria_class: Type[C], params: Union[C, BaseModel]) -> C:
@@ -122,14 +124,14 @@ class SimpleFilterEngine(Generic[CriteriaT]):
         return as_criteria(cls.CRITERIA, params)
 
     @classmethod
-    def _apply_exact(cls, query: Select, column: Column, value: object) -> Select:
+    def _apply_exact(cls, query: QueryT, column: Column, value: object) -> QueryT:
         """Apply exact match filter; an enum member matches its stored value"""
         if value is not None:
             return query.where(column == stored_value(value))
         return query
 
     @classmethod
-    def _apply_contains(cls, query: Select, column: Column, value: Optional[str]) -> Select:
+    def _apply_contains(cls, query: QueryT, column: Column, value: Optional[str]) -> QueryT:
         """Apply case-insensitive contains filter; %, _ and the escape character match themselves"""
         if value:
             return query.where(cls._contains_condition(column, value))
@@ -141,15 +143,15 @@ class SimpleFilterEngine(Generic[CriteriaT]):
         return column.ilike(f"%{escaped}%", escape=LIKE_ESCAPE)
 
     @classmethod
-    def _apply_in_list(cls, query: Select, column: Column, values: Optional[Sequence[object]]) -> Select:
+    def _apply_in_list(cls, query: QueryT, column: Column, values: Optional[Sequence[object]]) -> QueryT:
         """Apply IN list filter; enum members match their stored values"""
         if values:
             return query.where(column.in_([stored_value(value) for value in values]))
         return query
 
     @classmethod
-    def _apply_range(cls, query: Select, column: Column, from_val: Optional[RangeBound],
-                     to_val: Optional[RangeBound]) -> Select:
+    def _apply_range(cls, query: QueryT, column: Column, from_val: Optional[RangeBound],
+                     to_val: Optional[RangeBound]) -> QueryT:
         """Apply range filter (from/to). A datetime bound is compared as its UTC instant: the database holds naive
         UTC and the drivers drop tzinfo, so 10:00+03:00 must reach SQL as 07:00 (criteria a version builds itself
         may carry any offset)."""
@@ -171,7 +173,7 @@ class SimpleFilterEngine(Generic[CriteriaT]):
         return conditions
 
     @classmethod
-    def _apply_is_null(cls, query: Select, column: Column, is_null: Optional[bool]) -> Select:
+    def _apply_is_null(cls, query: QueryT, column: Column, is_null: Optional[bool]) -> QueryT:
         """Apply null check filter"""
         if is_null is True:
             return query.where(column.is_(None))
@@ -180,7 +182,7 @@ class SimpleFilterEngine(Generic[CriteriaT]):
         return query
 
     @classmethod
-    def _apply_pagination(cls, query: Select, params: ListCriteria) -> Select:
+    def _apply_pagination(cls, query: QueryT, params: ListCriteria) -> QueryT:
         """Apply pagination"""
         return query.offset(params.offset).limit(params.page_size)
 
@@ -190,7 +192,7 @@ class SimpleFilterEngine(Generic[CriteriaT]):
         return getattr(cls.MODEL, name, None)
 
     @classmethod
-    def _apply_sorting(cls, query: Select, params: CriteriaT) -> Select:
+    def _apply_sorting(cls, query: QueryT, params: CriteriaT) -> QueryT:
         """ORDER BY of a list: the requested field (SortOrder), then the primary key of MODEL, so that pages of
         a non-unique field neither repeat nor skip rows; without a field the primary key alone.
 
@@ -214,11 +216,11 @@ class SimpleFilterEngine(Generic[CriteriaT]):
     @classmethod
     def _apply_soft_delete(
             cls,
-            query: Select,
+            query: QueryT,
             params: ListCriteria,
             post_column: Optional[Column] = None,
             archived_post_ids: Optional[FrozenSet[int]] = None,
-    ) -> Select:
+    ) -> QueryT:
         """Archived rows (is_deleted) only with include_deleted. With include_deleted and a post_column, archived
         rows are kept only where post_column is in archived_post_ids (the posts where X.archive is in effect; None:
         everywhere, a row without a post only then); live rows are never limited here."""

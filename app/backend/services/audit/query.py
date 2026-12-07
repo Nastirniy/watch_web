@@ -10,7 +10,7 @@ from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from sqlalchemy import false, literal, or_, true
 from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext
@@ -18,12 +18,13 @@ from app.backend.auth.scope import Node, NodeKind, ScopeTree
 from app.backend.config import settings
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.general import Permissions, ScopeGroupKind, SortOrder
-from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine, stored_value
+from app.backend.filters.simple_engine import ListCriteria, QueryT, SimpleFilterEngine, stored_value
 from app.backend.models.audit import AuditLog
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user import User
 from app.backend.services.units import is_unit
+from app.backend.utils.columns import union_rows
 
 ROOT_KEY = Node.root().key
 CATALOG_CODES = tuple(event.code for event in AuditEvent)
@@ -62,19 +63,19 @@ def visibility_of(auth: AuthContext) -> AuditVisibility:
     return NOTHING
 
 
-def visible_clause(visibility: AuditVisibility) -> ColumnElement:
+def visible_clause(visibility: AuditVisibility) -> ColumnElement[bool]:
     if visibility.everything:
         return true()
-    parts = []
+    parts: List[ColumnElement[bool]] = []
     if visibility.posts is None:
-        parts.append(AuditLog.scope_post_id.is_not(None))
-        parts.append(AuditLog.scope_key == ROOT_KEY)
+        parts.append(col(AuditLog.scope_post_id).is_not(None))
+        parts.append(col(AuditLog.scope_key) == ROOT_KEY)
     elif visibility.posts:
-        parts.append(AuditLog.scope_post_id.in_(sorted(visibility.posts)))
+        parts.append(col(AuditLog.scope_post_id).in_(sorted(visibility.posts)))
     if visibility.groups is None:
-        parts.append(AuditLog.scope_group_id.is_not(None))
+        parts.append(col(AuditLog.scope_group_id).is_not(None))
     elif visibility.groups:
-        parts.append(AuditLog.scope_group_id.in_(sorted(visibility.groups)))
+        parts.append(col(AuditLog.scope_group_id).in_(sorted(visibility.groups)))
     return or_(*parts) if parts else false()
 
 
@@ -109,18 +110,18 @@ class AuditCriteria(ListCriteria):
     before_id: Optional[int] = None
 
 
-def _at_or_below(tree: ScopeTree, group_ids: Iterable[int]) -> ColumnElement:
+def _at_or_below(tree: ScopeTree, group_ids: Iterable[int]) -> ColumnElement[bool]:
     """Rows at any of the groups (known to the tree or not) or anywhere below one of them. An id the tree does not
     know matches only rows at that id (no Node is built for it: 0 and negative ids name no node)."""
-    groups: set = set()
-    posts: set = set()
+    groups: set[int] = set()
+    posts: set[int] = set()
     for group_id in group_ids:
         groups.add(group_id)
         if group_id in tree.group_parent:
             node = Node.group(group_id)
             groups |= tree.groups_under(node)
             posts |= tree.posts_under(node)
-    return or_(AuditLog.scope_group_id.in_(sorted(groups)), AuditLog.scope_post_id.in_(sorted(posts)))
+    return or_(col(AuditLog.scope_group_id).in_(sorted(groups)), col(AuditLog.scope_post_id).in_(sorted(posts)))
 
 
 class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
@@ -131,25 +132,26 @@ class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
     SORTABLE_FIELDS = ["id"]
 
     @classmethod
-    def apply_filters(cls, query, params: AuditCriteria, visibility: AuditVisibility, tree: ScopeTree):
+    def apply_filters(cls, query: QueryT, params: AuditCriteria, visibility: AuditVisibility,
+                      tree: ScopeTree) -> QueryT:
         params = cls.criteria(params)
         query = query.where(visible_clause(visibility))
         if params.events:
             codes = [stored_value(code) for code in params.events]
-            matches = AuditLog.event.in_(codes)
+            matches: ColumnElement[bool] = col(AuditLog.event).in_(codes)
             if AuditEvent.LEGACY_UNKNOWN.code in codes:
-                matches = or_(matches, AuditLog.event.is_(None), AuditLog.event.not_in(CATALOG_CODES))
+                matches = or_(matches, col(AuditLog.event).is_(None), col(AuditLog.event).not_in(CATALOG_CODES))
             query = query.where(matches)
-        query = cls._apply_in_list(query, AuditLog.category, params.categories)
-        query = cls._apply_in_list(query, AuditLog.user_id, params.user_ids)
-        query = cls._apply_in_list(query, AuditLog.resource_type, params.resource_types)
-        query = cls._apply_in_list(query, AuditLog.resource_id, params.resource_ids)
-        query = cls._apply_exact(query, AuditLog.success, params.success)
-        query = cls._apply_range(query, AuditLog.created_at, params.created_from, params.created_to)
-        query = cls._apply_exact(query, AuditLog.request_id, params.request_id)
+        query = cls._apply_in_list(query, col(AuditLog.category), params.categories)
+        query = cls._apply_in_list(query, col(AuditLog.user_id), params.user_ids)
+        query = cls._apply_in_list(query, col(AuditLog.resource_type), params.resource_types)
+        query = cls._apply_in_list(query, col(AuditLog.resource_id), params.resource_ids)
+        query = cls._apply_exact(query, col(AuditLog.success), params.success)
+        query = cls._apply_range(query, col(AuditLog.created_at), params.created_from, params.created_to)
+        query = cls._apply_exact(query, col(AuditLog.request_id), params.request_id)
         if params.session_id is not None:
-            query = query.where(AuditLog.session_id == params.session_id if visibility.device_fields else false())
-        query = cls._apply_in_list(query, AuditLog.scope_post_id, params.post_ids)
+            query = query.where(col(AuditLog.session_id) == params.session_id if visibility.device_fields else false())
+        query = cls._apply_in_list(query, col(AuditLog.scope_post_id), params.post_ids)
         if params.group_ids:
             query = query.where(_at_or_below(tree, params.group_ids))
         for kind, unit_ids in ((ScopeGroupKind.CORPS, params.corps_ids), (ScopeGroupKind.BRIGADE, params.brigade_ids)):
@@ -157,8 +159,8 @@ class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
                 units = [unit_id for unit_id in unit_ids if is_unit(tree, kind, unit_id)]
                 query = query.where(_at_or_below(tree, units) if units else false())
         if params.before_id is not None:
-            query = query.where(AuditLog.id < params.before_id)
-        order = AuditLog.id.desc() if params.sort_order in _DESCENDING else AuditLog.id.asc()
+            query = query.where(col(AuditLog.id) < params.before_id)
+        order = col(AuditLog.id).desc() if params.sort_order in _DESCENDING else col(AuditLog.id).asc()
         return cls._apply_pagination(query.order_by(order), params)
 
 
@@ -222,23 +224,23 @@ async def _usernames(session: AsyncSession, user_ids: Iterable[int]) -> Dict[int
     ids = sorted(set(user_ids))
     if not ids:
         return {}
-    return dict((await session.exec(select(User.id, User.username).where(User.id.in_(ids)))).all())
+    return dict((await session.exec(select(User.id, User.username).where(col(User.id).in_(ids)))).all())
 
 
 async def _node_names(session: AsyncSession, nodes: Iterable[Node]) -> Dict[Tuple[str, int], str]:
     """(kind, id) -> name of the posts and groups, one query"""
     nodes = list(nodes)
-    posts = sorted({node.id for node in nodes if node.kind == "post"})
-    groups = sorted({node.id for node in nodes if node.kind == "group"})
+    posts = sorted({node.id for node in nodes if node.kind == "post" and node.id is not None})     # a post node has an id
+    groups = sorted({node.id for node in nodes if node.kind == "group" and node.id is not None})
     parts = []
     if posts:
-        parts.append(select(literal("post").label("kind"), Post.id, Post.name).where(Post.id.in_(posts)))
+        parts.append(select(literal("post").label("kind"), Post.id, Post.name).where(col(Post.id).in_(posts)))
     if groups:
         parts.append(select(literal("group").label("kind"), ScopeGroup.id, ScopeGroup.name)
-                     .where(ScopeGroup.id.in_(groups)))
+                     .where(col(ScopeGroup.id).in_(groups)))
     if not parts:
         return {}
-    query = parts[0] if len(parts) == 1 else parts[0].union_all(parts[1])
+    query = parts[0] if len(parts) == 1 else union_rows(parts[0].union_all(parts[1]))
     return {(kind, node_id): name for kind, node_id, name in (await session.exec(query)).all()}
 
 
@@ -257,7 +259,7 @@ async def _entries(session: AsyncSession, rows: List[AuditLog], visibility: Audi
             return None
         if node.kind == "root":
             return AuditScope(kind="root", id=None, name=settings.app.name)
-        return AuditScope(kind=node.kind, id=node.id, name=names.get((node.kind, node.id)))
+        return AuditScope(kind=node.kind, id=node.id, name=None if node.id is None else names.get((node.kind, node.id)))
 
     device = visibility.device_fields
     return [AuditEntry(

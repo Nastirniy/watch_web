@@ -32,8 +32,12 @@ async def user_facts(session: AsyncSession, user_id: int) -> Tuple[str, Node]:
 
 
 async def role_name(session: AsyncSession, role_id: int) -> str:
-    """From the identity map when the write loaded the role (assignments do), else one query"""
-    return (await session.get(Role, role_id)).name
+    """From the identity map when the write loaded the role (assignments do), else one query. The role of an
+    assignment exists (a foreign key; a role is deleted only with its assignments)."""
+    role = await session.get(Role, role_id)
+    if role is None:
+        raise LookupError(f"role {role_id} not found")
+    return role.name
 
 
 async def node_name(session: AsyncSession, node: Node) -> str:

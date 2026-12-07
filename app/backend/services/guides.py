@@ -28,8 +28,7 @@ from datetime import datetime
 from typing import Dict, FrozenSet, Iterable, List, Literal, Optional, Sequence, Tuple
 
 from sqlalchemy import false, or_
-from sqlalchemy.sql.selectable import Select
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext
@@ -37,10 +36,11 @@ from app.backend.auth.scope import Node, ScopeTree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import Permissions, SortOrder
 from app.backend.errors.coded import CodedError
-from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.filters.simple_engine import ListCriteria, QueryT, SimpleFilterEngine
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user_guide import UserGuide, UserGuideFile
+from app.backend.utils.columns import not_archived
 from app.backend.utils.row_locks import lock as lock_rows
 from app.backend.utils.row_locks import lock_first
 
@@ -126,7 +126,7 @@ def related_keys(auth: AuthContext) -> Optional[FrozenSet[str]]:
     if _is_manager(auth):
         return None
     tree = auth.tree
-    related = set()
+    related: set[Node] = set()
     for anchor in _anchors(auth):
         related.update(tree.ancestors(anchor))
         related.update(Node.group(group_id) for group_id in tree.groups_under(anchor))
@@ -156,15 +156,15 @@ class GuideFilterService(SimpleFilterEngine[GuideCriteria]):
     SORTABLE_FIELDS = ["sort_order", "title"]
 
     @classmethod
-    def apply_filters(cls, query: Select, params: GuideCriteria) -> Select:
+    def apply_filters(cls, query: QueryT, params: GuideCriteria) -> QueryT:
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params)
-        query = cls._apply_contains(query, UserGuide.title, params.q)
+        query = cls._apply_contains(query, col(UserGuide.title), params.q)
         query = cls._apply_sorting(query, params)
         return cls._apply_pagination(query, params)
 
     @classmethod
-    def _apply_sorting(cls, query: Select, params: ListCriteria) -> Select:
+    def _apply_sorting(cls, query: QueryT, params: ListCriteria) -> QueryT:
         """The requested field (sort_order without one) in the requested direction, then the other one ascending,
         then the id: pages neither repeat nor skip rows. Both columns are NOT NULL: the nulls variants of SortOrder
         only give the direction."""
@@ -172,7 +172,7 @@ class GuideFilterService(SimpleFilterEngine[GuideCriteria]):
         second = "title" if first == "sort_order" else "sort_order"
         column = getattr(UserGuide, first)
         leading = column.desc() if params.sort_order in _DESCENDING else column.asc()
-        return query.order_by(leading, getattr(UserGuide, second).asc(), UserGuide.id.asc())
+        return query.order_by(leading, getattr(UserGuide, second).asc(), col(UserGuide.id).asc())
 
 
 # ------------------------------------------------------------------ reads
@@ -183,8 +183,8 @@ async def list_guides(session: AsyncSession, criteria: GuideCriteria, auth: Auth
     query = select(UserGuide)
     keys = related_keys(auth)
     if keys is not None:
-        no_audience = UserGuide.audience_key.is_(None)
-        query = query.where(or_(no_audience, UserGuide.audience_key.in_(sorted(keys))) if keys else no_audience)
+        no_audience = col(UserGuide.audience_key).is_(None)
+        query = query.where(or_(no_audience, col(UserGuide.audience_key).in_(sorted(keys))) if keys else no_audience)
     rows = (await session.exec(GuideFilterService.apply_filters(query, criteria))).all()
     return await guide_views(session, rows, include_deleted_files=GuideFilterService.criteria(criteria).include_deleted)
 
@@ -196,8 +196,11 @@ async def get_guide(session: AsyncSession, guide_id: int, auth: AuthContext, inc
     for the caller: guide_not_found, one answer for all three."""
     query = select(UserGuide).where(UserGuide.id == guide_id)
     if not include_deleted:
-        query = query.where(UserGuide.is_deleted == false())
-    guide = await lock_first(session, query) if lock else (await session.exec(query)).first()
+        query = query.where(not_archived(UserGuide))
+    if lock:
+        guide = await lock_first(session, query)
+    else:
+        guide = (await session.exec(query)).first()
     if guide is None or not guide_visible(auth, audience_node(guide)):
         raise CodedError(ErrorCode.GUIDE_NOT_FOUND, guide_id=guide_id)
     return guide
@@ -233,11 +236,11 @@ def file_view(row: UserGuideFile) -> GuideFileView:
 
 async def _files_of(session: AsyncSession, guide_ids: List[int],
                     include_deleted: bool) -> Dict[int, List[GuideFileView]]:
-    query = select(UserGuideFile).where(UserGuideFile.guide_id.in_(sorted(set(guide_ids))))
+    query = select(UserGuideFile).where(col(UserGuideFile.guide_id).in_(sorted(set(guide_ids))))
     if not include_deleted:
-        query = query.where(UserGuideFile.is_deleted == false())
+        query = query.where(not_archived(UserGuideFile))
     found: Dict[int, List[GuideFileView]] = {}
-    for row in (await session.exec(query.order_by(UserGuideFile.id))).all():
+    for row in (await session.exec(query.order_by(col(UserGuideFile.id)))).all():
         found.setdefault(row.guide_id, []).append(file_view(row))
     return found
 
@@ -249,8 +252,11 @@ async def get_guide_file(session: AsyncSession, guide_id: int, file_id: int, inc
     include_deleted: guide_file_not_found."""
     query = select(UserGuideFile).where(UserGuideFile.id == file_id, UserGuideFile.guide_id == guide_id)
     if not include_deleted:
-        query = query.where(UserGuideFile.is_deleted == false())
-    row = await lock_rows(session, query) if lock else (await session.exec(query)).first()
+        query = query.where(not_archived(UserGuideFile))
+    if lock:
+        row = await lock_rows(session, query)
+    else:
+        row = (await session.exec(query)).first()
     if row is None:
         raise CodedError(ErrorCode.GUIDE_FILE_NOT_FOUND, file_id=file_id)
     return row
@@ -259,15 +265,16 @@ async def get_guide_file(session: AsyncSession, guide_id: int, file_id: int, inc
 async def _audiences(session: AsyncSession, keys: Iterable[str]) -> Dict[str, GuideAudience]:
     """The audience of each key, named as the node is now (archived nodes included)"""
     nodes = [Node.parse(key) for key in set(keys)]
-    post_ids = sorted(node.id for node in nodes if node.kind == "post")
-    group_ids = sorted(node.id for node in nodes if node.kind == "group")
-    post_names = dict((await session.exec(select(Post.id, Post.name).where(Post.id.in_(post_ids)))).all()) \
+    # A post or group node always has an id (Node checks it)
+    post_ids = sorted(node.id for node in nodes if node.kind == "post" and node.id is not None)
+    group_ids = sorted(node.id for node in nodes if node.kind == "group" and node.id is not None)
+    post_names = dict((await session.exec(select(Post.id, Post.name).where(col(Post.id).in_(post_ids)))).all()) \
         if post_ids else {}
     group_names = dict((await session.exec(select(ScopeGroup.id, ScopeGroup.name).where(
-        ScopeGroup.id.in_(group_ids)))).all()) if group_ids else {}
+        col(ScopeGroup.id).in_(group_ids)))).all()) if group_ids else {}
     return {node.key: GuideAudience(kind=node.kind, id=node.id,
                                     name=(post_names if node.kind == "post" else group_names).get(node.id))
-            for node in nodes if node.kind in ("post", "group")}
+            for node in nodes if node.kind in ("post", "group") and node.id is not None}
 
 
 # ------------------------------------------------------------------ writes
