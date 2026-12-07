@@ -129,7 +129,7 @@ class AccessControlService:
         return allowed
 
     @staticmethod
-    def refused_unit_ids(auth: AuthContext, params, *records: Permissions) -> List[int]:
+    def refused_unit_ids(auth: AuthContext, params: object, *records: Permissions) -> List[int]:
         """The ids of the unit fields (corps_ids, brigade_ids) naming a known group of the field's kind that
         node_named refuses with one of records: the only ids the caller's history may still find within under
         placement recorded (scope_filter_helper.narrow_data_filters). Distinct, in the order asked."""
@@ -142,7 +142,7 @@ class AccessControlService:
         return list(refused)
 
     @staticmethod
-    def dropped_count(asked, narrowed) -> int:
+    def dropped_count(asked: object, narrowed: object) -> int:
         """The ids the owner rule dropped from the scope filters of a query model or a report body, every field
         together (distinct ids per field): asked before narrow_scope_filters, narrowed its result"""
         return sum(len(set(getattr(asked, field, None) or ())) - len(getattr(narrowed, field, None) or ())
@@ -162,7 +162,7 @@ class AccessControlService:
         if posts:
             asked = getattr(params, "post_ids", None)
             allowed = AccessControlService.narrow_post_ids(auth, asked, *posts)
-            if allowed is not None and allowed != list(asked):
+            if allowed is not None and allowed != list(asked or ()):     # allowed: asked holds ids
                 update["post_ids"] = allowed
         if records:
             for field in SCOPE_GROUP_FILTERS:
@@ -172,7 +172,7 @@ class AccessControlService:
                                      if kind is not None and auth.tree.group_kind.get(unit_id) == kind.value)
                 allowed = AccessControlService.narrow_group_ids(auth, asked, *records, filter_name=field,
                                                                 recorded=recorded)
-                if allowed is not None and allowed != list(asked):
+                if allowed is not None and allowed != list(asked or ()):
                     update[field] = allowed
         return params.model_copy(update=update) if update else params
 
@@ -222,7 +222,7 @@ class AccessControlService:
         if node.kind == "group":
             return auth.covers(Permissions.SCOPE_GROUP_VIEW, node)
         if node.kind == "post":
-            return auth.has_at_post(Permissions.POST_VIEW, node.id)
+            return node.id is not None and auth.has_at_post(Permissions.POST_VIEW, node.id)
         return True
 
     @staticmethod
@@ -258,7 +258,7 @@ class AccessControlService:
         raise access_denied(AccessErrorCode.PERMISSION_DENIED, required=Require.of(all=[name]), missing=[name])
 
     @staticmethod
-    def archived_scope(auth: AuthContext, params, permission: Permissions) -> Optional[FrozenSet[int]]:
+    def archived_scope(auth: AuthContext, params: object, permission: Permissions) -> Optional[FrozenSet[int]]:
         """include_deleted needs the X.archive permission held anywhere (check_include_deleted); archived rows are
         then shown only in the posts where it is in effect. None means no restriction; without include_deleted no
         archived row is shown anywhere (an empty set)."""
@@ -268,7 +268,7 @@ class AccessControlService:
         return auth.posts_with(permission)
 
     @staticmethod
-    def archived_group_scope(auth: AuthContext, params, permission: Permissions) -> Optional[FrozenSet[int]]:
+    def archived_group_scope(auth: AuthContext, params: object, permission: Permissions) -> Optional[FrozenSet[int]]:
         """archived_scope for scope groups: include_deleted needs the permission held anywhere
         (check_include_deleted); archived groups are then shown only inside the subtrees where it is in effect
         (groups_with). None means no restriction (held at the root); without include_deleted no archived group is
@@ -295,7 +295,7 @@ class AccessControlService:
         )
 
     @staticmethod
-    def check_include_deleted(auth: AuthContext, params, permission: Permissions) -> None:
+    def check_include_deleted(auth: AuthContext, params: object, permission: Permissions) -> None:
         """include_deleted (archived rows too) on a list or search requires the matching X.archive permission."""
         if getattr(params, "include_deleted", False):
             AccessControlService.check_permission(auth, permission, "include_deleted")

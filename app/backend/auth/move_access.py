@@ -13,12 +13,12 @@ from dataclasses import replace
 from typing import Dict, FrozenSet, Iterable, List, Set, Tuple
 
 from sqlalchemy import false
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_scope_tree
 from app.backend.auth.integrity import switchable_permissions
-from app.backend.auth.scope import Node
+from app.backend.auth.scope import Node, ScopeTree
 from app.backend.enums.general import MoveNodeKind, Permissions, RoleKind
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment
@@ -58,11 +58,11 @@ async def _assignments_at(session: AsyncSession, nodes: Iterable[Node]) -> List[
         return []
     rows = (await session.exec(
         select(RoleAssignment.id, RoleAssignment.user_id, RoleAssignment.scope_key, Permission.name)
-        .join(Role, Role.id == RoleAssignment.role_id)
-        .join(User, User.id == RoleAssignment.user_id)
-        .outerjoin(RolePermission, RolePermission.role_id == Role.id)
-        .outerjoin(Permission, Permission.id == RolePermission.permission_id)
-        .where(RoleAssignment.scope_key.in_(keys), Role.is_deleted == false(),
+        .join(Role, col(Role.id) == col(RoleAssignment.role_id))
+        .join(User, col(User.id) == col(RoleAssignment.user_id))
+        .outerjoin(RolePermission, col(RolePermission.role_id) == col(Role.id))
+        .outerjoin(Permission, col(Permission.id) == col(RolePermission.permission_id))
+        .where(col(RoleAssignment.scope_key).in_(keys), Role.is_deleted == false(),
                Role.kind == RoleKind.TREE.value, User.is_deleted == false())
     )).all()
     heads: Dict[int, Tuple[int, str]] = {}
@@ -97,7 +97,7 @@ async def committed(session: AsyncSession, auth: AuthContext) -> AuthContext:
     return replace(auth, tree=await load_scope_tree(session))
 
 
-def live_nodes(tree, nodes: Iterable[Node]) -> List[Node]:
+def live_nodes(tree: ScopeTree, nodes: Iterable[Node]) -> List[Node]:
     return [node for node in nodes if not tree.is_archived(node)]
 
 

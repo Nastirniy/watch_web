@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from fastapi import FastAPI
+from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 
 from app.backend.auth.context import AuthContext
@@ -24,7 +25,7 @@ class RouteAccessEntry:
     require: Require
 
 
-def _find_require(dependant) -> Optional[Require]:
+def _find_require(dependant: Dependant) -> Optional[Require]:
     for sub in dependant.dependencies:
         if isinstance(sub.call, Require):
             return sub.call

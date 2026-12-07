@@ -76,7 +76,7 @@ from dataclasses import replace
 from typing import FrozenSet, Iterable, List, Optional, Set, Tuple, Union
 
 from loguru import logger
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.access_control import AccessControlService
@@ -106,8 +106,8 @@ async def role_permission_names(session: AsyncSession, role_ids: Iterable[int]) 
         return frozenset()
     rows = await session.exec(
         select(Permission.name)
-        .join(RolePermission, RolePermission.permission_id == Permission.id)
-        .where(RolePermission.role_id.in_(ids))
+        .join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
+        .where(col(RolePermission.role_id).in_(ids))
     )
     return frozenset(rows.all())
 

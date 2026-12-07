@@ -63,7 +63,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from loguru import logger
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import false, func
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.access_control import AccessControlService
@@ -170,12 +170,12 @@ async def _check_not_last_of_user(session: AsyncSession, target: User, role: Rol
     only such assignments would remain; an assignment of an archived role goes while any other assignment remains"""
     tree = (
         select(func.count()).select_from(RoleAssignment)
-        .join(Role, Role.id == RoleAssignment.role_id)
+        .join(Role, col(Role.id) == col(RoleAssignment.role_id))
         .where(RoleAssignment.user_id == target.id, RoleAssignment.id != (tree_id or 0))
     )
     system = (
         select(func.count()).select_from(SystemRoleAssignment)
-        .join(Role, Role.id == SystemRoleAssignment.role_id)
+        .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
         .where(SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.id != (system_id or 0))
     )
     if not role.is_deleted:
@@ -249,7 +249,7 @@ async def delete_assignment(session: AsyncSession, auth: AuthContext, target: Us
     target_was_admin = anchor and await holds_admin_at_root(session, target.id)
     session.expunge(assignment)
     # A core statement: no ORM cascade or relationship bookkeeping in the async session
-    await session.exec(sa_delete(RoleAssignment).where(RoleAssignment.id == assignment_id))
+    await session.exec(sa_delete(RoleAssignment).where(col(RoleAssignment.id) == assignment_id))
     if anchor:
         await check_admin_kept(session, auth, held_before, target_was_admin)
     logger.info(f"User {auth.user.username} removes assignment {assignment_id} ({removed['scope_key']}) of user {target.id}")
@@ -283,8 +283,8 @@ async def _permissions_by_role(session: AsyncSession, role_ids: Iterable[int]) -
     if ids:
         rows = await session.exec(
             select(RolePermission.role_id, Permission.name)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(RolePermission.role_id.in_(ids))
+            .join(Permission, col(Permission.id) == col(RolePermission.permission_id))
+            .where(col(RolePermission.role_id).in_(ids))
         )
         for role_id, name in rows.all():
             by_role[role_id].add(name)
@@ -298,9 +298,9 @@ async def _check_type_ceiling(session: AsyncSession, auth: AuthContext, target: 
     views = as_seen_by(auth, target.id, await assignment_views(session, target.id))
     system_rows = (await session.exec(
         select(SystemRoleAssignment.id, Role.id, Role.name, Role.display_name)
-        .join(Role, Role.id == SystemRoleAssignment.role_id)
+        .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
         .where(SystemRoleAssignment.user_id == target.id)
-        .order_by(SystemRoleAssignment.id)
+        .order_by(col(SystemRoleAssignment.id))
     )).all()
     by_role = await _permissions_by_role(session, [*(view.role.id for view in views), *(row[1] for row in system_rows)])
     exceeding = []
@@ -362,7 +362,7 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
     rows = (await session.exec(
         select(RoleAssignment)
         .where(RoleAssignment.user_id == target.id, RoleAssignment.role_id == old_base.id)
-        .order_by(RoleAssignment.id)
+        .order_by(col(RoleAssignment.id))
     )).all()
     plan = [(row, ROOT if to_root else row.node) for row in rows]
     # The same base role at the same node: nothing to replace
@@ -386,7 +386,7 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
         if node.key in held:
             session.expunge(row)
             # A core statement, like the assignment API: no ORM cascade in the async session
-            await session.exec(sa_delete(RoleAssignment).where(RoleAssignment.id == row.id))
+            await session.exec(sa_delete(RoleAssignment).where(col(RoleAssignment.id) == row.id))
             replaced.append({"before": before, "merged_into": held[node.key]})
             continue
         row.role_id = new_base.id
@@ -399,19 +399,19 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
     system_removed: List[dict] = []
     for key in sorted(old_system - new_system):
         role = await _builtin_role(session, key)
-        for row in (await session.exec(select(SystemRoleAssignment).where(
+        for system_row in (await session.exec(select(SystemRoleAssignment).where(
                 SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.role_id == role.id))).all():
-            system_removed.append(row.model_dump())
-            session.expunge(row)
-            await session.exec(sa_delete(SystemRoleAssignment).where(SystemRoleAssignment.id == row.id))
+            system_removed.append(system_row.model_dump())
+            session.expunge(system_row)
+            await session.exec(sa_delete(SystemRoleAssignment).where(col(SystemRoleAssignment.id) == system_row.id))
     system_added: List[SystemRoleAssignment] = []
     for role in added_roles:
         exists = (await session.exec(select(SystemRoleAssignment.id).where(
             SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.role_id == role.id))).first()
         if exists is None:
-            row = SystemRoleAssignment(user_id=target.id, role_id=role.id, created_by=auth.user.id)
-            session.add(row)
-            system_added.append(row)
+            added_row = SystemRoleAssignment(user_id=target.id, role_id=role.id, created_by=auth.user.id)
+            session.add(added_row)
+            system_added.append(added_row)
 
     target.user_type = new_type.value
     session.add(target)
@@ -433,15 +433,16 @@ async def check_role_permissions_added(session: AsyncSession, role_id: int, adde
     if not added:
         return
     kind = RoleKind((await session.exec(select(Role.kind).where(Role.id == role_id))).one())
-    rows = (await session.exec(
+    # The holders through each table: two reads of one transaction, the rows the UNION ALL of both gave
+    rows = [*(await session.exec(
         select(User.id, User.username, User.user_type)
-        .join(RoleAssignment, RoleAssignment.user_id == User.id)
+        .join(RoleAssignment, col(RoleAssignment.user_id) == col(User.id))
         .where(RoleAssignment.role_id == role_id)
-        .union_all(
-            select(User.id, User.username, User.user_type)
-            .join(SystemRoleAssignment, SystemRoleAssignment.user_id == User.id)
-            .where(SystemRoleAssignment.role_id == role_id))
-    )).all()
+    )).all(), *(await session.exec(
+        select(User.id, User.username, User.user_type)
+        .join(SystemRoleAssignment, col(SystemRoleAssignment.user_id) == col(User.id))
+        .where(SystemRoleAssignment.role_id == role_id)
+    )).all()]
 
     holders: Dict[int, dict] = {}
     for user_id, username, user_type in sorted(rows):
@@ -459,9 +460,9 @@ async def assignment_views(session: AsyncSession, user_id: int,
     """Every assignment of the user (one with assignment_id), assignments of archived roles included, by id"""
     query = (
         select(RoleAssignment, Role)
-        .join(Role, Role.id == RoleAssignment.role_id)
+        .join(Role, col(Role.id) == col(RoleAssignment.role_id))
         .where(RoleAssignment.user_id == user_id)
-        .order_by(RoleAssignment.id)
+        .order_by(col(RoleAssignment.id))
     )
     if assignment_id is not None:
         query = query.where(RoleAssignment.id == assignment_id)
@@ -472,15 +473,15 @@ async def assignment_views(session: AsyncSession, user_id: int,
     names: Dict[str, Dict[int, str]] = {"group": {}, "post": {}}
     if group_ids:
         names["group"] = dict((await session.exec(
-            select(ScopeGroup.id, ScopeGroup.name).where(ScopeGroup.id.in_(group_ids))
+            select(ScopeGroup.id, ScopeGroup.name).where(col(ScopeGroup.id).in_(group_ids))
         )).all())
     if post_ids:
-        names["post"] = dict((await session.exec(select(Post.id, Post.name).where(Post.id.in_(post_ids)))).all())
+        names["post"] = dict((await session.exec(select(Post.id, Post.name).where(col(Post.id).in_(post_ids)))).all())
 
     views = []
     for assignment, role in rows:
         node = assignment.node
-        name = settings.app.name if node == ROOT else names[node.kind].get(node.id, "")
+        name = settings.app.name if node.id is None else names[node.kind].get(node.id, "")   # no id: the root
         views.append(AssignmentView(
             id=assignment.id,
             role=AssignmentRoleView(id=role.id, name=role.name, display_name=role.display_name,
@@ -496,5 +497,5 @@ def as_seen_by(auth: AuthContext, user_id: int, views: Iterable[AssignmentView])
     (AccessControlService.node_named), the caller's own in full"""
     if user_id == auth.user.id:
         return list(views)
-    return [view if AccessControlService.node_named(auth, Node(view.scope.kind, view.scope.id))
+    return [view if view.scope is not None and AccessControlService.node_named(auth, Node(view.scope.kind, view.scope.id))
             else replace(view, scope=None, node_visible=False) for view in views]

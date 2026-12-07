@@ -27,7 +27,7 @@ from typing import List
 
 from loguru import logger
 from sqlalchemy import delete as sa_delete
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.assignments import (
@@ -111,7 +111,7 @@ async def delete_system_assignment(session: AsyncSession, auth: AuthContext, tar
     target_was_admin = administrator and await holds_admin_at_root(session, target.id)
     session.expunge(assignment)
     # A core statement: no ORM cascade or relationship bookkeeping in the async session
-    await session.exec(sa_delete(SystemRoleAssignment).where(SystemRoleAssignment.id == assignment_id))
+    await session.exec(sa_delete(SystemRoleAssignment).where(col(SystemRoleAssignment.id) == assignment_id))
     if administrator:
         await check_admin_kept(session, auth, held_before, target_was_admin)
     logger.info(f"User {auth.user.username} removes system assignment {assignment_id} of user {target.id}")
@@ -122,9 +122,9 @@ async def system_assignment_views(session: AsyncSession, user_id: int) -> List[S
     """Every system assignment of the user, those of archived roles included, by id"""
     rows = (await session.exec(
         select(SystemRoleAssignment, Role)
-        .join(Role, Role.id == SystemRoleAssignment.role_id)
+        .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
         .where(SystemRoleAssignment.user_id == user_id)
-        .order_by(SystemRoleAssignment.id)
+        .order_by(col(SystemRoleAssignment.id))
     )).all()
     return [SystemAssignmentView(
         id=assignment.id,
