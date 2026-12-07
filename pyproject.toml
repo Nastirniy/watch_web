@@ -18,7 +18,7 @@ files = [
     "app/backend/pki", "app/backend/signer", "app/backend/errors",
     "app/backend/enums", "app/backend/utils", "app/backend/bootstrap",
     "app/backend/workers", "app/backend/config.py", "app/main.py", "app/backend/migrations/support",
-    "app/backend/models", "app/backend/filters", "app/backend/cli", "app/backend/auth",
+    "app/backend/models", "app/backend/filters", "app/backend/cli", "app/backend/auth", "app/backend/services",
 ]
 follow_imports = "silent"           # modules outside `files` give their types; their own errors are Task 17
 check_untyped_defs = true           # the bodies of functions without annotations are checked too
