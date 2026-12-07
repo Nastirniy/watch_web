@@ -6,7 +6,7 @@ Following OWASP security guidelines and industry standards
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Dict, Optional
 
 from email_validator import EmailNotValidError, validate_email
 from pydantic import (
@@ -17,7 +17,7 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     field_validator,
 )
-from pydantic_core import core_schema
+from pydantic_core import CoreSchema, core_schema
 
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.errors.coded import invalid
@@ -243,6 +243,38 @@ SERIALIZED_DEFAULTS_REQUIRED = ConfigDict(json_schema_serialization_defaults_req
 class ResponseModel(BaseModel):
     """Base of a response model that needs neither PlainTextModel nor SecureBaseModel"""
     model_config = SERIALIZED_DEFAULTS_REQUIRED
+
+
+def absent_not_null(schema: Dict[str, Any]) -> None:
+    """An optional member is left out of the body, never null: no null variant and no default in its schema,
+    so generators type it as optional (post_id?: number) and not as a present nullable value"""
+    required = set(schema.get("required", ()))
+    for name, prop in schema.get("properties", {}).items():
+        if name in required:
+            continue
+        variants = [v for v in prop.get("anyOf", []) if v != {"type": "null"}]
+        if "anyOf" in prop and len(variants) == 1:
+            del prop["anyOf"]
+            prop.update(variants[0])
+        prop.pop("default", None)
+
+
+def drop_absent(model: BaseModel, handler: SerializerFunctionWrapHandler) -> object:
+    """The serialized members of model without the None ones: an optional member is absent, never null"""
+    return {name: value for name, value in handler(model).items() if value is not None}
+
+
+class AbsentModel(BaseModel):
+    """Base of a response model whose optional members are left out of the body, never null: every dump (model_dump,
+    mode="json", model_dump_json) drops the None members and the schema says so (absent_not_null)"""
+    model_config = ConfigDict(json_schema_extra=absent_not_null)
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:
+        """The model's schema with drop_absent as its serializer. Built here, not with model_serializer, which reads the
+        serializer's return annotation into a return schema: the OpenAPI schema would become a plain object"""
+        return {**handler(source), "serialization": core_schema.wrap_serializer_function_ser_schema(drop_absent,
+                                                                                                    info_arg=False)}
 
 
 class PlainTextModel(BaseModel):

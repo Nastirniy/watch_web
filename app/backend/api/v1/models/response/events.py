@@ -12,8 +12,7 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any, Dict, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, GetCoreSchemaHandler, RootModel, SerializerFunctionWrapHandler
-from pydantic_core.core_schema import CoreSchema, wrap_serializer_function_ser_schema
+from pydantic import ConfigDict, Field, RootModel
 
 from app.backend.auth.scope import Node
 from app.backend.enums.events import (
@@ -24,8 +23,7 @@ from app.backend.enums.events import (
     StreamCloseReason,
     StreamMessageType,
 )
-from app.backend.errors.openapi import absent_not_null
-from app.backend.utils.validators import ResponseDatetime, ResponseModel
+from app.backend.utils.validators import AbsentModel, ResponseDatetime, ResponseModel
 
 if TYPE_CHECKING:
     from app.backend.services.events.reader import OutboxRow
@@ -35,23 +33,7 @@ REFETCH = Field(description="Refetch what this event concerns after a random wai
                             "is refetched at once by the page that made it")
 
 
-def drop_absent(model: BaseModel, handler: SerializerFunctionWrapHandler) -> object:
-    """The serialized members of model without the None ones: an optional member is absent, never null"""
-    return {name: value for name, value in handler(model).items() if value is not None}
-
-
-class _Absent(BaseModel):
-    """An optional member is absent, never null"""
-    model_config = ConfigDict(json_schema_extra=lambda schema, cls: absent_not_null(schema))
-
-    @classmethod
-    def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:
-        """The model's schema with drop_absent as its serializer. Built here, not with model_serializer, which reads the
-        serializer's return annotation into a return schema: the OpenAPI schema would become a plain object"""
-        return {**handler(source), "serialization": wrap_serializer_function_ser_schema(drop_absent, info_arg=False)}
-
-
-class EventScope(_Absent):
+class EventScope(AbsentModel):
     """Where the event happened: the root, a scope group or a post"""
     kind: Literal["root", "group", "post"]
     id: Optional[int] = Field(default=None, description="Id of the group or the post; absent at the root")
@@ -123,7 +105,7 @@ class CloseData(ResponseModel):
                                                   "session_ended: stop; restart: reconnect after the retry it carries")
 
 
-class EventEnvelope(_Absent):
+class EventEnvelope(AbsentModel):
     """The fields of every domain event"""
     id: str = Field(description="Identity of the event, for ignoring a repeat (at-least-once delivery). Opaque: never "
                                 "compare, compute or parse it; it may be lower than a position already seen")

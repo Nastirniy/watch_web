@@ -10,23 +10,18 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import (
-    BaseModel,
     ConfigDict,
     Field,
-    GetCoreSchemaHandler,
     ValidationError,
     create_model,
 )
-from pydantic_core.core_schema import CoreSchema, wrap_serializer_function_ser_schema
 
 from app.backend.api.v1.models.query.audit import AuditEventCode
-from app.backend.api.v1.models.response.events import drop_absent
 from app.backend.auth.scope import NodeKind
 from app.backend.enums.audit import AuditCategory, AuditEvent, audit_event
 from app.backend.errors.coded import is_optional
-from app.backend.errors.openapi import absent_not_null
 from app.backend.services.audit.query import AuditEntry
-from app.backend.utils.validators import ResponseDatetime, ResponseModel
+from app.backend.utils.validators import AbsentModel, ResponseDatetime, ResponseModel
 
 _CODE_DOC = "Key of exactly this message in the localization package"
 _DEVICE = "null without audit.view (it identifies a device)"
@@ -50,15 +45,9 @@ class AuditScopeResponse(AuditModel):
     name: Optional[str] = Field(description="Name of the group or the post now; the application name at the root")
 
 
-class AuditParamsBase(BaseModel):
+class AuditParamsBase(AbsentModel):
     """What the message of the event needs, as it was when the row was written"""
-    model_config = ConfigDict(extra="ignore", json_schema_extra=lambda schema, cls: absent_not_null(schema))
-
-    @classmethod
-    def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:
-        """The model's schema with drop_absent as its serializer. Built here, not with model_serializer, which reads the
-        serializer's return annotation into a return schema: the OpenAPI schema would become a plain object"""
-        return {**handler(source), "serialization": wrap_serializer_function_ser_schema(drop_absent, info_arg=False)}
+    model_config = ConfigDict(extra="ignore")
 
 
 class AuditEntryBase(AuditModel):

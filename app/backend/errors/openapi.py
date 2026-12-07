@@ -2,8 +2,8 @@
 
 - problem_models(): one pydantic model per problem type of enums/errors.py: const code / title / status and
   typed params; an optional param is absent from the body, never null, and its schema says so.
-- absent_not_null(schema): the schema rule of optional members (also used by the audit params models of a
-  version, api/v1/models/response/audit.py).
+- absent_not_null(schema), from utils/validators.py: the schema rule of optional members (AbsentModel there is the
+  base of the response models that leave them out).
 - problems(*codes): the `responses=` of a route, a router or the app. A route declares the codes it answers
   on its decorator; generic ones are declared once: internal_error on the app, the 401 set and
   validation_error on each version router (FastAPI merges them per status).
@@ -35,6 +35,7 @@ from app.backend.enums.media_types import ContentType
 from app.backend.enums.routes import APIVersionRoutes
 from app.backend.errors.coded import is_optional
 from app.backend.errors.problems import PROBLEM_JSON
+from app.backend.utils.validators import absent_not_null
 
 # Answered by the framework outside any operation; their schemas are added to the components by the hook
 FRAMEWORK_PROBLEMS = (ErrorCode.ROUTE_NOT_FOUND, ErrorCode.METHOD_NOT_ALLOWED, ErrorCode.BODY_PARSE_ERROR,
@@ -49,20 +50,6 @@ def _camel(code: str) -> str:
 
 def schema_name(code: ProblemType) -> str:
     return f"{_camel(code.value)}Problem"
-
-
-def absent_not_null(schema: Dict[str, Any]) -> None:
-    """An optional member is left out of the body, never null: no null variant and no default in its schema,
-    so generators type it as optional (post_id?: number) and not as a present nullable value"""
-    required = set(schema.get("required", ()))
-    for name, prop in schema.get("properties", {}).items():
-        if name in required:
-            continue
-        variants = [v for v in prop.get("anyOf", []) if v != {"type": "null"}]
-        if "anyOf" in prop and len(variants) == 1:
-            del prop["anyOf"]
-            prop.update(variants[0])
-        prop.pop("default", None)
 
 
 class FieldError(BaseModel):

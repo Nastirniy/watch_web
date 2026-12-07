@@ -8,8 +8,10 @@
 - no success response is documented as JSON without a schema.
 """
 import json
+from typing import Optional
 
 import pytest
+from pydantic import BaseModel, ConfigDict
 
 from app.backend.api.v1 import V1
 from app.backend.auth.require import Require
@@ -17,6 +19,7 @@ from app.backend.enums.errors import PROBLEM_ENUMS, AccessErrorCode, AuthErrorCo
 from app.backend.enums.routes import APIVersionRoutes, PostRoutes, TagRoutes
 from app.backend.errors.openapi import FRAMEWORK_PROBLEMS, problem_models, schema_name
 from app.backend.errors.problems import PROBLEM_JSON
+from app.backend.utils.validators import AbsentModel
 from tests.helpers import make_admin, make_user
 
 # Answered by the framework outside any operation
@@ -186,6 +189,36 @@ def test_optional_members_are_absent_not_null(schema):
     post_not_found = schema["components"]["schemas"][schema_name(ErrorCode.POST_NOT_FOUND)]
     assert post_not_found["properties"]["post_id"] == {"type": "integer", "title": "Post Id"}
     assert "post_id" not in post_not_found["required"]
+
+
+class AbsentProbe(AbsentModel):
+    kept: int
+    gone: Optional[int] = None
+
+
+class AbsentProbeIgnoring(AbsentProbe):
+    """A subclass with a config of its own (as AuditParamsBase) keeps the base's serializer and schema rule"""
+    model_config = ConfigDict(extra="ignore")
+
+
+class AbsentHolder(BaseModel):
+    probe: AbsentProbe
+    optional_probe: Optional[AbsentProbe] = None
+
+
+@pytest.mark.parametrize("model", [AbsentProbe, AbsentProbeIgnoring])
+def test_absent_model_leaves_none_members_out_of_every_dump(model):
+    """AbsentModel (utils/validators.py) sets its serializer through __get_pydantic_core_schema__, a pydantic internal
+    hook: a pydantic upgrade that stops honouring it must fail here, not in the web client (events, audit params)"""
+    probe = model(kept=1)
+    assert probe.model_dump() == {"kept": 1}
+    assert probe.model_dump(mode="json") == {"kept": 1}
+    assert json.loads(probe.model_dump_json()) == {"kept": 1}
+    assert model(kept=1, gone=0).model_dump() == {"kept": 1, "gone": 0}, "only None is absent"
+    assert model.model_json_schema(mode="serialization")["properties"]["gone"] == {"type": "integer", "title": "Gone"}
+    nested = AbsentHolder(probe=probe, optional_probe=probe)
+    assert json.loads(nested.model_dump_json()) == {"probe": {"kept": 1}, "optional_probe": {"kept": 1}}
+    assert nested.model_dump(mode="json")["probe"] == {"kept": 1}
 
 
 def _validate(response):
