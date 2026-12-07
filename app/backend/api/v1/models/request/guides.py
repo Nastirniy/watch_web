@@ -70,7 +70,7 @@ class GuideUpdate(SecureBaseModel):
     sort_order: Optional[int] = Field(default=None, ge=-1_000_000, le=1_000_000)
     audience: Optional[GuideAudienceRef] = Field(default=None)
 
-    refuse_null = not_null("title", "sort_order")
+    _not_null = not_null("title", "sort_order")
 
     @field_validator("title")
     @classmethod

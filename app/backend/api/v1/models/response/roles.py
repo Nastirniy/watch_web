@@ -4,6 +4,7 @@ from pydantic import Field
 
 from app.backend.bootstrap.permissions import permission_level
 from app.backend.enums.general import PermissionLevel, RoleKind
+from app.backend.models.role import Permission, Role
 from app.backend.utils.validators import ResponseDatetime, SecureBaseModel
 
 
@@ -33,7 +34,7 @@ class PermissionResponse(SecureBaseModel):
                                                 "whole system (system roles)")
 
 
-def role_to_response(role, permission_names: Iterable[str]) -> RoleResponse:
+def role_to_response(role: Role, permission_names: Iterable[str]) -> RoleResponse:
     """The role row (permission_names is kept for the callers; the kind is stored on the role)"""
     return RoleResponse(
         id=role.id,
@@ -49,7 +50,7 @@ def role_to_response(role, permission_names: Iterable[str]) -> RoleResponse:
     )
 
 
-def permission_to_response(permission) -> PermissionResponse:
+def permission_to_response(permission: Permission) -> PermissionResponse:
     return PermissionResponse(
         id=permission.id,
         name=permission.name,

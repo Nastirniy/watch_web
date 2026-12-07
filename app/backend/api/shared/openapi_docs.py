@@ -2,14 +2,14 @@
 
 Use in a route decorator:  @router.get(..., response_class=Response, responses=file_response(...))
 """
-from typing import Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, Optional
 
 from app.backend.errors.openapi import Responses
 
 BINARY = {"type": "string", "format": "binary"}
 
 
-def header(description: str, schema_type: str = "string", fmt: Optional[str] = None) -> Dict[str, dict]:
+def header(description: str, schema_type: str = "string", fmt: Optional[str] = None) -> Dict[str, Any]:
     schema = {"type": schema_type}
     if fmt:
         schema["format"] = fmt

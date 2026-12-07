@@ -1,5 +1,5 @@
 import re
-from typing import List, Optional
+from typing import List, Optional, Self
 
 from pydantic import Field, field_validator, model_validator
 
@@ -90,7 +90,7 @@ class MediaFormatCreate(SecureBaseModel):
         return _clean_aliases(v)
 
     @model_validator(mode="after")
-    def content_type_matches_media_type(self):
+    def content_type_matches_media_type(self) -> Self:
         if not content_type_allowed(self.media_type, self.content_type):
             raise invalid(FieldErrorCode.CONTENT_TYPE_OUTSIDE_MEDIA_TYPE, media_type=self.media_type)
         return self
@@ -107,7 +107,7 @@ class MediaFormatUpdate(SecureBaseModel):
     is_active: Optional[bool] = None
     sort_order: Optional[int] = Field(None, ge=0)
 
-    refuse_null = not_null(
+    _not_null = not_null(
         "media_type", "content_type", "label", "extensions", "aliases", "max_file_size_bytes", "is_active", "sort_order"
     )
 

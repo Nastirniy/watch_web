@@ -10,6 +10,7 @@ only from media it could list). One query, only for the ids the current tree ref
 """
 from typing import FrozenSet, Optional, Sequence, TypeVar
 
+from pydantic import BaseModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.access_control import AccessControlService
@@ -17,18 +18,20 @@ from app.backend.auth.context import AuthContext
 from app.backend.enums.general import Permissions, UnitPlacement
 from app.backend.services import units as units_service
 
-M = TypeVar("M")      # a query model or a report body
+M = TypeVar("M", bound=BaseModel)      # a query model or a report body
 
 
-async def narrow_data_filters(session: AsyncSession, auth: AuthContext, params: M, rights: Sequence[Permissions],
+async def narrow_data_filters(session: AsyncSession, auth: AuthContext, params: M, placement: UnitPlacement,
+                              rights: Sequence[Permissions],
                               archived_post_ids: Optional[FrozenSet[int]],
                               media: Optional[units_service.MediaShown] = None) -> M:
     """narrow_scope_filters with posts = records = rights (the permissions of the list's rows), plus, under placement
     recorded, the refused units the caller's history records (units_service.recorded_units_within over the posts
     where every one of rights is in effect and archived_post_ids, the list's archived scope of observations: an
-    empty set when archived rows are not shown; media: the media rows a media list shows, None for other lists)"""
+    empty set when archived rows are not shown; media: the media rows a media list shows, None for other lists;
+    placement: the placement field of params)"""
     recorded: FrozenSet[int] = frozenset()
-    if UnitPlacement(params.placement) is UnitPlacement.RECORDED:
+    if UnitPlacement(placement) is UnitPlacement.RECORDED:
         refused = AccessControlService.refused_unit_ids(auth, params, *rights)
         if refused:
             recorded = await units_service.recorded_units_within(

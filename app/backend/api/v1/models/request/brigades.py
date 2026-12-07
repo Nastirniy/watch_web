@@ -31,7 +31,7 @@ class BrigadeUpdate(SecureBaseModel):
     expected_corps_id: Optional[int] = Field(default=None, gt=0, description="With corps_id: the corps as the client read it. Required for a move: missing or out of date answers 409 move_conflict. Without corps_id it is not read")
     force: bool = Field(default=False, description="With a move: run it at once even with uploads running below the node; they continue at the new place. Without uploads, and without a move, it changes nothing")
 
-    refuse_null = not_null('corps_id', 'name')
+    _not_null = not_null('corps_id', 'name')
 
     @field_validator('name')
     @classmethod

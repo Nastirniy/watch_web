@@ -27,7 +27,7 @@ class CorpsUpdate(SecureBaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=255)
     description: Optional[str] = Field(default=None, max_length=1000)
 
-    refuse_null = not_null('name')
+    _not_null = not_null('name')
 
     @field_validator('name')
     @classmethod

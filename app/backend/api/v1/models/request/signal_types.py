@@ -34,7 +34,7 @@ class SignalTypeUpdate(SecureBaseModel):
     is_active: Optional[bool] = None
     sort_order: Optional[int] = Field(None, ge=0)
 
-    refuse_null = not_null('code', 'name', 'is_active', 'sort_order')
+    _not_null = not_null('code', 'name', 'is_active', 'sort_order')
 
     @field_validator('code')
     @classmethod

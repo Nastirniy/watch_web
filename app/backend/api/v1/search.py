@@ -120,7 +120,7 @@ async def search_observations(
     # Scope filters outside observation.view are dropped (403 filter_outside_scope when a field has none inside); the
     # audit row records the request as asked
     criteria = ObservationFilterService.criteria(await narrow_data_filters(
-        session, auth, params, [Permissions.OBSERVATION_VIEW], archived))
+        session, auth, params, params.placement, [Permissions.OBSERVATION_VIEW], archived))
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, criteria.post_ids)
     query = select(Observation)
     units = observation_units_any(auth.tree, asked_unit_ids(criteria), criteria.placement)
@@ -371,8 +371,8 @@ async def search_media(
     archived = AccessControlService.archived_scope(auth, params, Permissions.MEDIA_ARCHIVE)
     # Media of archived observations are never listed: their recorded units count only on live observations with a
     # media row this list shows (live, or archived where media.archive is in effect with include_deleted)
-    narrowed = await narrow_data_filters(session, auth, params, [Permissions.MEDIA_VIEW], frozenset(),
-                                         MediaShown(archived))
+    narrowed = await narrow_data_filters(session, auth, params, params.placement, [Permissions.MEDIA_VIEW],
+                                         frozenset(), MediaShown(archived))
     access_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, narrowed.post_ids)
 
     query = select(MediaFile)

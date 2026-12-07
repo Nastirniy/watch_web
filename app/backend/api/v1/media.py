@@ -143,8 +143,8 @@ async def list_media_files(
     archived = AccessControlService.archived_scope(auth, filters, Permissions.MEDIA_ARCHIVE)
     # Media of archived observations are never listed: their recorded units count only on live observations with a
     # media row this list shows (live, or archived where media.archive is in effect with include_deleted)
-    filters = await narrow_data_filters(session, auth, filters, [Permissions.MEDIA_VIEW], frozenset(),
-                                        MediaShown(archived))
+    filters = await narrow_data_filters(session, auth, filters, filters.placement, [Permissions.MEDIA_VIEW],
+                                        frozenset(), MediaShown(archived))
     query = select(MediaFile)
     query = MediaFilterService.apply_filters(
         query, filters, AccessControlService.resolve_scope_many(auth, Permissions.MEDIA_VIEW, filters.post_ids),

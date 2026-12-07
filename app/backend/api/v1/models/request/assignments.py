@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Self
 
 from pydantic import Field, PositiveInt, model_validator
 
@@ -14,7 +14,7 @@ class ScopeRef(SecureBaseModel):
     id: Optional[PositiveInt] = Field(default=None, description="Id of the group or the post; left out for the root")
 
     @model_validator(mode="after")
-    def id_matches_kind(self):
+    def id_matches_kind(self) -> Self:
         if self.kind == "root" and self.id is not None:
             raise invalid(FieldErrorCode.SCOPE_ID_NOT_ALLOWED)
         if self.kind != "root" and self.id is None:

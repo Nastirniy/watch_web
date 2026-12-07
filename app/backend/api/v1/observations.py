@@ -150,7 +150,8 @@ async def list_observations(
     403 filter_outside_scope (API.md "Filters outside your rights"). Media files are loaded with selectinload: two
     queries for any number of observations."""
     archived = AccessControlService.archived_scope(auth, filters, Permissions.OBSERVATION_ARCHIVE)
-    filters = await narrow_data_filters(session, auth, filters, [Permissions.OBSERVATION_VIEW], archived)
+    filters = await narrow_data_filters(session, auth, filters, filters.placement, [Permissions.OBSERVATION_VIEW],
+                                        archived)
     params = ObservationFilterService.criteria(filters)
     filtered_post_ids = AccessControlService.resolve_scope_many(auth, Permissions.OBSERVATION_VIEW, params.post_ids)
     units = observation_units_any(auth.tree, asked_unit_ids(params), params.placement)
@@ -592,7 +593,7 @@ async def generate_observation_report(
     # rows, the filter block and the audit row name only the narrowed ids; none inside: 403 filter_outside_scope
     report_rights = (Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
     asked = params
-    params = await narrow_data_filters(session, auth, params, report_rights, archived)
+    params = await narrow_data_filters(session, auth, params, params.placement, report_rights, archived)
     dropped_count = AccessControlService.dropped_count(asked, params)
     scope = AccessControlService.scope_for_all(auth, Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
     asked_units = asked_unit_ids(params)

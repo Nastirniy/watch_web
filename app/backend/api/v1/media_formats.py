@@ -92,7 +92,10 @@ async def _get_format(session: AsyncSession, format_id: int, include_deleted: bo
     query = select(MediaFormat).where(MediaFormat.id == format_id)
     if not include_deleted:
         query = query.where(MediaFormat.is_deleted == false())
-    row = await lock_first(session, query) if lock else (await session.exec(query)).first()
+    if lock:
+        row = await lock_first(session, query)
+    else:
+        row = (await session.exec(query)).first()
     if not row:
         raise ApiError(ErrorCode.MEDIA_FORMAT_NOT_FOUND)
     return row

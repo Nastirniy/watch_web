@@ -52,7 +52,10 @@ async def get_media_or_404(session: AsyncSession, media_id: int, include_deleted
     query = select(MediaFile).where(MediaFile.id == media_id)
     if not include_deleted:
         query = query.where(MediaFile.is_deleted == false())
-    media_file = await lock_first(session, query) if lock else (await session.exec(query)).first()
+    if lock:
+        media_file = await lock_first(session, query)
+    else:
+        media_file = (await session.exec(query)).first()
     if not media_file:
         raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
     return media_file
@@ -167,4 +170,6 @@ def original_file_response(media_file: MediaFile, disposition: Disposition, rang
 def source_file_exists(media_file: MediaFile) -> bool:
     """The file imgproxy renders the thumbnail from (the image or the poster) is on disk"""
     source = media_file.thumbnail_source_path
-    return bool(source) and (storage_root() / source).is_file()
+    if not source:
+        return False
+    return (storage_root() / source).is_file()

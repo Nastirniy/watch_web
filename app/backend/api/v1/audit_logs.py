@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.query.audit import AuditFilterParams
 from app.backend.api.v1.models.response.audit import (
+    AuditEntryBase,
     AuditEntryResponse,
     AuditEventResponse,
     audit_entries_to_response,
@@ -60,7 +61,7 @@ async def list_audit_entries(
         filters: Annotated[AuditFilterParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(any=READERS))],
-):
+) -> List[AuditEntryBase]:
     """Audit entries, newest first; the next page: before_id = the id of the last entry. params of each entry are
     typed by its event; legacy.unknown is a row written before the event catalog.
 
@@ -75,10 +76,10 @@ async def list_audit_entries(
     return audit_entries_to_response(entries)
 
 
-@router.get(AuditRoutes.EVENTS.value, response_model=List[AuditEventResponse], responses=problems(*GUARDED))
+@router.get(AuditRoutes.EVENTS.value, responses=problems(*GUARDED))
 async def list_audit_events(
         auth: Annotated[AuthContext, Depends(require(any=READERS))],
-):
+) -> List[AuditEventResponse]:
     """The event catalog: every code with its category and whether the category can be switched off"""
     return [AuditEventResponse(code=event.code, category=event.category, switchable=event.category in SWITCHABLE,
                                title=event.title) for event in AuditEvent]
@@ -90,7 +91,7 @@ async def get_audit_entry(
         audit_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(any=READERS))],
-):
+) -> AuditEntryBase:
     """One audit entry; one that exists outside the caller's scope (audit.view_scope) answers 403"""
     visibility = visibility_of(auth)
     entry = await get_entry(session, audit_id, visibility)

@@ -42,7 +42,7 @@ class ScopeGroupUpdate(SecureBaseModel):
     expected_parent_id: Optional[int] = Field(default=None, gt=0, description="With parent_id: the parent as the client read it; null: directly under the root. Presence counts. Required for a move: missing or out of date answers 409 move_conflict. Without parent_id it is not read")
     force: bool = Field(default=False, description="With a move: run it at once even with uploads running below the node; they continue at the new place. Without uploads, and without a move, it changes nothing")
 
-    refuse_null = not_null('name')
+    _not_null = not_null('name')
 
     @field_validator('name')
     @classmethod

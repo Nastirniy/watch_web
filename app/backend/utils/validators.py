@@ -282,7 +282,8 @@ def not_null(*fields: str) -> "classmethod[Any, [object], object]":
     """Field validator for an update model: an explicit null for a NOT NULL column answers 422 `value_null`.
 
     The fields of an update model default to None ("not sent"), and validators do not run on a default, so a None
-    that reaches this validator was sent. Use it as a class attribute: `refuse_null = not_null("name", "code")`.
+    that reaches this validator was sent. Use it as a class attribute: `_not_null = not_null("name", "code")` (a
+    private name: pydantic collects it as a validator, the mypy plugin does not take it for an untyped field).
     The check runs before the type and format validators of the field.
     """
     return field_validator(*fields, mode="before")(classmethod(_refuse_null))

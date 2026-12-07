@@ -7,11 +7,20 @@ params.stored_event (when it is not legacy.unknown itself) and the stored detail
 served as stored: these models never strip or unescape strings."""
 import dataclasses
 from functools import lru_cache
-from typing import Annotated, Any, Dict, List, Literal, Optional, Union
+from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_serializer
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    GetCoreSchemaHandler,
+    ValidationError,
+    create_model,
+)
+from pydantic_core.core_schema import CoreSchema, wrap_serializer_function_ser_schema
 
 from app.backend.api.v1.models.query.audit import AuditEventCode
+from app.backend.api.v1.models.response.events import drop_absent
 from app.backend.auth.scope import NodeKind
 from app.backend.enums.audit import AuditCategory, AuditEvent, audit_event
 from app.backend.errors.coded import is_optional
@@ -45,9 +54,11 @@ class AuditParamsBase(BaseModel):
     """What the message of the event needs, as it was when the row was written"""
     model_config = ConfigDict(extra="ignore", json_schema_extra=lambda schema, cls: absent_not_null(schema))
 
-    @model_serializer(mode="wrap")
-    def _absent_not_null(self, handler):
-        return {name: value for name, value in handler(self).items() if value is not None}
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:
+        """The model's schema with drop_absent as its serializer. Built here, not with model_serializer, which reads the
+        serializer's return annotation into a return schema: the OpenAPI schema would become a plain object"""
+        return {**handler(source), "serialization": wrap_serializer_function_ser_schema(drop_absent, info_arg=False)}
 
 
 class AuditEntryBase(AuditModel):
@@ -73,31 +84,39 @@ def _camel(code: str) -> str:
     return "".join(part.capitalize() for part in code.replace(".", "_").split("_"))
 
 
-def _params_model(event: AuditEvent) -> type:
-    fields = {name: (annotation, None) if is_optional(annotation) else (annotation, ...)
-              for name, annotation in event.params.items()}
+@lru_cache(maxsize=None)
+def audit_params_model(event: AuditEvent) -> type[AuditParamsBase]:
+    """The params model of an event (the params of its entry model)"""
+    fields: Dict[str, Any] = {name: (annotation, None) if is_optional(annotation) else (annotation, ...)
+                              for name, annotation in event.params.items()}
     model = create_model(f"{_camel(event.code)}AuditParams", __base__=AuditParamsBase, **fields)
     model.__doc__ = f"Params of {event.code} ({event.title})"
     return model
 
 
-def _entry_model(event: AuditEvent) -> type:
+def _entry_model(event: AuditEvent) -> type[AuditEntryBase]:
     model = create_model(
         f"{_camel(event.code)}AuditEntry", __base__=AuditEntryBase,
         event=(Literal[event.code], Field(description=_CODE_DOC)),
-        params=(_params_model(event), ...),
+        params=(audit_params_model(event), ...),
     )
     model.__doc__ = f"{event.title} (event {event.code}, category {event.category.value})"
     return model
 
 
 @lru_cache(maxsize=None)
-def audit_event_models() -> Dict[AuditEvent, type]:
+def audit_event_models() -> Dict[AuditEvent, type[AuditEntryBase]]:
     """One entry model per event of the catalog"""
     return {event: _entry_model(event) for event in AuditEvent}
 
 
-AuditEntryResponse = Annotated[Union[tuple(audit_event_models().values())], Field(discriminator="event")]
+# D3: the response type is built at runtime from the catalog (one create_model per event, their union discriminated
+# by event), which the type checker cannot read; it sees the base of every entry model, the runtime keeps the union
+# (the OpenAPI document is that of the union)
+if TYPE_CHECKING:
+    AuditEntryResponse = AuditEntryBase
+else:
+    AuditEntryResponse = Annotated[Union[tuple(audit_event_models().values())], Field(discriminator="event")]
 
 
 class AuditEventResponse(AuditModel):
@@ -112,13 +131,13 @@ class AuditEventResponse(AuditModel):
 _SERVED_PARAMS = ("stored_event", "details")
 
 
-def _served(entry: AuditEntry):
+def _served(entry: AuditEntry) -> Tuple[AuditEvent, Union[AuditParamsBase, Dict[str, Any]]]:
     """(event, params) the entry is served as: its own event when its params fit, legacy.unknown otherwise. A
     legacy.unknown entry carries the stored details object and, when the row holds another code, that code
     (stored_event)."""
     event = audit_event(entry.event) if entry.event else None
     if event is not None:
-        params_model = audit_event_models()[event].model_fields["params"].annotation
+        params_model = audit_params_model(event)
         stored = dict(entry.params) if isinstance(entry.params, dict) else {}
         if event is AuditEvent.LEGACY_UNKNOWN:
             for name in _SERVED_PARAMS:
@@ -129,7 +148,7 @@ def _served(entry: AuditEntry):
             return event, params_model.model_validate(stored)
         except ValidationError:
             pass
-    legacy = {"action": entry.action, "resource_type": entry.resource_type}
+    legacy: Dict[str, Any] = {"action": entry.action, "resource_type": entry.resource_type}
     if entry.message is not None:
         legacy["message"] = entry.message
     if entry.event is not None and entry.event != AuditEvent.LEGACY_UNKNOWN.code:
@@ -139,7 +158,7 @@ def _served(entry: AuditEntry):
     return AuditEvent.LEGACY_UNKNOWN, legacy
 
 
-def audit_entry_to_response(entry: AuditEntry):
+def audit_entry_to_response(entry: AuditEntry) -> AuditEntryBase:
     """The response model of one entry (services/audit/query.py AuditEntry)"""
     event, params = _served(entry)
     category = entry.category if entry.category in {c.value for c in AuditCategory} else event.category.value
@@ -154,5 +173,5 @@ def audit_entry_to_response(entry: AuditEntry):
     })
 
 
-def audit_entries_to_response(entries: List[AuditEntry]) -> list:
+def audit_entries_to_response(entries: List[AuditEntry]) -> List[AuditEntryBase]:
     return [audit_entry_to_response(entry) for entry in entries]

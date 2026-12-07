@@ -17,7 +17,7 @@ class TagCreate(SecureBaseModel):
 class TagUpdate(SecureBaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
 
-    refuse_null = not_null('name')
+    _not_null = not_null('name')
 
     @field_validator('name')
     @classmethod

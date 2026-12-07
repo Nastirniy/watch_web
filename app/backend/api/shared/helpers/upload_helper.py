@@ -2,11 +2,11 @@
 problems, the observation an upload goes to, and what every upload does once the file is stored."""
 
 import asyncio
-from typing import Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from fastapi import BackgroundTasks, Request
 from sqlalchemy import false
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -19,7 +19,7 @@ from app.backend.auth.move_access import committed
 from app.backend.auth.scope import Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
-from app.backend.enums.errors import ErrorCode
+from app.backend.enums.errors import ErrorCode, ProblemType
 from app.backend.enums.events import MediaChange
 from app.backend.enums.general import (
     TIMED_MEDIA_TYPES,
@@ -161,14 +161,16 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
         post_id = (await session.exec(select(Observation.post_id).where(Observation.id == observation_id))).first()
         if post_id is None:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
-        post = await lock_first(session, select(Post.id, Post.is_deleted).where(Post.id == post_id), shared=True)
+        post = await lock_first(session, select(Post.id, Post.is_deleted).where(col(Post.id) == post_id), shared=True)
         observation = await lock(session, select(Observation).where(Observation.id == observation_id), shared=True)
         if observation is None or observation.is_deleted:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
         AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, observation.post_id, "media")
         AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, observation.post_id, "media")
-        if post is not None and post.is_deleted:
-            raise ApiError(ErrorCode.POST_ARCHIVED, post_id=post_id)
+        if post is not None:
+            _, post_archived = post
+            if post_archived:
+                raise ApiError(ErrorCode.POST_ARCHIVED, post_id=post_id)
     if await _move_ended_above(session, observation.post_id):
         return await load_observation_for_upload(session, await committed(session, auth), observation_id, lock_parents)
     return observation
@@ -245,7 +247,11 @@ async def record_upload(
     # The write begins with the row lock, on the committed copy: a worker may have claimed the poster meanwhile (a
     # hold that ran out, a duplicate whose own upload released it); a row read before the claim is refused on
     # MariaDB, 1020
-    media_file = await lock_first(session, select(MediaFile).where(MediaFile.id == media_file_id))
+    locked = await lock_first(session, select(MediaFile).where(col(MediaFile.id) == media_file_id))
+    if locked is None:
+        # Unreachable: the row was read above and media rows are never deleted (the archive rule)
+        raise RuntimeError(f"media file {media_file_id} is gone")
+    media_file = locked
     if metadata is not None:
         for field_name, value in metadata.items():
             setattr(media_file, field_name, value)
@@ -277,7 +283,8 @@ async def record_upload(
     return media_file
 
 
-def _unsupported(registry: formats.FormatRegistry, code: ErrorCode, media_type: Optional[str] = None, **params) -> ApiError:
+def _unsupported(registry: formats.FormatRegistry, code: ProblemType, media_type: Optional[str] = None,
+                 **params: Any) -> ApiError:
     """415 with an Accept-Post header naming the Content-Types the endpoint accepts"""
     scope = media_type if media_type and media_type in registry.media_types() else None
     return ApiError(

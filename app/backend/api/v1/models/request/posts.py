@@ -16,7 +16,7 @@ def _required_text(value: str, max_length: int) -> str:
     return value
 
 
-def _optional_text(value: Optional[str], field: str) -> Optional[str]:
+def _optional_text(value: Optional[str], field: Optional[str]) -> Optional[str]:
     """description: multi-line plain text up to 1000 characters; region and city: single-line up to 255"""
     if value is None:
         return value

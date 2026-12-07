@@ -23,6 +23,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 from sqlalchemy.sql.util import ClauseAdapter
 from sqlmodel import col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.enums.general import FrequencyKind
 from app.backend.models.observation import Observation, ObservationFrequency
@@ -144,7 +145,7 @@ class ObservationFrequencyFilter:
         return query
 
     @staticmethod
-    def of_observation(observation_id: int, include_deleted: bool = False) -> Select:
+    def of_observation(observation_id: int, include_deleted: bool = False) -> SelectOfScalar[ObservationFrequency]:
         """Bands of one observation whose access was already checked by the caller"""
         query = select(ObservationFrequency).where(col(ObservationFrequency.observation_id) == observation_id)
         if not include_deleted:

@@ -24,7 +24,7 @@ class ThumbnailUrls(ResponseModel):
 
 def media_info_payload(media: MediaFile) -> Dict[str, Any]:
     """Serialisable view of a MediaFile row including derived thumbnail fields"""
-    state = sa_inspect(media)
+    state = sa_inspect(media, raiseerr=True)
     user = media.user if "user" not in state.unloaded else None
     urls = thumbnail_urls(media)
     return {

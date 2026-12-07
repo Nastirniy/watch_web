@@ -11,11 +11,12 @@ rule "no active post or brigade inside an archived unit" spans rows and holds on
 same locks in the same order.
 """
 from datetime import datetime, timezone
-from typing import Iterable, Optional
+from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, Optional
 
 from fastapi import Request
 from sqlalchemy import and_, false
-from sqlmodel import select
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -24,7 +25,7 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.privileges import check_node_restore
 from app.backend.auth.scope import ROOT, Node
-from app.backend.enums.audit import AuditEvent
+from app.backend.enums.audit import AuditEvent, audit_event
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import MoveCancelCause, Permissions, ScopeGroupKind, StatsGroupBy, UnitPlacement
 from app.backend.errors.coded import CodedError
@@ -53,6 +54,15 @@ def parent_node(group: ScopeGroup) -> Node:
     return parent_location(group.parent_id)
 
 
+def _event(code: str) -> AuditEvent:
+    """The catalog event of a code built from a resource and an action; an unknown code is a ValueError, as
+    AuditEvent(code) raises"""
+    event = audit_event(code)
+    if event is None:
+        raise ValueError(f"{code!r} is not a valid AuditEvent")
+    return event
+
+
 def check_visible(auth: AuthContext, group_id: int) -> None:
     """Scope before existence: a group outside every subtree where the caller holds scope_group.view answers like an
     unknown id (an outsider learns nothing about ids)"""
@@ -69,17 +79,20 @@ async def get_unit(session: AsyncSession, auth: AuthContext, kind: ScopeGroupKin
     query = select(ScopeGroup).where(ScopeGroup.id == unit_id, ScopeGroup.kind == ScopeGroupKind(kind).value)
     if not include_deleted:
         query = query.where(ScopeGroup.is_deleted == false())
-    group = await lock_first(session, query) if lock else (await session.exec(query)).first()
+    if lock:
+        group = await lock_first(session, query)
+    else:
+        group = (await session.exec(query)).first()
     if group is None:
         raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     return group
 
 
 async def audit_group(request: Request, session: AsyncSession, auth: AuthContext, action: str, group: ScopeGroup,
-                      old_values: Optional[dict]) -> None:
+                      old_values: Optional[Dict[str, Any]]) -> None:
     """One audit row (resource_type scope_group) for a change of a group of any kind"""
     await create_audit_log(
-        session, AuditEvent(f"scope_group.{action}"), scope=Node.group(group.id), resource_id=group.id,
+        session, _event(f"scope_group.{action}"), scope=Node.group(group.id), resource_id=group.id,
         params={"group_name": group.name, "group_kind": group.kind},
         user_id=auth.user.id,
         old_values=old_values,
@@ -126,11 +139,12 @@ def _check_cascade(auth: AuthContext, unit: ScopeGroup, action: str) -> None:
         AccessControlService.check_covers(auth, permission, Node.group(unit.id), action)
 
 
-def _posts_changed(auth: AuthContext, unit: ScopeGroup, cascade: bool) -> frozenset:
+def _posts_changed(auth: AuthContext, unit: ScopeGroup, cascade: bool) -> FrozenSet[int]:
     """The active posts the request's tree shows the archive would change: with cascade every one below the unit; a
     detach moves only the posts directly in the unit (those of its brigades never move: a corps with an active
     brigade answers corps_has_brigades)"""
     tree = auth.tree
+    posts: AbstractSet[int]
     if cascade:
         posts = tree.posts_under(Node.group(unit.id))
     else:
@@ -176,7 +190,7 @@ async def archive_unit(request: Request, session: AsyncSession, auth: AuthContex
         if change.resource_id != unit.id or change.resource_type != "scope_group":
             params["cascade_group_id"] = unit.id         # a row changed because the unit was archived
         await create_audit_log(
-            session, AuditEvent(f"{change.resource_type}.{change.action}"), scope=node,
+            session, _event(f"{change.resource_type}.{change.action}"), scope=node,
             resource_id=change.resource_id, params=params,
             user_id=auth.user.id,
             old_values=change.old_values,
@@ -240,16 +254,20 @@ async def unit_observation_stats(session: AsyncSession, auth: AuthContext, kind:
     if found is None:
         raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     recorded = UnitPlacement(placement) is UnitPlacement.RECORDED
-    counted = [Observation.post_id.in_(sorted(visible))] if visible is not None and recorded else []
+    counted = [col(Observation.post_id).in_(sorted(visible))] if visible is not None and recorded else []
     if visible is None or recorded:
-        condition = and_(observation_unit_condition(auth.tree, kind, unit_id, placement), *counted)
+        unit_condition = observation_unit_condition(auth.tree, kind, unit_id, placement)
+        if unit_condition is None:
+            # Unreachable: the condition is None only without a unit, and unit_id is one
+            raise RuntimeError("observation_unit_condition gave no condition for a unit")
+        condition = and_(unit_condition, *counted)
     else:
         # current: one IN list, the posts under the unit now (archived ones left out) that the caller sees
         under = unit_post_ids(auth.tree, kind, unit_id) - auth.tree.archived_posts
-        condition = Observation.post_id.in_(sorted(under & visible))
+        condition = col(Observation.post_id).in_(sorted(under & visible))
     period_condition = None
     if recorded and auth.tree.group_kind.get(unit_id) == kind.value:
-        def period_condition(start: datetime, end: datetime):
+        def period_condition(start: datetime, end: datetime) -> ColumnElement[bool]:
             return and_(recorded_in([unit_id], start, end), *counted)
     try:
         return await observation_stats(session, condition, date_from, date_to, group_by, tz, include_archived,

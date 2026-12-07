@@ -1,7 +1,8 @@
 from typing import Any, Dict, List, Optional, Set
 
 import sqlalchemy as sa
-from sqlmodel import select
+from sqlalchemy.orm import Session
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.errors import ErrorCode
@@ -16,7 +17,10 @@ async def get_role_or_404(session: AsyncSession, role_id: int, include_deleted: 
     lock=True: the row locked as the first statement of the write and read as committed (utils/row_locks.py), before
     the checks of any change of the role: changes of one role run one after another, each sees the one before."""
     query = select(Role).where(Role.id == role_id)
-    role = await lock_first(session, query) if lock else (await session.exec(query)).first()
+    if lock:
+        role = await lock_first(session, query)
+    else:
+        role = (await session.exec(query)).first()
     if role and role.is_deleted and not include_deleted:
         role = None
     if not role:
@@ -53,8 +57,8 @@ async def permission_names_by_role(session: AsyncSession, role_ids: List[int]) -
         return names
     rows = await session.exec(
         select(RolePermission.role_id, Permission.name)
-        .join(Permission, RolePermission.permission_id == Permission.id)
-        .where(RolePermission.role_id.in_(role_ids))
+        .join(Permission, col(RolePermission.permission_id) == col(Permission.id))
+        .where(col(RolePermission.role_id).in_(role_ids))
     )
     for role_id, name in rows.all():
         names.setdefault(role_id, set()).add(name)
@@ -67,7 +71,7 @@ async def permission_names_by_role(session: AsyncSession, role_ids: List[int]) -
 LEGACY_ROLE_HOLDERS = "user_roles_v1"
 
 
-def _has_table(sync_session, name: str) -> bool:
+def _has_table(sync_session: Session, name: str) -> bool:
     return sa.inspect(sync_session.connection()).has_table(name)
 
 
@@ -76,12 +80,16 @@ async def legacy_holder_rows(session: AsyncSession, role_id: int) -> List[Dict[s
     after the cleanup revision)"""
     if not await session.run_sync(_has_table, LEGACY_ROLE_HOLDERS):
         return []
-    rows = await session.exec(
-        sa.text(f"SELECT * FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id ORDER BY id"), params={"role_id": role_id})
+    # Text through the session's connection (its transaction): session.exec has no typed path for a TextClause, and
+    # it runs a text statement on that connection itself (no autoflush, no ORM step)
+    connection = await session.connection()
+    rows = await connection.execute(
+        sa.text(f"SELECT * FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id ORDER BY id"), {"role_id": role_id})
     return [dict(row._mapping) for row in rows]
 
 
 async def delete_legacy_holder_rows(session: AsyncSession, role_id: int) -> None:
     if await session.run_sync(_has_table, LEGACY_ROLE_HOLDERS):
-        await session.exec(
-            sa.text(f"DELETE FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id"), params={"role_id": role_id})
+        connection = await session.connection()     # as legacy_holder_rows
+        await connection.execute(
+            sa.text(f"DELETE FROM {LEGACY_ROLE_HOLDERS} WHERE role_id = :role_id"), {"role_id": role_id})

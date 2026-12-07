@@ -19,7 +19,7 @@ class CategoryUpdate(SecureBaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     alias: Optional[str] = Field(None, min_length=1, max_length=255)
 
-    refuse_null = not_null('name', 'alias')
+    _not_null = not_null('name', 'alias')
 
     @field_validator('name', 'alias')
     @classmethod

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
-from typing import List, Optional
+from typing import List, Optional, Self
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationInfo, field_validator, model_validator
 
@@ -62,7 +62,7 @@ class ObservationFrequencyCreate(BaseModel):
         return v
 
     @model_validator(mode='after')
-    def validate_band(self):
+    def validate_band(self) -> Self:
         if self.frequency_min >= self.frequency_max:
             raise invalid(FieldErrorCode.FREQUENCY_RANGE_INVALID)
         if self.frequency_center is None:
@@ -81,7 +81,7 @@ class ObservationFrequencyUpdate(BaseModel):
     link_group: Optional[int] = Field(None, ge=1, le=INT_MAX, description="Emitter group inside the observation; null clears it")
 
     # Only link_group may be cleared with null
-    refuse_null = not_null("kind", "frequency_min", "frequency_max", "frequency_center")
+    _not_null = not_null("kind", "frequency_min", "frequency_max", "frequency_center")
 
 
 class ObservationCreate(BaseModel):
@@ -157,7 +157,7 @@ class ObservationUpdate(BaseModel):
         description="List of tag IDs to set on the observation (replaces existing tags, duplicates removed automatically)"
     )
 
-    refuse_null = not_null("signal_type_id", "observed_at", "confidence_level")
+    _not_null = not_null("signal_type_id", "observed_at", "confidence_level")
 
     @field_validator('tag_ids')
     @classmethod

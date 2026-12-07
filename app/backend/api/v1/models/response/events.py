@@ -10,9 +10,10 @@ validates its output against StreamMessage.
 """
 import json
 from datetime import datetime
-from typing import Annotated, Literal, Union
+from typing import TYPE_CHECKING, Annotated, Any, Dict, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, GetCoreSchemaHandler, RootModel, SerializerFunctionWrapHandler
+from pydantic_core.core_schema import CoreSchema, wrap_serializer_function_ser_schema
 
 from app.backend.auth.scope import Node
 from app.backend.enums.events import (
@@ -26,24 +27,34 @@ from app.backend.enums.events import (
 from app.backend.errors.openapi import absent_not_null
 from app.backend.utils.validators import ResponseDatetime, ResponseModel
 
+if TYPE_CHECKING:
+    from app.backend.services.events.reader import OutboxRow
+
 REFETCH = Field(description="Refetch what this event concerns after a random wait below this many milliseconds, never "
                             "at once: the server spreads the refetches of everyone who received it. A user's own action "
                             "is refetched at once by the page that made it")
+
+
+def drop_absent(model: BaseModel, handler: SerializerFunctionWrapHandler) -> object:
+    """The serialized members of model without the None ones: an optional member is absent, never null"""
+    return {name: value for name, value in handler(model).items() if value is not None}
 
 
 class _Absent(BaseModel):
     """An optional member is absent, never null"""
     model_config = ConfigDict(json_schema_extra=lambda schema, cls: absent_not_null(schema))
 
-    @model_serializer(mode="wrap")
-    def _absent_not_null(self, handler):
-        return {name: value for name, value in handler(self).items() if value is not None}
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:
+        """The model's schema with drop_absent as its serializer. Built here, not with model_serializer, which reads the
+        serializer's return annotation into a return schema: the OpenAPI schema would become a plain object"""
+        return {**handler(source), "serialization": wrap_serializer_function_ser_schema(drop_absent, info_arg=False)}
 
 
 class EventScope(_Absent):
     """Where the event happened: the root, a scope group or a post"""
     kind: Literal["root", "group", "post"]
-    id: int = Field(default=None, description="Id of the group or the post; absent at the root")
+    id: Optional[int] = Field(default=None, description="Id of the group or the post; absent at the root")
 
 
 class EmptyData(ResponseModel):
@@ -118,7 +129,7 @@ class EventEnvelope(_Absent):
                                 "compare, compute or parse it; it may be lower than a position already seen")
     v: int = Field(description="Version of data for this type")
     occurred_at: ResponseDatetime
-    scope: EventScope = Field(default=None, description="Where it happened; absent: no place, an event for this user "
+    scope: Optional[EventScope] = Field(default=None, description="Where it happened; absent: no place, an event for this user "
                                                         "only or about a global object (a role, a dictionary)")
     refetch_within_ms: int = REFETCH
 
@@ -243,11 +254,11 @@ class StreamMessage(RootModel[Annotated[Union[MoveChanged, ScopeChanged, Securit
     """One message of the stream: event: is its type, data: this JSON"""
 
 
-def _json(value: dict) -> bytes:
+def _json(value: Dict[str, Any]) -> bytes:
     return json.dumps(value, separators=(",", ":"), ensure_ascii=True).encode()
 
 
-def _message(kind: str, value: dict) -> bytes:
+def _message(kind: str, value: Dict[str, Any]) -> bytes:
     return b"event: " + kind.encode() + b"\ndata: " + _json(value) + b"\n\n"
 
 
@@ -259,7 +270,7 @@ def _occurred(value: datetime) -> str:
 ANYWHERE_KEY = "*"       # services/events/publish.py HELD_ANYWHERE, EVERY_STREAM: no place, no scope member
 
 
-def _scope(scope_key) -> dict:
+def _scope(scope_key: str) -> Dict[str, Any]:
     node = Node.parse(scope_key)
     return {"kind": node.kind} if node.id is None else {"kind": node.kind, "id": node.id}
 
@@ -267,8 +278,8 @@ def _scope(scope_key) -> dict:
 class V1Renderer:
     """The messages of v1 as bytes from "event:" to the empty line (services/events/hub.py Renderer)"""
 
-    def event(self, row, refetch_within_ms: int) -> bytes:
-        value = {"id": str(row.id), "type": row.type, "v": row.v, "occurred_at": _occurred(row.occurred_at)}
+    def event(self, row: "OutboxRow", refetch_within_ms: int) -> bytes:
+        value: Dict[str, Any] = {"id": str(row.id), "type": row.type, "v": row.v, "occurred_at": _occurred(row.occurred_at)}
         if row.scope_key is not None and row.scope_key != ANYWHERE_KEY:
             value["scope"] = _scope(row.scope_key)
         value["data"] = json.loads(row.payload)
