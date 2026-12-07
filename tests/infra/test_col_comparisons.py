@@ -166,6 +166,30 @@ def _is_typed_sql(node: ast.expr, core: Set[str]) -> bool:
     return False
 
 
+def _sql_operands(node: ast.expr) -> Iterator[ast.Compare]:
+    """The comparisons an argument of a SQL call hands to SQL: the argument itself, the elements of a tuple, list or
+    starred argument (case whens), the branches of an IfExp and the element of a comprehension, through ~. Never the
+    test of an IfExp, the ifs of a comprehension, a lambda or the arguments of a call (a nested SQL call is scanned
+    as a call of its own): those comparisons run in Python."""
+    if isinstance(node, ast.Compare):
+        yield node
+    elif isinstance(node, (ast.Tuple, ast.List)):
+        for element in node.elts:
+            yield from _sql_operands(element)
+    elif isinstance(node, ast.Starred):
+        yield from _sql_operands(node.value)
+    elif isinstance(node, ast.IfExp):
+        yield from _sql_operands(node.body)
+        yield from _sql_operands(node.orelse)
+    elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        yield from _sql_operands(node.elt)
+    elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Invert):
+        yield from _sql_operands(node.operand)
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitAnd, ast.BitOr)):
+        yield from _sql_operands(node.left)
+        yield from _sql_operands(node.right)
+
+
 class _Scanner(ast.NodeVisitor):
     """Walks a module scope by scope: an alias binds in the function that makes it (and the functions inside it)"""
 
@@ -211,9 +235,8 @@ class _Scanner(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         if _is_sql_call(node):
             for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
-                for compare in ast.walk(argument):
-                    if isinstance(compare, ast.Compare):
-                        self._unresolved(compare)
+                for compare in _sql_operands(argument):
+                    self._unresolved(compare)
         self.generic_visit(node)
 
     def _unresolved(self, node: ast.Compare) -> None:
@@ -289,6 +312,15 @@ def found_in(source: str, module: str = SAMPLE_MODULE, is_package: bool = False)
     ("def f(model, row_id):\n    return select(model).where(model.id == row_id)", ["2: model.id"]),
     ("table = Post if kind else ScopeGroup\nq = select(table.name).where(table.id == int(found))", ["2: table.id"]),
     ("q = select(X).where(or_(*(table.post_id > 3 for table in tables)))", ["1: table.post_id"]),
+    ("q = select(X).where(table.id == 1 if criteria.status == 'x' else true())", ["1: table.id"]),
+    ("q = select(X).where(~(table.id == 1) & (other.post_id > 2) | not_(model.user_id < 3))",
+     ["1: model.user_id", "1: other.post_id", "1: table.id"]),
+    ("q = select(X).where(case((table.id == 1, 'a'), else_='b') == 'a')", ["1: table.id"]),
+    ("q = select(X).where(col(X.a) == 1 if criteria.status == 'x' else true())", []),
+    ("q = select(X).where(and_(*[col(X.id) == 1 for d in rows if d.id == 3]))", []),
+    ("q = select(X).where(col(X.id).in_([r.id for r in rows if r.user_id == 3]))", []),
+    ("q = select(X).where(col(X.id).in_(filter(lambda r: r.id == 3, rows)))", []),
+    ("q = select(X).where(col(X.n) == len([r for r in rows if r.id == 3]))", []),
     ("from app.backend.models.user import User\nq = select(User).where(col(User.id) == 3)", []),
     ("q = select(model).where(col(model.id) == user.id)", []),
     ("T = table_of(OutboxEvent).c\nq = select(T.id).where(T.id < row.id)", []),
@@ -302,7 +334,8 @@ def found_in(source: str, module: str = SAMPLE_MODULE, is_package: bool = False)
     ("User = object\nq = User.id == 3", []),
 ], ids=["eq", "reversed", "alias", "both-sides", "aliased", "orm-aliased", "sa-orm-aliased", "annotated-aliased",
         "tuple-aliased", "aliased-per-function", "aliased-in-closure", "column-property", "class-in-parameter",
-        "class-in-variable", "variable-in-generator", "col", "typed-side", "core-columns-name", "core-columns-chain",
+        "class-in-variable", "variable-in-generator", "ifexp-branch", "bitwise-and-not", "case-when",
+        "ifexp-test", "comprehension-if", "call-argument", "lambda-body", "non-sql-call", "col","typed-side", "core-columns-name", "core-columns-chain",
         "func-side", "str-join", "outside-sql-call", "not-a-column", "instance", "in-is", "not-a-model"])
 def test_the_guard_finds_plain_comparisons(source, expected):
     assert found_in(source) == expected
