@@ -93,7 +93,9 @@ class ObservationFrequency(SQLModel, table=True):
     __mapper_args__ = {"eager_defaults": True}
 
     id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
-    observation_id: int = Field(foreign_key="observations.id")
+    # A stored row's type as well: a band built for Observation.all_frequencies gets it from that relationship at the
+    # flush (the column stays INTEGER NOT NULL)
+    observation_id: int = Field(default=None, foreign_key="observations.id", nullable=False)
     kind: str = Field(max_length=20)
     # Optional: bands sharing a number describe one emitter (e.g. RC and video of one drone)
     link_group: Optional[int] = Field(default=None)

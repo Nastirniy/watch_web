@@ -113,11 +113,14 @@ class BandInput(Protocol):
 
 
 def frequency_rows(items: Sequence[BandInput]) -> List[ObservationFrequency]:
-    """ORM rows from validated ObservationFrequencyCreate items; attach them through Observation.all_frequencies.
-    observation_id is set by that relationship at the flush, so a row is built without it (keywords as a dict)."""
+    """ORM rows from validated ObservationFrequencyCreate items; attach them through Observation.all_frequencies, which
+    sets observation_id at the flush."""
     rows = []
     for item in items:
-        values: Dict[str, Any] = dict(kind=item.kind.value, link_group=item.link_group, frequency_min=item.frequency_min,
-                                      frequency_max=item.frequency_max, frequency_center=item.frequency_center)
-        rows.append(ObservationFrequency(**values))
+        center = item.frequency_center
+        if center is None:
+            raise RuntimeError("unreachable: a validated band without its center (the request model's validator fills it)")
+        rows.append(ObservationFrequency(kind=item.kind.value, link_group=item.link_group,
+                                         frequency_min=item.frequency_min, frequency_max=item.frequency_max,
+                                         frequency_center=center))
     return rows
