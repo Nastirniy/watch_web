@@ -62,7 +62,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from loguru import logger
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import false, func
+from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -90,7 +90,7 @@ from app.backend.models.role_assignment import RoleAssignment, scope_columns
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
-from app.backend.utils.columns import union_rows
+from app.backend.utils.columns import not_archived, union_rows
 from app.backend.utils.row_locks import lock
 
 
@@ -127,7 +127,7 @@ def _refuse_archived(target: User) -> None:
 
 
 async def _live_role(session: AsyncSession, role_id: int) -> Role:
-    role = (await session.exec(select(Role).where(Role.id == role_id, Role.is_deleted == false()))).first()
+    role = (await session.exec(select(Role).where(Role.id == role_id, not_archived(Role)))).first()
     if role is None:
         raise ApiError(ErrorCode.ROLE_NOT_FOUND, role_id=role_id)
     return role
@@ -144,12 +144,12 @@ async def _check_node_live(session: AsyncSession, node: Node) -> None:
     """Spec section 6 rule 7: an unknown or archived group or post takes no assignment"""
     if node.kind == "group":
         found = (await session.exec(
-            select(ScopeGroup.id).where(ScopeGroup.id == node.id, ScopeGroup.is_deleted == false())
+            select(ScopeGroup.id).where(ScopeGroup.id == node.id, not_archived(ScopeGroup))
         )).first()
         if found is None:
             raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     elif node.kind == "post":
-        found = (await session.exec(select(Post.id).where(Post.id == node.id, Post.is_deleted == false()))).first()
+        found = (await session.exec(select(Post.id).where(Post.id == node.id, not_archived(Post)))).first()
         if found is None:
             raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=node.id)
 
@@ -180,8 +180,8 @@ async def _check_not_last_of_user(session: AsyncSession, target: User, role: Rol
         .where(SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.id != (system_id or 0))
     )
     if not role.is_deleted:
-        tree = tree.where(Role.is_deleted == false())
-        system = system.where(Role.is_deleted == false())
+        tree = tree.where(not_archived(Role))
+        system = system.where(not_archived(Role))
     if (await session.exec(tree)).one() + (await session.exec(system)).one() == 0:
         raise ApiError(ErrorCode.LAST_ASSIGNMENT_REQUIRED)
 

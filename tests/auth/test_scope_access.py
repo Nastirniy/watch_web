@@ -13,6 +13,7 @@ import pytest
 from sqlmodel import delete, select
 
 from app.backend.api.v1 import V1
+from app.backend.api.v1.models.query.users import UserFilterParams
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
@@ -354,13 +355,14 @@ async def test_include_deleted_shows_archived_only_where_archive_is_held(client,
     grants = (grant(Node.post(a.id), P.USER_VIEW, P.USER_ARCHIVE), grant(Node.post(b.id), P.USER_VIEW))
     auth = _context(tree, *grants)
 
-    # archived_scope: X.archive held anywhere, then the posts where it is in effect
-    archived = AccessControlService.archived_scope(auth, UserCriteria(include_deleted=True), P.USER_ARCHIVE)
+    # archived_scope (of the query model a route passes): X.archive held anywhere, then the posts where it is in effect
+    archived = AccessControlService.archived_scope(auth, UserFilterParams(include_deleted=True), P.USER_ARCHIVE)
     assert archived == {a.id}
     assert AccessControlService.archived_scope(_context(tree, grant(ROOT, P.USER_ARCHIVE)),
-                                               UserCriteria(include_deleted=True), P.USER_ARCHIVE) is None
+                                               UserFilterParams(include_deleted=True), P.USER_ARCHIVE) is None
     with pytest.raises(ApiError) as refused:
-        AccessControlService.archived_scope(_context(tree, grants[1]), UserCriteria(include_deleted=True), P.USER_ARCHIVE)
+        AccessControlService.archived_scope(_context(tree, grants[1]), UserFilterParams(include_deleted=True),
+                                            P.USER_ARCHIVE)
     assert refused.value.code == AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION
 
     # the filter: archived rows only where post_column is in archived_post_ids, live rows untouched

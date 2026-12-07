@@ -3,6 +3,8 @@
 SQLModel types a column attribute as its Python value (`Model.is_deleted` is a `bool`, `Model.id` an `int`), so an
 expression over it does not type-check; `col()` from sqlmodel gives the column its SQL type and returns the same
 object at runtime, so the SQL text is unchanged. The frequent shapes get a helper here that hides the `col()`.
+The select helpers give session.exec a typed sqlmodel Select where select() has none: select_columns past four
+columns (same SQL), union_rows over a UNION (one statement, the union as a derived table).
 Only sqlalchemy and sqlmodel are imported: models, filters and services can all use it without an import cycle.
 """
 from typing import Any, Protocol
@@ -41,7 +43,7 @@ SELECT_TYPED_COLUMNS = 4
 def select_columns(*columns: Any) -> Select[Any]:
     """The select of a row of more than four columns: the Select sqlmodel's select() builds for two or more (same
     statement, same SQL), its rows typed Any (Row objects: by position or by name), which session.exec and the row
-    locks take. Up to four columns select() itself types each value: fewer here is a TypeError."""
+    locks take. Up to four columns select() itself types each value: four or fewer here is a TypeError."""
     if len(columns) <= SELECT_TYPED_COLUMNS:
         raise TypeError(f"select_columns is for more than {SELECT_TYPED_COLUMNS} columns: use select()")
     return Select(*columns)
@@ -50,5 +52,7 @@ def select_columns(*columns: Any) -> Select[Any]:
 def union_rows(compound: CompoundSelect) -> Select[Any]:
     """The rows of a UNION / UNION ALL as a select session.exec takes (sqlmodel types exec for no compound select):
     SELECT <its columns> FROM (<the union>) AS anon_1, one statement, the same rows (duplicates as the union keeps
-    them). Rows by position or by name; `.scalars()` gives the first column of each, one column or several."""
+    them). Rows by position or by name; `.scalars()` gives the first column of each, one column or several. An
+    ORDER BY or LIMIT on the compound stays inside the derived table and does not order the outer rows: sort in the
+    caller."""
     return Select(*compound.subquery().c)

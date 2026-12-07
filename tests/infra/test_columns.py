@@ -1,5 +1,6 @@
 """utils/columns.py: the typed column shapes build the SQL the plain expressions built (D1 of the type work: the SQL
-text stays the same, so every index use stays)."""
+text stays the same, so every index use stays). The union_rows tests are the deliberate exception: the union becomes
+a derived table (one statement, the same rows), and they pin that SQL and those rows."""
 import pytest
 from sqlalchemy import false, union, union_all
 from sqlalchemy.dialects import mysql, sqlite

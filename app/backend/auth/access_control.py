@@ -129,7 +129,7 @@ class AccessControlService:
         return allowed
 
     @staticmethod
-    def refused_unit_ids(auth: AuthContext, params: object, *records: Permissions) -> List[int]:
+    def refused_unit_ids(auth: AuthContext, params: BaseModel, *records: Permissions) -> List[int]:
         """The ids of the unit fields (corps_ids, brigade_ids) naming a known group of the field's kind that
         node_named refuses with one of records: the only ids the caller's history may still find within under
         placement recorded (scope_filter_helper.narrow_data_filters). Distinct, in the order asked."""
@@ -142,7 +142,7 @@ class AccessControlService:
         return list(refused)
 
     @staticmethod
-    def dropped_count(asked: object, narrowed: object) -> int:
+    def dropped_count(asked: BaseModel, narrowed: BaseModel) -> int:
         """The ids the owner rule dropped from the scope filters of a query model or a report body, every field
         together (distinct ids per field): asked before narrow_scope_filters, narrowed its result"""
         return sum(len(set(getattr(asked, field, None) or ())) - len(getattr(narrowed, field, None) or ())
@@ -258,7 +258,7 @@ class AccessControlService:
         raise access_denied(AccessErrorCode.PERMISSION_DENIED, required=Require.of(all=[name]), missing=[name])
 
     @staticmethod
-    def archived_scope(auth: AuthContext, params: object, permission: Permissions) -> Optional[FrozenSet[int]]:
+    def archived_scope(auth: AuthContext, params: BaseModel, permission: Permissions) -> Optional[FrozenSet[int]]:
         """include_deleted needs the X.archive permission held anywhere (check_include_deleted); archived rows are
         then shown only in the posts where it is in effect. None means no restriction; without include_deleted no
         archived row is shown anywhere (an empty set)."""
@@ -268,7 +268,7 @@ class AccessControlService:
         return auth.posts_with(permission)
 
     @staticmethod
-    def archived_group_scope(auth: AuthContext, params: object, permission: Permissions) -> Optional[FrozenSet[int]]:
+    def archived_group_scope(auth: AuthContext, params: BaseModel, permission: Permissions) -> Optional[FrozenSet[int]]:
         """archived_scope for scope groups: include_deleted needs the permission held anywhere
         (check_include_deleted); archived groups are then shown only inside the subtrees where it is in effect
         (groups_with). None means no restriction (held at the root); without include_deleted no archived group is
@@ -295,7 +295,7 @@ class AccessControlService:
         )
 
     @staticmethod
-    def check_include_deleted(auth: AuthContext, params: object, permission: Permissions) -> None:
+    def check_include_deleted(auth: AuthContext, params: BaseModel, permission: Permissions) -> None:
         """include_deleted (archived rows too) on a list or search requires the matching X.archive permission."""
         if getattr(params, "include_deleted", False):
             AccessControlService.check_permission(auth, permission, "include_deleted")

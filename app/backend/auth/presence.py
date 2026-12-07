@@ -13,7 +13,8 @@ Presence is exposed through:
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 
-from sqlalchemy import BindParameter, Select, bindparam
+from sqlalchemy import BindParameter, bindparam
+from sqlalchemy import Select as CoreSelect
 from sqlalchemy import select as sa_select
 from sqlmodel import col
 
@@ -57,7 +58,7 @@ def online_cutoff_param() -> BindParameter[datetime]:
     return bindparam("presence_online_cutoff", callable_=online_cutoff)
 
 
-def online_user_ids_select() -> Select[Tuple[int]]:
+def online_user_ids_select() -> CoreSelect[Tuple[int]]:
     """SELECT user_id FROM user_sessions WHERE live AND touched within the threshold."""
     from app.backend.models.session_liveness import live_clause
     from app.backend.models.user import UserSession

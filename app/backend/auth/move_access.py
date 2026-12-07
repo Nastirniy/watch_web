@@ -12,7 +12,6 @@ write, after the locks of the move.
 from dataclasses import replace
 from typing import Dict, FrozenSet, Iterable, List, Set, Tuple
 
-from sqlalchemy import false
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -23,6 +22,7 @@ from app.backend.enums.general import MoveNodeKind, Permissions, RoleKind
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.user import User
+from app.backend.utils.columns import not_archived
 
 
 def move_requirements(kind: MoveNodeKind, old: Node, new: Node) -> Tuple[Tuple[Permissions, Node], ...]:
@@ -62,8 +62,8 @@ async def _assignments_at(session: AsyncSession, nodes: Iterable[Node]) -> List[
         .join(User, col(User.id) == col(RoleAssignment.user_id))
         .outerjoin(RolePermission, col(RolePermission.role_id) == col(Role.id))
         .outerjoin(Permission, col(Permission.id) == col(RolePermission.permission_id))
-        .where(col(RoleAssignment.scope_key).in_(keys), Role.is_deleted == false(),
-               Role.kind == RoleKind.TREE.value, User.is_deleted == false())
+        .where(col(RoleAssignment.scope_key).in_(keys), not_archived(Role),
+               Role.kind == RoleKind.TREE.value, not_archived(User))
     )).all()
     heads: Dict[int, Tuple[int, str]] = {}
     names: Dict[int, Set[str]] = {}
