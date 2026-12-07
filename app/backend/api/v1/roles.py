@@ -1,11 +1,11 @@
 from contextlib import nullcontext
 from datetime import datetime, timezone
-from typing import Annotated, List
+from typing import AbstractSet, Annotated, Iterable, List
 
 from fastapi import APIRouter, Depends, Path, Query, Request, status
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
@@ -46,13 +46,14 @@ from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_role_changed
+from app.backend.utils.columns import union_rows
 from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=RoleRoutes.BASE.value, tags=[RoleRoutes.tag()])
 _logger = get_api_logger()
 
 
-def _refuse_other_level(kind, names) -> None:
+def _refuse_other_level(kind: str, names: Iterable[str]) -> None:
     """A role holds permissions of its kind's level only (409 permission_level_mismatch)"""
     names = list(names)
     mismatched = other_level(kind, names)
@@ -211,7 +212,7 @@ async def update_role(
         raise ApiError(ErrorCode.BUILTIN_ROLE_NOT_RENAMABLE)
 
     # Checked before any change: a refused grant must not leave the other fields saved
-    removed = set()
+    removed: AbstractSet[str] = set()
     if role_update.permission_ids is not None:
         wanted_names = {(await get_permission_or_404(session, perm_id)).name for perm_id in role_update.permission_ids}
         current_names = await role_permission_names(session, [role_id])
@@ -432,7 +433,7 @@ async def delete_role(
         role_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.ROLE_VIEW, Permissions.ROLE_DELETE]))]
-):
+) -> None:
     """PERMANENTLY delete a role. This is the only hard delete in the API and cannot be undone.
 
     Requires role.delete (distinct from role.archive). The role row, its permission grants and its
@@ -451,15 +452,16 @@ async def delete_role(
     if not role.is_deleted:
         raise ApiError(ErrorCode.ROLE_DELETE_REQUIRES_ARCHIVE)
 
-    assigned = await session.exec(
+    # union_rows: the union as a derived table (one statement, the same rows; sorted below)
+    assigned = await session.exec(union_rows(
         select(User.id, User.username, User.is_deleted)
-        .join(RoleAssignment, RoleAssignment.user_id == User.id)
+        .join(RoleAssignment, col(RoleAssignment.user_id) == col(User.id))
         .where(RoleAssignment.role_id == role_id)
         .union(
             select(User.id, User.username, User.is_deleted)
-            .join(SystemRoleAssignment, SystemRoleAssignment.user_id == User.id)
+            .join(SystemRoleAssignment, col(SystemRoleAssignment.user_id) == col(User.id))
             .where(SystemRoleAssignment.role_id == role_id))
-    )
+    ))
     assigned_rows = sorted(assigned.all())
     active_users = [{"id": uid, "username": name} for uid, name, deleted in assigned_rows if not deleted]
     if active_users:
@@ -467,11 +469,11 @@ async def delete_role(
     archived_users = [{"id": uid, "username": name} for uid, name, deleted in assigned_rows if deleted]
     # Spec section 6 rule 6: every archived holder keeps another assignment (of any role: a restore gives it back)
     holder_ids = [user["id"] for user in archived_users]
-    kept = set(row[0] for row in (await session.exec(
-        select(RoleAssignment.user_id).where(RoleAssignment.user_id.in_(holder_ids), RoleAssignment.role_id != role_id)
-        .union(select(SystemRoleAssignment.user_id).where(SystemRoleAssignment.user_id.in_(holder_ids),
+    kept = set(row[0] for row in (await session.exec(union_rows(
+        select(RoleAssignment.user_id).where(col(RoleAssignment.user_id).in_(holder_ids), RoleAssignment.role_id != role_id)
+        .union(select(SystemRoleAssignment.user_id).where(col(SystemRoleAssignment.user_id).in_(holder_ids),
                                                           SystemRoleAssignment.role_id != role_id))
-    )).all()) if holder_ids else set()
+    ))).all()) if holder_ids else set()
     stranded = [user for user in archived_users if user["id"] not in kept]
     if stranded:
         _logger.warning(f"User {current_user.username} tried to delete role {role_id}, the only assignment of archived "
@@ -479,15 +481,15 @@ async def delete_role(
         raise ApiError(ErrorCode.LAST_ASSIGNMENT_REQUIRED)
     # A full copy of every role_assignments row the delete removes: every column
     assignments = [assignment.model_dump() for assignment in (await session.exec(
-        select(RoleAssignment).where(RoleAssignment.role_id == role_id).order_by(RoleAssignment.id)
+        select(RoleAssignment).where(RoleAssignment.role_id == role_id).order_by(col(RoleAssignment.id))
     )).all()]
     system_assignments = [assignment.model_dump() for assignment in (await session.exec(
-        select(SystemRoleAssignment).where(SystemRoleAssignment.role_id == role_id).order_by(SystemRoleAssignment.id)
+        select(SystemRoleAssignment).where(SystemRoleAssignment.role_id == role_id).order_by(col(SystemRoleAssignment.id))
     )).all()]
 
     permissions = await session.exec(
         select(Permission.name)
-        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
         .where(RolePermission.role_id == role_id)
         .order_by(Permission.name)
     )
@@ -499,11 +501,11 @@ async def delete_role(
     }
 
     # Core statements on purpose: no ORM cascade (no lazy loads in an async session), every row is removed explicitly
-    await session.exec(sa_delete(RolePermission).where(RolePermission.role_id == role_id))
-    await session.exec(sa_delete(RoleAssignment).where(RoleAssignment.role_id == role_id))
-    await session.exec(sa_delete(SystemRoleAssignment).where(SystemRoleAssignment.role_id == role_id))
+    await session.exec(sa_delete(RolePermission).where(col(RolePermission.role_id) == role_id))
+    await session.exec(sa_delete(RoleAssignment).where(col(RoleAssignment.role_id) == role_id))
+    await session.exec(sa_delete(SystemRoleAssignment).where(col(SystemRoleAssignment.role_id) == role_id))
     await delete_legacy_holder_rows(session, role_id)
-    await session.exec(sa_delete(Role).where(Role.id == role_id))
+    await session.exec(sa_delete(Role).where(col(Role.id) == role_id))
     await create_audit_log(
         session, AuditEvent.ROLE_DELETE,
         params={"role_name": old_values["name"], "role_kind": old_values["kind"]},
@@ -534,7 +536,7 @@ async def list_role_permissions(
 
     result = await session.exec(
         select(Permission)
-        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
         .where(RolePermission.role_id == role_id)
     )
 
@@ -546,7 +548,7 @@ async def list_role_permissions(
 
 async def _role_permissions(session: AsyncSession, role_id: Annotated[int, Path(ge=1)]) -> List[PermissionResponse]:
     result = await session.exec(
-        select(Permission).join(RolePermission, RolePermission.permission_id == Permission.id).where(RolePermission.role_id == role_id)
+        select(Permission).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id)).where(RolePermission.role_id == role_id)
     )
     return [permission_to_response(perm) for perm in result.all()]
 
