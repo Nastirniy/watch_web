@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import false, func
+from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
@@ -27,7 +27,7 @@ from app.backend.filters.signal_type_filter import SignalTypeFilterService
 from app.backend.models.observation import Category, Observation, SignalType
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_dictionary_changed
-from app.backend.utils.columns import mapped_attribute
+from app.backend.utils.columns import mapped_attribute, not_archived
 from app.backend.utils.row_locks import lock_first
 
 router = APIRouter(prefix=SignalTypeRoutes.BASE.value, tags=[SignalTypeRoutes.tag()])
@@ -73,7 +73,7 @@ async def create_signal_type(
         category_result = await session.exec(
             select(Category).where(
                 Category.id == signal_type_data.category_id,
-                Category.is_deleted == false()
+                not_archived(Category)
             )
         )
         category = category_result.first()
@@ -137,7 +137,7 @@ async def get_signal_type(
     result = await session.exec(
         select(SignalType).where(
             SignalType.id == signal_type_id,
-            SignalType.is_deleted == false()
+            not_archived(SignalType)
         ).options(selectinload(mapped_attribute(SignalType.category)))
     )
     signal_type = result.first()
@@ -169,7 +169,7 @@ async def update_signal_type(
     current_user = auth.user
     signal_type = await lock_first(session, select(SignalType).where(
         SignalType.id == signal_type_id,
-        SignalType.is_deleted == false()
+        not_archived(SignalType)
     ))
 
     if not signal_type:
@@ -195,7 +195,7 @@ async def update_signal_type(
         category_result = await session.exec(
             select(Category).where(
                 Category.id == signal_type_data.category_id,
-                Category.is_deleted == false()
+                not_archived(Category)
             )
         )
         category = category_result.first()
@@ -248,12 +248,12 @@ async def archive_signal_type(
     """Archive a signal type (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{signal_type_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
-    row = await lock_first(session, select(SignalType).where(SignalType.id == signal_type_id, SignalType.is_deleted == false()))
+    row = await lock_first(session, select(SignalType).where(SignalType.id == signal_type_id, not_archived(SignalType)))
     if not row:
         raise ApiError(ErrorCode.SIGNAL_TYPE_NOT_FOUND)
 
     observation_result = await session.exec(
-        select(Observation).where(Observation.signal_type_id == signal_type_id, Observation.is_deleted == false()).limit(1)
+        select(Observation).where(Observation.signal_type_id == signal_type_id, not_archived(Observation)).limit(1)
     )
     if observation_result.first() is not None:
         raise ApiError(ErrorCode.SIGNAL_TYPE_HAS_OBSERVATIONS)

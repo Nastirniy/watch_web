@@ -12,7 +12,6 @@ pick the change up within REGISTRY_CACHE_TTL_SECONDS.
 from typing import Annotated, Awaitable, Callable, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import false
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -94,7 +93,7 @@ async def _get_format(session: AsyncSession, format_id: int, include_deleted: bo
     """The format; lock=True locks it as the first statement of the write (utils/row_locks.py)"""
     query = select(MediaFormat).where(MediaFormat.id == format_id)
     if not include_deleted:
-        query = query.where(MediaFormat.is_deleted == false())
+        query = query.where(not_archived(MediaFormat))
     if lock:
         row = await lock_first(session, query)
     else:

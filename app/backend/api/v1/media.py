@@ -11,7 +11,6 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, Query, Request, UploadFile
 from fastapi import status as fapi_status
 from fastapi.responses import Response
-from sqlalchemy import false
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -95,7 +94,7 @@ from app.backend.services.media import urls as thumb_urls
 from app.backend.services.media.manager import get_media_manager
 from app.backend.services.media.storyboards import build_vtt, layout_usable, status_for
 from app.backend.services.units import MediaShown, asked_unit_ids, observation_units_any
-from app.backend.utils.columns import mapped_attribute
+from app.backend.utils.columns import mapped_attribute, not_archived
 from app.backend.utils.content_type import served_content_type
 from app.backend.utils.logging_config import get_api_logger
 
@@ -229,7 +228,7 @@ async def get_media_info(
     """Information about a media file, including thumbnail readiness and signed thumbnail URLs."""
     media_query = select(MediaFile).options(selectinload(mapped_attribute(MediaFile.user))).where(
         MediaFile.id == media_id,
-        MediaFile.is_deleted == false()
+        not_archived(MediaFile)
     )
     media_file = (await session.exec(media_query)).first()
     if not media_file:
@@ -549,7 +548,7 @@ async def list_media_for_observation(
 ) -> List[MediaFileInfo]:
     """List all media files for a specific observation. Users can only list media from their post."""
     observation = (await session.exec(
-        select(Observation).where(Observation.id == request.observation_id, Observation.is_deleted == false())
+        select(Observation).where(Observation.id == request.observation_id, not_archived(Observation))
     )).first()
     if not observation:
         raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
@@ -557,7 +556,7 @@ async def list_media_for_observation(
 
     media_query = select(MediaFile).options(selectinload(mapped_attribute(MediaFile.user))).where(
         MediaFile.observation_id == request.observation_id,
-        MediaFile.is_deleted == false()
+        not_archived(MediaFile)
     )
     return [MediaFileInfo.model_validate(m) for m in (await session.exec(media_query)).all()]
 

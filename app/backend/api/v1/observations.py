@@ -5,7 +5,7 @@ from typing import Annotated, Dict, List, Optional, Set
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from loguru import logger
-from sqlalchemy import false, or_
+from sqlalchemy import or_
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -220,7 +220,7 @@ async def create_observation(
         signal_type_result = await session.exec(
             select(SignalType).where(
                 SignalType.id == observation_data.signal_type_id,
-                SignalType.is_deleted == false()
+                not_archived(SignalType)
             )
         )
         signal_type = signal_type_result.first()
@@ -336,7 +336,7 @@ async def update_observation(
         signal_type_result = await session.exec(
             select(SignalType).where(
                 SignalType.id == observation_data.signal_type_id,
-                SignalType.is_deleted == false()
+                not_archived(SignalType)
             )
         )
         signal_type = signal_type_result.first()
@@ -412,7 +412,7 @@ async def mark_observation_disappeared(
     current_user = auth.user
     observation = await lock_first(session, select(Observation).where(
         Observation.id == observation_id,
-        Observation.is_deleted == false()
+        not_archived(Observation)
     ))
 
     if not observation:

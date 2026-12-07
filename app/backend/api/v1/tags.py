@@ -2,7 +2,7 @@ from contextlib import nullcontext
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import false, func
+from sqlalchemy import func
 from sqlmodel import select
 
 from app.backend.api.shared.dependencies import SessionDep
@@ -25,6 +25,7 @@ from app.backend.filters.tag_filter import TagFilterService
 from app.backend.models.observation import Tag
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_dictionary_changed
+from app.backend.utils.columns import not_archived
 from app.backend.utils.row_locks import lock_first
 
 router = APIRouter(prefix=TagRoutes.BASE.value, tags=[TagRoutes.tag()])
@@ -106,7 +107,7 @@ async def get_tag(
     result = await session.exec(
         select(Tag).where(
             Tag.id == tag_id,
-            Tag.is_deleted == false()
+            not_archived(Tag)
         )
     )
     tag = result.first()
@@ -134,7 +135,7 @@ async def update_tag(
     current_user = auth.user
     tag = await lock_first(session, select(Tag).where(
         Tag.id == tag_id,
-        Tag.is_deleted == false()
+        not_archived(Tag)
     ))
 
     if not tag:
@@ -196,7 +197,7 @@ async def archive_tag(
     """Archive a tag (is_deleted=true). Nothing is removed: the row is hidden from lists unless
     include_deleted=true and cannot be used for new data. Undo with POST /{tag_id}/restore. Already archived or unknown: 404."""
     current_user = auth.user
-    row = await lock_first(session, select(Tag).where(Tag.id == tag_id, Tag.is_deleted == false()))
+    row = await lock_first(session, select(Tag).where(Tag.id == tag_id, not_archived(Tag)))
     if not row:
         raise ApiError(ErrorCode.TAG_NOT_FOUND)
 

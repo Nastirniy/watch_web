@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import AbstractSet, Any, Dict, FrozenSet, Iterable, Optional
 
 from fastapi import Request
-from sqlalchemy import and_, false
+from sqlalchemy import and_
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -39,6 +39,7 @@ from app.backend.services.events import publish_scope_changed
 from app.backend.services.observation_counts import ObservationStats, observation_stats
 from app.backend.services.scope_groups import lock_groups
 from app.backend.services.units import observation_unit_condition, recorded_in, unit_post_ids
+from app.backend.utils.columns import not_archived
 from app.backend.utils.row_locks import lock, lock_first
 
 
@@ -78,7 +79,7 @@ async def get_unit(session: AsyncSession, auth: AuthContext, kind: ScopeGroupKin
     check_visible(auth, unit_id)
     query = select(ScopeGroup).where(ScopeGroup.id == unit_id, ScopeGroup.kind == ScopeGroupKind(kind).value)
     if not include_deleted:
-        query = query.where(ScopeGroup.is_deleted == false())
+        query = query.where(not_archived(ScopeGroup))
     if lock:
         group = await lock_first(session, query)
     else:
@@ -114,7 +115,7 @@ async def lock_unit(session: AsyncSession, auth: AuthContext, kind: Optional[Sco
     if kind is not None:
         query = query.where(ScopeGroup.kind == ScopeGroupKind(kind).value)
     if not include_deleted:
-        query = query.where(ScopeGroup.is_deleted == false())
+        query = query.where(not_archived(ScopeGroup))
     began = await lock_groups(session, auth.tree, [parent_id, *also], started=started)
     unit = await (lock if began else lock_first)(session, query)
     if unit is None:

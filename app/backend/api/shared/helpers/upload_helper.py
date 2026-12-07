@@ -5,7 +5,6 @@ import asyncio
 from typing import Any, Dict, Iterable, List, Optional
 
 from fastapi import BackgroundTasks, Request
-from sqlalchemy import false
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -45,6 +44,7 @@ from app.backend.services.media import urls as thumb_urls
 from app.backend.services.media.probe import has_no_video_stream, metadata_for, resolve_tools
 from app.backend.services.media_manager import FileValidationConfig
 from app.backend.services.move_queue import waiting_at_post
+from app.backend.utils.columns import not_archived
 from app.backend.utils.logging_config import get_api_logger
 from app.backend.utils.row_locks import lock, lock_first, start_write
 
@@ -149,7 +149,7 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
     (MediaManager.store_file_from_path, refuse_waiting_move)."""
     if not lock_parents:
         observation = (await session.exec(
-            select(Observation).where(Observation.id == observation_id, Observation.is_deleted == false())
+            select(Observation).where(Observation.id == observation_id, not_archived(Observation))
         )).first()
         if not observation:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
