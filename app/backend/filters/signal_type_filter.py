@@ -4,13 +4,14 @@ SignalTypeFilterService - Filter service for SignalType entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.observation import SignalType
+from app.backend.utils.columns import QueryT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -41,10 +42,10 @@ class SignalTypeFilterService(SimpleFilterEngine[SignalTypeCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: SignalTypeCriteria,
+        query: QueryT,
+        params: Union[SignalTypeCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from SignalTypeCriteria"""
         params = cls.criteria(params)
 
@@ -69,10 +70,10 @@ class SignalTypeFilterService(SimpleFilterEngine[SignalTypeCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: SignalTypeCriteria,
+        query: QueryT,
+        params: Union[SignalTypeCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without pagination"""
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params)

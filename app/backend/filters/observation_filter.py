@@ -6,11 +6,11 @@ Uses simple typed params for clear FastAPI docs
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import FrozenSet, Iterable, List, Optional
+from typing import FrozenSet, Iterable, List, Optional, Union
 
+from pydantic import BaseModel
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
 from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
@@ -18,7 +18,7 @@ from app.backend.filters.observation_frequency_filter import ObservationFrequenc
 from app.backend.filters.observation_tag_filter import ObservationTagFilter
 from app.backend.filters.simple_engine import Column, ListCriteria, SimpleFilterEngine, stored_value
 from app.backend.models.observation import Observation
-from app.backend.utils.columns import mapped_attribute
+from app.backend.utils.columns import QueryT, mapped_attribute
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -94,7 +94,7 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
         return super()._sort_expression(name, params)
 
     @classmethod
-    def _apply_frequency_filters(cls, query: Select, params: ObservationMatch) -> Select:
+    def _apply_frequency_filters(cls, query: QueryT, params: ObservationMatch) -> QueryT:
         """Every band condition goes into one subquery, so they must hold for the same active band"""
         conditions = cls._band_conditions(params)
         if conditions:
@@ -144,12 +144,12 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
     @classmethod
     def _filtered(
         cls,
-        query: Select,
+        query: QueryT,
         params: ObservationCriteria,
         access_post_ids: Optional[Iterable[int]],
         archived_post_ids: Optional[FrozenSet[int]],
         unit_condition: Optional[ColumnElement],
-    ) -> Select:
+    ) -> QueryT:
         """Archive flag, post scope, units, id and every filter, without sorting or pagination"""
         # Soft delete: archived rows only with include_deleted, at archived_post_ids
         query = cls._apply_soft_delete(query, params, col(Observation.post_id), archived_post_ids)
@@ -164,13 +164,13 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: ObservationCriteria,
+        query: QueryT,
+        params: Union[ObservationCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         *,
         unit_condition: Optional[ColumnElement],
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from ObservationCriteria. access_post_ids: the posts listed (None: every post);
         archived_post_ids: with include_deleted, the posts whose archived observations are shown (None: every post)"""
         params = cls.criteria(params)
@@ -189,13 +189,13 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: ObservationCriteria,
+        query: QueryT,
+        params: Union[ObservationCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         *,
         unit_condition: Optional[ColumnElement],
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without pagination (for counting)"""
         params = cls.criteria(params)
         return cls._filtered(query, params, access_post_ids, archived_post_ids, unit_condition)

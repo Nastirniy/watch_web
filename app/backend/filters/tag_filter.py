@@ -4,13 +4,14 @@ TagFilterService - Filter service for Tag entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.observation import Tag
+from app.backend.utils.columns import QueryT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -34,10 +35,10 @@ class TagFilterService(SimpleFilterEngine[TagCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: TagCriteria,
+        query: QueryT,
+        params: Union[TagCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from TagCriteria"""
         params = cls.criteria(params)
 
@@ -56,10 +57,10 @@ class TagFilterService(SimpleFilterEngine[TagCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: TagCriteria,
+        query: QueryT,
+        params: Union[TagCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without pagination"""
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params)

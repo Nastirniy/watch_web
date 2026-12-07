@@ -37,7 +37,7 @@ async def stream_events(
         auth: Annotated[AuthContext, Depends(require_stream())],
         claims: Annotated[TokenClaims, Depends(get_token_claims)],
         last_event_id: Annotated[Optional[str], Header(alias="Last-Event-ID")] = None,
-):
+) -> Response:
     """The stream of events: a hint that something on screen changed, never data and never history. Everything works
     without it; refetch through the REST routes when an event says so. Any authenticated user; one stream per tab,
     read with fetch (Authorization: Bearer, Accept: text/event-stream), only over HTTP/2 (API.md).

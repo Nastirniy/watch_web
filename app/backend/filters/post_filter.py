@@ -4,13 +4,14 @@ PostFilterService - Filter service for Post entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Iterable, List, Optional
+from typing import FrozenSet, Iterable, List, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.post import Post
+from app.backend.utils.columns import QueryT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -48,7 +49,7 @@ class PostFilterService(SimpleFilterEngine[PostCriteria]):
     SORTABLE_FIELDS = ["id", "name", "code", "city", "created_at", "updated_at", "last_user_activity_at", "is_active", "online_user_count", "user_count"]
 
     @classmethod
-    def _apply_has_online_users(cls, query: Select, value: Optional[bool]) -> Select:
+    def _apply_has_online_users(cls, query: QueryT, value: Optional[bool]) -> QueryT:
         """Posts with (true) or without (false) a home user online now"""
         if value is None:
             return query
@@ -57,13 +58,13 @@ class PostFilterService(SimpleFilterEngine[PostCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: PostCriteria,
+        query: QueryT,
+        params: Union[PostCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         *,
         unit_post_ids: Optional[FrozenSet[int]],
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from PostCriteria. access_post_ids: the posts the caller sees (None: every post);
         archived_post_ids: with include_deleted, the posts shown even when archived (None: every one);
         unit_post_ids: the posts of the groups asked for (group_ids, corps_ids, brigade_ids; None: no such filter)"""
@@ -118,13 +119,13 @@ class PostFilterService(SimpleFilterEngine[PostCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: PostCriteria,
+        query: QueryT,
+        params: Union[PostCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         *,
         unit_post_ids: Optional[FrozenSet[int]],
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without pagination"""
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params, col(Post.id), archived_post_ids)

@@ -1,7 +1,7 @@
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.response.user_types import UserTypeBaseRole, UserTypeResponse
@@ -24,7 +24,7 @@ async def list_user_types(
         auth: Annotated[AuthContext, Depends(require())],
 ) -> List[UserTypeResponse]:
     """The catalog of user types, in catalog order: the base roles and the boundaries (tree and system) of each."""
-    rows = await session.exec(select(Role).where(Role.builtin_key.is_not(None)))
+    rows = await session.exec(select(Role).where(col(Role.builtin_key).is_not(None)))
     base_roles = {role.builtin_key: role for role in rows.all()}
     return [
         UserTypeResponse(

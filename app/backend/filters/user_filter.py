@@ -4,10 +4,10 @@ UserFilterService - Filter service for User entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Iterable, List, Optional
+from typing import FrozenSet, Iterable, List, Optional, Union
 
+from pydantic import BaseModel
 from sqlalchemy import false, or_
-from sqlalchemy.sql.selectable import Select
 from sqlmodel import col, select
 
 from app.backend.auth.presence import online_user_ids_select
@@ -20,7 +20,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.services.units import UnitNodes
-from app.backend.utils.columns import not_archived
+from app.backend.utils.columns import QueryT, not_archived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -61,12 +61,12 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
     @classmethod
     def _apply_scope(
         cls,
-        query: Select,
+        query: QueryT,
         params: UserCriteria,
         access_post_ids: Optional[Iterable[int]],
         archived_post_ids: Optional[FrozenSet[int]],
         caller_id: Optional[int],
-    ) -> Select:
+    ) -> QueryT:
         """Archived users only on include_deleted and only where user.archive is in effect (by home post);
         access_post_ids limits to users whose home post is in it (None: every user, users without a home post
         included), caller_id is listed whatever its home post"""
@@ -77,8 +77,8 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
         return query
 
     @classmethod
-    def _apply_membership(cls, query: Select, params: UserCriteria, unit_nodes: Optional[UnitNodes],
-                          assigned_nodes: Optional[UnitNodes]) -> Select:
+    def _apply_membership(cls, query: QueryT, params: UserCriteria, unit_nodes: Optional[UnitNodes],
+                          assigned_nodes: Optional[UnitNodes]) -> QueryT:
         """post_ids / group_ids / corps_ids / brigade_ids (both nodes None: not asked for). unit_nodes is the home side (the home
         post is one of its posts), assigned_nodes the assigned side, live nodes the caller may name only
         (membership_nodes(live_only=True, named=...)):
@@ -104,12 +104,12 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
         return query.where(or_(home, assigned))
 
     @classmethod
-    def _apply_user_type(cls, query: Select, params: UserCriteria) -> Select:
+    def _apply_user_type(cls, query: QueryT, params: UserCriteria) -> QueryT:
         """users.user_type holds the value of the enum (a plain string column)"""
         return cls._apply_exact(query, col(User.user_type), params.user_type.value if params.user_type else None)
 
     @classmethod
-    def _apply_roles(cls, query: Select, params: UserCriteria) -> Select:
+    def _apply_roles(cls, query: QueryT, params: UserCriteria) -> QueryT:
         """role_ids: users holding any of the roles, the role not archived, through a tree assignment at a node that is
         not archived (the root, or a post or group whose own row is not archived) or through a system assignment. A
         condition of its own, never "the role at the node" of the unit fields; unknown or archived roles match
@@ -131,14 +131,14 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
     @classmethod
     def _apply_conditions(
         cls,
-        query: Select,
+        query: QueryT,
         params: UserCriteria,
         access_post_ids: Optional[Iterable[int]],
         archived_post_ids: Optional[FrozenSet[int]],
         caller_id: Optional[int],
         unit_nodes: Optional[UnitNodes],
         assigned_nodes: Optional[UnitNodes],
-    ) -> Select:
+    ) -> QueryT:
         """Every condition of UserCriteria: the list and its count select the same rows"""
         # Archive state and access control
         query = cls._apply_scope(query, params, access_post_ids, archived_post_ids, caller_id)
@@ -170,15 +170,15 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: UserCriteria,
+        query: QueryT,
+        params: Union[UserCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         caller_id: Optional[int] = None,
         *,
         unit_nodes: Optional[UnitNodes],
         assigned_nodes: Optional[UnitNodes],
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from UserCriteria (scope: _apply_scope); unit_nodes / assigned_nodes: the nodes of
         post_ids, group_ids, corps_ids and brigade_ids for the home side and the assigned side (both None: no unit
         filter)"""
@@ -195,15 +195,15 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: UserCriteria,
+        query: QueryT,
+        params: Union[UserCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         caller_id: Optional[int] = None,
         *,
         unit_nodes: Optional[UnitNodes],
         assigned_nodes: Optional[UnitNodes],
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without pagination"""
         params = cls.criteria(params)
         return cls._apply_conditions(query, params, access_post_ids, archived_post_ids, caller_id, unit_nodes,

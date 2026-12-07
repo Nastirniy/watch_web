@@ -3,14 +3,15 @@ MediaFormatFilterService - Filter service for MediaFormat entity
 """
 
 from dataclasses import dataclass
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.enums.general import MediaType
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.media_format import MediaFormat
+from app.backend.utils.columns import QueryT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -33,7 +34,7 @@ class MediaFormatFilterService(SimpleFilterEngine[MediaFormatCriteria]):
     SORTABLE_FIELDS = ["id", "media_type", "content_type", "label", "max_file_size_bytes", "sort_order", "is_active"]
 
     @classmethod
-    def _apply_common(cls, query: Select, params: MediaFormatCriteria) -> Select:
+    def _apply_common(cls, query: QueryT, params: MediaFormatCriteria) -> QueryT:
         query = cls._apply_soft_delete(query, params)
         query = cls._apply_exact(query, col(MediaFormat.id), params.id)
         query = cls._apply_exact(query, col(MediaFormat.media_type), params.media_type)
@@ -46,10 +47,10 @@ class MediaFormatFilterService(SimpleFilterEngine[MediaFormatCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: MediaFormatCriteria,
+        query: QueryT,
+        params: Union[MediaFormatCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         params = cls.criteria(params)
         query = cls._apply_common(query, params)
         query = cls._apply_sorting(query, params)
@@ -59,9 +60,9 @@ class MediaFormatFilterService(SimpleFilterEngine[MediaFormatCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: MediaFormatCriteria,
+        query: QueryT,
+        params: Union[MediaFormatCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         params = cls.criteria(params)
         return cls._apply_common(query, params)

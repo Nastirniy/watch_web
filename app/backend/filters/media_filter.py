@@ -4,12 +4,12 @@ MediaFilterService - Filter service for MediaFile entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Iterable, List, Optional
+from typing import FrozenSet, Iterable, List, Optional, Union
 
+from pydantic import BaseModel
 from sqlalchemy import and_, case
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.sql.selectable import Select
 from sqlmodel import col
 
 from app.backend.config import settings
@@ -18,7 +18,7 @@ from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.services.files.formats import canonical_essence, normalise_content_type
-from app.backend.utils.columns import mapped_attribute, not_archived
+from app.backend.utils.columns import QueryT, mapped_attribute, not_archived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -62,7 +62,7 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
                        "duration_seconds"]
 
     @staticmethod
-    def _apply_mime_type(query: Select, value: Optional[str]) -> Select:
+    def _apply_mime_type(query: QueryT, value: Optional[str]) -> QueryT:
         """The parsed value and its canonical name ('Video/X-Matroska' -> video/x-matroska or video/matroska): rows
         hold canonical names since migration 032, and a row 032 left as it was (an alias on a file of another format,
         an administrator's own spelling) stays findable by its own name; a malformed value as given (matches nothing)"""
@@ -102,7 +102,7 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
         )
 
     @classmethod
-    def _apply_thumbnail(cls, query: Select, params: MediaCriteria) -> Select:
+    def _apply_thumbnail(cls, query: QueryT, params: MediaCriteria) -> QueryT:
         """has_thumbnail: thumbnail_status is ready (or not); thumbnail_status: exactly that status"""
         status = cls.thumbnail_status_expression()
         if params.has_thumbnail is not None:
@@ -113,13 +113,13 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
     @classmethod
     def _apply_scope(
         cls,
-        query: Select,
+        query: QueryT,
         params: MediaCriteria,
         access_post_ids: Optional[Iterable[int]],
         archived_post_ids: Optional[FrozenSet[int]],
         *,
         unit_condition: Optional[ColumnElement],
-    ) -> Select:
+    ) -> QueryT:
         """Archived media only on include_deleted, and then only at archived_post_ids (None: every post); media of an
         archived observation never (the media routes answer 404 for it); the post scope through the observation's
         post_id"""
@@ -133,7 +133,7 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
         return query
 
     @classmethod
-    def _apply_fields(cls, query: Select, params: MediaCriteria) -> Select:
+    def _apply_fields(cls, query: QueryT, params: MediaCriteria) -> QueryT:
         """The conditions on the media row itself, the same for the list and the count"""
         query = cls._apply_exact(query, col(MediaFile.id), params.id)
         query = cls._apply_in_list(query, col(MediaFile.observation_id), params.observation_ids)
@@ -155,13 +155,13 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: MediaCriteria,
+        query: QueryT,
+        params: Union[MediaCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         *,
         unit_condition: Optional[ColumnElement],
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from MediaCriteria. archived_post_ids: with include_deleted, the posts whose archived
         media are shown (None: every post)"""
         params = cls.criteria(params)
@@ -179,13 +179,13 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: MediaCriteria,
+        query: QueryT,
+        params: Union[MediaCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None,
         archived_post_ids: Optional[FrozenSet[int]] = None,
         *,
         unit_condition: Optional[ColumnElement],
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without pagination"""
         params = cls.criteria(params)
         query = cls._apply_scope(query, params, access_post_ids, archived_post_ids, unit_condition=unit_condition)

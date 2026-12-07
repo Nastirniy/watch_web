@@ -3,13 +3,14 @@ CategoryFilterService - Filter service for Category entity
 """
 
 from dataclasses import dataclass
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.observation import Category
+from app.backend.utils.columns import QueryT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -33,10 +34,10 @@ class CategoryFilterService(SimpleFilterEngine[CategoryCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: CategoryCriteria,
+        query: QueryT,
+        params: Union[CategoryCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from CategoryCriteria"""
         params = cls.criteria(params)
 
@@ -56,10 +57,10 @@ class CategoryFilterService(SimpleFilterEngine[CategoryCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: CategoryCriteria,
+        query: QueryT,
+        params: Union[CategoryCriteria, BaseModel],
         access_post_ids: Optional[Iterable[int]] = None
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without pagination"""
         params = cls.criteria(params)
         query = cls._apply_soft_delete(query, params)

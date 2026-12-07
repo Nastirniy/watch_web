@@ -3,14 +3,15 @@ UnitFilterService - Filter service for units (corps, brigades: scope groups of o
 """
 
 from dataclasses import dataclass
-from typing import FrozenSet, List, Optional
+from typing import FrozenSet, List, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.scope_group import ScopeGroup
+from app.backend.utils.columns import QueryT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -32,13 +33,13 @@ class UnitFilterService(SimpleFilterEngine[UnitCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: UnitCriteria,
+        query: QueryT,
+        params: Union[UnitCriteria, BaseModel],
         kind: ScopeGroupKind,
         visible_ids: Optional[FrozenSet[int]] = None,
         *,
         archived_ids: Optional[FrozenSet[int]],
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from UnitCriteria to the groups of this kind. visible_ids: the groups the caller sees
         (None: every group); archived_ids: with include_deleted, the groups shown even when archived (None: every
         one)"""
@@ -50,13 +51,13 @@ class UnitFilterService(SimpleFilterEngine[UnitCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: UnitCriteria,
+        query: QueryT,
+        params: Union[UnitCriteria, BaseModel],
         kind: ScopeGroupKind,
         visible_ids: Optional[FrozenSet[int]] = None,
         *,
         archived_ids: Optional[FrozenSet[int]],
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without sorting and pagination"""
         params = cls.criteria(params)
         query = query.where(col(ScopeGroup.kind) == ScopeGroupKind(kind).value)

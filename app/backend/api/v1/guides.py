@@ -28,7 +28,7 @@ then inserts the file row, writes the folder and commits with the audit row (use
 transaction fails the folder is removed.
 """
 from pathlib import Path
-from typing import Annotated, List, Optional
+from typing import Annotated, Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
@@ -43,6 +43,7 @@ from app.backend.api.v1.models.query.guides import GuideFilterParams, GuideReadP
 from app.backend.api.v1.models.request.guides import (
     LANGUAGE_DESCRIPTION,
     LANGUAGE_MAX,
+    GuideAudienceRef,
     GuideCreate,
     GuideUpdate,
     guide_file_language,
@@ -102,7 +103,7 @@ async def _guide_or_404(session: AsyncSession, guide_id: int, auth: AuthContext,
         raise ApiError.from_coded(exc) from exc
 
 
-async def _audience_key(session: AsyncSession, audience) -> str:
+async def _audience_key(session: AsyncSession, audience: GuideAudienceRef) -> str:
     try:
         return await guides_service.audience_key(session, audience.kind, audience.id)
     except CodedError as exc:
@@ -200,7 +201,8 @@ async def update_guide(
     keeps it (an unknown or archived node: 404). An archived guide: 404 (restore it first)."""
     guide = await _guide_or_404(session, guide_id, auth, lock=True)
     sent = data.model_fields_set
-    changes = {field: getattr(data, field) for field in ("title", "description", "sort_order") if field in sent}
+    changes: Dict[str, Any] = {field: getattr(data, field) for field in ("title", "description", "sort_order")
+                               if field in sent}
     if "audience" in sent:
         changes["audience_key"] = await _audience_key(session, data.audience) if data.audience is not None else None
     if not changes:     # an empty body changes nothing and writes no audit row
@@ -296,7 +298,7 @@ async def _file_or_404(session: AsyncSession, guide_id: int, file_id: int, inclu
         raise ApiError.from_coded(exc) from exc
 
 
-def _file_problem(exc: Exception, registry: formats.FormatRegistry, spec: formats.FormatSpec) -> ApiError:
+def _file_problem(exc: Union[FileTooLarge, CodedError], registry: formats.FormatRegistry, spec: formats.FormatSpec) -> ApiError:
     """The problem of a file the store refused: 413 with the limit the store held it to, 415 with Accept-Post, or the
     store's own code"""
     if isinstance(exc, FileTooLarge):
@@ -399,7 +401,7 @@ async def download_guide_file(
         params: Annotated[GuideReadParams, Query()],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
-):
+) -> Response:
     """Download a file of a guide as an attachment under its file name (nginx serves it via X-Accel-Redirect;
     otherwise the API, with Range support). An archived file, or a file of an archived guide, only with
     include_deleted (requires guide.archive); otherwise 404. A guide whose audience the caller is not in: 404

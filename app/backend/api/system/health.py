@@ -6,6 +6,7 @@ from loguru import logger
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.system.health_checks import (
     DatabaseHealthModel,
+    HealthRateLimiter,
     HealthResponse,
     ReadyResponse,
     SchemaHealthModel,
@@ -42,7 +43,7 @@ def _client_host(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _check_rate(limiter, client_host: str) -> None:
+def _check_rate(limiter: HealthRateLimiter, client_host: str) -> None:
     if not limiter.is_allowed(client_host):
         raise ApiError(
             ErrorCode.HEALTH_RATE_LIMITED,
@@ -54,11 +55,10 @@ def _check_rate(limiter, client_host: str) -> None:
 
 @router.get(
     SystemRoutes.HEALTH_READY.value,
-    response_model=ReadyResponse,
     responses=problems(AccessErrorCode.HEALTH_HOST_NOT_ALLOWED, ErrorCode.HEALTH_RATE_LIMITED,
                        ErrorCode.SERVICE_NOT_READY),
 )
-async def health_ready(request: Request, session: SessionDep):
+async def health_ready(request: Request, session: SessionDep) -> ReadyResponse:
     """Whether this process may take requests: the database answers and the schema admits this release
     (RELEASE.md). 200 with the release and the schema revision, or 503 service_not_ready with reason_code
     database_unreachable | schema_out_of_range. Cached 10 s. The event hub, PKI and backups do not count
@@ -68,22 +68,22 @@ async def health_ready(request: Request, session: SessionDep):
         raise ApiError(AccessErrorCode.HEALTH_HOST_NOT_ALLOWED)
     _check_rate(ready_rate_limiter, client_host)
     state = await readiness(session)
-    if not state.ready:
+    schema = state.schema
+    if not state.ready or schema is None:      # a ready state always carries its schema (readiness)
         raise ApiError(ErrorCode.SERVICE_NOT_READY, headers={"Retry-After": "10"}, reason_code=state.reason_code)
     info = build_info()
     return ReadyResponse(ready=True, version=info.version, revision=info.revision,
-                         schema_revision=state.schema.revision)
+                         schema_revision=schema.revision)
 
 
 @router.get(
     SystemRoutes.HEALTH.value,
-    response_model=HealthResponse,
     responses=problems(AccessErrorCode.HEALTH_HOST_NOT_ALLOWED, ErrorCode.HEALTH_RATE_LIMITED),
 )
 async def health_check(
     request: Request,
     session: SessionDep
-):
+) -> HealthResponse:
     """
     Health check endpoint with rate limiting and host restrictions
     Returns system status, database connectivity, and basic statistics

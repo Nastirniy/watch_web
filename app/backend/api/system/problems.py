@@ -35,7 +35,7 @@ def _page(title: str, body: str) -> HTMLResponse:
                         f"<style>{_STYLE}</style></head><body>{body}</body></html>")
 
 
-def _type_name(annotation) -> str:
+def _type_name(annotation: object) -> str:
     return html.escape(str(annotation).replace("typing.", "").replace("app.backend.enums.errors.", ""))
 
 

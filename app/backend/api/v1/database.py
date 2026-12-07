@@ -79,6 +79,6 @@ async def get_database_backups(
             duration_seconds=int((e.manifest.finished_at - e.manifest.started_at).total_seconds()),
             size_bytes=e.manifest.size_bytes, sha256=e.manifest.sha256,
             migration_revision=e.manifest.migration_revision, copied=e.copied) for e in catalog.entries],
-        previous_states=[PreviousStateResponse(schema=k.name, created_at=k.created_at, size_bytes=k.size_bytes)
+        previous_states=[PreviousStateResponse(schema_=k.name, created_at=k.created_at, size_bytes=k.size_bytes)
                          for k in await _previous_states(session)],
     )

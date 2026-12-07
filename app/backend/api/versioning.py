@@ -105,12 +105,13 @@ class PublishedVersion:
     def owns(self, path: str) -> bool:
         return path.startswith(self.version.value + "/")
 
-    def path(self, member: Enum, **params) -> str:
+    def path(self, member: Enum, **params: Any) -> str:
         """Full path of a route enum member in this version, the template itself when no params are given.
         BASE gives the prefix of the group. LookupError if this version does not publish it."""
         group = type(member)
-        full = self.version.value + group.BASE.value + ("" if member is group.BASE else member.value)
-        published = full in self.templates if member is not group.BASE else any(
+        base = group["BASE"]     # every resource group has its BASE member (enums/routes.py)
+        full = self.version.value + base.value + ("" if member is base else member.value)
+        published = full in self.templates if member is not base else any(
             template.startswith(full + "/") for template in self.templates)
         if not published:
             raise LookupError(f"{self.version.value} does not publish {group.__name__}.{member.name}")

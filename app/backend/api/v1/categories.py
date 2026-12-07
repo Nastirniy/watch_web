@@ -3,7 +3,7 @@ from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import false, func, true
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -60,7 +60,7 @@ async def create_category(
         category_data: CategoryCreate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_CREATE]))]
-):
+) -> Category:
     current_user = auth.user
     existing_result = await session.exec(
         select(Category).where(
@@ -137,7 +137,7 @@ async def update_category(
         category_data: CategoryUpdate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_UPDATE]))]
-):
+) -> Category:
     current_user = auth.user
     category = await lock_first(session, select(Category).where(
         Category.id == category_id,
@@ -299,7 +299,7 @@ async def list_category_signal_types(
     if not include_inactive:
         query = query.where(SignalType.is_active == true())
 
-    result = await session.exec(query.order_by(SignalType.sort_order, SignalType.id).offset((page - 1) * page_size).limit(page_size))
+    result = await session.exec(query.order_by(col(SignalType.sort_order), col(SignalType.id)).offset((page - 1) * page_size).limit(page_size))
     signal_types = result.all()
 
     return [SignalTypeResponse.model_validate(st) for st in signal_types]

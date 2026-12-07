@@ -27,6 +27,7 @@ from app.backend.filters.signal_type_filter import SignalTypeFilterService
 from app.backend.models.observation import Category, Observation, SignalType
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_dictionary_changed
+from app.backend.utils.columns import mapped_attribute
 from app.backend.utils.row_locks import lock_first
 
 router = APIRouter(prefix=SignalTypeRoutes.BASE.value, tags=[SignalTypeRoutes.tag()])
@@ -65,7 +66,7 @@ async def create_signal_type(
             AuthContext,
             Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_CREATE])),
         ]
-):
+) -> SignalType:
     current_user = auth.user
     # Validate category if provided
     if signal_type_data.category_id is not None:
@@ -137,7 +138,7 @@ async def get_signal_type(
         select(SignalType).where(
             SignalType.id == signal_type_id,
             SignalType.is_deleted == false()
-        ).options(selectinload(SignalType.category))
+        ).options(selectinload(mapped_attribute(SignalType.category)))
     )
     signal_type = result.first()
 
@@ -164,7 +165,7 @@ async def update_signal_type(
             AuthContext,
             Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_UPDATE])),
         ]
-):
+) -> SignalType:
     current_user = auth.user
     signal_type = await lock_first(session, select(SignalType).where(
         SignalType.id == signal_type_id,

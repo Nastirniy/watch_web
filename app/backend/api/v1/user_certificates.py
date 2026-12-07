@@ -274,7 +274,6 @@ async def export_user_certificate(
 
 @router.post(
     UserRoutes.USER_CERTIFICATE_REVOKE.value,
-    response_model=CertificateResponse,
     responses=problems(
         ErrorCode.CERTIFICATE_NOT_FOUND, ErrorCode.CERTIFICATE_ALREADY_REVOKED, ErrorCode.LAST_ADMIN_REQUIRED,
         AccessErrorCode.TARGET_USER_MORE_PRIVILEGED, *_OWNER_PROBLEMS,
@@ -291,7 +290,7 @@ async def revoke_user_certificate(
             AuthContext,
             Depends(require(all=[Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_REVOKE])),
         ],
-):
+) -> CertificateResponse:
     """Revoke a certificate for good: the login with it is refused (401 certificate_revoked) and the live sessions
     bound to it end in the same transaction (the user's other devices keep working). A certificate this server issued
     goes on the CRL, published after the commit; when that publication fails (the signing service does not answer,

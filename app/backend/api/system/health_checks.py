@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from pydantic import Field
-from sqlalchemy import false, true
+from sqlalchemy import true
 from sqlalchemy.exc import OperationalError
-from sqlmodel import func, select
+from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.integrity import authorization_report
@@ -25,6 +25,7 @@ from app.backend.services.events.cleanup import oldest_row_age_seconds
 from app.backend.services.events.health import hub_reports
 from app.backend.services.move_queue import waiting_report
 from app.backend.services.signer_client import SignerRefused, SignerUnavailable, signer_client
+from app.backend.utils.columns import not_archived
 from app.backend.utils.containment import contained
 from app.backend.utils.datetime_utils import assume_utc
 from app.backend.utils.logging_config import get_api_logger
@@ -318,23 +319,23 @@ async def check_database_health(session: AsyncSession) -> DatabaseHealthModel:
 
         # Get basic stats using ORM queries
         active_users_result = await session.exec(
-            select(func.count(User.id)).where(User.is_deleted == false())
+            select(func.count(col(User.id))).where(not_archived(User))
         )
         active_users = active_users_result.one()
 
         active_posts_result = await session.exec(
-            select(func.count(Post.id)).where(Post.is_active == true())
+            select(func.count(col(Post.id))).where(col(Post.is_active) == true())
         )
         active_posts = active_posts_result.one()
 
         total_observations_result = await session.exec(
-            select(func.count(Observation.id)).where(Observation.is_deleted == false())
+            select(func.count(col(Observation.id))).where(not_archived(Observation))
         )
         total_observations = total_observations_result.one()
 
         active_observations_result = await session.exec(
-            select(func.count(Observation.id)).where(
-                (Observation.status == ObservationStatus.ACTIVE.value) & (Observation.is_deleted == false())
+            select(func.count(col(Observation.id))).where(
+                (col(Observation.status) == ObservationStatus.ACTIVE.value) & not_archived(Observation)
             )
         )
         active_observations = active_observations_result.one()

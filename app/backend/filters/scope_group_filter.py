@@ -4,14 +4,15 @@ ScopeGroupFilterService - Filter service for ScopeGroup entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Iterable, List, Optional
+from typing import FrozenSet, Iterable, List, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.scope_group import ScopeGroup
+from app.backend.utils.columns import QueryT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -37,12 +38,12 @@ class ScopeGroupFilterService(SimpleFilterEngine[ScopeGroupCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: ScopeGroupCriteria,
+        query: QueryT,
+        params: Union[ScopeGroupCriteria, BaseModel],
         group_ids: Optional[Iterable[int]] = None,
         *,
         archived_ids: Optional[FrozenSet[int]],
-    ) -> Select:
+    ) -> QueryT:
         """Apply all filters from ScopeGroupCriteria. group_ids: the groups the caller sees (None: every group);
         archived_ids: with include_deleted, the groups shown even when archived (None: every one)"""
         params = cls.criteria(params)
@@ -53,12 +54,12 @@ class ScopeGroupFilterService(SimpleFilterEngine[ScopeGroupCriteria]):
     @classmethod
     def apply_filters_for_count(
         cls,
-        query: Select,
-        params: ScopeGroupCriteria,
+        query: QueryT,
+        params: Union[ScopeGroupCriteria, BaseModel],
         group_ids: Optional[Iterable[int]] = None,
         *,
         archived_ids: Optional[FrozenSet[int]],
-    ) -> Select:
+    ) -> QueryT:
         """Apply filters without sorting and pagination"""
         params = cls.criteria(params)
         if group_ids is not None:

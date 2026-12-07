@@ -4,9 +4,9 @@ CertificateFilterService - Filter service for the client certificates of users (
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Union
 
-from sqlalchemy.sql.selectable import Select
+from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.auth.certificates import serial_forms
@@ -15,7 +15,7 @@ from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import state_clause
-from app.backend.utils.columns import not_archived
+from app.backend.utils.columns import QueryT, not_archived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -47,10 +47,10 @@ class CertificateFilterService(SimpleFilterEngine[CertificateCriteria]):
     @classmethod
     def apply_filters(
         cls,
-        query: Select,
-        params: CertificateCriteria,
+        query: QueryT,
+        params: Union[CertificateCriteria, BaseModel],
         home_post_ids: Optional[Iterable[int]] = None,
-    ) -> Select:
+    ) -> QueryT:
         """query selects UserCertificate. home_post_ids: the posts whose users' certificates may be listed (None:
         every user, users without a home post included; otherwise only users whose home post is in it): the caller's
         scope and the post_ids / corps_ids / brigade_ids filters, which the route resolves against the scope tree.
