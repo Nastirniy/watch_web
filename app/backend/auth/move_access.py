@@ -63,7 +63,7 @@ async def _assignments_at(session: AsyncSession, nodes: Iterable[Node]) -> List[
         .outerjoin(RolePermission, col(RolePermission.role_id) == col(Role.id))
         .outerjoin(Permission, col(Permission.id) == col(RolePermission.permission_id))
         .where(col(RoleAssignment.scope_key).in_(keys), not_archived(Role),
-               Role.kind == RoleKind.TREE.value, not_archived(User))
+               col(Role.kind) == RoleKind.TREE.value, not_archived(User))
     )).all()
     heads: Dict[int, Tuple[int, str]] = {}
     names: Dict[int, Set[str]] = {}

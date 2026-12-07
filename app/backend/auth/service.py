@@ -189,8 +189,8 @@ class AuthService:
             # A revocation holds the user row FOR UPDATE as well (services/certificates.py): read after the lock,
             # the certificate is as committed and stays so until the session is stored
             certificate = (await session.exec(select(UserCertificate).where(
-                UserCertificate.user_id == user_id,
-                UserCertificate.fingerprint_hash == user_session.certificate_fingerprint_hash,
+                col(UserCertificate.user_id) == user_id,
+                col(UserCertificate.fingerprint_hash) == user_session.certificate_fingerprint_hash,
             ).execution_options(populate_existing=True))).first()   # authenticate_pki's copy may still be held
             state = certificate_state(certificate) if certificate is not None else None
             if state is not CertificateState.ACTIVE:
@@ -259,7 +259,7 @@ class AuthService:
                 and_(
                     await cn_hash_matches(certificate_cn),
                     col(UserCertificate.serial_hash).in_(stored_serial_forms),
-                    UserCertificate.fingerprint_hash == fingerprint_hash,
+                    col(UserCertificate.fingerprint_hash) == fingerprint_hash,
                 )
             )
         )
@@ -379,7 +379,7 @@ class AuthService:
         published here. Database errors propagate either way. Returns the number of sessions revoked.
         """
         result = await session.exec(
-            select(UserSession).where(UserSession.user_id == user_id, col(UserSession.ended_at).is_(None))
+            select(UserSession).where(col(UserSession.user_id) == user_id, col(UserSession.ended_at).is_(None))
         )
         not_ended = result.all()
 
@@ -430,8 +430,8 @@ class AuthService:
         recorded with that reason, commit=False leaves the changes in the caller's transaction (and session.changed
         to the caller, as there). Returns the number of sessions revoked."""
         result = await session.exec(select(UserSession).where(
-            UserSession.user_id == user_id,
-            UserSession.certificate_fingerprint_hash == fingerprint_hash,
+            col(UserSession.user_id) == user_id,
+            col(UserSession.certificate_fingerprint_hash) == fingerprint_hash,
             col(UserSession.ended_at).is_(None),
         ))
         not_ended = result.all()
@@ -558,9 +558,9 @@ class AuthService:
         await session.rollback()
         since = datetime.now(timezone.utc) - AuthService.CERTIFICATE_MISMATCH_AUDIT_INTERVAL
         recent = (await session.exec(select(AuditLog.id).where(
-            AuditLog.session_id == session_id,
-            AuditLog.event == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code,
-            AuditLog.created_at >= since,
+            col(AuditLog.session_id) == session_id,
+            col(AuditLog.event) == AuditEvent.SESSION_CERTIFICATE_MISMATCH.code,
+            col(AuditLog.created_at) >= since,
         ).limit(1))).first()
         if recent is not None:
             await session.rollback()
@@ -619,7 +619,7 @@ class AuthService:
         )
         count = revoked.rowcount
         past = await lock_all(session, select(UserSession).where(
-            UserSession.user_id == user_id, col(UserSession.ended_at).is_(None)).order_by(UserSession.id))
+            col(UserSession.user_id) == user_id, col(UserSession.ended_at).is_(None)).order_by(UserSession.id))
         now = datetime.now(timezone.utc)
         for user_session in past:
             state = session_lifetimes.session_state(user_session, now)

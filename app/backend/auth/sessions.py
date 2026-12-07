@@ -81,7 +81,7 @@ async def begin_session_write(session: AsyncSession, user_id: int) -> None:
     ending them, a deactivation, an archive, a certificate revocation) locks that row FOR UPDATE first: a request
     waits for it and then finds its session ended, so that write never meets a session row changed after its reads
     (MariaDB error 1020), and the user row always comes before the session rows (no deadlock, 1213)."""
-    await lock_first(session, select(User.id).where(User.id == user_id), shared=True)
+    await lock_first(session, select(User.id).where(col(User.id) == user_id), shared=True)
 
 
 async def begin_account_session_write(session: AsyncSession, user_id: int) -> Optional[Row]:
@@ -98,7 +98,7 @@ async def begin_account_session_write(session: AsyncSession, user_id: int) -> Op
     is left as it is (no populate_existing on an entity)."""
     return await lock_first(
         session, select_columns(User.id, User.is_active, User.is_deleted, User.username, User.post_id)
-        .where(User.id == user_id), shared=True)
+        .where(col(User.id) == user_id), shared=True)
 
 
 class TouchResult(Enum):
@@ -134,7 +134,7 @@ async def touch_session(session: AsyncSession, row: UserSession, now: Optional[d
     # No row: another request touched first, or the session ended. A statement after the commit reads the
     # committed row (a new read view on MariaDB)
     stored = (await session.exec(
-        select(UserSession).where(UserSession.id == row.id).execution_options(populate_existing=True)
+        select(UserSession).where(col(UserSession.id) == row.id).execution_options(populate_existing=True)
     )).first()
     if stored is None:
         return TouchResult.ENDED
@@ -273,7 +273,7 @@ async def live_session(session: AsyncSession, session_id: str, user_id: int, beg
     """The user's session when it is live, else None (an end found by the computation is recorded first; begin as
     for record_end: False when the caller's write already began, the refresh claim)"""
     row = (await session.exec(
-        select(UserSession).where(UserSession.id == session_id, UserSession.user_id == user_id)
+        select(UserSession).where(col(UserSession.id) == session_id, col(UserSession.user_id) == user_id)
     )).first()
     if row is None:
         _logger.warning(f"Session not found: session_id={session_id}, user_id={user_id}")

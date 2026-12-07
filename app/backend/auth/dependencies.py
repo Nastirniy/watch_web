@@ -4,7 +4,7 @@ from typing import Annotated, Optional
 from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from loguru import logger
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_auth_context
@@ -87,7 +87,7 @@ async def _authenticate(request: Request, claims: TokenClaims, session: AsyncSes
     session_id = claims.session_id
 
     # Account status first (_refuse_inactive_account)
-    result = await session.exec(select(User).where(User.id == user_id))
+    result = await session.exec(select(User).where(col(User.id) == user_id))
     user = result.first()
 
     if not user:
@@ -130,7 +130,7 @@ async def _authenticate(request: Request, claims: TokenClaims, session: AsyncSes
 async def _committed_user(session: AsyncSession, user_id: int) -> User:
     """The user row as committed now (a statement after the touch's commit: a new read view on MariaDB)"""
     user = (await session.exec(
-        select(User).where(User.id == user_id).execution_options(populate_existing=True))).first()
+        select(User).where(col(User.id) == user_id).execution_options(populate_existing=True))).first()
     if user is None:
         raise ApiError(AuthErrorCode.ACCOUNT_NOT_FOUND)
     return user

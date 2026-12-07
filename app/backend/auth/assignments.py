@@ -127,7 +127,7 @@ def _refuse_archived(target: User) -> None:
 
 
 async def _live_role(session: AsyncSession, role_id: int) -> Role:
-    role = (await session.exec(select(Role).where(Role.id == role_id, not_archived(Role)))).first()
+    role = (await session.exec(select(Role).where(col(Role.id) == role_id, not_archived(Role)))).first()
     if role is None:
         raise ApiError(ErrorCode.ROLE_NOT_FOUND, role_id=role_id)
     return role
@@ -144,12 +144,12 @@ async def _check_node_live(session: AsyncSession, node: Node) -> None:
     """Spec section 6 rule 7: an unknown or archived group or post takes no assignment"""
     if node.kind == "group":
         found = (await session.exec(
-            select(ScopeGroup.id).where(ScopeGroup.id == node.id, not_archived(ScopeGroup))
+            select(ScopeGroup.id).where(col(ScopeGroup.id) == node.id, not_archived(ScopeGroup))
         )).first()
         if found is None:
             raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     elif node.kind == "post":
-        found = (await session.exec(select(Post.id).where(Post.id == node.id, not_archived(Post)))).first()
+        found = (await session.exec(select(Post.id).where(col(Post.id) == node.id, not_archived(Post)))).first()
         if found is None:
             raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=node.id)
 
@@ -158,7 +158,7 @@ async def _assignment_exists(session: AsyncSession, user_id: int, role_id: int, 
     """The user already holds the role at the node (two requests may both see False: the unique index answers then)"""
     found = (await session.exec(
         select(RoleAssignment.id).where(
-            RoleAssignment.user_id == user_id, RoleAssignment.role_id == role_id, RoleAssignment.scope_key == node.key,
+            col(RoleAssignment.user_id) == user_id, col(RoleAssignment.role_id) == role_id, col(RoleAssignment.scope_key) == node.key,
         )
     )).first()
     return found is not None
@@ -172,12 +172,12 @@ async def _check_not_last_of_user(session: AsyncSession, target: User, role: Rol
     tree = (
         select(func.count()).select_from(RoleAssignment)
         .join(Role, col(Role.id) == col(RoleAssignment.role_id))
-        .where(RoleAssignment.user_id == target.id, RoleAssignment.id != (tree_id or 0))
+        .where(col(RoleAssignment.user_id) == target.id, col(RoleAssignment.id) != (tree_id or 0))
     )
     system = (
         select(func.count()).select_from(SystemRoleAssignment)
         .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
-        .where(SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.id != (system_id or 0))
+        .where(col(SystemRoleAssignment.user_id) == target.id, col(SystemRoleAssignment.id) != (system_id or 0))
     )
     if not role.is_deleted:
         tree = tree.where(not_archived(Role))
@@ -200,7 +200,7 @@ async def _lock_user(session: AsyncSession, target: User) -> None:
     request are flushed first): a concurrent assignment or type change of the same user waits for this transaction,
     and the checks read the user's type as committed"""
     (await session.exec(
-        select(User).where(User.id == target.id).with_for_update().execution_options(populate_existing=True)
+        select(User).where(col(User.id) == target.id).with_for_update().execution_options(populate_existing=True)
     )).one()
 
 
@@ -210,7 +210,7 @@ async def create_assignment(session: AsyncSession, auth: AuthContext, target: Us
     await _lock_user(session, target)
     # The role row with a shared lock before any plain read: the read view of the write starts after both locks,
     # so a concurrent edit of the role's permissions is seen whole, before or after (R40; MariaDB 1020 otherwise)
-    locked = await lock(session, select(Role).where(Role.id == role_id), shared=True)
+    locked = await lock(session, select(Role).where(col(Role.id) == role_id), shared=True)
     await check_target_user(session, auth, target, Permissions.USER_UPDATE)
     _refuse_archived(target)
     role = _require_live(locked, role_id)
@@ -235,12 +235,12 @@ async def delete_assignment(session: AsyncSession, auth: AuthContext, target: Us
     await check_target_user(session, auth, target, Permissions.USER_UPDATE)
     _refuse_archived(target)
     assignment = (await session.exec(
-        select(RoleAssignment).where(RoleAssignment.id == assignment_id, RoleAssignment.user_id == target.id)
+        select(RoleAssignment).where(col(RoleAssignment.id) == assignment_id, col(RoleAssignment.user_id) == target.id)
     )).first()
     if assignment is None:
         raise ApiError(ErrorCode.ASSIGNMENT_NOT_FOUND)
     check_assign_at(auth, await removable_permissions(session, assignment.role_id, RoleKind.TREE), assignment.node)
-    role = (await session.exec(select(Role).where(Role.id == assignment.role_id))).one()
+    role = (await session.exec(select(Role).where(col(Role.id) == assignment.role_id))).one()
     await _check_not_last_of_user(session, target, role, tree_id=assignment.id)
 
     removed = assignment.model_dump()
@@ -275,7 +275,7 @@ class TypeChange:
 
 
 async def _builtin_role(session: AsyncSession, key: BuiltinRole) -> Role:
-    return (await session.exec(select(Role).where(Role.builtin_key == key.value))).one()
+    return (await session.exec(select(Role).where(col(Role.builtin_key) == key.value))).one()
 
 
 async def _permissions_by_role(session: AsyncSession, role_ids: Iterable[int]) -> Dict[int, Set[str]]:
@@ -300,7 +300,7 @@ async def _check_type_ceiling(session: AsyncSession, auth: AuthContext, target: 
     system_rows = (await session.exec(
         select(SystemRoleAssignment.id, Role.id, Role.name, Role.display_name)
         .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
-        .where(SystemRoleAssignment.user_id == target.id)
+        .where(col(SystemRoleAssignment.user_id) == target.id)
         .order_by(col(SystemRoleAssignment.id))
     )).all()
     by_role = await _permissions_by_role(session, [*(view.role.id for view in views), *(row[1] for row in system_rows)])
@@ -337,7 +337,7 @@ async def _held_nodes(session: AsyncSession, user_id: int, role_id: int) -> Dict
     unique index answers then)"""
     return dict((await session.exec(
         select(RoleAssignment.scope_key, RoleAssignment.id)
-        .where(RoleAssignment.user_id == user_id, RoleAssignment.role_id == role_id)
+        .where(col(RoleAssignment.user_id) == user_id, col(RoleAssignment.role_id) == role_id)
     )).all())
 
 
@@ -362,7 +362,7 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
 
     rows = (await session.exec(
         select(RoleAssignment)
-        .where(RoleAssignment.user_id == target.id, RoleAssignment.role_id == old_base.id)
+        .where(col(RoleAssignment.user_id) == target.id, col(RoleAssignment.role_id) == old_base.id)
         .order_by(col(RoleAssignment.id))
     )).all()
     plan = [(row, ROOT if to_root else row.node) for row in rows]
@@ -401,14 +401,14 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
     for key in sorted(old_system - new_system):
         role = await _builtin_role(session, key)
         for system_row in (await session.exec(select(SystemRoleAssignment).where(
-                SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.role_id == role.id))).all():
+                col(SystemRoleAssignment.user_id) == target.id, col(SystemRoleAssignment.role_id) == role.id))).all():
             system_removed.append(system_row.model_dump())
             session.expunge(system_row)
             await session.exec(sa_delete(SystemRoleAssignment).where(col(SystemRoleAssignment.id) == system_row.id))
     system_added: List[SystemRoleAssignment] = []
     for role in added_roles:
         exists = (await session.exec(select(SystemRoleAssignment.id).where(
-            SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.role_id == role.id))).first()
+            col(SystemRoleAssignment.user_id) == target.id, col(SystemRoleAssignment.role_id) == role.id))).first()
         if exists is None:
             added_row = SystemRoleAssignment(user_id=target.id, role_id=role.id, created_by=auth.user.id)
             session.add(added_row)
@@ -433,15 +433,15 @@ async def check_role_permissions_added(session: AsyncSession, role_id: int, adde
     added = sorted(set(added))
     if not added:
         return
-    kind = RoleKind((await session.exec(select(Role.kind).where(Role.id == role_id))).one())
+    kind = RoleKind((await session.exec(select(Role.kind).where(col(Role.id) == role_id))).one())
     rows = (await session.exec(union_rows(
         select(User.id, User.username, User.user_type)
         .join(RoleAssignment, col(RoleAssignment.user_id) == col(User.id))
-        .where(RoleAssignment.role_id == role_id)
+        .where(col(RoleAssignment.role_id) == role_id)
         .union_all(
             select(User.id, User.username, User.user_type)
             .join(SystemRoleAssignment, col(SystemRoleAssignment.user_id) == col(User.id))
-            .where(SystemRoleAssignment.role_id == role_id))
+            .where(col(SystemRoleAssignment.role_id) == role_id))
     ))).all()
 
     holders: Dict[int, dict] = {}
@@ -461,11 +461,11 @@ async def assignment_views(session: AsyncSession, user_id: int,
     query = (
         select(RoleAssignment, Role)
         .join(Role, col(Role.id) == col(RoleAssignment.role_id))
-        .where(RoleAssignment.user_id == user_id)
+        .where(col(RoleAssignment.user_id) == user_id)
         .order_by(col(RoleAssignment.id))
     )
     if assignment_id is not None:
-        query = query.where(RoleAssignment.id == assignment_id)
+        query = query.where(col(RoleAssignment.id) == assignment_id)
     rows = (await session.exec(query)).all()
 
     group_ids = sorted({assignment.scope_group_id for assignment, _ in rows if assignment.scope_group_id is not None})

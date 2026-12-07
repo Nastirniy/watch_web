@@ -133,9 +133,9 @@ def check_grant_at(auth: AuthContext, permissions: Iterable[str], node: Node) ->
 async def role_nodes(session: AsyncSession, role_id: int) -> FrozenSet[Node]:
     """Every node the role is assigned at, assignments of archived users included (R28); a system assignment acts at
     the root"""
-    keys = await session.exec(select(RoleAssignment.scope_key).where(RoleAssignment.role_id == role_id).distinct())
+    keys = await session.exec(select(RoleAssignment.scope_key).where(col(RoleAssignment.role_id) == role_id).distinct())
     nodes = {Node.parse(key) for key in keys.all()}
-    system = await session.exec(select(SystemRoleAssignment.id).where(SystemRoleAssignment.role_id == role_id).limit(1))
+    system = await session.exec(select(SystemRoleAssignment.id).where(col(SystemRoleAssignment.role_id) == role_id).limit(1))
     if system.first() is not None:
         nodes.add(ROOT)
     return frozenset(nodes)
@@ -161,7 +161,7 @@ def check_role_grant(auth: AuthContext, nodes: Iterable[Node], added: Iterable[s
 async def removable_permissions(session: AsyncSession, role_id: int, kind: RoleKind) -> FrozenSet[str]:
     """The permissions an assignment of the role in the table of the kind could put in effect for some type
     (switchable_permissions): what its removal revokes, and so what the remover must hold"""
-    role_kind = (await session.exec(select(Role.kind).where(Role.id == role_id))).one()
+    role_kind = (await session.exec(select(Role.kind).where(col(Role.id) == role_id))).one()
     return switchable_permissions(kind, await role_permission_names(session, [role_id]), role_kind)
 
 

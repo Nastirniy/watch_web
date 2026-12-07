@@ -113,9 +113,9 @@ def administrators_query() -> SelectOfScalar[int]:
     tree_role = aliased(Role)
     at_root = (
         select(RoleAssignment.id).join(tree_role, col(tree_role.id) == col(RoleAssignment.role_id))
-        .where(RoleAssignment.user_id == SystemRoleAssignment.user_id,
-               tree_role.builtin_key == BuiltinRole.ADMINISTRATOR.value, not_archived(tree_role),
-               RoleAssignment.scope_key == ROOT_KEY)
+        .where(col(RoleAssignment.user_id) == col(SystemRoleAssignment.user_id),
+               col(tree_role.builtin_key) == BuiltinRole.ADMINISTRATOR.value, not_archived(tree_role),
+               col(RoleAssignment.scope_key) == ROOT_KEY)
     )
     conditions: List[ColumnElement[bool]] = [
         col(Role.builtin_key) == BuiltinRole.SYSTEM_ADMINISTRATOR.value, not_archived(Role),
@@ -125,7 +125,7 @@ def administrators_query() -> SelectOfScalar[int]:
     ]
     if login_requires_client_certificate():
         conditions.append(exists(select(UserCertificate.id).where(
-            UserCertificate.user_id == SystemRoleAssignment.user_id, state_clause(CertificateState.ACTIVE))))
+            col(UserCertificate.user_id) == col(SystemRoleAssignment.user_id), state_clause(CertificateState.ACTIVE))))
     return (
         select(SystemRoleAssignment.user_id)
         .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
@@ -138,13 +138,13 @@ async def lock_administrators(session: AsyncSession) -> None:
     """The first statement of a write that may take an effective administrator away: the row of the built-in
     system_administrator role locked (utils/row_locks.py), so such writes run one after another and each counts what
     the one before left. Later locks of the write (the user) use row_locks.lock."""
-    await lock_first(session, select(Role).where(Role.builtin_key == BuiltinRole.SYSTEM_ADMINISTRATOR.value))
+    await lock_first(session, select(Role).where(col(Role.builtin_key) == BuiltinRole.SYSTEM_ADMINISTRATOR.value))
 
 
 async def is_administrator(session: AsyncSession, user_id: int) -> bool:
     """The user is an effective administrator (as written to the session: flush first when it changed)"""
     return (await session.exec(
-        administrators_query().where(SystemRoleAssignment.user_id == user_id).limit(1))).first() is not None
+        administrators_query().where(col(SystemRoleAssignment.user_id) == user_id).limit(1))).first() is not None
 
 
 async def an_administrator_exists(session: AsyncSession) -> bool:

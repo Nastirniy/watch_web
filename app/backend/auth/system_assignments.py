@@ -69,7 +69,7 @@ async def create_system_assignment(session: AsyncSession, auth: AuthContext, tar
     """The system assignment of the role to the target, checked and added to the session (not flushed)"""
     await _lock_user(session, target)
     # The role row with a shared lock before any plain read (R40, see assignments.create_assignment)
-    locked = await lock(session, select(Role).where(Role.id == role_id), shared=True)
+    locked = await lock(session, select(Role).where(col(Role.id) == role_id), shared=True)
     await check_target_user(session, auth, target, Permissions.USER_UPDATE)
     _refuse_archived(target)
     role = _require_live(locked, role_id)
@@ -82,7 +82,7 @@ async def create_system_assignment(session: AsyncSession, auth: AuthContext, tar
     if excess:
         raise ApiError(ErrorCode.ROLE_EXCEEDS_USER_TYPE, user_type=user_type.value, excess_permissions=excess)
     exists = (await session.exec(select(SystemRoleAssignment.id).where(
-        SystemRoleAssignment.user_id == target.id, SystemRoleAssignment.role_id == role.id))).first()
+        col(SystemRoleAssignment.user_id) == target.id, col(SystemRoleAssignment.role_id) == role.id))).first()
     if exists is not None:
         raise ApiError(ErrorCode.ASSIGNMENT_EXISTS)
 
@@ -98,11 +98,11 @@ async def delete_system_assignment(session: AsyncSession, auth: AuthContext, tar
     await check_target_user(session, auth, target, Permissions.USER_UPDATE)
     _refuse_archived(target)
     assignment = (await session.exec(select(SystemRoleAssignment).where(
-        SystemRoleAssignment.id == assignment_id, SystemRoleAssignment.user_id == target.id))).first()
+        col(SystemRoleAssignment.id) == assignment_id, col(SystemRoleAssignment.user_id) == target.id))).first()
     if assignment is None:
         raise ApiError(ErrorCode.ASSIGNMENT_NOT_FOUND)
     check_assign_at(auth, await removable_permissions(session, assignment.role_id, RoleKind.SYSTEM), ROOT)
-    role = (await session.exec(select(Role).where(Role.id == assignment.role_id))).one()
+    role = (await session.exec(select(Role).where(col(Role.id) == assignment.role_id))).one()
     await _check_not_last_of_user(session, target, role, system_id=assignment.id)
 
     removed = assignment.model_dump()
@@ -123,7 +123,7 @@ async def system_assignment_views(session: AsyncSession, user_id: int) -> List[S
     rows = (await session.exec(
         select(SystemRoleAssignment, Role)
         .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
-        .where(SystemRoleAssignment.user_id == user_id)
+        .where(col(SystemRoleAssignment.user_id) == user_id)
         .order_by(col(SystemRoleAssignment.id))
     )).all()
     return [SystemAssignmentView(

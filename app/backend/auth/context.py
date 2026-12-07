@@ -203,12 +203,12 @@ def grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[Any
     permission of the role (permission None for a role without any): (assignment id, group id, post id, role id,
     name, display name, builtin_key, permission name). include_archived_roles reads every existing assignment
     (privileges.check_target_user: what the user would hold again after a role's restore); never for an AuthContext"""
-    return _tree_grant_query((), include_archived_roles).where(RoleAssignment.user_id == user_id)
+    return _tree_grant_query((), include_archived_roles).where(col(RoleAssignment.user_id) == user_id)
 
 
 def system_grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[Any]:
     """grant_rows of the user's system role assignments, in the same shape (both scope ids null: the root)"""
-    return _system_grant_query((), include_archived_roles).where(SystemRoleAssignment.user_id == user_id)
+    return _system_grant_query((), include_archived_roles).where(col(SystemRoleAssignment.user_id) == user_id)
 
 
 # (kind, assignment id) of the grants whose left-out permissions were logged by this process: one line each
