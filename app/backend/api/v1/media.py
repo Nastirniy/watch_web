@@ -5,7 +5,7 @@ are never generated here: imgproxy renders them on demand from the original
 (images) or from the poster the media worker extracted (videos), and nginx
 caches the result. This module only authorises, signs URLs and redirects.
 """
-from typing import Annotated, Any, Dict, List, Optional, Union
+from typing import Annotated, Any, Dict, List, Optional, TypeVar, Union
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, Query, Request, UploadFile
@@ -100,6 +100,7 @@ from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=MediaRoutes.BASE.value, tags=[MediaRoutes.tag()])
 _logger = get_api_logger()
+T = TypeVar("T")
 
 
 # ---------------------------------------------------------------------------
@@ -591,6 +592,15 @@ def _not_ready_response(media_file: MediaFile) -> Response:
     )
 
 
+def _of_ready(media_file: MediaFile, built: Optional[T]) -> T:
+    """A thumbnail URL built for media whose thumbnail is ready (the callers checked thumbnail_status). The url helpers
+    give None only without MediaFile.thumbnail_source_path, which a ready thumbnail always has (an image under the
+    render limit: its file; a video: its ready poster)"""
+    if built is None:
+        raise RuntimeError(f"unreachable: media {media_file.id} has a ready thumbnail without a source")
+    return built
+
+
 async def _proxy_render(url: str) -> Response:
     """Without nginx the API fetches the rendered image from imgproxy and returns it as is"""
     try:
@@ -656,9 +666,7 @@ async def get_media_thumbnail(
         # nginx would pass a missing source to imgproxy and cache its 404; the API answers the problem instead
         if not source_file_exists(media_file):
             raise ApiError(ErrorCode.MEDIA_FILE_MISSING)
-        internal = thumb_urls.internal_url(media_file, size.value, format.value)
-        if internal is None:    # unreachable: a ready thumbnail has its source (thumbnail_source_path)
-            raise RuntimeError(f"media {media_id}: a ready thumbnail without a source")
+        internal = _of_ready(media_file, thumb_urls.internal_url(media_file, size.value, format.value))
         return Response(
             status_code=200,
             headers={
@@ -667,10 +675,7 @@ async def get_media_thumbnail(
                 "X-Thumbnail-Status": ThumbnailStatus.READY.value,
             },
         )
-    rendered = thumb_urls.renderer_url(media_file, size.value, format.value)
-    if rendered is None:        # unreachable: as above
-        raise RuntimeError(f"media {media_id}: a ready thumbnail without a source")
-    return await _proxy_render(rendered)
+    return await _proxy_render(_of_ready(media_file, thumb_urls.renderer_url(media_file, size.value, format.value)))
 
 
 @router.get(
@@ -783,12 +788,9 @@ async def share_media_thumbnail(
 
     ttl = min(body.ttl_seconds, settings.storage.thumbnail.share_max_ttl_seconds)
     # Never later than now + ttl (quantised_expiry may be up to twice that), still stable inside a window
-    link = thumb_urls.public_url(
+    url, expires_at = _of_ready(media_file, thumb_urls.public_url(
         media_file, body.size.value, body.format.value, ttl, expires_at=thumb_urls.share_expiry(ttl),
-    )
-    if link is None:            # unreachable: a ready thumbnail has its source (thumbnail_source_path)
-        raise RuntimeError(f"media {media_id}: a ready thumbnail without a source")
-    url, expires_at = link
+    ))
 
     await create_audit_log(
         session, AuditEvent.MEDIA_SHARE,

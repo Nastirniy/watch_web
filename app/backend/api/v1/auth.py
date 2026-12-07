@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
-from typing import Annotated, Optional
+from typing import Annotated, Optional, Tuple, TypedDict
 
 from fastapi import APIRouter, Depends, Header, Request
 from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -171,6 +172,57 @@ async def login(
 
 
 
+class _TokenClient(TypedDict):
+    """Who presented a refresh token, as the session writes of AuthService take it (client_info without session_id:
+    the session is the token's)"""
+    ip_address: Optional[str]
+    user_agent: Optional[str]
+    request_url: Optional[str]
+
+
+def _token_client(request: Request) -> _TokenClient:
+    info = client_info(request)
+    return {"ip_address": info["ip_address"], "user_agent": info["user_agent"], "request_url": info["request_url"]}
+
+
+async def _claim_for_active_user(session: AsyncSession, user_id: int, session_id: str,
+                                 presented_jti: str) -> Optional[Tuple[User, Optional[str]]]:
+    """One attempt of a refresh: the shared user lock, the claim of the token presented (sessions.claim_refresh: the
+    next jti, None when the token is not the session's current one) and the account, active. A deactivated or archived
+    account ends its live sessions and answers account_*; None when it was reactivated meanwhile (the caller tries
+    once more)."""
+    await begin_session_write(session, user_id)
+    next_jti = await claim_refresh(session, session_id, user_id, presented_jti)
+
+    # Verify user still exists (as committed: the user lock keeps it so until the commit)
+    user = (await session.exec(
+        select(User).where(User.id == user_id).execution_options(populate_existing=True)
+    )).first()
+    if not user:
+        raise ApiError(AuthErrorCode.ACCOUNT_NOT_FOUND)
+    if user.is_active and not user.is_deleted:
+        return user, next_jti
+
+    # The refresh token of a deactivated or archived account is dead; end any session still live. The claim is
+    # rolled back first and the end is a write of its own: inside the claim's transaction two refreshes of two
+    # sessions of the user would each hold their own session row and wait for the other's (a deadlock, 1213)
+    await session.rollback()
+    ended = await AuthService.expire_sessions_of_inactive_user(session, user_id)
+    # The account as committed now (a new transaction after that write's commit). Reactivated between the
+    # rollback and its lock (nothing ended): the refresh runs again as for an active user
+    user = (await session.exec(
+        select(User).where(User.id == user_id).execution_options(populate_existing=True)
+    )).first()
+    if user is None:
+        raise ApiError(AuthErrorCode.ACCOUNT_NOT_FOUND)
+    if user.is_deleted or not user.is_active:
+        _logger.warning(f"Refresh attempt for inactive account: user_id={user_id}, sessions ended={ended}")
+        if user.is_deleted:
+            raise ApiError(AuthErrorCode.ACCOUNT_DELETED)
+        raise ApiError(AuthErrorCode.ACCOUNT_DEACTIVATED)
+    return None
+
+
 @router.post(
     AuthRoutes.REFRESH.value,
     responses=problems(
@@ -222,45 +274,16 @@ async def refresh_token(
     # The write begins with the shared user lock (sessions.begin_session_write): a refresh waits for an administrator
     # ending the user's sessions and then finds its session ended (session_expired). The first change retires the
     # token presented (sessions.claim_refresh); every check below that refuses the refresh rolls it back
-    for attempt in (1, 2):
-        await begin_session_write(session, user_id)
-        next_jti = await claim_refresh(session, session_id, user_id, presented_jti)
-
-        # Verify user still exists (as committed: the user lock keeps it so until the commit)
-        user = (await session.exec(
-            select(User).where(User.id == user_id).execution_options(populate_existing=True)
-        )).first()
-        if not user:
-            raise ApiError(AuthErrorCode.ACCOUNT_NOT_FOUND)
-        if user.is_active and not user.is_deleted:
-            break
-
-        # The refresh token of a deactivated or archived account is dead; end any session still live. The claim is
-        # rolled back first and the end is a write of its own: inside the claim's transaction two refreshes of two
-        # sessions of the user would each hold their own session row and wait for the other's (a deadlock, 1213)
-        await session.rollback()
-        ended = await AuthService.expire_sessions_of_inactive_user(session, user_id)
-        # The account as committed now (a new transaction after that write's commit). Reactivated between the
-        # rollback and its lock (nothing ended): the refresh runs again as for an active user, once
-        user = (await session.exec(
-            select(User).where(User.id == user_id).execution_options(populate_existing=True)
-        )).first()
-        if user is None:
-            raise ApiError(AuthErrorCode.ACCOUNT_NOT_FOUND)
-        if user.is_deleted or not user.is_active:
-            _logger.warning(f"Refresh attempt for inactive account: user_id={user_id}, sessions ended={ended}")
-            if user.is_deleted:
-                raise ApiError(AuthErrorCode.ACCOUNT_DELETED)
-            raise ApiError(AuthErrorCode.ACCOUNT_DEACTIVATED)
-        if attempt == 2:
-            # Active again as committed, but twice inactive at the claim: the account changes faster than the
-            # refresh can follow. Nothing was refreshed; the client signs in again (never account_*, it is active)
-            _logger.warning(f"Refresh gave up, the account kept changing: user_id={user_id}")
-            raise ApiError(AuthErrorCode.SESSION_EXPIRED)
+    claimed = await _claim_for_active_user(session, user_id, session_id, presented_jti)
+    if claimed is None:
         _logger.info(f"Account reactivated during a refresh, refreshing again: user_id={user_id}")
-    else:
-        # Unreachable: the second attempt breaks out with an active user or raises
-        raise RuntimeError("refresh left its attempts without a user")
+        claimed = await _claim_for_active_user(session, user_id, session_id, presented_jti)
+    if claimed is None:
+        # Active again as committed, but twice inactive at the claim: the account changes faster than the refresh can
+        # follow. Nothing was refreshed; the client signs in again (never account_*, it is active)
+        _logger.warning(f"Refresh gave up, the account kept changing: user_id={user_id}")
+        raise ApiError(AuthErrorCode.SESSION_EXPIRED)
+    user, next_jti = claimed
 
     refresh_session = await live_session(session, session_id, user_id, begin=False)   # the claim began the write
     if refresh_session is None:
@@ -276,34 +299,28 @@ async def refresh_token(
     # session waits on that row and then finds the session ended; one of another session of the user locks only
     # its own row (no deadlock, 1213), and nothing else changed the row after this transaction read it (no 1020)
     reuse = refresh_reuse(refresh_session, presented_jti) if next_jti is None else None
-    info = client_info(request)     # every part but session_id (the session is the token's)
+    client = _token_client(request)
     if not await certificate_matches(refresh_session, x_ssl_client_fingerprint):
         _logger.warning(f"Refresh token presented with another client certificate: session_id={session_id}, user_id={user_id}")
         if next_jti is not None:
             # The current token: the claim rolls back, the session stays, and the attempt is on record
-            await AuthService.record_certificate_mismatch(session, refresh_session, user, "refresh",
-                                                          ip_address=info["ip_address"], user_agent=info["user_agent"],
-                                                          request_url=info["request_url"])
+            await AuthService.record_certificate_mismatch(session, refresh_session, user, "refresh", **client)
             raise ApiError(AuthErrorCode.TOKEN_CERTIFICATE_MISMATCH)
         # A used token with another certificate is a stolen copy, whatever the grace window: the session ends
         await AuthService.revoke_session(session, refresh_session, user, SessionRevokeCause.REFRESH_TOKEN_REUSED,
-                                         begin=False, ip_address=info["ip_address"], user_agent=info["user_agent"],
-                                         request_url=info["request_url"])
+                                         begin=False, **client)
         _logger.warning(f"Session ended, a used refresh token came with another certificate: session_id={session_id}, "
                         f"user_id={user_id}")
         raise ApiError(AuthErrorCode.TOKEN_CERTIFICATE_MISMATCH)
     if reuse is RefreshReuse.REUSED:
         await AuthService.revoke_session(session, refresh_session, user, SessionRevokeCause.REFRESH_TOKEN_REUSED,
-                                         begin=False, ip_address=info["ip_address"], user_agent=info["user_agent"],
-                                         request_url=info["request_url"])
+                                         begin=False, **client)
         _logger.warning(f"Session ended, a used refresh token was presented again: session_id={session_id}, "
                         f"user_id={user_id}")
         raise ApiError(AuthErrorCode.REFRESH_TOKEN_REUSED)
-    if next_jti is None:
+    if reuse is not None:
         # The previous token within the grace window (another tab refreshed first), or a session that records no
         # previous token (from before migration 034): refused, the session stays live
-        if reuse is None:       # unreachable: decided above whenever the claim found no current token
-            raise RuntimeError("refresh reuse not decided")
         _logger.warning(f"Refresh token used again ({reuse.value}): session_id={session_id}, user_id={user_id}")
         raise ApiError(AuthErrorCode.INVALID_REFRESH_TOKEN)
     # A refresh is activity: it moves the end of the session (never past the hard end, when one is set); a background
@@ -335,7 +352,7 @@ async def logout(
     current_user = auth.user
     if auth.session_id is None:
         # Unreachable: require() authenticates a token that names its session (auth/dependencies.py)
-        raise RuntimeError("an authenticated request without its session")
+        raise RuntimeError("unreachable: an authenticated request without its session (require() binds every token to one)")
 
     success = await AuthService.invalidate_session(
         session,
