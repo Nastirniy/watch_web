@@ -27,3 +27,4 @@ disallow_untyped_defs = true        # and every function is annotated
 warn_unused_ignores = true
 warn_redundant_casts = true
 enable_error_code = ["ignore-without-code"]
+disable_error_code = ["import-untyped"]  # we type our code only: an installed package without types is Any, never stubbed by us

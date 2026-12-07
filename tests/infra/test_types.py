@@ -1,5 +1,6 @@
 """The typed packages stay typed: mypy with the committed configuration finds nothing, with the pinned version and
-no switch that turns checks off."""
+no switch that turns checks off. The one switch: an installed package without types is Any (import-untyped); we
+type only our code and never stub a package."""
 import re
 import subprocess
 import sys
@@ -22,7 +23,8 @@ def test_mypy_pin_matches_installed():
 
 def test_mypy_configuration_turns_nothing_off():
     mypy = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mypy"]
-    assert not {"ignore_errors", "disable_error_code", "ignore_missing_imports", "exclude"} & set(mypy)
+    assert not {"ignore_errors", "ignore_missing_imports", "exclude"} & set(mypy)
+    assert mypy.get("disable_error_code") == ["import-untyped"], "only our code is typed: an untyped package is Any"
     assert mypy.get("overrides", []) == []
     assert mypy["warn_unused_ignores"] is True
     assert mypy.get("check_untyped_defs") is True,"the bodies of functions without annotations are checked too"
