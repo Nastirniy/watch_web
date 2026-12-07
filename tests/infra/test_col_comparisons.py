@@ -1,7 +1,8 @@
-"""Every comparison of a model attribute in app/backend goes through col() (CLAUDE.md, Lint): `Model.attr == value`
-is a bool to the type checker, which where() takes, so the type of the SQL expression would be a lie; col() returns the
-same column (same SQL, tests/infra/test_columns.py) typed as one. The models are the real table classes, so a
-comparison on an instance (`user.id == user_id`) never matches; an alias made with aliased(Model) counts as the model."""
+"""Every comparison of a model attribute in app/backend and tests/ goes through col() (CLAUDE.md, Lint):
+`Model.attr == value` is a bool to the type checker, which where() takes, so the type of the SQL expression would be a
+lie; col() returns the same column (same SQL, tests/infra/test_columns.py) typed as one. The models are the real table
+classes, so a comparison on an instance (`user.id == user_id`) never matches; an alias made with aliased(Model) counts
+as the model. The samples of the guard's own tests below are strings, not code: they keep their plain comparisons."""
 import ast
 import importlib
 import importlib.util
@@ -13,7 +14,7 @@ from sqlalchemy.orm import QueryableAttribute
 from sqlmodel import SQLModel
 
 import app.backend.models
-from tests.paths import BACKEND_DIR, PROJECT_ROOT
+from tests.paths import BACKEND_DIR, PROJECT_ROOT, TESTS_DIR
 
 # Alembic revisions are frozen history: never edited (CLAUDE.md, Database Migrations)
 EXCLUDED_DIR = BACKEND_DIR / "migrations" / "versions"
@@ -95,10 +96,10 @@ def plain_comparisons(source: str, module: str, is_package: bool = False) -> Lis
 
 def test_model_attributes_are_compared_through_col():
     offenders = []
-    for path in sorted(BACKEND_DIR.rglob("*.py")):
+    for path in sorted([*BACKEND_DIR.rglob("*.py"), *TESTS_DIR.rglob("*.py")]):
         if EXCLUDED_DIR in path.parents:
             continue
-        source = path.read_text(encoding="utf-8")
+        source = path.read_text(encoding="utf-8-sig")
         for found in plain_comparisons(source, _module_of(path), is_package=path.name == "__init__.py"):
             offenders.append(f"{path.relative_to(PROJECT_ROOT).as_posix()}:{found}")
     assert offenders == [], "wrap the model attribute in col() (sqlmodel):\n" + "\n".join(offenders)
