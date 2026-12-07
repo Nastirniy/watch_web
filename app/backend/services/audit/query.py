@@ -18,13 +18,13 @@ from app.backend.auth.scope import Node, NodeKind, ScopeTree
 from app.backend.config import settings
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.general import Permissions, ScopeGroupKind, SortOrder
-from app.backend.filters.simple_engine import ListCriteria, QueryT, SimpleFilterEngine, stored_value
+from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine, stored_value
 from app.backend.models.audit import AuditLog
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user import User
 from app.backend.services.units import is_unit
-from app.backend.utils.columns import union_rows
+from app.backend.utils.columns import QueryT, union_rows
 
 ROOT_KEY = Node.root().key
 CATALOG_CODES = tuple(event.code for event in AuditEvent)
@@ -230,8 +230,8 @@ async def _usernames(session: AsyncSession, user_ids: Iterable[int]) -> Dict[int
 async def _node_names(session: AsyncSession, nodes: Iterable[Node]) -> Dict[Tuple[str, int], str]:
     """(kind, id) -> name of the posts and groups, one query"""
     nodes = list(nodes)
-    posts = sorted({node.id for node in nodes if node.kind == "post" and node.id is not None})     # a post node has an id
-    groups = sorted({node.id for node in nodes if node.kind == "group" and node.id is not None})
+    posts = sorted({node.entity_id for node in nodes if node.kind == "post"})
+    groups = sorted({node.entity_id for node in nodes if node.kind == "group"})
     parts = []
     if posts:
         parts.append(select(literal("post").label("kind"), Post.id, Post.name).where(col(Post.id).in_(posts)))
@@ -259,7 +259,7 @@ async def _entries(session: AsyncSession, rows: List[AuditLog], visibility: Audi
             return None
         if node.kind == "root":
             return AuditScope(kind="root", id=None, name=settings.app.name)
-        return AuditScope(kind=node.kind, id=node.id, name=None if node.id is None else names.get((node.kind, node.id)))
+        return AuditScope(kind=node.kind, id=node.entity_id, name=names.get((node.kind, node.entity_id)))
 
     device = visibility.device_fields
     return [AuditEntry(

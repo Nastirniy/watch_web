@@ -36,11 +36,11 @@ from app.backend.auth.scope import Node, ScopeTree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import Permissions, SortOrder
 from app.backend.errors.coded import CodedError
-from app.backend.filters.simple_engine import ListCriteria, QueryT, SimpleFilterEngine
+from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user_guide import UserGuide, UserGuideFile
-from app.backend.utils.columns import not_archived
+from app.backend.utils.columns import QueryT, not_archived
 from app.backend.utils.row_locks import lock as lock_rows
 from app.backend.utils.row_locks import lock_first
 
@@ -265,16 +265,15 @@ async def get_guide_file(session: AsyncSession, guide_id: int, file_id: int, inc
 async def _audiences(session: AsyncSession, keys: Iterable[str]) -> Dict[str, GuideAudience]:
     """The audience of each key, named as the node is now (archived nodes included)"""
     nodes = [Node.parse(key) for key in set(keys)]
-    # A post or group node always has an id (Node checks it)
-    post_ids = sorted(node.id for node in nodes if node.kind == "post" and node.id is not None)
-    group_ids = sorted(node.id for node in nodes if node.kind == "group" and node.id is not None)
+    post_ids = sorted(node.entity_id for node in nodes if node.kind == "post")
+    group_ids = sorted(node.entity_id for node in nodes if node.kind == "group")
     post_names = dict((await session.exec(select(Post.id, Post.name).where(col(Post.id).in_(post_ids)))).all()) \
         if post_ids else {}
     group_names = dict((await session.exec(select(ScopeGroup.id, ScopeGroup.name).where(
         col(ScopeGroup.id).in_(group_ids)))).all()) if group_ids else {}
-    return {node.key: GuideAudience(kind=node.kind, id=node.id,
-                                    name=(post_names if node.kind == "post" else group_names).get(node.id))
-            for node in nodes if node.kind in ("post", "group") and node.id is not None}
+    return {node.key: GuideAudience(kind=node.kind, id=node.entity_id,
+                                    name=(post_names if node.kind == "post" else group_names).get(node.entity_id))
+            for node in nodes if node.kind in ("post", "group")}
 
 
 # ------------------------------------------------------------------ writes

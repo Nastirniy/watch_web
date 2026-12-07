@@ -130,13 +130,6 @@ def _location(group_id: Optional[int]) -> Node:
     return Node.group(group_id) if group_id is not None else ROOT
 
 
-def _node_id(node: Node) -> int:
-    """The id of a moved node: a move moves a post or a group (Node gives both an id), never the root"""
-    if node.id is None:
-        raise ValueError("a move moves a post or a group, never the root")
-    return node.id
-
-
 def step_of(current: Optional[int], target: Optional[int], expected_sent: bool, expected: Optional[int]) -> MoveStep:
     """A request sent the parent target; current is the parent on the locked row, expected what the request says it
     is. Force changes nothing here. The node at the target: a move that has happened when the request expected another
@@ -152,7 +145,7 @@ def takes_move_locks(tree: ScopeTree, node: Node, target: Optional[int]) -> bool
     cycle, refused by the route's rules in their order). Nothing is decided here: step_of decides on the row, under
     its lock, and a request that turns out to be a move without these locks answers as a stale form (the tree said
     the node sat there and the row says it no longer does: it moved after the request began)."""
-    node_id = _node_id(node)
+    node_id = node.entity_id
     current = tree.post_group.get(node_id) if node.kind == "post" else tree.group_parent.get(node_id)
     if target == current:
         return False
@@ -196,7 +189,7 @@ async def lock_for_move(session: AsyncSession, tree: ScopeTree, node: Node, new_
     """The locks of a move, the first statements of its write (the module docstring has the order and why). tree
     gives the order of the groups: the request's tree in a route. A plain read comes only after this."""
     await lock_moves(session)
-    node_id = _node_id(node)
+    node_id = node.entity_id
     if node.kind == "post":
         await groups_service.lock_groups(session, tree, [tree.post_group.get(node_id), new_parent], started=True)
         group_ids: List[int] = []
@@ -308,7 +301,7 @@ async def admit(session: AsyncSession, node: Node, target_group_id: Optional[int
         return None
     now = _now()
     if force:
-        move = PendingMove(node_kind=kind_of(node).value, node_id=_node_id(node), target_group_id=target_group_id,
+        move = PendingMove(node_kind=kind_of(node).value, node_id=node.entity_id, target_group_id=target_group_id,
                            requested_by=user_id, requested_at=now, status=MoveStatus.DONE.value, force=True,
                            finished_at=now)
         session.add(move)
@@ -318,7 +311,7 @@ async def admit(session: AsyncSession, node: Node, target_group_id: Optional[int
         return None
     if changed_fields:
         raise CodedError(ErrorCode.MOVE_NOT_ALONE, changed_fields=sorted(changed_fields))
-    move = PendingMove(node_kind=kind_of(node).value, node_id=_node_id(node), target_group_id=target_group_id,
+    move = PendingMove(node_kind=kind_of(node).value, node_id=node.entity_id, target_group_id=target_group_id,
                        requested_by=user_id, requested_at=now)
     session.add(move)
     await session.flush()

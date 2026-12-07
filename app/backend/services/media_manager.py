@@ -3,7 +3,7 @@ import hashlib
 import os
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Optional, Set, Tuple
 
 import aiofiles
 import aiofiles.os
@@ -65,6 +65,14 @@ class FileValidationConfig(BaseModel):
     def validate_mime_types(cls, v: Any) -> Any:
         # Compared with the sniffed type, which is lower case (libmagic says application/CDFV2)
         return None if v is None else {mime.lower() for mime in v}
+
+
+def _archived(row: Optional[Tuple[int, bool]]) -> Optional[bool]:
+    """The is_deleted of a locked (id, is_deleted) row; None when there is no row"""
+    if row is None:
+        return None
+    _, archived = row
+    return archived
 
 
 def _source_size(source: Path) -> Optional[int]:
@@ -180,13 +188,13 @@ class MediaManager:
                                       .where(col(Observation.id) == observation_id))).first()
         if post_id is None:
             raise CodedError(ErrorCode.OBSERVATION_NOT_FOUND)
-        # rows of (id, is_deleted), read by position
         post = await lock_first(session, select(Post.id, Post.is_deleted).where(col(Post.id) == post_id), shared=True)
         observation = await lock(session, select(Observation.id, Observation.is_deleted)
                                  .where(col(Observation.id) == observation_id), shared=True)
-        if observation is None or observation[1]:
+        post_archived, observation_archived = _archived(post), _archived(observation)
+        if observation_archived is None or observation_archived:
             raise CodedError(ErrorCode.OBSERVATION_NOT_FOUND)
-        if post is not None and post[1]:
+        if post_archived:
             raise CodedError(ErrorCode.POST_ARCHIVED, post_id=post_id)
         if refuse_waiting_move:
             move_id = await waiting_at_post(session, post_id)

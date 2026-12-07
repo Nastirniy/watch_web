@@ -305,9 +305,9 @@ class MariaDbBackend:
         with self.engine.connect() as conn:
             return user_state_differences(conn, outgoing, incoming)
 
-    def _next_ids(self, conn: sa.Connection, schema: str) -> dict:
+    def _next_ids(self, conn: sa.Connection, schema: str) -> dict[str, int]:
         """The next id of every table with an auto-increment column: AUTO_INCREMENT, at least MAX(column) + 1"""
-        result = {}
+        result: dict[str, int] = {}
         for table, auto, column in conn.execute(AUTO_INCREMENTS, {"schema": schema}).all():
             highest = conn.exec_driver_sql(f"SELECT MAX({quote(column)}) FROM {quote(schema)}.{quote(table)}").scalar()
             result[table] = max(int(auto or 1), int(highest or 0) + 1)

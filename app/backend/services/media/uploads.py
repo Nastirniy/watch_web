@@ -48,7 +48,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable, Dict, Iterable, List, Optional, Tuple, overload
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, Iterable, List, Optional, overload
 
 import aiofiles
 import aiofiles.os
@@ -165,12 +165,16 @@ async def get_session_row(session: AsyncSession, upload_id: str, lock: bool = Fa
     return (await session.exec(query.execution_options(populate_existing=True))).first()
 
 
-async def lock_observation(session: AsyncSession, observation_id: int) -> Optional[Tuple[int, bool]]:
-    """The observation of a session (its id and is_deleted), locked shared as the first statement of a complete's
-    write: an archive of the observation (FOR UPDATE, then its pending sessions) waits for the claim, or the
-    complete sees the observation archived. None when there is none."""
-    return await lock_first(session, select(Observation.id, Observation.is_deleted)
-                            .where(Observation.id == observation_id), shared=True)
+async def lock_observation(session: AsyncSession, observation_id: int) -> Optional[bool]:
+    """Whether the observation of a session is archived (its is_deleted), the row locked shared as the first
+    statement of a complete's write: an archive of the observation (FOR UPDATE, then its pending sessions) waits for
+    the claim, or the complete sees the observation archived. None when there is none."""
+    row = await lock_first(session, select(Observation.id, Observation.is_deleted)
+                           .where(Observation.id == observation_id), shared=True)
+    if row is None:
+        return None
+    _, archived = row
+    return archived
 
 
 # ---- cancellation by an archive -------------------------------------------------

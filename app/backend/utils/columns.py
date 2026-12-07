@@ -4,19 +4,25 @@ SQLModel types a column attribute as its Python value (`Model.is_deleted` is a `
 expression over it does not type-check; `col()` from sqlmodel gives the column its SQL type and returns the same
 object at runtime, so the SQL text is unchanged. The frequent shapes get a helper here that hides the `col()`.
 The select helpers give session.exec a typed sqlmodel Select where select() has none: select_columns past four
-columns (same SQL), union_rows over a UNION (one statement, the union as a derived table). table_of gives the Table
-of a table model for Core statements (SQLModel does not type `Model.__table__`).
+columns (same SQL), select_row for one column read as rows (same SQL), union_rows over a UNION (one statement, the
+union as a derived table); QueryT is the type of a helper that narrows a select and returns it. table_of gives the
+Table of a table model for Core statements (SQLModel does not type `Model.__table__`).
 Only sqlalchemy and sqlmodel are imported: models, filters and services can all use it without an import cycle.
 """
-from typing import Any, Protocol
+from typing import Any, Protocol, Tuple, TypeVar
 
 from sqlalchemy import Table, false
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import QueryableAttribute
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import CompoundSelect
-from sqlmodel import col
+from sqlalchemy.sql.selectable import Select as CoreSelect
+from sqlmodel import SQLModel, col
 from sqlmodel.sql.expression import Select
+
+T = TypeVar("T")
+# The query a helper narrows: a select of any shape (sqlmodel's select() included), returned as the same type
+QueryT = TypeVar("QueryT", bound=CoreSelect[Any])
 
 
 class Archivable(Protocol):
@@ -29,10 +35,11 @@ def not_archived(model: type[Archivable]) -> ColumnElement[bool]:
     return col(model.is_deleted) == false()
 
 
-def table_of(model: type[Any]) -> Table:
+def table_of(model: type[SQLModel]) -> Table:
     """The Table of a table model (`Model.__table__`, the mapper's local table), as Core statements take it
-    (`delete(table)`, `table.c`); a model mapped to anything but one Table is a TypeError"""
-    table = sa_inspect(model).local_table
+    (`delete(table)`, `table.c`). A class that is not mapped raises sqlalchemy.exc.NoInspectionAvailable; one mapped
+    to anything but one Table is a TypeError."""
+    table = sa_inspect(model, raiseerr=True).local_table
     if not isinstance(table, Table):
         raise TypeError(f"{model!r} is not mapped to one table")
     return table
@@ -58,6 +65,13 @@ def select_columns(*columns: Any) -> Select[Any]:
     if len(columns) <= SELECT_TYPED_COLUMNS:
         raise TypeError(f"select_columns is for more than {SELECT_TYPED_COLUMNS} columns: use select()")
     return Select(*columns)
+
+
+def select_row(column: ColumnElement[T]) -> Select[Tuple[T]]:
+    """The select of one column read as rows (Row objects, row[0]) alone or inside a UNION: sqlmodel's select() of
+    one column is a SelectOfScalar, which session.exec reads as scalars. The class select() builds for two columns
+    or more, the SQL of select(column)."""
+    return Select(column)
 
 
 def union_rows(compound: CompoundSelect) -> Select[Any]:

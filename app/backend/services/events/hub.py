@@ -345,8 +345,8 @@ class EventHub:
             for body in replay:
                 connection.offer(block(self.cursor, body))
             # A tab back with its position: told when its rights moved while it was away (since the user's last tab
-            # here left, or since the open tabs were last told) or when the other tabs were told after its position
-            # a replay (not None) means _replay parsed last_event_id: its position is known
+            # here left, or since the open tabs were last told) or when the other tabs were told after its position.
+            # position is None only without last_event_id: a replay (not None) of one means _replay parsed it
             position = parse_position(last_event_id)
             if last_event_id is not None and known is not None and (
                     known != fingerprint or (told_at is not None and position is not None and told_at >= position)):

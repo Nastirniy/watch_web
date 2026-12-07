@@ -248,7 +248,7 @@ def prune(cfg: BackupConfig, now: datetime, dry_run: bool = False) -> list[str]:
 
 def create_backup(cfg: BackupConfig, db: DatabaseConfig, label: BackupLabel, *, copy: bool = True,
                   now: Callable[[], datetime] = utcnow, tools: Optional[ClientTools] = None,
-                  object_guard: Optional[Callable[[], list]] = None) -> CreateResult:
+                  object_guard: Optional[Callable[[], list[str]]] = None) -> CreateResult:
     directory = Path(cfg.dir)
     if not directory.exists():
         directory.mkdir(parents=True)
@@ -278,7 +278,7 @@ def create_backup(cfg: BackupConfig, db: DatabaseConfig, label: BackupLabel, *, 
 
 def _create(cfg: BackupConfig, db: DatabaseConfig, label: BackupLabel, started: datetime, copy: bool,
             now: Callable[[], datetime], tools: Optional[ClientTools],
-            object_guard: Optional[Callable[[], list]]) -> CreateResult:
+            object_guard: Optional[Callable[[], list[str]]]) -> CreateResult:
     directory = Path(cfg.dir)
     _remove_stale_tmp(directory, cfg.dump_timeout_seconds)
     if object_guard is not None:

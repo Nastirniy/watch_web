@@ -481,7 +481,7 @@ async def assignment_views(session: AsyncSession, user_id: int,
     views = []
     for assignment, role in rows:
         node = assignment.node
-        name = settings.app.name if node.id is None else names[node.kind].get(node.id, "")   # no id: the root
+        name = settings.app.name if node == ROOT else names[node.kind].get(node.entity_id, "")
         views.append(AssignmentView(
             id=assignment.id,
             role=AssignmentRoleView(id=role.id, name=role.name, display_name=role.display_name,

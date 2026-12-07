@@ -434,7 +434,7 @@ async def complete_upload_session(
     # Ownership and scope on the session as read, then the write begins with the observation row (shared): an archive
     # of the observation waits for the claim or is seen; then the session row
     row = await _owned_session(session, auth, upload_id)
-    observation = await uploads.lock_observation(session, row.observation_id)
+    observation_archived = await uploads.lock_observation(session, row.observation_id)
     row = await _expire_if_due(session, await uploads.get_session_row(session, upload_id, lock=True, first=False))
     if row.status == uploads.STATUS_COMPLETED and row.media_file_id:
         return await _completed_result(session, row)
@@ -442,7 +442,7 @@ async def complete_upload_session(
         raise _closed(row)
     # A completed session above answers its file again (no write); nothing new goes into an archived observation or
     # post
-    await _refuse_archived_observation(session, row, observation.is_deleted if observation is not None else None)
+    await _refuse_archived_observation(session, row, observation_archived)
     await ensure_post_not_archived(session, row.post_id)
     if int(row.received_bytes) != int(row.expected_size):
         raise _incomplete(row)

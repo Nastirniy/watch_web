@@ -222,7 +222,7 @@ class AccessControlService:
         if node.kind == "group":
             return auth.covers(Permissions.SCOPE_GROUP_VIEW, node)
         if node.kind == "post":
-            return node.id is not None and auth.has_at_post(Permissions.POST_VIEW, node.id)
+            return auth.has_at_post(Permissions.POST_VIEW, node.entity_id)
         return True
 
     @staticmethod

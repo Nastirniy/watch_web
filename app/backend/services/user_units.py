@@ -52,17 +52,16 @@ def _home_of(user: User) -> Optional[Node]:
 
 
 def _units_of(tree: ScopeTree, node: Node) -> Dict[str, int]:
-    if node.id is None:     # a home is a post or a group (Node gives both an id), never the root
-        return {}
+    """A home is a post or a group, never the root"""
     if node.kind == "post":
-        return tree.units_of_post(node.id)
-    return tree.units_of_group(node.id)
+        return tree.units_of_post(node.entity_id)
+    return tree.units_of_group(node.entity_id)
 
 
 async def users_units(session: AsyncSession, tree: ScopeTree, users: Sequence[User]) -> Dict[int, UserUnits]:
     """user id -> the home node and the units around it (at most two queries for a page of users)"""
     homes = {user.id: node for user in users if (node := _home_of(user)) is not None}
-    post_ids = {node.id for node in homes.values() if node.kind == "post" and node.id is not None}
+    post_ids = {node.entity_id for node in homes.values() if node.kind == "post"}
     units = {user_id: _units_of(tree, node) for user_id, node in homes.items()}
 
     posts: Dict[int, PostRef] = {}
@@ -71,7 +70,7 @@ async def users_units(session: AsyncSession, tree: ScopeTree, users: Sequence[Us
         posts = {post_id: PostRef(post_id, name, code) for post_id, name, code in rows.all()}
 
     group_ids = {unit_id for found in units.values() for unit_id in found.values()}
-    group_ids |= {node.id for node in homes.values() if node.kind == "group" and node.id is not None}
+    group_ids |= {node.entity_id for node in homes.values() if node.kind == "group"}
     groups: Dict[int, tuple] = {}
     if group_ids:
         rows = await session.exec(select(ScopeGroup.id, ScopeGroup.name, ScopeGroup.kind).where(

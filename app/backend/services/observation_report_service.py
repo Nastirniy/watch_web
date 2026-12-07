@@ -30,7 +30,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Dict, Hashable, Iterable, List, Optional, Protocol, Tuple, TypeVar
+from typing import Dict, Hashable, Iterable, List, Mapping, Optional, Protocol, Tuple, TypeVar
 from zoneinfo import ZoneInfo
 
 from xlsxwriter import Workbook
@@ -228,6 +228,10 @@ def _put(ws: Worksheet, row: int, col: int, value: object, look: Optional[Format
         raise ValueError(f"XlsxWriter refused a report cell (row {row}, column {col}, code {code})")
 
 
+# Format properties of XlsxWriter (add_format), merged into one look
+Look = Mapping[str, object]
+
+
 class _Looks:
     """The formats of one report, one per look and built once: every cell of a look shares its Format, so no
     format is built per cell. A look is given as parts (font, fill, border, alignment, quote), merged only when the
@@ -237,18 +241,18 @@ class _Looks:
         self._workbook = workbook
         self._formats: Dict[object, Format] = {}
 
-    def get(self, key: Hashable, *parts: dict) -> Format:
+    def get(self, key: Hashable, *parts: Look) -> Format:
         look = self._formats.get(key)
         if look is None:
             look = self._formats[key] = self._workbook.add_format({k: v for part in parts for k, v in part.items()})
         return look
 
 
-def _font(bold: bool = False, size: int = 10, color: str = "000000", italic: bool = False) -> dict:
+def _font(bold: bool = False, size: int = 10, color: str = "000000", italic: bool = False) -> Look:
     return {"font_name": "Arial", "font_size": size, "bold": bold, "italic": italic, "font_color": f"#{color}"}
 
 
-def _fill(hex_color: str) -> dict:
+def _fill(hex_color: str) -> Look:
     return {"pattern": 1, "bg_color": f"#{hex_color}"}   # a solid fill: XlsxWriter writes bg_color as its fgColor
 
 

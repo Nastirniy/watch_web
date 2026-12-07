@@ -2,10 +2,9 @@
 the route answers."""
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple, TypeVar
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from sqlalchemy import func
-from sqlalchemy.sql.selectable import Select as CoreSelect
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -19,7 +18,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
 from app.backend.services import move_queue
 from app.backend.services.media import uploads
-from app.backend.utils.columns import not_archived
+from app.backend.utils.columns import QueryT, not_archived
 from app.backend.utils.row_locks import lock, lock_all, lock_first, lock_ids
 
 # Levels of nested groups between the root and a post: a root group is level 1
@@ -35,9 +34,6 @@ ALLOWED_PARENT: Dict[ScopeGroupKind, FrozenSet[Optional[ScopeGroupKind]]] = {
 
 # The kinds that are units of the organisation, top down (fields of posts and observations, report columns)
 UNIT_KINDS: Tuple[ScopeGroupKind, ...] = (ScopeGroupKind.CORPS, ScopeGroupKind.BRIGADE)
-
-# A select of groups or posts (of the entity or of its id) narrowed to one parent: the same select comes back
-SelectT = TypeVar("SelectT", bound=CoreSelect[Any])
 
 
 async def get_group(session: AsyncSession, group_id: int, include_deleted: bool = False, lock: bool = False) -> ScopeGroup:
@@ -81,7 +77,7 @@ async def lock_groups(session: AsyncSession, tree: ScopeTree, group_ids: Iterabl
     return started or bool(ordered)
 
 
-def groups_of_parent(query: SelectT, parent_id: int) -> SelectT:
+def groups_of_parent(query: QueryT, parent_id: int) -> QueryT:
     """A locking read of the groups of one parent: one statement per parent, through its index. A locking read holds
     what it scans; over a list of parents MariaDB scans the whole index or the table when the list is long against the
     table (FORCE INDEX does not stop that), and a scan of every group deadlocks with any create or rename (1213, the
@@ -91,7 +87,7 @@ def groups_of_parent(query: SelectT, parent_id: int) -> SelectT:
         col(ScopeGroup.parent_id) == parent_id)
 
 
-def _posts_of_group(query: SelectT, group_id: int) -> SelectT:
+def _posts_of_group(query: QueryT, group_id: int) -> QueryT:
     """The same for the posts of one group"""
     return query.with_hint(Post, "FORCE INDEX (ix_posts_group_id)", "mysql").where(col(Post.group_id) == group_id)
 

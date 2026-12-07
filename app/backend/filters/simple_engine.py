@@ -15,11 +15,10 @@ from sqlalchemy import or_
 from sqlalchemy.exc import NoInspectionAvailable
 from sqlalchemy.orm import class_mapper
 from sqlalchemy.sql.elements import ColumnElement, SQLCoreOperations
-from sqlalchemy.sql.selectable import Select
 from sqlmodel import SQLModel
 
 from app.backend.enums.general import SortOrder
-from app.backend.utils.columns import not_archived
+from app.backend.utils.columns import QueryT, not_archived
 from app.backend.utils.datetime_utils import as_utc
 
 C = TypeVar("C")
@@ -46,8 +45,6 @@ class ListCriteria:
 
 
 CriteriaT = TypeVar("CriteriaT", bound=ListCriteria)
-# The query a filter narrows: a select of any shape (sqlmodel's select() included); every helper returns the same type
-QueryT = TypeVar("QueryT", bound=Select[Any])
 
 
 def as_criteria(criteria_class: Type[C], params: Union[C, BaseModel]) -> C:

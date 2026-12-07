@@ -2,7 +2,8 @@
 text stays the same, so every index use stays). The union_rows tests are the deliberate exception: the union becomes
 a derived table (one statement, the same rows), and they pin that SQL and those rows."""
 import pytest
-from sqlalchemy import false, union, union_all
+from sqlalchemy import Integer, false, literal, union, union_all
+from sqlalchemy import select as core_select
 from sqlalchemy.dialects import mysql, sqlite
 from sqlalchemy.exc import NoInspectionAvailable
 from sqlalchemy.orm import selectinload
@@ -13,7 +14,7 @@ from app.backend.models.observation import Observation, Tag
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.utils.columns import mapped_attribute, not_archived, select_columns, table_of, union_rows
+from app.backend.utils.columns import mapped_attribute, not_archived, select_columns, select_row, table_of, union_rows
 
 DIALECTS = [mysql.dialect(), sqlite.dialect()]
 
@@ -75,6 +76,21 @@ def test_select_columns_is_the_statement_of_select(dialect):
 def test_select_columns_refuses_what_select_types(count):
     with pytest.raises(TypeError):
         select_columns(*(User.id,) * count)
+
+
+@pytest.mark.parametrize("dialect", DIALECTS, ids=lambda dialect: dialect.name)
+def test_select_row_is_the_statement_of_select(dialect):
+    """select_row builds the class select() builds for two columns or more, with the SQL of select(column)"""
+    column = literal(7, Integer).label("group_id")
+    new = select_row(column).where(col(User.id) == 3)
+    assert type(new) is type(select(User.id, User.username))
+    assert compiled(new, dialect) == compiled(core_select(column).where(col(User.id) == 3), dialect)
+
+
+async def test_select_row_reads_rows(db, tags):
+    """One column read as rows (row[0]), where select() of one column gives scalars"""
+    rows = (await db.exec(select_row(col(Tag.id)).order_by(col(Tag.id)))).all()
+    assert [row[0] for row in rows] == [1, 2, 3, 4]
 
 
 def _halves(*columns):

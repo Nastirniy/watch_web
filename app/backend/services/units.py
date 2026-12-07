@@ -22,7 +22,7 @@ from app.backend.models.observation import Observation
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.scope_groups import UNIT_KINDS
-from app.backend.utils.columns import Archivable, not_archived, union_rows
+from app.backend.utils.columns import Archivable, not_archived, select_row, union_rows
 
 
 async def delete_observation_units(session: AsyncSession, observation_ids: Iterable[int]) -> int:
@@ -249,9 +249,8 @@ def _recorded_on_shown(unit_id: int, post_scope: Optional[FrozenSet[int]], archi
         if shown is not None:
             files = files.where(shown)
         rows = rows.where(exists(files))
-    # sqlmodel's Select of one column built as such: a Result of rows whether alone or in the UNION ALL (select() of one
-    # column is a SelectOfScalar, which session.exec reads as scalars); the same SQL as sqlalchemy's select()
-    return Select(literal(unit_id, Integer).label("group_id")).where(exists(rows))
+    # rows whether alone or in the UNION ALL (recorded_units_within reads row[0])
+    return select_row(literal(unit_id, Integer).label("group_id")).where(exists(rows))
 
 
 async def recorded_units_within(session: AsyncSession, unit_ids: Iterable[int], post_scope: Optional[FrozenSet[int]],

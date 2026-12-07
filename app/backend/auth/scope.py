@@ -57,6 +57,14 @@ class Node:
         return cls("post", post_id)
 
     @property
+    def entity_id(self) -> int:
+        """The id of the post or group of the node; ValueError for the root, which has none. Where the root is a
+        legitimate input, branch on kind (or ROOT) first."""
+        if self.id is None:
+            raise ValueError("the root node has no id")
+        return self.id
+
+    @property
     def key(self) -> str:
         return ROOT_KEY if self.kind == "root" else f"{_PREFIXES[self.kind]}:{self.id}"
 
@@ -123,10 +131,10 @@ class ScopeTree:
         return {post_id: self._group_chain(group_id) for post_id, group_id in self.post_group.items()}
 
     def _groups_above(self, node: Node) -> Tuple[int, ...]:
-        if node.kind == "post" and node.id is not None:
-            return self._post_chains.get(node.id, ())
+        if node.kind == "post":
+            return self._post_chains.get(node.entity_id, ())
         if node.kind == "group":
-            return self._group_chain(node.id)[1:]
+            return self._group_chain(node.entity_id)[1:]
         return ()
 
     def ancestors(self, node: Node) -> Tuple[Node, ...]:
@@ -155,8 +163,8 @@ class ScopeTree:
         """Every post at or below the node, archived posts included"""
         if node.kind == "root":
             return frozenset(self.post_group)
-        if node.kind == "post" and node.id is not None:
-            return frozenset({node.id})
+        if node.kind == "post":
+            return frozenset({node.entity_id})
         return frozenset(post_id for post_id, chain in self._post_chains.items() if node.id in chain)
 
     def groups_under(self, node: Node) -> FrozenSet[int]:

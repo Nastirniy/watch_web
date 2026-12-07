@@ -53,7 +53,7 @@ def rename_statement(db: str, live: Sequence[str], incoming: Sequence[str], sour
     return "RENAME TABLE " + ", ".join(moves)
 
 
-def raise_statements(incoming: str, outgoing_next: dict, incoming_next: dict) -> list[str]:
+def raise_statements(incoming: str, outgoing_next: dict[str, int], incoming_next: dict[str, int]) -> list[str]:
     """ALTER TABLE ... AUTO_INCREMENT for every table both schemas have where the outgoing side would give out a
     higher id: after the swap no id of the replaced data is handed out again (spec 8.1)"""
     return [f"ALTER TABLE {quote(incoming)}.{quote(table)} AUTO_INCREMENT = {int(outgoing_next[table])}"

@@ -79,8 +79,8 @@ class RightsIndex:
 
     def _nodes(self, scope_key: str) -> Tuple[Node, ...]:
         node = Node.parse(scope_key)
-        if node.kind == "post" and node.id is not None:     # a post node always has an id
-            return self.tree.nodes_in_effect_at_post(node.id)
+        if node.kind == "post":
+            return self.tree.nodes_in_effect_at_post(node.entity_id)
         if node.kind == "group":
             return self.tree.nodes_on_path(node)
         return (ROOT,)
@@ -134,6 +134,5 @@ class RightsIndex:
                 key = (grant.node, grant.kind)
                 before = held.get(key)
                 held[key] = grant.permissions if before is None else before | grant.permissions
-        reach = frozenset((node.id, self._reach_of(node.id)) for node, _ in held
-                          if node.kind == "group" and node.id is not None)
+        reach = frozenset((node.entity_id, self._reach_of(node.entity_id)) for node, _ in held if node.kind == "group")
         return frozenset(held.items()), reach

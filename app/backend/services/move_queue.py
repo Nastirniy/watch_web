@@ -90,8 +90,8 @@ async def lock_waiting(session: AsyncSession, nodes: Iterable[Node]) -> List[Pen
     before its first plain read. The caller ends them in its transaction (services/moves.py cancel_locked)."""
     moved = list(nodes)
     # A post or group node always has an id (Node checks it)
-    post_ids = sorted(node.id for node in moved if node.kind == "post" and node.id is not None)
-    group_ids = sorted(node.id for node in moved if node.kind == "group" and node.id is not None)
+    post_ids = sorted(node.entity_id for node in moved if node.kind == "post")
+    group_ids = sorted(node.entity_id for node in moved if node.kind == "group")
     found: List[PendingMove] = []
     for kind, ids in ((MoveNodeKind.POST, post_ids), (MoveNodeKind.GROUP, group_ids)):
         if ids:

@@ -29,7 +29,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Iterator, Optional
+from typing import Iterator, Optional, Sequence
 
 from loguru import logger
 from sqlmodel import col, select
@@ -162,7 +162,12 @@ def _guide_files(root: Path, now: datetime) -> _GuideWalk:
     return _GuideWalk(tuple(files), tuple(temporary), tuple(folders))
 
 
-def _guide_orphans(walk: _GuideWalk, guide_rows: list, named: set[str]) -> tuple[str, ...]:
+# (id, file_path, stored_filename) of media_files; (id, guide_id, stored_name, file_name) of user_guide_files
+MediaRow = tuple[int, str, str]
+GuideRow = tuple[int, int, str, str]
+
+
+def _guide_orphans(walk: _GuideWalk, guide_rows: Sequence[GuideRow], named: set[str]) -> tuple[str, ...]:
     """What moves to _orphaned: a guide's folder no row names, as a whole; else a file's folder no row names, as a
     whole; else each .tmp- folder and each file no row names"""
     guides_named = {str(guide_id) for _, guide_id, _, _ in guide_rows}
@@ -209,11 +214,11 @@ def _relative(file_path: str, root: Path) -> Optional[str]:
     return PurePosixPath(file_path.replace("\\", "/")).as_posix()
 
 
-async def _rows(session: AsyncSession) -> list:
+async def _rows(session: AsyncSession) -> list[MediaRow]:
     return list((await session.exec(select(MediaFile.id, MediaFile.file_path, MediaFile.stored_filename))).all())
 
 
-async def _guide_rows(session: AsyncSession) -> list:
+async def _guide_rows(session: AsyncSession) -> list[GuideRow]:
     return list((await session.exec(select(UserGuideFile.id, UserGuideFile.guide_id, UserGuideFile.stored_name,
                                            UserGuideFile.file_name).order_by(col(UserGuideFile.id)))).all())
 
@@ -237,8 +242,8 @@ def _packages(store: Path, named: set[str], now: datetime) -> list[str]:
     return orphans
 
 
-def _classify_rows(upload_path: Path, rows: list,
-                   guide_rows: list) -> tuple[list[str], list[int], set[str], list[MissingGuideFile]]:
+def _classify_rows(upload_path: Path, rows: Sequence[MediaRow],
+                   guide_rows: Sequence[GuideRow]) -> tuple[list[str], list[int], set[str], list[MissingGuideFile]]:
     """Which rows have their file, which get one back from _orphaned and which are missing: every row is looked
     up on disk, so the whole pass runs in one thread (never one hop per row)"""
     returned: list[str] = []
