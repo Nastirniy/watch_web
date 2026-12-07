@@ -11,6 +11,7 @@ from sqlalchemy import false
 from sqlalchemy.orm import QueryableAttribute
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col
+from sqlmodel.sql.expression import Select
 
 
 class Archivable(Protocol):
@@ -30,3 +31,16 @@ def mapped_attribute(attribute: object) -> QueryableAttribute[Any]:
     if not isinstance(attribute, QueryableAttribute):
         raise TypeError(f"Not a mapped attribute: {attribute!r}")
     return attribute
+
+
+# sqlmodel's select() is typed for up to four columns; a row of more is built by this one
+SELECT_TYPED_COLUMNS = 4
+
+
+def select_columns(*columns: Any) -> Select[Any]:
+    """The select of a row of more than four columns: the Select sqlmodel's select() builds for two or more (same
+    statement, same SQL), its rows typed Any (Row objects: by position or by name), which session.exec and the row
+    locks take. Up to four columns select() itself types each value: fewer here is a TypeError."""
+    if len(columns) <= SELECT_TYPED_COLUMNS:
+        raise TypeError(f"select_columns is for more than {SELECT_TYPED_COLUMNS} columns: use select()")
+    return Select(*columns)

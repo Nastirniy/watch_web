@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Iterable, List, Optional, Type, TypeVar, Union
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel.sql.expression import SelectOfScalar
+from sqlmodel.sql.expression import Select, SelectOfScalar
 
 if TYPE_CHECKING:
     # For the type checker only: at runtime the models package imports auth/sessions.py, which imports this module
@@ -43,19 +43,21 @@ async def start_write(session: AsyncSession) -> None:
         await session.commit()
 
 
-def locking(query: SelectOfScalar[T], shared: bool = False) -> SelectOfScalar[T]:
+def locking(query: Union[SelectOfScalar[T], Select[T]], shared: bool = False) -> Union[SelectOfScalar[T], Select[T]]:
     """query as a locking read of the committed rows: FOR UPDATE, or with shared=True a shared lock (LOCK IN SHARE
-    MODE on MariaDB): readers of the row that must see it unchanged until they commit, side by side"""
+    MODE on MariaDB): readers of the row that must see it unchanged until they commit, side by side. The query is
+    the select of one entity or column (select()) or of a row of columns (select() up to four, past that
+    utils/columns.select_columns); T is one result row."""
     return query.with_for_update(read=shared).execution_options(populate_existing=True)
 
 
-async def lock(session: AsyncSession, query: SelectOfScalar[T], shared: bool = False) -> Optional[T]:
+async def lock(session: AsyncSession, query: Union[SelectOfScalar[T], Select[T]], shared: bool = False) -> Optional[T]:
     """The first row of query, locked (FOR UPDATE, or shared) and as committed: the copy the session holds from an
     earlier read is overwritten (populate_existing). Inside a write that began with lock_first."""
     return (await session.exec(locking(query, shared))).first()
 
 
-async def lock_all(session: AsyncSession, query: SelectOfScalar[T], shared: bool = False) -> List[T]:
+async def lock_all(session: AsyncSession, query: Union[SelectOfScalar[T], Select[T]], shared: bool = False) -> List[T]:
     """Every row of query, locked (FOR UPDATE, or shared) and as committed; give the query an ORDER BY id so that
     every writer locks the rows in the same order. Inside a write that began with lock_first."""
     return list((await session.exec(locking(query, shared))).all())
@@ -72,7 +74,7 @@ async def lock_ids(session: AsyncSession, table: "IdLockedTable", ids: Iterable[
                        .where(key.in_(ordered[start:start + LOCK_BATCH])).order_by(key))
 
 
-async def lock_first(session: AsyncSession, query: SelectOfScalar[T], shared: bool = False) -> Optional[T]:
+async def lock_first(session: AsyncSession, query: Union[SelectOfScalar[T], Select[T]], shared: bool = False) -> Optional[T]:
     """The first statement of a write transaction: the row of query locked and as committed (see the module)"""
     await start_write(session)
     return await lock(session, query, shared)

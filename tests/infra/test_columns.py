@@ -10,7 +10,7 @@ from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.utils.columns import mapped_attribute, not_archived
+from app.backend.utils.columns import mapped_attribute, not_archived, select_columns
 
 DIALECTS = [mysql.dialect(), sqlite.dialect()]
 
@@ -45,3 +45,19 @@ def test_mapped_attribute_returns_columns_and_relationships_unchanged():
 def test_mapped_attribute_refuses_what_is_not_a_mapped_attribute(value):
     with pytest.raises(TypeError):
         mapped_attribute(value)
+
+
+@pytest.mark.parametrize("dialect", DIALECTS, ids=lambda dialect: dialect.name)
+def test_select_columns_is_the_statement_of_select(dialect):
+    """select_columns builds the class select() builds for two columns or more: same SQL, rows of the same shape"""
+    columns = (User.id, User.is_active, User.is_deleted, User.username, User.post_id)
+    old = select(*columns).where(User.id == 3).with_for_update(read=True)
+    new = select_columns(*columns).where(col(User.id) == 3).with_for_update(read=True)
+    assert type(new) is type(old)
+    assert compiled(new, dialect) == compiled(old, dialect)
+
+
+@pytest.mark.parametrize("count", [0, 1, 4])
+def test_select_columns_refuses_what_select_types(count):
+    with pytest.raises(TypeError):
+        select_columns(*(User.id,) * count)
