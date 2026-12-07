@@ -30,5 +30,4 @@ typer==0.16.0
 urllib3==2.5.0
 ruff==0.17.6
 mypy==2.4.1
-types-toml==0.10.8.20260518
 pre-commit==4.3.0

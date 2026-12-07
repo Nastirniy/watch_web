@@ -1,7 +1,7 @@
 import os
+import tomllib
 from typing import Any, Optional, Self
 
-import toml
 from pydantic import BaseModel, Field, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
@@ -505,8 +505,8 @@ class Settings(BaseSettings):
                 break
 
         if config_file:
-            with open(config_file, "r") as f:
-                config_data = toml.load(f)
+            with open(config_file, "rb") as f:     # TOML is UTF-8 (tomllib decodes it, whatever the platform)
+                config_data = tomllib.load(f)
         else:
             # Use print for config loading since logging isn't set up yet
             print(f"WARNING: Config file not found in any of: {config_paths}")
