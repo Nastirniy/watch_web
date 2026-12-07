@@ -43,7 +43,7 @@ from app.backend.auth.require import Require, require
 from app.backend.auth.scope import Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
-from app.backend.enums.errors import AccessErrorCode, ErrorCode
+from app.backend.enums.errors import AccessErrorCode, ErrorCode, ProblemType
 from app.backend.enums.general import Permissions, UploadTransport
 from app.backend.enums.media_types import ContentType
 from app.backend.enums.routes import MediaRoutes
@@ -120,10 +120,19 @@ async def _owned_session(session: AsyncSession, auth: AuthContext, upload_id: st
     return row
 
 
+async def _session_row(session: AsyncSession, upload_id: str, lock: bool = False, first: bool = True) -> UploadSession:
+    """A session this request already found, read again (uploads.get_session_row): upload_sessions rows are never
+    deleted (an ended session keeps its row with its status), so it is always there"""
+    row = await uploads.get_session_row(session, upload_id, lock=lock, first=first)
+    if row is None:
+        raise RuntimeError(f"upload session {upload_id} disappeared")
+    return row
+
+
 async def _expire_if_due(session: AsyncSession, row: UploadSession) -> UploadSession:
     """The row after the expiry check every session route applies (GET, HEAD, chunk, complete)"""
     if await uploads.expire_if_due(session, row, storage_root()):
-        row = await uploads.get_session_row(session, row.id)
+        row = await _session_row(session, row.id)
     return row
 
 
@@ -285,7 +294,7 @@ async def head_upload_session(
     upload_id: str,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
-):
+) -> Response:
     """Same as GET but headers only (tus style): Upload-Offset, Upload-Length, Upload-Status."""
     row = await _expire_if_due(session, await _owned_session(session, auth, upload_id))
     return Response(status_code=200, headers=_session_headers(row))
@@ -318,7 +327,7 @@ async def append_upload_chunk(
     ] = None,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
-):
+) -> Response:
     """
     Append one chunk. Headers: Upload-Offset (must equal the session's received_bytes),
     Content-Type application/offset+octet-stream, Content-Length. Body: raw bytes.
@@ -364,33 +373,33 @@ async def append_upload_chunk(
     except uploads.WriterBusy as exc:
         raise ApiError(ErrorCode.UPLOAD_WRITER_BUSY, headers=_session_headers(row), offset=offset) from exc
     except LookupError:
-        await _require_open(session, await uploads.get_session_row(session, upload_id))
+        await _require_open(session, await _session_row(session, upload_id))
         raise
 
     try:
         new_offset = await uploads.append_chunk(session, row, token, storage_root(), request.stream(), offset, max_chunk)
     except uploads.ChunkTooLarge as exc:
         # append_chunk rolled the session back (which expires the row) and truncated the file to `offset`
-        row = await uploads.get_session_row(session, upload_id)
+        row = await _session_row(session, upload_id)
         raise ApiError.from_coded(exc, headers=_session_headers(row), offset=offset) from exc
     except uploads.BytesMissing as exc:
         _logger.warning(f"upload session {upload_id}: the part file holds fewer than the {offset} bytes received; session aborted")
-        raise ApiError.from_coded(exc, headers=_session_headers(await uploads.get_session_row(session, upload_id))) from exc
+        raise ApiError.from_coded(exc, headers=_session_headers(await _session_row(session, upload_id))) from exc
     except uploads.WriterLost as exc:
         # The request stalled past the writer's stale time and another one took the session (or it ended):
         # this chunk is not counted and the part file was left to the other request
         _logger.warning(f"upload session {upload_id}: chunk at {offset} not stored, the writer lost the session")
-        row = await _require_open(session, await uploads.get_session_row(session, upload_id))
+        row = await _require_open(session, await _session_row(session, upload_id))
         raise ApiError(ErrorCode.UPLOAD_CHUNK_NOT_STORED, headers=_session_headers(row), offset=int(row.received_bytes)) from exc
     except (ClientDisconnect, OSError) as exc:
         # The transfer broke (client gone) or the disk refused the bytes: append_chunk truncated the part
         # file back to `offset` (when it still held the session), so the client resends from the session's
         # offset. Anything else is a bug: a plain 500.
         _logger.warning(f"upload session {upload_id}: chunk at {offset} not stored: {exc!r}")
-        row = await uploads.get_session_row(session, upload_id)
+        row = await _session_row(session, upload_id)
         raise ApiError(ErrorCode.UPLOAD_CHUNK_NOT_STORED, headers=_session_headers(row), offset=int(row.received_bytes)) from exc
 
-    row = await uploads.get_session_row(session, upload_id)
+    row = await _session_row(session, upload_id)
     return Response(status_code=fapi_status.HTTP_204_NO_CONTENT, headers={**_session_headers(row), "Upload-Offset": str(new_offset)})
 
 
@@ -432,7 +441,7 @@ async def complete_upload_session(
     # of the observation waits for the claim or is seen; then the session row
     row = await _owned_session(session, auth, upload_id)
     observation_archived = await uploads.lock_observation(session, row.observation_id)
-    row = await _expire_if_due(session, await uploads.get_session_row(session, upload_id, lock=True, first=False))
+    row = await _expire_if_due(session, await _session_row(session, upload_id, lock=True, first=False))
     if row.status == uploads.STATUS_COMPLETED and row.media_file_id:
         return await _completed_result(session, row)
     if row.status not in (uploads.STATUS_OPEN, uploads.STATUS_COMPLETING):
@@ -448,7 +457,7 @@ async def complete_upload_session(
     token = await uploads.claim_completion(session, row.id)
     if token is None:
         return await _claim_refused(session, row.id)
-    row = await uploads.get_session_row(session, row.id)
+    row = await _session_row(session, row.id)
     post_id = row.post_id
     try:
         media_file_id = await _store_claimed(session, row, token)
@@ -475,7 +484,7 @@ async def _completed_result(session: AsyncSession, row: UploadSession) -> Upload
 
 async def _claim_refused(session: AsyncSession, upload_id: str) -> UploadResultResponse:
     """Another request holds the session: answer by what it is now"""
-    row = await uploads.get_session_row(session, upload_id)
+    row = await _session_row(session, upload_id)
     if row.status == uploads.STATUS_COMPLETED and row.media_file_id:
         return await _completed_result(session, row)
     if row.status == uploads.STATUS_COMPLETING:
@@ -487,18 +496,18 @@ async def _claim_refused(session: AsyncSession, upload_id: str) -> UploadResultR
     raise ApiError(ErrorCode.UPLOAD_WRITER_BUSY, headers=_session_headers(row), offset=int(row.received_bytes))
 
 
-async def _abort_claimed(session: AsyncSession, row: UploadSession, token: str, code: ErrorCode, reason: str) -> UploadSession:
+async def _abort_claimed(session: AsyncSession, row: UploadSession, token: str, code: ProblemType, reason: str) -> UploadSession:
     """End a claimed session as aborted by `code`: the code is stored, the internal reason only logged"""
     _logger.warning(f"upload session {row.id} aborted at completion ({code.value}): {reason}")
     await uploads.abort_session(session, row, storage_root(), code, token=token)
-    return await uploads.get_session_row(session, row.id)
+    return await _session_row(session, row.id)
 
 
 async def _rolled_back(session: AsyncSession, upload_id: str) -> UploadSession:
     """The session row after a failed store: the request session is rolled back first (the manager used it, and a
     failed flush or commit takes no statement before a rollback), which expires the row, so it is read again"""
     await session.rollback()
-    return await uploads.get_session_row(session, upload_id)
+    return await _session_row(session, upload_id)
 
 
 async def _store_claimed(session: AsyncSession, row: UploadSession, token: str) -> int:
@@ -535,7 +544,7 @@ async def _store_claimed(session: AsyncSession, row: UploadSession, token: str) 
         if e.code == ErrorCode.MEDIA_UPLOADS_BUSY:
             # Busy is the server's state, not the file's: keep the bytes so complete can be retried
             await uploads.release_completion(session, upload_id, token)
-            row = await uploads.get_session_row(session, upload_id)
+            row = await _session_row(session, upload_id)
         else:
             row = await _abort_claimed(session, row, token, e.code, str(e))
         raise store_rejected(e, headers=_session_headers(row)) from e
@@ -548,7 +557,6 @@ async def _store_claimed(session: AsyncSession, row: UploadSession, token: str) 
 
 @router.post(
     MediaRoutes.UPLOAD_SESSION_ABORT.value,
-    response_model=UploadSessionResponse,
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED,
         AccessErrorCode.UPLOAD_SESSION_NOT_OWNER, ErrorCode.UPLOAD_SESSION_NOT_FOUND,
@@ -561,7 +569,7 @@ async def abort_upload_session(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(UPLOAD_REQUIRE)],
     version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> UploadSessionResponse:
     """Give up on an open session and delete the received bytes. Completed sessions cannot be aborted (409), nor a
     session while a complete stores its file (409)."""
     row = await _owned_session(session, auth, upload_id, lock=True)
@@ -578,7 +586,7 @@ async def abort_upload_session(
 
         # The abort and its audit row in one transaction; the part file is removed after it committed
         await uploads.abort_session(session, row, storage_root(), record=audit)
-        row = await uploads.get_session_row(session, upload_id)
+        row = await _session_row(session, upload_id)
         await run_released_moves(session, {row.post_id})
     if row.status == uploads.STATUS_COMPLETING:
         raise _completing(row)

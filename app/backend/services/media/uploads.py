@@ -58,7 +58,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
-from app.backend.enums.errors import ErrorCode
+from app.backend.enums.errors import ErrorCode, ProblemType
 from app.backend.errors.coded import CodedError
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
@@ -481,7 +481,7 @@ async def completed_media(session: AsyncSession, row: UploadSession) -> MediaFil
 
 async def abort_session(
     session: AsyncSession, row: UploadSession, storage_root: Path,
-    code: Optional[ErrorCode] = None, token: Optional[str] = None,
+    code: Optional[ProblemType] = None, token: Optional[str] = None,
     record: Optional[Callable[[], Awaitable[None]]] = None,
 ) -> bool:
     """End the session as aborted and delete its part file.

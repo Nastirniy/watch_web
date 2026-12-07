@@ -5,7 +5,7 @@ are never generated here: imgproxy renders them on demand from the original
 (images) or from the poster the media worker extracted (videos), and nginx
 caches the result. This module only authorises, signs URLs and redirects.
 """
-from typing import Annotated, List, Optional
+from typing import Annotated, Any, Dict, List, Optional, Union
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, Query, Request, UploadFile
@@ -95,6 +95,7 @@ from app.backend.services.media import urls as thumb_urls
 from app.backend.services.media.manager import get_media_manager
 from app.backend.services.media.storyboards import build_vtt, layout_usable, status_for
 from app.backend.services.units import MediaShown, asked_unit_ids, observation_units_any
+from app.backend.utils.columns import mapped_attribute
 from app.backend.utils.content_type import served_content_type
 from app.backend.utils.logging_config import get_api_logger
 
@@ -158,7 +159,7 @@ async def list_media_files(
 async def get_storage_statistics(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_MONITOR]))]
-):
+) -> Dict[str, Any]:
     """Get storage statistics and health information (media.monitor)"""
     return await get_media_manager().get_storage_statistics(session)
 
@@ -226,7 +227,7 @@ async def get_media_info(
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ) -> MediaFileInfo:
     """Information about a media file, including thumbnail readiness and signed thumbnail URLs."""
-    media_query = select(MediaFile).options(selectinload(MediaFile.user)).where(
+    media_query = select(MediaFile).options(selectinload(mapped_attribute(MediaFile.user))).where(
         MediaFile.id == media_id,
         MediaFile.is_deleted == false()
     )
@@ -258,7 +259,7 @@ async def download_media_file(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
-):
+) -> Response:
     """Download the original as an attachment (nginx serves it via X-Accel-Redirect; otherwise the API, with Range
     support). ETag and Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304
     without the file, after the access checks; If-Range with the ETag works as usual."""
@@ -288,7 +289,7 @@ async def stream_media_file(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
-):
+) -> Response:
     """Serve the original inline (video and audio players). Same transport as download, with Range support. ETag and
     Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304 without the file,
     after the access checks: nginx sends a request with If-None-Match to the API (never its 30 second cache of the
@@ -554,7 +555,7 @@ async def list_media_for_observation(
         raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
     AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, observation.post_id, "observation media")
 
-    media_query = select(MediaFile).options(selectinload(MediaFile.user)).where(
+    media_query = select(MediaFile).options(selectinload(mapped_attribute(MediaFile.user))).where(
         MediaFile.observation_id == request.observation_id,
         MediaFile.is_deleted == false()
     )
@@ -637,7 +638,7 @@ async def get_media_thumbnail(
     ] = ThumbnailFormat.AUTO,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
-):
+) -> Response:
     """
     Thumbnail or preview of a media file, rendered on demand.
 
@@ -657,6 +658,8 @@ async def get_media_thumbnail(
         if not source_file_exists(media_file):
             raise ApiError(ErrorCode.MEDIA_FILE_MISSING)
         internal = thumb_urls.internal_url(media_file, size.value, format.value)
+        if internal is None:    # unreachable: a ready thumbnail has its source (thumbnail_source_path)
+            raise RuntimeError(f"media {media_id}: a ready thumbnail without a source")
         return Response(
             status_code=200,
             headers={
@@ -665,7 +668,10 @@ async def get_media_thumbnail(
                 "X-Thumbnail-Status": ThumbnailStatus.READY.value,
             },
         )
-    return await _proxy_render(thumb_urls.renderer_url(media_file, size.value, format.value))
+    rendered = thumb_urls.renderer_url(media_file, size.value, format.value)
+    if rendered is None:        # unreachable: as above
+        raise RuntimeError(f"media {media_id}: a ready thumbnail without a source")
+    return await _proxy_render(rendered)
 
 
 @router.get(
@@ -686,7 +692,7 @@ async def get_media_storyboard(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
-):
+) -> Response:
     """
     WebVTT of a video's seek previews: one cue per frame, each pointing at a tile of a signed sheet URL (#xywh).
 
@@ -711,14 +717,6 @@ async def get_media_storyboard(
             headers={"X-Storyboard-Status": status_value},
             attempts=layout.attempts if layout else 0,
         )
-    if status_value == StoryboardStatus.READY.value and not layout_usable(layout, media_file.duration_seconds):
-        # A ready row the WebVTT cannot be built from (a layout field or the duration missing): failed, never a 500
-        _logger.error(f"storyboard of media {media_id} is ready without a usable layout or duration")
-        raise ApiError(
-            ErrorCode.STORYBOARD_FAILED,
-            headers={"X-Storyboard-Status": StoryboardStatus.FAILED.value},
-            attempts=layout.attempts,
-        )
     if status_value != StoryboardStatus.READY.value:
         return Response(
             status_code=fapi_status.HTTP_202_ACCEPTED,
@@ -728,6 +726,16 @@ async def get_media_storyboard(
                 "Cache-Control": "no-store",
             },
         )
+    duration = media_file.duration_seconds
+    if layout is None or duration is None or not layout_usable(layout, duration):
+        # A ready row the WebVTT cannot be built from (a layout field or the duration missing): failed, never a 500.
+        # Ready comes from the row (status_for), so layout is there; layout_usable refuses a missing duration
+        _logger.error(f"storyboard of media {media_id} is ready without a usable layout or duration")
+        raise ApiError(
+            ErrorCode.STORYBOARD_FAILED,
+            headers={"X-Storyboard-Status": StoryboardStatus.FAILED.value},
+            attempts=layout.attempts if layout else 0,
+        )
 
     ttl = settings.storage.thumbnail.url_ttl_seconds
     expires_at = thumb_urls.quantised_expiry(ttl)
@@ -735,7 +743,7 @@ async def get_media_storyboard(
     # The origin is public_base_url, else the request's (behind nginx: the Host and scheme nginx passed)
     origin = settings.storage.imgproxy.public_base_url or f"{request.url.scheme}://{request.url.netloc}"
     body = build_vtt(
-        layout, media_file.duration_seconds,
+        layout, duration,
         lambda index: thumb_urls.storyboard_sheet_url(
             media_id, index, expires_at, base_url=origin, generated_at=layout.generated_at,
         ),
@@ -765,7 +773,7 @@ async def share_media_thumbnail(
     body: ShareLinkRequest,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
-):
+) -> Union[ShareLinkResponse, Response]:
     """Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token."""
     media_file = await get_media_or_404(session, media_id)
     observation = await get_observation_from_media(session, media_file)
@@ -776,9 +784,12 @@ async def share_media_thumbnail(
 
     ttl = min(body.ttl_seconds, settings.storage.thumbnail.share_max_ttl_seconds)
     # Never later than now + ttl (quantised_expiry may be up to twice that), still stable inside a window
-    url, expires_at = thumb_urls.public_url(
+    link = thumb_urls.public_url(
         media_file, body.size.value, body.format.value, ttl, expires_at=thumb_urls.share_expiry(ttl),
     )
+    if link is None:            # unreachable: a ready thumbnail has its source (thumbnail_source_path)
+        raise RuntimeError(f"media {media_id}: a ready thumbnail without a source")
+    url, expires_at = link
 
     await create_audit_log(
         session, AuditEvent.MEDIA_SHARE,
