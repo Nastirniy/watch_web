@@ -34,13 +34,13 @@ async def check_authorization_catalog(session: AsyncSession, allow_extra: bool =
             problems.append(f"permission {name} is stored as {level}, the code says {expected.value} "
                             f"(a level changes only through a migration)")
     for key, spec in BUILTIN_ROLES.items():
-        role = (await session.exec(select(Role).where(Role.builtin_key == key.value))).first()
+        role = (await session.exec(select(Role).where(col(Role.builtin_key) == key.value))).first()
         if role is None:
             problems.append(f"built-in role {key.value} is missing")
             continue
         held = set((await session.exec(
             select(Permission.name).join(RolePermission, col(RolePermission.permission_id) == col(Permission.id))
-            .where(RolePermission.role_id == role.id))).all())
+            .where(col(RolePermission.role_id) == role.id))).all())
         extra = held - spec.permissions
         if allow_extra and extra and role.kind == spec.kind.value and held >= spec.permissions:
             _logger.info(f"Built-in role {key.value} holds permissions this release does not grant it: "

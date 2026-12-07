@@ -1,5 +1,5 @@
 """Initial data, idempotent: roles and permissions, accepted media formats, the admin user in development."""
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.auth.certificates import CN_SCHEME_CURRENT, hash_cn, hash_data
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
@@ -78,7 +78,7 @@ async def seed_database() -> None:
         if settings.app.environment == AppEnvironment.DEVELOPMENT.value:
             # Check if admin exists
             result = await session.exec(
-                select(User).where(User.username == settings.admin.username)
+                select(User).where(col(User.username) == settings.admin.username)
             )
             admin_user = result.first()
 
@@ -132,7 +132,7 @@ async def seed_database() -> None:
                 # Its certificate: only the hashes of the configured (or generated) values, a configured row
                 fingerprint_hash = await hash_data(admin_pki["pki_certificate_fingerprint"])
                 taken = await session.exec(
-                    select(UserCertificate.id).where(UserCertificate.fingerprint_hash == fingerprint_hash))
+                    select(UserCertificate.id).where(col(UserCertificate.fingerprint_hash) == fingerprint_hash))
                 if taken.first() is None:
                     session.add(UserCertificate(
                         user_id=admin_user.id,

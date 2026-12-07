@@ -1,7 +1,7 @@
 """The display texts and levels of every permission and the built-in roles; seeding keeps the database in sync."""
 from typing import TYPE_CHECKING, Dict, Iterable, Optional
 
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.general import BuiltinRole, PermissionLevel, Permissions, RoleKind
@@ -124,9 +124,9 @@ async def sync_builtin_roles(session: AsyncSession) -> Dict[BuiltinRole, "Role"]
     roles: Dict[BuiltinRole, Role] = {}
     for builtin, spec in BUILTIN_ROLES.items():
         key = builtin.value
-        role = (await session.exec(select(Role).where(Role.builtin_key == key))).first()
+        role = (await session.exec(select(Role).where(col(Role.builtin_key) == key))).first()
         if role is None:
-            role = (await session.exec(select(Role).where(Role.name == key))).first()
+            role = (await session.exec(select(Role).where(col(Role.name) == key))).first()
             if role is not None:
                 _logger.warning(f"Role '{key}' claimed as a built-in role")
         if role is None:
@@ -149,7 +149,7 @@ async def sync_builtin_roles(session: AsyncSession) -> Dict[BuiltinRole, "Role"]
 
         wanted = {permission_ids[name] for name in spec.permissions}
         present = set()
-        for grant in (await session.exec(select(RolePermission).where(RolePermission.role_id == role.id))).all():
+        for grant in (await session.exec(select(RolePermission).where(col(RolePermission.role_id) == role.id))).all():
             if grant.permission_id in wanted:
                 present.add(grant.permission_id)
             else:
