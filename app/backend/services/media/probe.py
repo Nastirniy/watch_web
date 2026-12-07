@@ -89,8 +89,8 @@ def video_codec_string(codec: Optional[str], profile: Optional[str], level: Opti
         return f"avc1.{idc}{constraints}{lvl}"
     if codec in ("hevc", "h265"):
         idc = _HEVC_PROFILES.get(profile_key, "1")
-        lvl = level if level and level > 0 else 93
-        return f"hvc1.{idc}.6.L{lvl}.B0"
+        hevc_level = level if level and level > 0 else 93
+        return f"hvc1.{idc}.6.L{hevc_level}.B0"
     return _VIDEO_SIMPLE.get(codec, codec)
 
 

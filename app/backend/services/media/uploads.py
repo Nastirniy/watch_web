@@ -48,12 +48,13 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import AsyncIterator, Awaitable, Callable, Dict, Iterable, List, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, Iterable, List, Optional, Tuple, overload
 
 import aiofiles
 import aiofiles.os
 from sqlalchemy import or_, update
-from sqlmodel import select
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
@@ -94,6 +95,12 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+@overload
+def _aware(value: datetime) -> datetime: ...
+@overload
+def _aware(value: None) -> None: ...
+@overload
+def _aware(value: Optional[datetime]) -> Optional[datetime]: ...
 def _aware(value: Optional[datetime]) -> Optional[datetime]:
     if value is None:
         return None
@@ -158,7 +165,7 @@ async def get_session_row(session: AsyncSession, upload_id: str, lock: bool = Fa
     return (await session.exec(query.execution_options(populate_existing=True))).first()
 
 
-async def lock_observation(session: AsyncSession, observation_id: int):
+async def lock_observation(session: AsyncSession, observation_id: int) -> Optional[Tuple[int, bool]]:
     """The observation of a session (its id and is_deleted), locked shared as the first statement of a complete's
     write: an archive of the observation (FOR UPDATE, then its pending sessions) waits for the claim, or the
     complete sees the observation archived. None when there is none."""
@@ -178,7 +185,7 @@ async def lock_pending(session: AsyncSession, observation_id: Optional[int] = No
     The scan goes through the index of the parent, never the one on status: a locking read holds the index records it
     scans, and an abort or a claim holding the session row changes its status, which rewrites that index: on the
     status index the two deadlock (found live, MariaDB 11.8, error 1213). The parent columns never change."""
-    query = select(UploadSession).where(UploadSession.status.in_(PENDING_STATUSES))
+    query = select(UploadSession).where(col(UploadSession.status).in_(PENDING_STATUSES))
     if observation_id is not None:
         query = query.where(UploadSession.observation_id == observation_id)
         index = "ix_upload_sessions_observation_id"
@@ -186,10 +193,10 @@ async def lock_pending(session: AsyncSession, observation_id: Optional[int] = No
         ids = sorted(set(post_ids))
         if not ids:
             return []
-        query = query.where(UploadSession.post_id.in_(ids))
+        query = query.where(col(UploadSession.post_id).in_(ids))
         index = "ix_upload_sessions_post_id"
     return await lock_all(session, query.with_hint(UploadSession, f"FORCE INDEX ({index})", "mysql")
-                          .order_by(UploadSession.id))
+                          .order_by(col(UploadSession.id)))
 
 
 def _cancellable(row: UploadSession, now: datetime) -> bool:
@@ -214,7 +221,7 @@ async def cancel_pending(session: AsyncSession, rows: Iterable[UploadSession], c
     await session.exec(
         update(UploadSession)
         .execution_options(synchronize_session=False)
-        .where(UploadSession.id.in_([row.id for row in cancelled]), _endable(now))
+        .where(col(UploadSession.id).in_([row.id for row in cancelled]), _endable(now))
         .values(status=STATUS_ABORTED, error=code.value, writer_token=None, writer_since=None,
                 updated_at=now, last_activity_at=now)
     )
@@ -261,45 +268,46 @@ async def list_sessions(
     none)"""
     query = select(UploadSession)
     if others_post_ids is not None:
-        own = UploadSession.user_id == user_id
+        own = col(UploadSession.user_id) == user_id
         others = sorted(others_post_ids)
-        query = query.where(or_(own, UploadSession.post_id.in_(others)) if others else own)
+        query = query.where(or_(own, col(UploadSession.post_id).in_(others)) if others else own)
     if status:
         query = query.where(UploadSession.status == status)
     if observation_id is not None:
         query = query.where(UploadSession.observation_id == observation_id)
-    return list((await session.exec(query.order_by(UploadSession.created_at.desc()))).all())
+    return list((await session.exec(query.order_by(col(UploadSession.created_at).desc()))).all())
 
 
 # ---- claims ------------------------------------------------------------------
 
-def _writer_free(now: datetime):
+def _writer_free(now: datetime) -> ColumnElement[bool]:
     """No chunk writer, or one that stopped renewing its claim"""
-    return UploadSession.writer_token.is_(None) | (UploadSession.writer_since < now - timedelta(seconds=WRITER_STALE_SECONDS))
+    return col(UploadSession.writer_token).is_(None) | (col(UploadSession.writer_since) < now - timedelta(seconds=WRITER_STALE_SECONDS))
 
 
-def _completion_stale(now: datetime):
-    return (UploadSession.status == STATUS_COMPLETING) & (
-        UploadSession.writer_since < now - timedelta(seconds=COMPLETION_STALE_SECONDS))
+def _completion_stale(now: datetime) -> ColumnElement[bool]:
+    return (col(UploadSession.status) == STATUS_COMPLETING) & (
+        col(UploadSession.writer_since) < now - timedelta(seconds=COMPLETION_STALE_SECONDS))
 
 
-def _endable(now: datetime):
+def _endable(now: datetime) -> ColumnElement[bool]:
     """Open (a chunk writer may be streaming: it stops at its next check), or a completion claim that went stale.
     A completion that is running is left to finish."""
-    return (UploadSession.status == STATUS_OPEN) | _completion_stale(now)
+    return (col(UploadSession.status) == STATUS_OPEN) | _completion_stale(now)
 
 
-def _holds_completion(token: str):
-    return (UploadSession.status == STATUS_COMPLETING) & (UploadSession.writer_token == token)
+def _holds_completion(token: str) -> ColumnElement[bool]:
+    return (col(UploadSession.status) == STATUS_COMPLETING) & (col(UploadSession.writer_token) == token)
 
 
-async def _update(session: AsyncSession, upload_id: str, now: datetime, *conditions, commit: bool = True, **values) -> bool:
+async def _update(session: AsyncSession, upload_id: str, now: datetime, *conditions: ColumnElement[bool],
+                  commit: bool = True, **values: Any) -> bool:
     """One conditional UPDATE of the session row, committed (commit=False: the caller commits); True when the row
     matched"""
     result = await session.exec(
         update(UploadSession)
         .execution_options(synchronize_session=False)
-        .where(UploadSession.id == upload_id, *conditions)
+        .where(col(UploadSession.id) == upload_id, *conditions)
         .values(updated_at=now, last_activity_at=now, **values)
     )
     if commit:
@@ -315,7 +323,7 @@ async def claim_writer(session: AsyncSession, upload_id: str, offset: int) -> st
     token = uuid.uuid4().hex
     claimed = await _update(
         session, upload_id, now,
-        UploadSession.status == STATUS_OPEN, UploadSession.received_bytes == offset, _writer_free(now),
+        col(UploadSession.status) == STATUS_OPEN, col(UploadSession.received_bytes) == offset, _writer_free(now),
         writer_token=token, writer_since=now,
     )
     if claimed:
@@ -332,8 +340,8 @@ async def renew_writer(session: AsyncSession, upload_id: str, token: str, bytes_
     """Extend this writer's claim by WRITER_STALE_SECONDS; False when it no longer holds an open session.
     bytes_arrived: called from the stream, the session is receiving bytes (last_chunk_at)."""
     now = utcnow()
-    arrival = {"last_chunk_at": now} if bytes_arrived else {}
-    return await _update(session, upload_id, now, UploadSession.status == STATUS_OPEN, UploadSession.writer_token == token,
+    arrival: Dict[str, Any] = {"last_chunk_at": now} if bytes_arrived else {}
+    return await _update(session, upload_id, now, col(UploadSession.status) == STATUS_OPEN, col(UploadSession.writer_token) == token,
                          writer_since=now, **arrival)
 
 
@@ -412,8 +420,8 @@ async def release_writer(session: AsyncSession, upload_id: str, token: str, rece
     """Record received_bytes and free the session, only while this writer holds it. stored: a chunk was stored
     (last_chunk_at)."""
     now = utcnow()
-    arrival = {"last_chunk_at": now} if stored else {}
-    return await _update(session, upload_id, now, UploadSession.status == STATUS_OPEN, UploadSession.writer_token == token,
+    arrival: Dict[str, Any] = {"last_chunk_at": now} if stored else {}
+    return await _update(session, upload_id, now, col(UploadSession.status) == STATUS_OPEN, col(UploadSession.writer_token) == token,
                          writer_token=None, writer_since=None, received_bytes=received_bytes, **arrival)
 
 
@@ -438,9 +446,9 @@ async def claim_completion(session: AsyncSession, upload_id: str) -> Optional[st
     """
     now = utcnow()
     token = uuid.uuid4().hex
-    claimable = ((UploadSession.status == STATUS_OPEN) & _writer_free(now)) | _completion_stale(now)
+    claimable = ((col(UploadSession.status) == STATUS_OPEN) & _writer_free(now)) | _completion_stale(now)
     claimed = await _update(
-        session, upload_id, now, claimable, UploadSession.received_bytes == UploadSession.expected_size,
+        session, upload_id, now, claimable, col(UploadSession.received_bytes) == col(UploadSession.expected_size),
         status=STATUS_COMPLETING, writer_token=token, writer_since=now,
     )
     return token if claimed else None
@@ -481,7 +489,7 @@ async def abort_session(
     deleted only after that commit.
     """
     now = utcnow()
-    held = (UploadSession.writer_token == token) & UploadSession.status.in_((STATUS_OPEN, STATUS_COMPLETING)) \
+    held = (col(UploadSession.writer_token) == token) & col(UploadSession.status).in_((STATUS_OPEN, STATUS_COMPLETING)) \
         if token else _endable(now)
     aborted = await _update(session, row.id, now, held, commit=False, status=STATUS_ABORTED,
                             error=code.value if code else None, writer_token=None, writer_since=None)
@@ -525,7 +533,7 @@ async def expire_sessions(session: AsyncSession, storage_root: Path, now: Option
     now = now or utcnow()
     counts = {"expired": 0, "cleaned": 0}
     rows = (await session.exec(
-        select(UploadSession).where(UploadSession.status.in_((STATUS_OPEN, STATUS_COMPLETING)))
+        select(UploadSession).where(col(UploadSession.status).in_((STATUS_OPEN, STATUS_COMPLETING)))
     )).all()
     for row in rows:
         if await expire_if_due(session, row, storage_root, now):
@@ -533,7 +541,7 @@ async def expire_sessions(session: AsyncSession, storage_root: Path, now: Option
     cutoff = now - timedelta(hours=2 * settings.storage.upload.session_ttl_hours)
     finished = (await session.exec(
         select(UploadSession).where(
-            UploadSession.status.in_((STATUS_COMPLETED, STATUS_ABORTED, STATUS_EXPIRED)), UploadSession.updated_at < cutoff)
+            col(UploadSession.status).in_((STATUS_COMPLETED, STATUS_ABORTED, STATUS_EXPIRED)), UploadSession.updated_at < cutoff)
     )).all()
     for row in finished:
         part = resolve_part(row, storage_root)

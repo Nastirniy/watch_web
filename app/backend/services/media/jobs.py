@@ -22,10 +22,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
-from sqlalchemy import and_, false, func, or_, update
-from sqlmodel import select
+from sqlalchemy import and_, func, or_, update
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
@@ -35,6 +36,7 @@ from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.worker import WorkerHeartbeat
 from app.backend.services.events import publish_media_changed
+from app.backend.utils.columns import not_archived
 
 # Longer than any move of an upload into storage (a rename, or a copy across filesystems of the largest file).
 # Released in the upload's last transaction, after the move, with its audit row (record_upload in
@@ -56,8 +58,8 @@ async def publish_processed(session: AsyncSession, media_ids: Iterable[int]) -> 
         return
     places = (await session.exec(
         select(MediaFile.id, MediaFile.observation_id, Observation.post_id)
-        .outerjoin(Observation, Observation.id == MediaFile.observation_id)
-        .where(MediaFile.id.in_(ids))
+        .outerjoin(Observation, col(Observation.id) == col(MediaFile.observation_id))
+        .where(col(MediaFile.id).in_(ids))
     )).all()
     for media_id, observation_id, post_id in places:
         publish_media_changed(session, media_id, observation_id, post_id, MediaChange.PROCESSED)
@@ -67,9 +69,7 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _as_aware(value: Optional[datetime]) -> Optional[datetime]:
-    if value is None:
-        return None
+def _as_aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
 
@@ -97,9 +97,9 @@ async def release_poster_hold(session: AsyncSession, media_id: int, commit: bool
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
-            MediaFile.id == media_id,
-            MediaFile.poster_status == PosterStatus.PENDING.value,
-            MediaFile.poster_attempts == 0,
+            col(MediaFile.id) == media_id,
+            col(MediaFile.poster_status) == PosterStatus.PENDING.value,
+            col(MediaFile.poster_attempts) == 0,
         )
         .values(poster_locked_until=None)
     )
@@ -107,19 +107,19 @@ async def release_poster_hold(session: AsyncSession, media_id: int, commit: bool
         await session.commit()
 
 
-def _expired(now: datetime):
-    return and_(MediaFile.poster_status == PosterStatus.PROCESSING.value, MediaFile.poster_locked_until < now)
+def _expired(now: datetime) -> ColumnElement[bool]:
+    return and_(col(MediaFile.poster_status) == PosterStatus.PROCESSING.value, col(MediaFile.poster_locked_until) < now)
 
 
-def _claimable(now: datetime):
+def _claimable(now: datetime) -> ColumnElement[bool]:
     pending = and_(
-        MediaFile.poster_status == PosterStatus.PENDING.value,
-        or_(MediaFile.poster_locked_until.is_(None), MediaFile.poster_locked_until < now),
+        col(MediaFile.poster_status) == PosterStatus.PENDING.value,
+        or_(col(MediaFile.poster_locked_until).is_(None), col(MediaFile.poster_locked_until) < now),
     )
-    retry = and_(_expired(now), MediaFile.poster_attempts < settings.storage.poster.max_attempts)
+    retry = and_(_expired(now), col(MediaFile.poster_attempts) < settings.storage.poster.max_attempts)
     return and_(
-        MediaFile.is_deleted == false(),
-        MediaFile.media_type == MediaType.VIDEO.value,
+        not_archived(MediaFile),
+        col(MediaFile.media_type) == MediaType.VIDEO.value,
         or_(pending, retry),
     )
 
@@ -130,7 +130,7 @@ async def fail_exhausted_posters(session: AsyncSession, now: Optional[datetime] 
     _claimable never takes such a row again; this records why. The worker calls it before it claims, reconcile too.
     """
     now = now or utcnow()
-    exhausted = (_expired(now), MediaFile.poster_attempts >= settings.storage.poster.max_attempts)
+    exhausted = (_expired(now), col(MediaFile.poster_attempts) >= settings.storage.poster.max_attempts)
     # Locked first (a current read, no snapshot), so the event names exactly the rows this update fails; bounded by
     # the claims of workers that stopped. A second worker waits here and then finds nothing
     ids = list((await session.exec(select(MediaFile.id).where(*exhausted).with_for_update())).all())
@@ -139,7 +139,7 @@ async def fail_exhausted_posters(session: AsyncSession, now: Optional[datetime] 
         result = await session.exec(
             update(MediaFile)
             .execution_options(synchronize_session=False)
-            .where(MediaFile.id.in_(ids), *exhausted)
+            .where(col(MediaFile.id).in_(ids), *exhausted)
             .values(poster_status=PosterStatus.FAILED.value, poster_locked_until=None, poster_error=WORKER_STOPPED_ERROR)
         )
         count = result.rowcount
@@ -160,14 +160,14 @@ async def claim_next_poster(
     lease = timedelta(seconds=lease_seconds or settings.storage.poster.lease_seconds)
     for _ in range(attempts):
         candidate = (await session.exec(
-            select(MediaFile.id).where(_claimable(now)).order_by(MediaFile.id).limit(1)
+            select(MediaFile.id).where(_claimable(now)).order_by(col(MediaFile.id)).limit(1)
         )).first()
         if candidate is None:
             return None
         result = await session.exec(
             update(MediaFile)
             .execution_options(synchronize_session=False)
-            .where(MediaFile.id == candidate, _claimable(now))
+            .where(col(MediaFile.id) == candidate, _claimable(now))
             .values(
                 poster_status=PosterStatus.PROCESSING.value,
                 poster_worker=worker,
@@ -189,9 +189,9 @@ async def renew_lease(session: AsyncSession, media_id: int, worker: str, lease_s
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
-            MediaFile.id == media_id,
-            MediaFile.poster_worker == worker,
-            MediaFile.poster_status == PosterStatus.PROCESSING.value,
+            col(MediaFile.id) == media_id,
+            col(MediaFile.poster_worker) == worker,
+            col(MediaFile.poster_status) == PosterStatus.PROCESSING.value,
         )
         .values(poster_locked_until=utcnow() + lease)
     )
@@ -208,9 +208,9 @@ async def complete_poster(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
-            MediaFile.id == media_id,
-            MediaFile.poster_worker == worker,
-            MediaFile.poster_status == PosterStatus.PROCESSING.value,
+            col(MediaFile.id) == media_id,
+            col(MediaFile.poster_worker) == worker,
+            col(MediaFile.poster_status) == PosterStatus.PROCESSING.value,
         )
         .values(
             poster_status=PosterStatus.READY.value,
@@ -237,13 +237,13 @@ async def mark_poster_unsupported(
     False when the job is not in that state. Commits; commit=False leaves it to the caller's transaction.
     """
     if worker is None:
-        owned = (MediaFile.poster_status == PosterStatus.PENDING.value,)
+        owned: Tuple[ColumnElement[bool], ...] = (col(MediaFile.poster_status) == PosterStatus.PENDING.value,)
     else:
-        owned = (MediaFile.poster_worker == worker, MediaFile.poster_status == PosterStatus.PROCESSING.value)
+        owned = (col(MediaFile.poster_worker) == worker, col(MediaFile.poster_status) == PosterStatus.PROCESSING.value)
     result = await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
-        .where(MediaFile.id == media_id, *owned)
+        .where(col(MediaFile.id) == media_id, *owned)
         .values(poster_status=PosterStatus.UNSUPPORTED.value, poster_locked_until=None, poster_error=None, **(metadata or {}))
     )
     if worker is not None and result.rowcount == 1:
@@ -288,9 +288,9 @@ async def fail_poster(
         update(MediaFile)
         .execution_options(synchronize_session=False)
         .where(
-            MediaFile.id == media_id,
-            MediaFile.poster_worker == worker,
-            MediaFile.poster_status == PosterStatus.PROCESSING.value,
+            col(MediaFile.id) == media_id,
+            col(MediaFile.poster_worker) == worker,
+            col(MediaFile.poster_status) == PosterStatus.PROCESSING.value,
         )
         .values(poster_status=new_status, poster_locked_until=locked_until, poster_error=error[:500])
     )
@@ -305,7 +305,7 @@ async def release_claims(session: AsyncSession, worker: str) -> int:
     result = await session.exec(
         update(MediaFile)
         .execution_options(synchronize_session=False)
-        .where(MediaFile.poster_worker == worker, MediaFile.poster_status == PosterStatus.PROCESSING.value)
+        .where(col(MediaFile.poster_worker) == worker, col(MediaFile.poster_status) == PosterStatus.PROCESSING.value)
         .values(poster_status=PosterStatus.PENDING.value, poster_locked_until=None)
     )
     await session.commit()
@@ -334,7 +334,7 @@ async def reconcile_posters(session: AsyncSession, storage_root: Path, retry_fai
     counts["failed_abandoned"] = await fail_exhausted_posters(session)
     videos = (await session.exec(
         select(MediaFile)
-        .where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
+        .where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
         .execution_options(populate_existing=True)
     )).all()
     for media in videos:
@@ -357,11 +357,11 @@ async def poster_counts(session: AsyncSession, post_ids: Optional[Iterable[int]]
     """Videos by poster status; post_ids limits the count to media of observations of those posts"""
     query = (
         select(MediaFile.poster_status, func.count())
-        .where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
+        .where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
         .group_by(MediaFile.poster_status)
     )
     if post_ids is not None:
-        query = query.join(Observation, Observation.id == MediaFile.observation_id).where(Observation.post_id.in_(list(post_ids)))
+        query = query.join(Observation, col(Observation.id) == col(MediaFile.observation_id)).where(col(Observation.post_id).in_(list(post_ids)))
     rows = (await session.exec(query)).all()
     counts = {status.value: 0 for status in PosterStatus}
     counts["untracked"] = 0

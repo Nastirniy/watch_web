@@ -18,9 +18,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, case, false, func, or_, update
+from sqlalchemy import and_, case, func, or_, update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
@@ -29,6 +30,7 @@ from app.backend.models.media import MediaFile
 from app.backend.models.storyboard import STORYBOARD_DIR, VideoStoryboard, storyboard_relative_dir
 from app.backend.services.media.jobs import WORKER_STOPPED_ERROR, publish_processed, utcnow
 from app.backend.services.media.storyboards import StoryboardPlan, StoryboardResult
+from app.backend.utils.columns import not_archived
 
 DEFAULT_BACKOFF_SECONDS = 60
 LEFTOVER_MARKERS = (".tmp-", ".old-")
@@ -66,18 +68,18 @@ async def enqueue_storyboard(session: AsyncSession, media: MediaFile) -> bool:
     return await _insert_pending(session, media.id)
 
 
-def _expired(now: datetime):
-    return and_(VideoStoryboard.status == StoryboardJobStatus.PROCESSING.value, VideoStoryboard.locked_until < now)
+def _expired(now: datetime) -> ColumnElement[bool]:
+    return and_(col(VideoStoryboard.status) == StoryboardJobStatus.PROCESSING.value, col(VideoStoryboard.locked_until) < now)
 
 
-def _claimable(now: datetime):
+def _claimable(now: datetime) -> ColumnElement[bool]:
     pending = and_(
-        VideoStoryboard.status == StoryboardJobStatus.PENDING.value,
-        or_(VideoStoryboard.locked_until.is_(None), VideoStoryboard.locked_until < now),
+        col(VideoStoryboard.status) == StoryboardJobStatus.PENDING.value,
+        or_(col(VideoStoryboard.locked_until).is_(None), col(VideoStoryboard.locked_until) < now),
     )
-    retry = and_(_expired(now), VideoStoryboard.attempts < settings.storage.storyboard.max_attempts)
-    live_video = VideoStoryboard.media_id.in_(
-        select(MediaFile.id).where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
+    retry = and_(_expired(now), col(VideoStoryboard.attempts) < settings.storage.storyboard.max_attempts)
+    live_video = col(VideoStoryboard.media_id).in_(
+        select(MediaFile.id).where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
     )
     return and_(live_video, or_(pending, retry))
 
@@ -88,7 +90,7 @@ async def fail_exhausted_storyboards(session: AsyncSession, now: Optional[dateti
     _claimable never takes such a row again; this records why. The worker calls it before it claims, reconcile too.
     """
     now = now or utcnow()
-    exhausted = (_expired(now), VideoStoryboard.attempts >= settings.storage.storyboard.max_attempts)
+    exhausted = (_expired(now), col(VideoStoryboard.attempts) >= settings.storage.storyboard.max_attempts)
     # Locked first, as jobs.fail_exhausted_posters: the event names exactly the rows this update fails
     ids = list((await session.exec(select(VideoStoryboard.media_id).where(*exhausted).with_for_update())).all())
     count = 0
@@ -96,7 +98,7 @@ async def fail_exhausted_storyboards(session: AsyncSession, now: Optional[dateti
         result = await session.exec(
             update(VideoStoryboard)
             .execution_options(synchronize_session=False)
-            .where(VideoStoryboard.media_id.in_(ids), *exhausted)
+            .where(col(VideoStoryboard.media_id).in_(ids), *exhausted)
             .values(status=StoryboardJobStatus.FAILED.value, locked_until=None, error=WORKER_STOPPED_ERROR)
         )
         count = result.rowcount
@@ -123,14 +125,14 @@ async def claim_next_storyboard(
     lease = timedelta(seconds=lease_seconds or config.lease_seconds)
     for _ in range(attempts):
         candidate = (await session.exec(
-            select(VideoStoryboard.media_id).where(_claimable(now)).order_by(VideoStoryboard.media_id.desc()).limit(1)
+            select(VideoStoryboard.media_id).where(_claimable(now)).order_by(col(VideoStoryboard.media_id).desc()).limit(1)
         )).first()
         if candidate is None:
             return None
         result = await session.exec(
             update(VideoStoryboard)
             .execution_options(synchronize_session=False)
-            .where(VideoStoryboard.media_id == candidate, _claimable(now))
+            .where(col(VideoStoryboard.media_id) == candidate, _claimable(now))
             .values(
                 status=StoryboardJobStatus.PROCESSING.value,
                 worker=worker,
@@ -146,11 +148,11 @@ async def claim_next_storyboard(
     return None
 
 
-def _owned(media_id: int, worker: str):
+def _owned(media_id: int, worker: str) -> ColumnElement[bool]:
     return and_(
-        VideoStoryboard.media_id == media_id,
-        VideoStoryboard.worker == worker,
-        VideoStoryboard.status == StoryboardJobStatus.PROCESSING.value,
+        col(VideoStoryboard.media_id) == media_id,
+        col(VideoStoryboard.worker) == worker,
+        col(VideoStoryboard.status) == StoryboardJobStatus.PROCESSING.value,
     )
 
 
@@ -259,7 +261,7 @@ async def release_storyboard(session: AsyncSession, media_id: int, worker: str) 
             status=StoryboardJobStatus.PENDING.value,
             locked_until=None,
             worker=None,
-            attempts=case((VideoStoryboard.attempts > 0, VideoStoryboard.attempts - 1), else_=0),
+            attempts=case((col(VideoStoryboard.attempts) > 0, col(VideoStoryboard.attempts) - 1), else_=0),
         )
     )
     await session.commit()
@@ -271,7 +273,7 @@ async def release_storyboard_claims(session: AsyncSession, worker: str) -> int:
     result = await session.exec(
         update(VideoStoryboard)
         .execution_options(synchronize_session=False)
-        .where(VideoStoryboard.worker == worker, VideoStoryboard.status == StoryboardJobStatus.PROCESSING.value)
+        .where(col(VideoStoryboard.worker) == worker, col(VideoStoryboard.status) == StoryboardJobStatus.PROCESSING.value)
         .values(status=StoryboardJobStatus.PENDING.value, locked_until=None)
     )
     await session.commit()
@@ -332,14 +334,14 @@ async def queue_missing_storyboards(session: AsyncSession) -> int:
     candidates = (await session.exec(
         select(MediaFile.id)
         .where(
-            MediaFile.is_deleted == false(),
+            not_archived(MediaFile),
             MediaFile.media_type == MediaType.VIDEO.value,
             MediaFile.poster_status == PosterStatus.READY.value,
-            MediaFile.duration_seconds.is_not(None),
-            MediaFile.duration_seconds >= config.min_duration_seconds,
-            MediaFile.id.not_in(select(VideoStoryboard.media_id)),
+            col(MediaFile.duration_seconds).is_not(None),
+            col(MediaFile.duration_seconds) >= config.min_duration_seconds,
+            col(MediaFile.id).not_in(select(VideoStoryboard.media_id)),
         )
-        .order_by(MediaFile.id)
+        .order_by(col(MediaFile.id))
     )).all()
     queued = 0
     for media_id in candidates:
@@ -372,7 +374,7 @@ async def reconcile_storyboards(session: AsyncSession, storage_root: Path, retry
     counts["failed_abandoned"] = await fail_exhausted_storyboards(session)
     counts["queued_missing_rows"] = await queue_missing_storyboards(session)
     live_videos = set((await session.exec(
-        select(MediaFile.id).where(MediaFile.is_deleted == false(), MediaFile.media_type == MediaType.VIDEO.value)
+        select(MediaFile.id).where(not_archived(MediaFile), MediaFile.media_type == MediaType.VIDEO.value)
     )).all())
     rows = [
         row
@@ -402,12 +404,12 @@ async def storyboard_counts(session: AsyncSession) -> Dict[str, int]:
     return counts
 
 
-async def latest_storyboard_errors(session: AsyncSession, limit: int = 5) -> List[Tuple[int, str, int, str]]:
+async def latest_storyboard_errors(session: AsyncSession, limit: int = 5) -> List[Tuple[int, str, int, Optional[str]]]:
     """(media_id, status, attempts, error) of rows with a non-empty error, highest media_id first (operators only)"""
     rows = (await session.exec(
         select(VideoStoryboard.media_id, VideoStoryboard.status, VideoStoryboard.attempts, VideoStoryboard.error)
-        .where(VideoStoryboard.error.is_not(None), VideoStoryboard.error != "")
-        .order_by(VideoStoryboard.media_id.desc())
+        .where(col(VideoStoryboard.error).is_not(None), VideoStoryboard.error != "")
+        .order_by(col(VideoStoryboard.media_id).desc())
         .limit(limit)
     )).all()
     return [(media_id, status_value, attempts, error) for media_id, status_value, attempts, error in rows]

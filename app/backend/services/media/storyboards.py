@@ -120,18 +120,21 @@ def layout_usable(layout: VideoStoryboard, duration_seconds: Optional[float]) ->
 
 
 def build_vtt(layout: VideoStoryboard, duration_seconds: float, sheet_url: Callable[[int], str]) -> str:
-    """WebVTT body: one cue per frame, pointing at its tile with #xywh"""
-    step = layout.step_seconds
-    per_sheet = layout.columns * layout.rows
+    """WebVTT body: one cue per frame, pointing at its tile with #xywh. The caller checked layout_usable."""
+    step, frame_count, columns, rows = layout.step_seconds, layout.frame_count, layout.columns, layout.rows
+    tile_width, tile_height = layout.tile_width, layout.tile_height
+    if step is None or frame_count is None or columns is None or rows is None or tile_width is None or tile_height is None:
+        raise ValueError("build_vtt needs a usable layout (layout_usable)")
+    per_sheet = columns * rows
     lines = ["WEBVTT", ""]
-    for i in range(layout.frame_count):
+    for i in range(frame_count):
         position = i % per_sheet
-        x = (position % layout.columns) * layout.tile_width
-        y = (position // layout.columns) * layout.tile_height
+        x = (position % columns) * tile_width
+        y = (position // columns) * tile_height
         start = i * step
         end = min((i + 1) * step, duration_seconds)
         lines.append(f"{_timestamp(start)} --> {_timestamp(end)}")
-        lines.append(f"{sheet_url(i // per_sheet)}#xywh={x},{y},{layout.tile_width},{layout.tile_height}")
+        lines.append(f"{sheet_url(i // per_sheet)}#xywh={x},{y},{tile_width},{tile_height}")
         lines.append("")
     return "\n".join(lines)
 
