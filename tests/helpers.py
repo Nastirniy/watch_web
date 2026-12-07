@@ -75,7 +75,7 @@ class FormClient(httpx.AsyncClient):
                 found = pattern.fullmatch(str(url))
                 if found and field in json and expected not in json:
                     async with self._session_maker() as session:
-                        place = (await session.exec(select(column).where(table.id == int(found[1])))).all()
+                        place = (await session.exec(select(column).where(col(table.id) == int(found[1])))).all()
                     json = {**json, expected: place[0]} if place else json
         return await super().request(method, url, json=json, **kwargs)
 

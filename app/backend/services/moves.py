@@ -242,7 +242,7 @@ async def view_of(session: AsyncSession, move: PendingMove, tree: ScopeTree, wit
 async def _audit_params(session: AsyncSession, move: PendingMove) -> dict:
     """The params every move.* event shares: the names as they are now"""
     table = Post if move.node_kind == MoveNodeKind.POST.value else ScopeGroup
-    node_name = (await session.exec(select(table.name).where(table.id == move.node_id))).first()
+    node_name = (await session.exec(select(table.name).where(col(table.id) == move.node_id))).first()
     target_name = None
     if move.target_group_id is not None:
         target_name = (await session.exec(select(ScopeGroup.name).where(col(ScopeGroup.id) == move.target_group_id))).first()

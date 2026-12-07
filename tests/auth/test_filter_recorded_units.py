@@ -189,7 +189,7 @@ async def test_archived_observation_counts_only_where_the_list_shows_it(client, 
 
 
 async def _archive(db, model, row_id) -> None:
-    row = (await db.exec(select(model).where(model.id == row_id))).one()
+    row = (await db.exec(select(model).where(col(model.id) == row_id))).one()
     row.is_deleted = True
     db.add(row)
     await db.commit()
