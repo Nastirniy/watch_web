@@ -9,7 +9,7 @@ content_type again brings it back.
 Every write invalidates the in-process registry cache; other API processes
 pick the change up within REGISTRY_CACHE_TTL_SECONDS.
 """
-from typing import Annotated, List, Optional
+from typing import Annotated, Awaitable, Callable, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import false
@@ -44,6 +44,7 @@ from app.backend.services.files.formats import (
     hard_limit_bytes,
     invalidate_registry_cache,
 )
+from app.backend.utils.columns import not_archived
 from app.backend.utils.datetime_utils import get_default_timezone_datetime
 from app.backend.utils.row_locks import lock_first
 
@@ -53,13 +54,15 @@ router = APIRouter(prefix=MediaFormatRoutes.BASE.value, tags=[MediaFormatRoutes.
 async def _check_conflicts(session: AsyncSession, media_type: str, extensions: List[str], aliases: List[str],
                            content_type: str, exclude_id: Optional[int] = None) -> None:
     """Extensions and MIME spellings must be unambiguous across the active, non-deleted formats"""
-    rows = (await session.exec(select(MediaFormat).where(MediaFormat.is_deleted == false()))).all()
+    rows = (await session.exec(select(MediaFormat).where(not_archived(MediaFormat)))).all()
     clash = find_conflict(rows, extensions, aliases, content_type, exclude_id=exclude_id)
     if clash is not None:
-        raise ApiError(clash[0], **clash[1])
+        code, params = clash
+        raise ApiError(code, headers=None, **params)
 
 
-async def _store_with_audit(session: AsyncSession, row: MediaFormat, content_type: str, *, audit) -> None:
+async def _store_with_audit(session: AsyncSession, row: MediaFormat, content_type: str, *,
+                            audit: Callable[[], Awaitable[object]]) -> None:
     """Flush the row, refresh it, write the audit row (`audit()` returns the create_audit_log awaitable) and commit
     ONCE. A unique violation on content_type (two requests passed the existence check together) answers
     media_format_exists with the row the other request made"""
@@ -119,7 +122,6 @@ async def list_media_formats(
 
 @router.post(
     MediaFormatRoutes.CREATE.value,
-    response_model=MediaFormatResponse,
     responses=problems(
         ErrorCode.MEDIA_FORMAT_CONTENT_TYPE_CLASH, ErrorCode.MEDIA_FORMAT_EXISTS,
         ErrorCode.MEDIA_FORMAT_EXTENSION_CLASH, ErrorCode.MEDIA_FORMAT_SIZE_ABOVE_CEILING,
@@ -134,7 +136,7 @@ async def create_media_format(
             AuthContext,
             Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_CREATE])),
         ]
-):
+) -> MediaFormatResponse:
     """Add an accepted file format (media and documents). Creating an archived content_type again restores it with the new values, which needs
     media_format.archive as well (as POST /{format_id}/restore does): 403 permission_denied without it."""
     current_user = auth.user
@@ -192,7 +194,6 @@ async def get_media_format(
 
 @router.put(
     MediaFormatRoutes.FORMAT_BY_ID.value,
-    response_model=MediaFormatResponse,
     responses=problems(
         ErrorCode.MEDIA_FORMAT_CONTENT_TYPE_CLASH, ErrorCode.MEDIA_FORMAT_CONTENT_TYPE_MISMATCH,
         ErrorCode.MEDIA_FORMAT_EXISTS, ErrorCode.MEDIA_FORMAT_EXTENSION_CLASH, ErrorCode.MEDIA_FORMAT_NO_FIELDS,
@@ -209,7 +210,7 @@ async def update_media_format(
             AuthContext,
             Depends(require(all=[Permissions.MEDIA_FORMAT_VIEW, Permissions.MEDIA_FORMAT_UPDATE])),
         ]
-):
+) -> MediaFormatResponse:
     """Partial update. Archived formats answer 404 until restored (POST /{format_id}/restore)."""
     current_user = auth.user
     changes = data.model_dump(exclude_unset=True)

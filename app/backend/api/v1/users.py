@@ -5,8 +5,9 @@ from typing import Annotated, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Form, Path, Query, Request, status
 from sqlalchemy import func
 from sqlalchemy.exc import DataError, IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -124,11 +125,11 @@ async def _base_assignments(
     return base
 
 
-def _username_taken(username: str, exclude_user_id: Optional[int] = None):
+def _username_taken(username: str, exclude_user_id: Optional[int] = None) -> SelectOfScalar[User]:
     """Case-insensitive lookup: "Ivan" and "ivan" are the same username"""
     query = select(User).where(func.lower(User.username) == username.lower())
     if exclude_user_id is not None:
-        query = query.where(User.id != exclude_user_id)
+        query = query.where(col(User.id) != exclude_user_id)
     return query
 
 
@@ -333,7 +334,7 @@ async def _lock_user_and_roles(session: AsyncSession, user_id: int) -> User:
                             shared=True),
         }
         if role_ids:
-            await lock_all(session, select(Role.id).where(Role.id.in_(sorted(role_ids))).order_by(Role.id), shared=True)
+            await lock_all(session, select(Role.id).where(col(Role.id).in_(sorted(role_ids))).order_by(col(Role.id)), shared=True)
     user = await lock_row(session, select(User).where(User.id == user_id))
     if not user:
         raise ApiError(ErrorCode.USER_NOT_FOUND)
@@ -721,7 +722,7 @@ async def list_user_sessions(
     query = select(UserSession).where(UserSession.user_id == user_id)
     if not include_ended:
         query = query.where(live_clause())
-    rows = (await session.exec(query.order_by(UserSession.created_at.desc()).limit(limit))).all()
+    rows = (await session.exec(query.order_by(col(UserSession.created_at).desc()).limit(limit))).all()
     now = datetime.now(timezone.utc)
     masked = target.id != auth.user.id
     return [build_session_response(row, session_lifetimes.session_state(row, now), masked) for row in rows]
@@ -913,7 +914,7 @@ async def delete_user_assignment(
         assignment_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW, Permissions.USER_UPDATE]))]
-):
+) -> None:
     """Remove one role assignment of the user (the link row; the role stays). The audit log keeps a full copy of the
     removed row.
 
@@ -1031,7 +1032,7 @@ async def delete_user_system_assignment(
         assignment_id: Annotated[int, Path(ge=1)],
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW], at_root=[Permissions.USER_UPDATE]))]
-):
+) -> None:
     """Remove one system role assignment of the user (the role stays). The audit log keeps a full copy of the
     removed row.
 

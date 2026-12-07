@@ -8,6 +8,7 @@ from app.backend.api.shared.openapi_docs import header
 from app.backend.api.versioning import PublishedVersion
 from app.backend.enums.general import MoveNodeKind, MoveStatus
 from app.backend.enums.routes import MoveRoutes
+from app.backend.errors.openapi import Responses
 from app.backend.services.moves import MoveView
 from app.backend.utils.validators import ResponseDatetime, ResponseModel
 
@@ -40,7 +41,7 @@ class MoveResponse(ResponseModel):
 
 
 # What a move route answers when uploads hold the move
-MOVE_ACCEPTED = {202: {
+MOVE_ACCEPTED: Responses = {202: {
     "model": MoveResponse,
     "description": "Uploads run below the node: nothing moved yet, the move waits, or this repeats the move that waits. Follow it at Location",
     "headers": {

@@ -6,9 +6,10 @@ move.
 """
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Path, Query, Request, status
+from fastapi.responses import JSONResponse
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -144,7 +145,7 @@ async def create_brigade(
         await session.flush()
         await session.refresh(brigade)
         await audit_group(request, session, auth, "create", brigade, None)
-        publish_scope_changed(session, (Node.group(brigade.parent_id),))     # at its corps (posts.create_post)
+        publish_scope_changed(session, (Node.group(data.corps_id),))     # at its corps (posts.create_post)
         await session.commit()
     return brigade_to_response(brigade, auth)
 
@@ -182,7 +183,7 @@ async def update_brigade(
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE])),
         ],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> Union[BrigadeResponse, BrigadeUpdateResponse, JSONResponse]:
     """Rename, describe or move a brigade; only the fields sent change. Archived, another kind of group, or outside
     the caller's scope_group.view: 404. scope_group.update must cover its corps (403 permission_required_for_action,
     action update_brigade): a holder at the brigade does not manage the brigade itself. A new name without a move also
@@ -233,8 +234,10 @@ async def update_brigade(
     brigade = await lock_unit(session, auth, BRIGADE, brigade_id, also=[update_data.get("corps_id") if move_locks else None],
                               started=move_locks is not None)
     old_values = brigade.model_dump()
-
-    new_corps = update_data.get("corps_id", brigade.parent_id)
+    if brigade.parent_id is None:
+        # Unreachable: a brigade always sits in a corps (create, moves and restore check the placement)
+        raise RuntimeError(f"brigade {brigade.id} has no corps")
+    new_corps: int = update_data.get("corps_id", brigade.parent_id)     # corps_id refuses null (BrigadeUpdate)
     step = move_step(data, "corps_id", "expected_corps_id", brigade.parent_id)
     moving = step is moves.MoveStep.MOVE
     if moving:

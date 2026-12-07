@@ -8,8 +8,9 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import false, func, true
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.response.statistics import (
@@ -42,7 +43,7 @@ router = APIRouter(prefix=StatisticsRoutes.BASE.value, tags=[StatisticsRoutes.ta
 DEFAULT_PERIOD_DAYS = 30
 
 
-async def _scalar(session: AsyncSession, query) -> int:
+async def _scalar(session: AsyncSession, query: SelectOfScalar[int]) -> int:
     value = (await session.exec(query)).one()
     return int(value or 0)
 
@@ -78,11 +79,11 @@ async def get_statistics(
     scope = AccessControlService.scope_for(auth, Permissions.STATISTICS_VIEW)
     post_ids = sorted(scope) if scope is not None else None
     # Scope conditions; an empty scope matches nothing
-    in_posts = (Post.id.in_(post_ids),) if post_ids is not None else ()
+    in_posts = (col(Post.id).in_(post_ids),) if post_ids is not None else ()
     # An archived post is neither active nor online: post counts cover live posts only
     live_posts = (*in_posts, Post.is_deleted == false())
-    in_user_posts = (User.post_id.in_(post_ids),) if post_ids is not None else ()
-    in_observation_posts = (Observation.post_id.in_(post_ids),) if post_ids is not None else ()
+    in_user_posts = (col(User.post_id).in_(post_ids),) if post_ids is not None else ()
+    in_observation_posts = (col(Observation.post_id).in_(post_ids),) if post_ids is not None else ()
 
     posts = PostStatistics(
         total=await _scalar(session, select(func.count()).select_from(Post).where(*live_posts)),
@@ -94,7 +95,7 @@ async def get_statistics(
     users = UserStatistics(
         total=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == false())),
         active=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == false(), User.is_active == true())),
-        online=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == false(), User.id.in_(online_ids))),
+        online=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == false(), col(User.id).in_(online_ids))),
         deleted=await _scalar(session, select(func.count()).select_from(User).where(*in_user_posts, User.is_deleted == true())),
     )
 
@@ -106,11 +107,11 @@ async def get_statistics(
         .group_by(Observation.status)
     )).all()
     post_rows = (await session.exec(
-        select(Post.id, Post.name, func.count(Observation.id))
-        .join(Observation, Observation.post_id == Post.id)
+        select(Post.id, Post.name, func.count(col(Observation.id)))
+        .join(Observation, col(Observation.post_id) == col(Post.id))
         .where(*in_period, Observation.is_deleted == false())
-        .group_by(Post.id, Post.name)
-        .order_by(func.count(Observation.id).desc())
+        .group_by(col(Post.id), col(Post.name))
+        .order_by(func.count(col(Observation.id)).desc())
     )).all()
     observations = ObservationStatistics(
         total_in_period=sum(count for _, count in status_rows),
@@ -121,7 +122,7 @@ async def get_statistics(
 
     media_query = select(func.count(), func.coalesce(func.sum(MediaFile.file_size), 0)).where(MediaFile.is_deleted == false())
     if post_ids is not None:
-        media_query = media_query.join(Observation, Observation.id == MediaFile.observation_id).where(*in_observation_posts)
+        media_query = media_query.join(Observation, col(Observation.id) == col(MediaFile.observation_id)).where(*in_observation_posts)
     media_count, media_size = (await session.exec(media_query)).one()
     media = MediaStatistics(
         count=int(media_count or 0),

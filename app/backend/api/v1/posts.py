@@ -1,11 +1,13 @@
 from datetime import datetime, timezone
-from typing import Annotated, List, Optional
+from typing import Annotated, Awaitable, Callable, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
@@ -56,15 +58,15 @@ async def _post_response(session: AsyncSession, auth: AuthContext, post: Post) -
     return (await posts_to_response(session, auth.tree, [post]))[0]
 
 
-def _code_taken(code: str, exclude_post_id: Optional[int] = None):
+def _code_taken(code: str, exclude_post_id: Optional[int] = None) -> SelectOfScalar[Post]:
     """Case-insensitive lookup, like the unique index under the default MySQL collation"""
     query = select(Post).where(func.lower(Post.code) == code.lower())
     if exclude_post_id is not None:
-        query = query.where(Post.id != exclude_post_id)
+        query = query.where(col(Post.id) != exclude_post_id)
     return query
 
 
-async def _store_post(session: AsyncSession, post: Post, audit) -> None:
+async def _store_post(session: AsyncSession, post: Post, audit: Callable[[], Awaitable[None]]) -> None:
     """Flush the post, refresh it, write the audit row and the events (`audit()`) and commit ONCE; a code taken by a
     concurrent request after the check hits the unique index"""
     try:
@@ -124,8 +126,7 @@ def _location(group_id: Optional[int]) -> Node:
 
 
 @router.post(
-    PostRoutes.ROOT.value, response_model=PostResponse,
-    responses=problems(
+    PostRoutes.ROOT.value, responses=problems(
         AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, ErrorCode.POST_CODE_TAKEN, ErrorCode.SCOPE_GROUP_NOT_FOUND,
         *GUARDED,
     ),
@@ -135,7 +136,7 @@ async def create_post(
         post_data: PostCreate,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_CREATE]))]
-):
+) -> PostResponse:
     """Create new post. post.view and post.create must be held at the target group (or above it); a post directly
     under the root needs both at the root (403 permission_required_for_action, action create_post)."""
     current_user = auth.user
@@ -273,7 +274,7 @@ async def update_post(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_UPDATE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> Union[PostResponse, PostUpdateResponse, JSONResponse]:
     """Update post by ID. post.view (403 post_access_denied) and post.update (403 post_write_denied) must be in effect
     at the post; a move (group_id) also needs post.update and post.view covering both the old and the new location
     (the group or above it; the root for a post directly under it; 403 permission_required_for_action, move_post).

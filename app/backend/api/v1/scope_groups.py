@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
-from typing import Annotated, Dict, List, Optional
+from typing import Annotated, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Path, Query, Request
-from sqlalchemy import false
-from sqlmodel import select
+from fastapi.responses import JSONResponse
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
@@ -48,6 +48,7 @@ from app.backend.services import move_queue, moves
 from app.backend.services import scope_groups as groups_service
 from app.backend.services.events import publish_scope_changed
 from app.backend.services.scope_groups import name_taken
+from app.backend.utils.columns import not_archived
 
 router = APIRouter(prefix=ScopeGroupRoutes.BASE.value, tags=[ScopeGroupRoutes.tag()])
 
@@ -168,13 +169,12 @@ async def create_scope_group(
 
 @router.get(
     ScopeGroupRoutes.TREE.value,
-    response_model=ScopeTreeResponse,
     responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
 )
 async def get_scope_tree(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SCOPE_GROUP_VIEW]))]
-):
+) -> ScopeTreeResponse:
     """The part of the scope tree the caller sees, for the scope picker: the subtrees where the caller holds
     scope_group.view, with the posts where post.view is in effect. The top level holds the topmost nodes the caller
     sees: with scope_group.view at the root the groups and the posts directly under the root; otherwise the topmost
@@ -190,10 +190,10 @@ async def get_scope_tree(
             tree.is_archived(above) for above in tree.ancestors(node)[1:])
 
     groups = [g for g in (await session.exec(
-        select(ScopeGroup).where(ScopeGroup.is_deleted == false()).order_by(ScopeGroup.name, ScopeGroup.id)
+        select(ScopeGroup).where(not_archived(ScopeGroup)).order_by(col(ScopeGroup.name), col(ScopeGroup.id))
     )).all() if shown(Node.group(g.id))]
     posts = [p for p in (await session.exec(
-        select(Post).where(Post.is_deleted == false()).order_by(Post.name, Post.id)
+        select(Post).where(not_archived(Post)).order_by(col(Post.name), col(Post.id))
     )).all() if (viewable_posts is None or p.id in viewable_posts) and shown(Node.post(p.id))]
 
     nodes: Dict[int, ScopeTreeGroup] = {
@@ -239,7 +239,7 @@ async def update_scope_group(
         auth: Annotated[AuthContext, Depends(require(
             all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-):
+) -> Union[ScopeGroupResponse, ScopeGroupUpdateResponse, JSONResponse]:
     """Rename, describe or move a group (parent_id null: directly under the root). Only the fields sent change.
     A group cannot move into its own subtree, and the moved subtree must still fit 6 levels. Archived, or outside
     the caller's scope_group.view (the group or the new parent): 404. scope_group.update must cover the parent of the
