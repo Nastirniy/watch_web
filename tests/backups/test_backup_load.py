@@ -21,6 +21,7 @@ def test_access_denied_on_a_schema_is_no_grant():
         with _granted("radio_monitoring_restore"):
             raise denied
     assert exc.value.code == "no_grant"
+    assert exc.value.__cause__ is denied                        # a translated error is raised from exc
     other = OperationalError("DROP DATABASE", {}, Exception(2013, "Lost connection"))
     with pytest.raises(OperationalError):
         with _granted("radio_monitoring_restore"):

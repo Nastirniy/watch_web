@@ -196,7 +196,7 @@ class _granted:
         if isinstance(exc, OperationalError) and exc.orig is not None and exc.orig.args \
                 and exc.orig.args[0] in _ACCESS_DENIED:
             _logger.error(f"Backups: no grant on {self.schema} (GRANT ALL ON `<db>\\_%`.*, BACKUPS.md)")
-            raise RestoreRefused("no_grant") from None
+            raise RestoreRefused("no_grant") from exc
         return False
 
 
