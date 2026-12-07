@@ -1,8 +1,14 @@
-"""Helpers of the auth tests: login session rows"""
+"""Helpers of the auth tests: login session rows, token keyring files"""
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from pathlib import Path
+from typing import Any, Optional
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from app.backend.auth.token_keys import STATE_FILE
 from app.backend.models.user import UserSession
 
 
@@ -25,3 +31,19 @@ async def make_session(db, user, last_activity_ago=timedelta(0), expires_in=time
     await db.commit()
     await db.refresh(session_row)
     return session_row
+
+
+def read_keyring_state(directory: Path) -> dict[str, Any]:
+    """The token keyring's state file as JSON"""
+    return json.loads((directory / STATE_FILE).read_text(encoding="ascii"))
+
+
+def write_keyring_state(directory: Path, state: dict[str, Any]) -> None:
+    """Overwrite the token keyring's state file in place (a test that breaks the keyring on purpose)"""
+    (directory / STATE_FILE).write_text(json.dumps(state), encoding="ascii")
+
+
+def private_key_pem() -> bytes:
+    """A fresh Ed25519 private key as PKCS#8 PEM"""
+    return Ed25519PrivateKey.generate().private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())

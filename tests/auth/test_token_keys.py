@@ -1,0 +1,336 @@
+"""The Ed25519 token keyring: files, state, rotation phases, reload cache"""
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from loguru import logger
+
+from app.backend.auth import token_keys
+from app.backend.auth.token_keys import (
+    DIR_MODE,
+    FILE_MODE,
+    LOCK_FILE,
+    STATE_FILE,
+    KeyringCache,
+    KeyringError,
+    activate_pending,
+    add_pending,
+    init_keyring,
+    load_keyring,
+    prune,
+    rotation_overdue,
+    writer_lock,
+)
+from tests.auth.helpers import private_key_pem, read_keyring_state, write_keyring_state
+
+NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+
+
+def test_init_creates_one_private_active_key(tmp_path):
+    directory = tmp_path / "keys"
+    keyring = init_keyring(directory, NOW)
+    state = read_keyring_state(directory)
+    assert state["active"] == keyring.active.kid and state["pending"] is None
+    assert state["keys"] == {keyring.active.kid: {"created_at": NOW.isoformat(), "retired_at": None}}
+    pem = (directory / f"{keyring.active.kid}.pem").read_bytes()
+    assert isinstance(serialization.load_pem_private_key(pem, password=None), Ed25519PrivateKey)
+    assert keyring.keys == {keyring.active.kid: keyring.active}
+    assert keyring.pending is None and keyring.active.created_at == NOW and keyring.active.retired_at is None
+    assert isinstance(keyring.active.private_key, Ed25519PrivateKey)
+    assert len(keyring.active.kid) >= 16
+
+
+def test_init_refuses_existing_keyring(tmp_path):
+    init_keyring(tmp_path, NOW)
+    with pytest.raises(KeyringError):
+        init_keyring(tmp_path, NOW)
+
+
+def test_add_pending_then_activate(tmp_path):
+    old = init_keyring(tmp_path, NOW).active
+    later = NOW + timedelta(minutes=1)
+    staged = add_pending(tmp_path, later)
+    assert staged.pending is not None
+    new_kid = staged.pending.kid
+    assert staged.active.kid == old.kid  # still signs with the old key
+    assert staged.verifying_key(old.kid) is not None and staged.verifying_key(new_kid) is not None
+    assert set(staged.keys) == {old.kid, new_kid}
+    with pytest.raises(KeyringError):
+        add_pending(tmp_path, later)
+
+    activated = activate_pending(tmp_path, NOW + timedelta(minutes=2))
+    assert activated.active.kid == new_kid and activated.pending is None
+    retired = activated.keys[old.kid]
+    assert retired.retired_at == NOW + timedelta(minutes=2) and retired.private_key is None
+    pem = (tmp_path / f"{old.kid}.pem").read_bytes()
+    assert isinstance(serialization.load_pem_public_key(pem), Ed25519PublicKey)
+    with pytest.raises(ValueError):
+        serialization.load_pem_private_key(pem, password=None)
+    with pytest.raises(KeyringError):
+        activate_pending(tmp_path, NOW + timedelta(minutes=3))
+
+
+def test_retired_key_still_verifies_until_pruned(tmp_path):
+    old = init_keyring(tmp_path, NOW).active
+    add_pending(tmp_path, NOW)
+    activated = activate_pending(tmp_path, NOW)
+    public = activated.verifying_key(old.kid)
+    assert public is not None
+    assert public.public_bytes_raw() == old.public_key.public_bytes_raw()
+
+    assert prune(tmp_path, NOW + timedelta(days=6), retired_for=timedelta(days=7)) == []
+    assert load_keyring(tmp_path, check_permissions=False).verifying_key(old.kid) is not None
+    assert prune(tmp_path, NOW + timedelta(days=8), retired_for=timedelta(days=7)) == [old.kid]
+    after = load_keyring(tmp_path, check_permissions=False)
+    assert after.verifying_key(old.kid) is None and not (tmp_path / f"{old.kid}.pem").exists()
+    assert set(read_keyring_state(tmp_path)["keys"]) == {activated.active.kid}
+
+
+def test_prune_never_removes_active_or_pending(tmp_path):
+    init_keyring(tmp_path, NOW)
+    staged = add_pending(tmp_path, NOW)
+    assert prune(tmp_path, NOW + timedelta(days=400), retired_for=timedelta(0)) == []
+    kept = load_keyring(tmp_path, check_permissions=False)
+    assert staged.pending is not None
+    assert set(kept.keys) == {staged.active.kid, staged.pending.kid}
+
+
+def test_prune_now_removes_every_retired_key(tmp_path):
+    first = init_keyring(tmp_path, NOW).active
+    add_pending(tmp_path, NOW)
+    second = activate_pending(tmp_path, NOW + timedelta(days=1)).active
+    add_pending(tmp_path, NOW + timedelta(days=2))
+    third = activate_pending(tmp_path, NOW + timedelta(days=3)).active
+    removed = prune(tmp_path, NOW + timedelta(days=3), retired_for=timedelta(0))
+    assert sorted(removed) == sorted([first.kid, second.kid])
+    left = load_keyring(tmp_path, check_permissions=False)
+    assert set(left.keys) == {third.kid} and left.active.kid == third.kid
+    assert sorted(p.name for p in tmp_path.glob("*.pem")) == [f"{third.kid}.pem"]
+
+
+def test_load_refuses_private_retired_key(tmp_path):
+    old = init_keyring(tmp_path, NOW).active
+    add_pending(tmp_path, NOW)
+    activate_pending(tmp_path, NOW)
+    (tmp_path / f"{old.kid}.pem").write_bytes(private_key_pem())
+    with pytest.raises(KeyringError):
+        load_keyring(tmp_path, check_permissions=False)
+
+
+def test_writer_finishes_a_cut_short_activation(tmp_path):
+    old = init_keyring(tmp_path, NOW).active
+    old_file = tmp_path / f"{old.kid}.pem"
+    private_pem = old_file.read_bytes()
+    add_pending(tmp_path, NOW)
+    activate_pending(tmp_path, NOW)
+    old_file.write_bytes(private_pem)  # the state was written, the rewrite as public was not
+    (tmp_path / "strayKid.pem").write_bytes(private_key_pem())
+    (tmp_path / f"{STATE_FILE}.tmp").write_bytes(b"{")
+    with pytest.raises(KeyringError):
+        load_keyring(tmp_path, check_permissions=False)
+
+    add_pending(tmp_path, NOW)
+    repaired = load_keyring(tmp_path, check_permissions=False)
+    assert repaired.keys[old.kid].public_key.public_bytes_raw() == old.public_key.public_bytes_raw()
+    assert isinstance(serialization.load_pem_public_key(old_file.read_bytes()), Ed25519PublicKey)
+    assert not (tmp_path / "strayKid.pem").exists() and list(tmp_path.glob("*.tmp")) == []
+
+
+def test_load_refuses_missing_or_corrupt_file(tmp_path):
+    missing = tmp_path / "missing"
+    kid = init_keyring(missing, NOW).active.kid
+    (missing / f"{kid}.pem").unlink()
+    with pytest.raises(KeyringError):
+        load_keyring(missing, check_permissions=False)
+
+    corrupt = tmp_path / "corrupt"
+    kid = init_keyring(corrupt, NOW).active.kid
+    armor = private_key_pem().splitlines()  # the real PEM armor lines around a body that is not a key
+    junk = armor[0] + b"\nSECRETCONTENT0123456789\n" + armor[-1] + b"\n"
+    (corrupt / f"{kid}.pem").write_bytes(junk)
+    with pytest.raises(KeyringError) as caught:
+        load_keyring(corrupt, check_permissions=False)
+    assert "BEGIN" not in str(caught.value) and "SECRETCONTENT" not in str(caught.value)
+
+    unknown = tmp_path / "unknown"
+    init_keyring(unknown, NOW)
+    state = read_keyring_state(unknown)
+    state["active"] = "not-a-listed-kid"
+    write_keyring_state(unknown, state)
+    with pytest.raises(KeyringError):
+        load_keyring(unknown, check_permissions=False)
+
+    traversal = tmp_path / "traversal"
+    kid = init_keyring(traversal, NOW).active.kid
+    state = read_keyring_state(traversal)
+    state["active"] = "../outside"
+    state["keys"] = {"../outside": state["keys"][kid]}
+    write_keyring_state(traversal, state)
+    with pytest.raises(KeyringError):
+        load_keyring(traversal, check_permissions=False)
+
+    garbled = tmp_path / "garbled"
+    init_keyring(garbled, NOW)
+    (garbled / STATE_FILE).write_text("{not json SECRETCONTENT", encoding="ascii")
+    with pytest.raises(KeyringError) as caught:
+        load_keyring(garbled, check_permissions=False)
+    assert "SECRETCONTENT" not in str(caught.value)
+
+    with pytest.raises(KeyringError):
+        load_keyring(tmp_path / "nowhere", check_permissions=False)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_load_refuses_world_readable(tmp_path):
+    directory = tmp_path / "keys"
+    kid = init_keyring(directory, NOW).active.kid
+    key_file = directory / f"{kid}.pem"
+    assert directory.stat().st_mode & 0o777 == DIR_MODE
+    assert key_file.stat().st_mode & 0o777 == FILE_MODE
+    assert (directory / STATE_FILE).stat().st_mode & 0o777 == FILE_MODE
+    load_keyring(directory, check_permissions=True)
+
+    key_file.chmod(0o644)
+    with pytest.raises(KeyringError):
+        load_keyring(directory, check_permissions=True)
+    load_keyring(directory, check_permissions=False)
+    key_file.chmod(FILE_MODE)
+
+    directory.chmod(0o755)
+    with pytest.raises(KeyringError):
+        load_keyring(directory, check_permissions=True)
+
+
+def test_reader_never_sees_partial_state(tmp_path, monkeypatch):
+    init_keyring(tmp_path, NOW)
+    replaced = []
+    original = os.replace
+
+    def spy(source, target):
+        replaced.append((os.fspath(source), os.fspath(target)))
+        original(source, target)
+
+    monkeypatch.setattr(token_keys.os, "replace", spy)
+    staged = add_pending(tmp_path, NOW)
+    activate_pending(tmp_path, NOW)
+    assert staged.pending is not None
+    targets = [target for _, target in replaced]
+    assert targets.count(os.fspath(tmp_path / STATE_FILE)) == 2
+    assert os.fspath(tmp_path / f"{staged.pending.kid}.pem") in targets
+    assert os.fspath(tmp_path / f"{staged.active.kid}.pem") in targets  # rewritten as public
+    assert all(source.endswith(".tmp") for source, _ in replaced)
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_second_writer_waits_for_lock(tmp_path):
+    init_keyring(tmp_path, NOW)
+    with writer_lock(tmp_path):
+        assert (tmp_path / LOCK_FILE).exists()
+        with pytest.raises(KeyringError, match="keyring is being changed"):
+            add_pending(tmp_path, NOW)
+    assert add_pending(tmp_path, NOW).pending is not None
+
+
+def test_rotation_overdue(tmp_path):
+    keyring = init_keyring(tmp_path, NOW)
+    assert rotation_overdue(keyring, NOW + timedelta(days=36), rotation_days=30) is False
+    assert rotation_overdue(keyring, NOW + timedelta(days=38), rotation_days=30) is True
+    assert rotation_overdue(keyring, NOW + timedelta(days=38), rotation_days=30, margin_days=10) is False
+
+
+def test_cache_rereads_on_change_only(tmp_path, monkeypatch):
+    init_keyring(tmp_path, NOW)
+    loads = []
+    original = token_keys.load_keyring
+
+    def counting(directory, *, check_permissions):
+        loads.append(directory)
+        return original(directory, check_permissions=check_permissions)
+
+    monkeypatch.setattr(token_keys, "load_keyring", counting)
+    ticks = [100.0]
+    cache = KeyringCache(tmp_path, check_permissions=False, reload_seconds=5.0, clock=lambda: ticks[0])
+    first = cache.current()
+    assert len(loads) == 1
+
+    add_pending(tmp_path, NOW)
+    ticks[0] = 104.0
+    assert cache.current() is first and len(loads) == 1  # inside the interval: no disk access
+
+    ticks[0] = 105.0
+    staged = cache.current()
+    assert staged.pending is not None and len(loads) == 2
+
+    ticks[0] = 111.0
+    assert cache.current() is staged and len(loads) == 2  # state unchanged: a stat only, no re-read
+
+    good_state = (tmp_path / STATE_FILE).read_text(encoding="ascii")
+    messages = []
+    sink = logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        (tmp_path / STATE_FILE).write_text("{broken", encoding="ascii")
+        ticks[0] = 117.0
+        assert cache.current() is staged
+        ticks[0] = 123.0
+        assert cache.current() is staged
+    finally:
+        logger.remove(sink)
+    assert len(messages) == 1 and "{broken" not in messages[0]
+
+    (tmp_path / STATE_FILE).write_text(good_state, encoding="ascii")
+    activate_pending(tmp_path, NOW)
+    ticks[0] = 129.0
+    assert cache.current().active.kid == staged.pending.kid  # a good state again: re-read
+
+
+def test_reread_for_unknown_kid_is_rate_limited(tmp_path, monkeypatch):
+    init_keyring(tmp_path, NOW)
+    loads = []
+    original = token_keys.load_keyring
+
+    def counting(directory, *, check_permissions):
+        loads.append(directory)
+        return original(directory, check_permissions=check_permissions)
+
+    monkeypatch.setattr(token_keys, "load_keyring", counting)
+    ticks = [0.0]
+    cache = KeyringCache(tmp_path, check_permissions=False, reload_seconds=5.0, clock=lambda: ticks[0])
+    cache.current()
+    loads.clear()
+
+    staged = add_pending(tmp_path, NOW)
+    assert staged.pending is not None
+    ticks[0] = 1.0
+    seen = cache.reread_for_unknown_kid()
+    ticks[0] = 2.0
+    again = cache.reread_for_unknown_kid()
+    assert len(loads) == 1
+    assert seen.verifying_key(staged.pending.kid) is not None and again is seen
+
+    ticks[0] = 6.5
+    cache.reread_for_unknown_kid()
+    assert len(loads) == 2
+
+
+def test_cache_without_a_good_keyring_raises(tmp_path):
+    cache = KeyringCache(tmp_path / "none", check_permissions=False)
+    with pytest.raises(KeyringError):
+        cache.current()
+
+
+def test_state_file_layout_matches_the_brief(tmp_path):
+    init_keyring(tmp_path, NOW)
+    staged = add_pending(tmp_path, NOW + timedelta(hours=1))
+    state = json.loads((tmp_path / STATE_FILE).read_text(encoding="ascii"))
+    assert staged.pending is not None
+    assert state == {
+        "active": staged.active.kid,
+        "pending": staged.pending.kid,
+        "keys": {
+            staged.active.kid: {"created_at": NOW.isoformat(), "retired_at": None},
+            staged.pending.kid: {"created_at": (NOW + timedelta(hours=1)).isoformat(), "retired_at": None},
+        },
+    }
