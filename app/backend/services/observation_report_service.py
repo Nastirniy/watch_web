@@ -30,7 +30,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Hashable, Iterable, List, Optional, Protocol, Tuple, TypeVar
 from zoneinfo import ZoneInfo
 
 from xlsxwriter import Workbook
@@ -117,7 +117,10 @@ _GROUP_WIDTH = _COLUMN_WIDTHS_ALL[_HEADERS_ALL_FIELDS.index(_GROUP_HEADER)]
 _PRESET_SPACER = _HEADERS_RC_FREQ.index("")
 
 
-def _with_group(items: list, item) -> list:
+ItemT = TypeVar("ItemT")
+
+
+def _with_group(items: List[ItemT], item: ItemT) -> List[ItemT]:
     """items (a preset's headers or widths) with item inserted at the presets' spacer column"""
     return [*items[:_PRESET_SPACER], item, *items[_PRESET_SPACER:]]
 
@@ -193,7 +196,7 @@ _WORKBOOK_OPTIONS = {"constant_memory": True, "strings_to_formulas": False, "str
 _DIGIT_PIXELS = 7
 
 
-def _put(ws: Worksheet, row: int, col: int, value, look: Optional[Format]) -> None:
+def _put(ws: Worksheet, row: int, col: int, value: object, look: Optional[Format]) -> None:
     """One cell through XlsxWriter's typed writers, never write(): a str is always a string cell, written unchanged
     (a leading `=` or `#N/A` stays text, the sheet holds it as an inline string, never a formula); an empty str or
     None is a blank cell that keeps its look; a number is a number. The format of a text look carries `quote_prefix`,
@@ -230,18 +233,18 @@ class _Looks:
     format is built per cell. A look is given as parts (font, fill, border, alignment, quote), merged only when the
     look is first asked for."""
 
-    def __init__(self, workbook: Workbook):
+    def __init__(self, workbook: Workbook) -> None:
         self._workbook = workbook
         self._formats: Dict[object, Format] = {}
 
-    def get(self, key, *parts: dict) -> Format:
+    def get(self, key: Hashable, *parts: dict) -> Format:
         look = self._formats.get(key)
         if look is None:
             look = self._formats[key] = self._workbook.add_format({k: v for part in parts for k, v in part.items()})
         return look
 
 
-def _font(bold=False, size=10, color="000000", italic=False) -> dict:
+def _font(bold: bool = False, size: int = 10, color: str = "000000", italic: bool = False) -> dict:
     return {"font_name": "Arial", "font_size": size, "bold": bold, "italic": italic, "font_color": f"#{color}"}
 
 
@@ -260,11 +263,11 @@ def _kind_label(kind: str) -> str:
 
 
 def _status_label(status: Optional[str]) -> str:
-    return _STATUS_LABELS.get(status, status or "")
+    return "" if status is None else _STATUS_LABELS.get(status, status)
 
 
 def _confidence_label(level: Optional[str]) -> str:
-    return _CONFIDENCE_LABELS.get(level, level or "")
+    return "" if level is None else _CONFIDENCE_LABELS.get(level, level)
 
 
 def _to_kyiv(value: Optional[datetime]) -> Optional[datetime]:
@@ -324,7 +327,22 @@ def archived_name(name: str, archived: bool) -> str:
     return f"{name}{ARCHIVED_SUFFIX}" if archived else name
 
 
-def _archived_label(row) -> str:
+class _Named(Protocol):
+    """A tag, signal type or category row"""
+    @property
+    def name(self) -> str: ...
+
+
+class _Person(Protocol):
+    """A user row"""
+    @property
+    def username(self) -> str: ...
+
+    @property
+    def username_alias(self) -> Optional[str]: ...
+
+
+def _archived_label(row: _Named) -> str:
     """The name of a tag, signal type or category, marked when archived"""
     return archived_name(row.name, bool(getattr(row, "is_deleted", False)))
 
@@ -336,11 +354,11 @@ def _named_id(item_id: int, names: Optional[Dict[int, str]]) -> str:
     return f"#{item_id}"
 
 
-def _named_ids(ids, names: Optional[Dict[int, str]]) -> str:
+def _named_ids(ids: Iterable[int], names: Optional[Dict[int, str]]) -> str:
     return ", ".join(_named_id(i, names) for i in ids)
 
 
-def _user_name(user, user_id: Optional[int]) -> str:
+def _user_name(user: Optional[_Person], user_id: Optional[int]) -> str:
     """The alias, else the username; a row whose user is not loaded shows #id"""
     if user is None:
         return "" if user_id is None else f"#{user_id}"

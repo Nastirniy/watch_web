@@ -311,9 +311,9 @@ def recorded_in(units: List[int], created_from: Optional[datetime] = None,
     return col(Observation.id).in_(rows)
 
 
-def asked_unit_ids(params: BaseModel) -> Dict[ScopeGroupKind, Optional[List[int]]]:
-    """The <kind>_ids fields of a query model or a report body (corps_ids, brigade_ids: one per UNIT_KINDS), the
-    argument of observation_units_any and unit_ids_of_kind"""
+def asked_unit_ids(params: object) -> Dict[ScopeGroupKind, Optional[List[int]]]:
+    """The <kind>_ids fields of a query model, a report body or criteria (corps_ids, brigade_ids: one per
+    UNIT_KINDS, read by name), the argument of observation_units_any and unit_ids_of_kind"""
     return {kind: getattr(params, f"{kind.value}_ids", None) for kind in UNIT_KINDS}
 
 

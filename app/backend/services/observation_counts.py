@@ -9,20 +9,22 @@ it returns counts, never archived rows.
 """
 from dataclasses import dataclass, fields
 from datetime import date, datetime, timedelta, timezone
-from typing import Callable, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import String, case, false, func
+from sqlalchemy import String, case, func
 from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.compiler import SQLCompiler
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.functions import FunctionElement
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import StatsGroupBy
 from app.backend.errors.coded import CodedError
 from app.backend.models.observation import Observation
+from app.backend.utils.columns import not_archived
 from app.backend.utils.datetime_utils import as_utc
 
 LAST_24H = timedelta(hours=24)
@@ -76,13 +78,13 @@ class utc_hour_key(FunctionElement):
 
 
 @compiles(utc_hour_key)
-def _utc_hour_key_mysql(element, compiler, **kw):
+def _utc_hour_key_mysql(element: utc_hour_key, compiler: SQLCompiler, **kw: Any) -> str:
     column = list(element.clauses)[0]
     return compiler.process(func.date_format(column, "%Y-%m-%d %H"), **kw)
 
 
 @compiles(utc_hour_key, "sqlite")
-def _utc_hour_key_sqlite(element, compiler, **kw):
+def _utc_hour_key_sqlite(element: utc_hour_key, compiler: SQLCompiler, **kw: Any) -> str:
     column = list(element.clauses)[0]
     return compiler.process(func.strftime("%Y-%m-%d %H", column), **kw)
 
@@ -123,7 +125,7 @@ def _calendar_days_between(earlier: datetime, later: datetime, zone: ZoneInfo) -
     return (later.astimezone(zone).date() - earlier.astimezone(zone).date()).days
 
 
-def _count_if(condition):
+def _count_if(condition: ColumnElement[bool]) -> ColumnElement[Any]:
     return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
 
 
@@ -139,7 +141,7 @@ async def post_observation_stats(
 ) -> PostObservationStats:
     """The counters of one post"""
     stats = await observation_stats(
-        session, Observation.post_id == post_id, date_from, date_to, group_by, tz, include_archived, now=now,
+        session, col(Observation.post_id) == post_id, date_from, date_to, group_by, tz, include_archived, now=now,
     )
     return PostObservationStats(post_id=post_id, **{f.name: getattr(stats, f.name) for f in fields(stats)})
 
@@ -179,20 +181,20 @@ async def observation_stats(
         local_edges = [edge.astimezone(zone) for edge in edges]
     except OverflowError as exc:
         raise CodedError(ErrorCode.STATS_PERIOD_OUT_OF_RANGE) from exc
-    of_post = [condition]
+    of_post: List[ColumnElement[Any]] = [condition]
     if not include_archived:
-        of_post.append(Observation.is_deleted == false())
+        of_post.append(not_archived(Observation))
 
     all_time = {False: 0, True: 0}
     last_24h = {False: 0, True: 0}
-    last_created = {False: None, True: None}
+    last_created: Dict[bool, Optional[datetime]] = {False: None, True: None}
     totals = (
         select(
-            Observation.is_deleted, func.count(), _count_if(Observation.created_at >= now - LAST_24H),
-            func.max(Observation.created_at),
+            col(Observation.is_deleted), func.count(), _count_if(col(Observation.created_at) >= now - LAST_24H),
+            func.max(col(Observation.created_at)),
         )
         .where(*of_post)
-        .group_by(Observation.is_deleted)
+        .group_by(col(Observation.is_deleted))
     )
     for is_deleted, count, recent, latest in (await session.exec(totals)).all():
         all_time[bool(is_deleted)] = int(count)
@@ -201,12 +203,12 @@ async def observation_stats(
     # Archived observations never count as the latest one
     last_observation_at = last_created[False]
 
-    hour_key = utc_hour_key(Observation.created_at)
+    hour_key = utc_hour_key(col(Observation.created_at))
     series = (
-        select(hour_key, Observation.is_deleted, func.count())
+        select(hour_key, col(Observation.is_deleted), func.count())
         .where(period_condition(date_from, date_to) if period_condition is not None else condition,
-               *of_post[1:], Observation.created_at >= date_from, Observation.created_at <= date_to)
-        .group_by(hour_key, Observation.is_deleted)
+               *of_post[1:], col(Observation.created_at) >= date_from, col(Observation.created_at) <= date_to)
+        .group_by(hour_key, col(Observation.is_deleted))
     )
     per_bucket = {False: [0] * (len(edges) - 1), True: [0] * (len(edges) - 1)}
     for key, is_deleted, count in (await session.exec(series)).all():

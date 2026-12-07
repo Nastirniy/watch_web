@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict, FrozenSet, Iterable, List, Literal, Optional, Sequence, Tuple
 
-from sqlalchemy import false, or_
+from sqlalchemy import or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -283,12 +283,12 @@ async def audience_key(session: AsyncSession, kind: AudienceKind, node_id: int) 
     """The stored key of an audience node; the node must exist and be live, as for an assignment (auth/assignments.py
     rule 7): an unknown or archived post is post_not_found, a group scope_group_not_found"""
     if kind == "post":
-        found = (await session.exec(select(Post.id).where(Post.id == node_id, Post.is_deleted == false()))).first()
+        found = (await session.exec(select(Post.id).where(col(Post.id) == node_id, not_archived(Post)))).first()
         if found is None:
             raise CodedError(ErrorCode.POST_NOT_FOUND, post_id=node_id)
         return Node.post(node_id).key
     found = (await session.exec(
-        select(ScopeGroup.id).where(ScopeGroup.id == node_id, ScopeGroup.is_deleted == false())
+        select(ScopeGroup.id).where(col(ScopeGroup.id) == node_id, not_archived(ScopeGroup))
     )).first()
     if found is None:
         raise CodedError(ErrorCode.SCOPE_GROUP_NOT_FOUND)

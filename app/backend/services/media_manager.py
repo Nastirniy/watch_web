@@ -8,8 +8,8 @@ from typing import Any, Dict, Optional, Set
 import aiofiles
 import aiofiles.os
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import false, func
-from sqlmodel import select
+from sqlalchemy import func
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.enums.errors import ErrorCode
@@ -26,11 +26,12 @@ from app.backend.services.files.formats import (
 )
 from app.backend.services.files.names import DANGEROUS_EXTENSIONS, extension_of, sanitize_filename
 from app.backend.services.files.sniff import check_text, detect_content_type, is_text_format
+from app.backend.services.files.store import SpooledBody, spool_upload
 from app.backend.services.files.store import move_into_place as _move_into_place
-from app.backend.services.files.store import spool_upload
 from app.backend.services.media.jobs import enqueue_poster
 from app.backend.services.media.probe import image_dimensions
 from app.backend.services.move_queue import waiting_at_post
+from app.backend.utils.columns import not_archived
 from app.backend.utils.logging_config import get_logger
 from app.backend.utils.row_locks import lock, lock_first
 
@@ -54,14 +55,14 @@ class FileValidationConfig(BaseModel):
 
     @field_validator('allowed_extensions', mode='before')
     @classmethod
-    def validate_extensions(cls, v):
+    def validate_extensions(cls, v: Any) -> Any:
         if isinstance(v, (list, tuple)):
             return set(ext.lower() for ext in v)
         return v or set()
 
     @field_validator('allowed_mime_types', mode='before')
     @classmethod
-    def validate_mime_types(cls, v):
+    def validate_mime_types(cls, v: Any) -> Any:
         # Compared with the sniffed type, which is lower case (libmagic says application/CDFV2)
         return None if v is None else {mime.lower() for mime in v}
 
@@ -125,9 +126,9 @@ class MediaManager:
 
         # Check database
         duplicate_query = select(MediaFile).where(
-            MediaFile.file_hash == file_hash,
-            MediaFile.observation_id == observation_id,
-            MediaFile.is_deleted == false()
+            col(MediaFile.file_hash) == file_hash,
+            col(MediaFile.observation_id) == observation_id,
+            not_archived(MediaFile)
         )
         result = await session.exec(duplicate_query)
         duplicate = result.first()
@@ -175,15 +176,17 @@ class MediaManager:
         refuse_waiting_move: CodedError move_pending while a move waits above the post, read under the post lock (a
         move locks the post: services/moves.py)."""
         # An observation never changes its post: read in the transaction lock_first ends
-        post_id = (await session.exec(select(Observation.post_id).where(Observation.id == observation_id))).first()
+        post_id = (await session.exec(select(Observation.post_id)
+                                      .where(col(Observation.id) == observation_id))).first()
         if post_id is None:
             raise CodedError(ErrorCode.OBSERVATION_NOT_FOUND)
-        post = await lock_first(session, select(Post.id, Post.is_deleted).where(Post.id == post_id), shared=True)
+        # rows of (id, is_deleted), read by position
+        post = await lock_first(session, select(Post.id, Post.is_deleted).where(col(Post.id) == post_id), shared=True)
         observation = await lock(session, select(Observation.id, Observation.is_deleted)
-                                 .where(Observation.id == observation_id), shared=True)
-        if observation is None or observation.is_deleted:
+                                 .where(col(Observation.id) == observation_id), shared=True)
+        if observation is None or observation[1]:
             raise CodedError(ErrorCode.OBSERVATION_NOT_FOUND)
-        if post is not None and post.is_deleted:
+        if post is not None and post[1]:
             raise CodedError(ErrorCode.POST_ARCHIVED, post_id=post_id)
         if refuse_waiting_move:
             move_id = await waiting_at_post(session, post_id)
@@ -201,7 +204,7 @@ class MediaManager:
                 sha256.update(chunk)
         return sha256.hexdigest()
 
-    async def _move_file_to_storage(self, source: Path, destination: Path):
+    async def _move_file_to_storage(self, source: Path, destination: Path) -> None:
         """Move file to storage. Uses rename if same filesystem, copy+delete otherwise; in a thread, never on the
         event loop (a copy of a large file to a network share takes minutes)."""
         await aiofiles.os.makedirs(destination.parent, exist_ok=True)
@@ -214,7 +217,7 @@ class MediaManager:
             _logger.warning(f"Could not read image dimensions from {file_path.name}")
         return dimensions
 
-    async def spool_upload(self, upload, chunk_size: int = 1024 * 1024) -> Path:
+    async def spool_upload(self, upload: SpooledBody, chunk_size: int = 1024 * 1024) -> Path:
         """Copy a Starlette UploadFile to a temp file in 1 MB chunks so the body never sits in memory
         (services/files/store.py spool_upload, the one implementation).
 
@@ -383,7 +386,7 @@ class MediaManager:
         size_sum = func.coalesce(func.sum(MediaFile.file_size), 0)
         groups = (await session.exec(
             select(MediaFile.is_deleted, MediaFile.media_type, func.count(), size_sum)
-            .group_by(MediaFile.is_deleted, MediaFile.media_type)
+            .group_by(col(MediaFile.is_deleted), col(MediaFile.media_type))
         )).all()
         active_count = active_size = deleted_count = deleted_size = 0
         # File type breakdown (active only)

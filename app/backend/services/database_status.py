@@ -4,9 +4,10 @@ MariaDB / MySQL: information_schema.TABLES of the current database (estimated ro
 of SHOW GLOBAL STATUS / VARIABLES. SQLite (tests, development) has no such figures: they are None.
 """
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Collection, Optional
 
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.utils.alembic_history import code_head
@@ -53,11 +54,11 @@ class DatabaseStatus:
     schema: SchemaInfo
 
 
-def _int(value) -> Optional[int]:
+def _int(value: Any) -> Optional[int]:
     return None if value is None else int(value)
 
 
-async def _revision(conn, table_names) -> Optional[str]:
+async def _revision(conn: AsyncConnection, table_names: Collection[str]) -> Optional[str]:
     if "alembic_version" not in table_names:
         return None
     return (await conn.execute(sa.text("SELECT version_num FROM alembic_version"))).scalar()
@@ -67,7 +68,7 @@ async def database_status(session: AsyncSession) -> DatabaseStatus:
     conn = await session.connection()
     head = code_head()
     if conn.dialect.name == "sqlite":
-        version = (await conn.execute(sa.text("SELECT sqlite_version()"))).scalar()
+        version = (await conn.execute(sa.text("SELECT sqlite_version()"))).scalar_one()
         names = sorted(await conn.run_sync(lambda sync: sa.inspect(sync).get_table_names()))
         revision = await _revision(conn, names)
         return DatabaseStatus(
@@ -78,8 +79,8 @@ async def database_status(session: AsyncSession) -> DatabaseStatus:
                               tables=tuple(TableInfo(name=n, rows_estimate=None, data_bytes=None, index_bytes=None)
                                            for n in names)))
 
-    version = (await conn.execute(sa.text("SELECT VERSION()"))).scalar()
-    name = (await conn.execute(sa.text("SELECT DATABASE()"))).scalar()
+    version = (await conn.execute(sa.text("SELECT VERSION()"))).scalar_one()
+    name = (await conn.execute(sa.text("SELECT DATABASE()"))).scalar_one()
     status = {row[0].lower(): row[1] for row in (await conn.execute(STATUS)).all()}
     max_connections = (await conn.execute(MAX_CONNECTIONS)).first()
     tables = sorted((TableInfo(name=row[0], rows_estimate=_int(row[1]), data_bytes=_int(row[2]),

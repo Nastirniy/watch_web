@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
-from typing import Any, ClassVar, FrozenSet, Generic, List, Optional, Sequence, Set, Type, TypeVar, Union
+from typing import Any, ClassVar, FrozenSet, Generic, List, Optional, Sequence, Set, Type, TypeVar, Union, overload
 
 from pydantic import BaseModel
 from sqlalchemy import inspect as sa_inspect
@@ -61,6 +61,10 @@ def as_criteria(criteria_class: Type[C], params: Union[C, BaseModel]) -> C:
     return criteria_class(**params.model_dump())
 
 
+@overload
+def stored_value(value: Enum) -> Any: ...
+@overload
+def stored_value(value: C) -> C: ...
 def stored_value(value: object) -> object:
     """The value a column holds for a criteria value: enums are stored as their value"""
     return value.value if isinstance(value, Enum) else value

@@ -30,7 +30,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Protocol
 
 import aiofiles
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -58,7 +58,15 @@ ORPHANED_DIR = "_orphaned"
 
 # ------------------------------------------------------------------ spool and move
 
-async def spool_upload(upload, temp_dir: Path, chunk_size: int = CHUNK_BYTES) -> Path:
+class SpooledBody(Protocol):
+    """What spool_upload reads of an uploaded body (Starlette's UploadFile has both)"""
+    @property
+    def filename(self) -> Optional[str]: ...
+
+    async def read(self, size: int = -1) -> bytes: ...
+
+
+async def spool_upload(upload: SpooledBody, temp_dir: Path, chunk_size: int = CHUNK_BYTES) -> Path:
     """Copy an uploaded body (Starlette UploadFile) to a new file of temp_dir in chunks; the caller removes it once
     the file is stored or refused. A copy that fails halfway is removed and the error raised."""
     await asyncio.to_thread(temp_dir.mkdir, parents=True, exist_ok=True)
@@ -272,11 +280,14 @@ async def store_guide_file(session: AsyncSession, guide: UserGuide, vetted: Vett
     CodedError media_store_failed (logged); nothing written stays and the transaction is rolled back. The row
     stores the format's canonical content type, never the sniffed alias."""
     guide_id = guide.id      # read before any rollback below expires the row
+    format_id = vetted.spec.id
+    if format_id is None:   # the spec comes from load_registry: a stored row, its id set
+        raise ValueError("a guide file needs a format of the registry")
     spooled = vetted.path
     stored_name = f"{uuid.uuid4().hex}{vetted.extension}"
     row = UserGuideFile(
         guide_id=guide_id, file_name=vetted.file_name, stored_name=stored_name, file_path="",
-        content_type=vetted.spec.content_type, format_id=vetted.spec.id, size_bytes=vetted.size_bytes,
+        content_type=vetted.spec.content_type, format_id=format_id, size_bytes=vetted.size_bytes,
         sha256=vetted.sha256, language=language, created_at=datetime.now(timezone.utc), created_by=user_id,
     )
     session.add(row)

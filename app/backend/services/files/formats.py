@@ -20,8 +20,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple, Union
 
-from sqlalchemy import false, true
-from sqlmodel import select
+from sqlalchemy import true
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
@@ -32,6 +32,7 @@ from app.backend.enums.media_types import TopLevelType
 from app.backend.errors.coded import CodedError
 from app.backend.models.media_format import MediaFormat
 from app.backend.services.files.names import extension_of
+from app.backend.utils.columns import not_archived
 from app.backend.utils.content_type import parse_content_type
 from app.backend.utils.logging_config import get_api_logger
 
@@ -225,7 +226,7 @@ def canonical_essence(essence: str) -> str:
 class UnsupportedMediaFormat(CodedError):
     """Extension or detected MIME type outside the accepted formats; the route answers 415"""
 
-    def __init__(self, code: ErrorCode, media_type: Optional[str] = None, **params):
+    def __init__(self, code: ErrorCode, media_type: Optional[str] = None, **params: object) -> None:
         super().__init__(code, media_type=media_type, **params)
         self.media_type = media_type
 
@@ -273,9 +274,9 @@ class FormatRegistry:
         """Canonical Content-Type values, in registry order"""
         return [spec.content_type for spec in self.formats_for(media_type)]
 
-    def mime_set(self, media_type: Optional[str] = None) -> set:
+    def mime_set(self, media_type: Optional[str] = None) -> set[str]:
         """Canonical values plus aliases, for matching what detectors and clients send"""
-        result = set()
+        result: set[str] = set()
         for spec in self.formats_for(media_type):
             result.update(spec.all_mimes)
         return result
@@ -345,8 +346,8 @@ async def load_registry(session: AsyncSession, use_cache: bool = True) -> Format
     generation = _generation
     rows = (await session.exec(
         select(MediaFormat)
-        .where(MediaFormat.is_deleted == false(), MediaFormat.is_active == true())
-        .order_by(MediaFormat.sort_order, MediaFormat.id)
+        .where(not_archived(MediaFormat), col(MediaFormat.is_active) == true())
+        .order_by(col(MediaFormat.sort_order), col(MediaFormat.id))
     )).all()
     registry = FormatRegistry([FormatSpec.from_row(row) for row in rows])
     if generation == _generation:
