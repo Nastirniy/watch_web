@@ -68,8 +68,8 @@ async def get_move(
     move = await _visible_move(session, auth, move_id)
     if move.status == MoveStatus.WAITING.value and await run_due_move(session, move_id):
         reread = await moves.get_move(session, move_id)
-        if reread is None:      # found above; pending_moves rows are never deleted
-            raise LookupError(f"move {move_id} not found")
+        if reread is None:
+            raise RuntimeError(f"unreachable: move {move_id}, found above, is gone (pending_moves rows are never deleted)")
         move = reread
     return move_response(await moves.view_of(session, move, auth.tree, with_uploads=_holds_view(auth, move),
                                              show_target=_target_shown(auth, move)))

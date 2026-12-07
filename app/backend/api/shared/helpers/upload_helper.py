@@ -249,8 +249,9 @@ async def record_upload(
     # MariaDB, 1020
     locked = await lock_first(session, select(MediaFile).where(col(MediaFile.id) == media_file_id))
     if locked is None:
-        # Unreachable: the row was read above and media rows are never deleted (the archive rule)
-        raise RuntimeError(f"media file {media_file_id} is gone")
+        # Unreachable: the row was read above and the API deletes a media row only when its file never reached storage
+        # (MediaManager.store_file_from_path, before record_upload runs); every later removal is an archive
+        raise RuntimeError(f"unreachable: media file {media_file_id}, read above, is gone")
     media_file = locked
     if metadata is not None:
         for field_name, value in metadata.items():

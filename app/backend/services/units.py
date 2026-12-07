@@ -283,15 +283,14 @@ def recorded_units_query(unit_ids: Iterable[int], post_scope: Optional[FrozenSet
     return selects[0] if len(selects) == 1 else union_rows(union_all(*selects))
 
 
-def observation_unit_condition(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int],
-                               placement: UnitPlacement) -> Optional[ColumnElement]:
-    """Observations of a unit (None without a unit). recorded: the unit stored at the observation's create
-    (observation_units); current: its post is under the unit now and not archived (a post that left the unit, or was
-    archived, no longer counts there). An id of another kind or unknown: no observation. The caller's access is a
-    separate condition: this one narrows, never widens."""
-    if unit_id is None:
-        return None
-    return observation_units_any(tree, {kind: [unit_id]}, placement)
+def observation_unit_condition(tree: ScopeTree, kind: ScopeGroupKind, unit_id: int,
+                               placement: UnitPlacement) -> ColumnElement[bool]:
+    """Observations of a unit. recorded: the unit stored at the observation's create (observation_units); current: its
+    post is under the unit now and not archived (a post that left the unit, or was archived, no longer counts there).
+    An id of another kind or unknown: no observation. The caller's access is a separate condition: this one narrows,
+    never widens. The AND of one condition, as observation_units_any builds it (the same SQL: an AND around false()
+    keeps it from absorbing the caller's other conditions)."""
+    return and_(_kind_condition(tree, kind, [unit_id], placement))
 
 
 def _units_of_kind(tree: ScopeTree, kind: ScopeGroupKind, unit_ids: Iterable[int]) -> List[int]:
@@ -320,20 +319,21 @@ def observation_units_any(tree: ScopeTree, unit_ids: Mapping[ScopeGroupKind, Opt
                           placement: UnitPlacement) -> Optional[ColumnElement]:
     """Observations of any of the units of a kind (corps_ids: one of these corps), every kind given holding (and
     one of these brigades); None when no unit is asked for"""
-    per_kind: List[ColumnElement[bool]] = []
-    for kind, ids in unit_ids.items():
-        if not ids:
-            continue
-        units = _units_of_kind(tree, kind, ids)     # an id of another kind or unknown matches nothing
-        if not units:
-            per_kind.append(false())
-        elif UnitPlacement(placement) is UnitPlacement.RECORDED:
-            # One subquery for every unit of the kind: an IN in the top-level AND, a semi-join on MariaDB
-            per_kind.append(recorded_in(units))
-        else:
-            posts = frozenset().union(*(unit_post_ids(tree, kind, unit_id) for unit_id in units))
-            per_kind.append(col(Observation.post_id).in_(sorted(posts - tree.archived_posts)))
+    per_kind = [_kind_condition(tree, kind, ids, placement) for kind, ids in unit_ids.items() if ids]
     return and_(*per_kind) if per_kind else None
+
+
+def _kind_condition(tree: ScopeTree, kind: ScopeGroupKind, ids: Iterable[int],
+                    placement: UnitPlacement) -> ColumnElement[bool]:
+    """Observations of any of these units of one kind"""
+    units = _units_of_kind(tree, kind, ids)     # an id of another kind or unknown matches nothing
+    if not units:
+        return false()
+    if UnitPlacement(placement) is UnitPlacement.RECORDED:
+        # One subquery for every unit of the kind: an IN in the top-level AND, a semi-join on MariaDB
+        return recorded_in(units)
+    posts = frozenset().union(*(unit_post_ids(tree, kind, unit_id) for unit_id in units))
+    return col(Observation.post_id).in_(sorted(posts - tree.archived_posts))
 
 
 def unit_ids_of_kind(tree: ScopeTree, unit_ids: Mapping[ScopeGroupKind, Optional[Iterable[int]]]) -> List[int]:

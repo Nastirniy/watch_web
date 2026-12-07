@@ -125,7 +125,7 @@ async def _session_row(session: AsyncSession, upload_id: str, lock: bool = False
     deleted (an ended session keeps its row with its status), so it is always there"""
     row = await uploads.get_session_row(session, upload_id, lock=lock, first=first)
     if row is None:
-        raise RuntimeError(f"upload session {upload_id} disappeared")
+        raise RuntimeError(f"unreachable: upload session {upload_id} is gone (upload_sessions rows are never deleted)")
     return row
 
 

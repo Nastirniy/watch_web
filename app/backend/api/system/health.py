@@ -68,9 +68,11 @@ async def health_ready(request: Request, session: SessionDep) -> ReadyResponse:
         raise ApiError(AccessErrorCode.HEALTH_HOST_NOT_ALLOWED)
     _check_rate(ready_rate_limiter, client_host)
     state = await readiness(session)
-    schema = state.schema
-    if not state.ready or schema is None:      # a ready state always carries its schema (readiness)
+    if not state.ready:
         raise ApiError(ErrorCode.SERVICE_NOT_READY, headers={"Retry-After": "10"}, reason_code=state.reason_code)
+    schema = state.schema
+    if schema is None:
+        raise RuntimeError("unreachable: a ready state without its schema (readiness sets both)")
     info = build_info()
     return ReadyResponse(ready=True, version=info.version, revision=info.revision,
                          schema_revision=schema.revision)

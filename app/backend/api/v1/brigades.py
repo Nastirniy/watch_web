@@ -236,7 +236,7 @@ async def update_brigade(
     old_values = brigade.model_dump()
     if brigade.parent_id is None:
         # Unreachable: a brigade always sits in a corps (create, moves and restore check the placement)
-        raise RuntimeError(f"brigade {brigade.id} has no corps")
+        raise RuntimeError(f"unreachable: brigade {brigade.id} has no corps (a brigade always sits in a corps)")
     new_corps: int = update_data.get("corps_id", brigade.parent_id)     # corps_id refuses null (BrigadeUpdate)
     step = move_step(data, "corps_id", "expected_corps_id", brigade.parent_id)
     moving = step is moves.MoveStep.MOVE

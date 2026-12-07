@@ -257,11 +257,7 @@ async def unit_observation_stats(session: AsyncSession, auth: AuthContext, kind:
     recorded = UnitPlacement(placement) is UnitPlacement.RECORDED
     counted = [col(Observation.post_id).in_(sorted(visible))] if visible is not None and recorded else []
     if visible is None or recorded:
-        unit_condition = observation_unit_condition(auth.tree, kind, unit_id, placement)
-        if unit_condition is None:
-            # Unreachable: the condition is None only without a unit, and unit_id is one
-            raise RuntimeError("observation_unit_condition gave no condition for a unit")
-        condition = and_(unit_condition, *counted)
+        condition = and_(observation_unit_condition(auth.tree, kind, unit_id, placement), *counted)
     else:
         # current: one IN list, the posts under the unit now (archived ones left out) that the caller sees
         under = unit_post_ids(auth.tree, kind, unit_id) - auth.tree.archived_posts
