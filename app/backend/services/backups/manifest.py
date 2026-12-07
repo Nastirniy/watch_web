@@ -76,7 +76,7 @@ def write_manifest(folder: Path, manifest: Manifest) -> None:
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
-def _text(value, name: str) -> str:
+def _text(value: object, name: str) -> str:
     if not isinstance(value, str):
         raise ManifestError(f"manifest {name} is not text")
     return value

@@ -26,7 +26,8 @@ class RetentionRules:
 
 
 def _newest_per_group(newest_first: Sequence[Manifest], key: Callable[[datetime], Hashable], count: int) -> set:
-    kept, groups = set(), set()
+    kept: set[str] = set()
+    groups: set[Hashable] = set()
     for manifest in newest_first:
         group = key(manifest.started_at)
         if group in groups:

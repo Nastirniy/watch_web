@@ -12,7 +12,7 @@ from typing import Optional
 
 from cryptography.hazmat.primitives import serialization
 from sqlalchemy import func
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.config import settings
@@ -64,14 +64,15 @@ async def _entries(session: AsyncSession, now: datetime) -> list[CrlEntry]:
     """Revoked certificates of our client CA that have not expired (an expired one may leave the CRL, RFC 5280)"""
     rows = (await session.exec(
         select(UserCertificate)
-        .where(UserCertificate.ca_issued.is_(True), UserCertificate.revoked_at.is_not(None),
-               UserCertificate.serial.is_not(None))
-        .where(UserCertificate.not_after.is_(None) | (UserCertificate.not_after >= as_utc(now)))
-        .order_by(UserCertificate.id)
+        .where(col(UserCertificate.ca_issued).is_(True), col(UserCertificate.revoked_at).is_not(None),
+               col(UserCertificate.serial).is_not(None))
+        .where(col(UserCertificate.not_after).is_(None) | (col(UserCertificate.not_after) >= as_utc(now)))
+        .order_by(col(UserCertificate.id))
     )).all()
+    # serial and revoked_at are set on every row the query selects
     return [CrlEntry(int(row.serial, 16), assume_utc(row.revoked_at),
                      RevocationReason(row.revocation_reason or RevocationReason.UNSPECIFIED.value))
-            for row in rows]
+            for row in rows if row.serial is not None and row.revoked_at is not None]
 
 
 class ExtraCrlError(Exception):
@@ -149,7 +150,7 @@ async def crl_status(session: AsyncSession) -> CrlStatus:
     state = await _state(session)
     newest = (await session.exec(
         select(func.max(UserCertificate.revoked_at))
-        .where(UserCertificate.ca_issued.is_(True), UserCertificate.revoked_at.is_not(None))
+        .where(col(UserCertificate.ca_issued).is_(True), col(UserCertificate.revoked_at).is_not(None))
     )).one()
     published_at = assume_utc(state.published_at)
     stale = newest is not None and (published_at is None or assume_utc(newest) > published_at)

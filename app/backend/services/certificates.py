@@ -17,13 +17,15 @@ import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Awaitable, Callable, List, Optional
+from typing import Any, Awaitable, Callable, List, Optional, Union
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from sqlalchemy import bindparam
-from sqlmodel import select
+from sqlalchemy.sql.elements import BindParameter, ColumnElement
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.auth.certificates import CN_SCHEME_CURRENT, certificate_values, hash_certificate_data
 from app.backend.config import settings
@@ -85,16 +87,18 @@ def certificate_state(row: UserCertificate, now: Optional[datetime] = None) -> C
     return CertificateState.ACTIVE
 
 
-def state_clause(state: CertificateState, now: Optional[datetime] = None):
+def state_clause(state: CertificateState, now: Optional[datetime] = None) -> ColumnElement[bool]:
     """SQL condition of the rows in `state` (certificate_state in SQL). Without `now` the moment is taken when the
     statement runs."""
-    moment = bindparam("certificate_now", callable_=_now) if now is None else as_utc(now)
-    not_revoked = UserCertificate.revoked_at.is_(None)
+    moment: Union[BindParameter[Any], datetime] = \
+        bindparam("certificate_now", callable_=_now) if now is None else as_utc(now)
+    revoked_at, not_after = col(UserCertificate.revoked_at), col(UserCertificate.not_after)
+    not_revoked = revoked_at.is_(None)
     if state is CertificateState.REVOKED:
-        return UserCertificate.revoked_at.is_not(None)
+        return revoked_at.is_not(None)
     if state is CertificateState.EXPIRED:
-        return not_revoked & UserCertificate.not_after.is_not(None) & (UserCertificate.not_after < moment)
-    return not_revoked & (UserCertificate.not_after.is_(None) | (UserCertificate.not_after >= moment))
+        return not_revoked & not_after.is_not(None) & (not_after < moment)
+    return not_revoked & (not_after.is_(None) | (not_after >= moment))
 
 
 def _client_ca() -> Optional[x509.Certificate]:
@@ -205,13 +209,16 @@ async def get_user_certificate(session: AsyncSession, user_id: int, certificate_
     user's certificate. lock: the row locked and read as committed (utils/row_locks.py), inside a write that began
     with lock_certificate_owner"""
     query = _certificate_query(user_id, certificate_id)
-    row = await lock_row(session, query) if lock else (await session.exec(query)).first()
+    if lock:
+        row = await lock_row(session, query)
+    else:
+        row = (await session.exec(query)).first()
     if row is None:
         raise CodedError(ErrorCode.CERTIFICATE_NOT_FOUND)
     return row
 
 
-def _certificate_query(user_id: int, certificate_id: int):
+def _certificate_query(user_id: int, certificate_id: int) -> SelectOfScalar[UserCertificate]:
     return select(UserCertificate).where(UserCertificate.id == certificate_id, UserCertificate.user_id == user_id)
 
 
@@ -221,7 +228,7 @@ async def user_certificates(session: AsyncSession, user_id: int,
     query = select(UserCertificate).where(UserCertificate.user_id == user_id)
     if state is not None:
         query = query.where(state_clause(state))
-    return list((await session.exec(query.order_by(UserCertificate.id))).all())
+    return list((await session.exec(query.order_by(col(UserCertificate.id)))).all())
 
 
 async def session_certificate(session: AsyncSession, user_id: int,
@@ -232,7 +239,7 @@ async def session_certificate(session: AsyncSession, user_id: int,
         return None
     result = await session.exec(
         select(UserCertificate)
-        .join(UserSession, UserSession.certificate_fingerprint_hash == UserCertificate.fingerprint_hash)
+        .join(UserSession, col(UserSession.certificate_fingerprint_hash) == col(UserCertificate.fingerprint_hash))
         .where(UserSession.id == session_id, UserSession.user_id == user_id, UserCertificate.user_id == user_id)
     )
     return result.first()

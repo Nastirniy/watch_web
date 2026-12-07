@@ -29,10 +29,10 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Optional
+from typing import Iterator, Optional
 
 from loguru import logger
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.models.media import POSTER_DIR, MediaFile
@@ -102,7 +102,7 @@ def _old_tree(folder: Path, now: datetime) -> bool:
     return True
 
 
-def _media_files(root: Path, now: datetime):
+def _media_files(root: Path, now: datetime) -> Iterator[str]:
     """Relative paths of the old enough files of the media directory, outside _derived, _tmp, _orphaned and
     _guides"""
     for current, dirs, files in os.walk(root):
@@ -144,7 +144,9 @@ def _guide_files(root: Path, now: datetime) -> _GuideWalk:
     guides = root / GUIDES_DIR
     if not guides.is_dir():
         return _GuideWalk((), (), ())
-    files, temporary, folders = [], [], []
+    files: list[str] = []
+    temporary: list[str] = []
+    folders: list[str] = []
     for current, dirs, names in os.walk(guides):
         here = Path(current)
         depth = len(here.relative_to(guides).parts)     # 1: a guide's folder, 2: a file's folder
@@ -213,7 +215,7 @@ async def _rows(session: AsyncSession) -> list:
 
 async def _guide_rows(session: AsyncSession) -> list:
     return list((await session.exec(select(UserGuideFile.id, UserGuideFile.guide_id, UserGuideFile.stored_name,
-                                           UserGuideFile.file_name).order_by(UserGuideFile.id))).all())
+                                           UserGuideFile.file_name).order_by(col(UserGuideFile.id)))).all())
 
 
 def _returned(upload_path: Path, rel: str) -> Optional[str]:
@@ -235,10 +237,12 @@ def _packages(store: Path, named: set[str], now: datetime) -> list[str]:
     return orphans
 
 
-def _classify_rows(upload_path: Path, rows, guide_rows):
+def _classify_rows(upload_path: Path, rows: list,
+                   guide_rows: list) -> tuple[list[str], list[int], set[str], list[MissingGuideFile]]:
     """Which rows have their file, which get one back from _orphaned and which are missing: every row is looked
     up on disk, so the whole pass runs in one thread (never one hop per row)"""
-    returned, missing = [], []
+    returned: list[str] = []
+    missing: list[int] = []
     for media_id, file_path, _ in sorted(rows):
         rel = _relative(file_path, upload_path)
         if (upload_path / rel).exists() if rel else Path(file_path).exists():
@@ -251,7 +255,8 @@ def _classify_rows(upload_path: Path, rows, guide_rows):
             returned.append(copy)
         else:
             missing.append(media_id)
-    guide_named, missing_guides = set(), []
+    guide_named: set[str] = set()
+    missing_guides: list[MissingGuideFile] = []
     for file_id, guide_id, stored_name, file_name in guide_rows:
         rel = guide_file_path(guide_id, file_id, stored_name)
         guide_named.add(rel)
@@ -281,10 +286,11 @@ async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Op
     # never move a file a row names by its unique stored name, wherever its path says it is
     orphan_files = sorted(rel for rel in files if rel not in referenced and PurePosixPath(rel).name not in stored_names)
     returned, missing, guide_named, missing_guides = await asyncio.to_thread(_classify_rows, upload_path, rows, guide_rows)
-    packages = ()
+    packages: tuple[str, ...] = ()
     if store_dir is not None and await asyncio.to_thread(store_dir.is_dir):
         named = {Path(d).as_posix() for d in (await session.exec(
-            select(UserCertificate.files_dir).where(UserCertificate.files_dir.is_not(None)))).all()}
+            select(UserCertificate.files_dir).where(col(UserCertificate.files_dir).is_not(None)))).all()
+            if d is not None}       # every row the query selects has one
         packages = tuple(_packages(store_dir, named, now))
     return ReconcileReport(orphan_files=tuple(orphan_files),
                            stale_derived=tuple(rel for rel, media_id in derived if media_id not in ids),
@@ -338,7 +344,8 @@ def _guide_entry_old(path: Path, now: datetime) -> bool:
 def apply_reconcile(report: ReconcileReport, upload_path: Path, store_dir: Optional[Path],
                     now: datetime) -> ReconcileReport:
     """Do what report found (each path checked again); the report of what was done"""
-    stamp, failed = _stamp(now), []
+    stamp = _stamp(now)
+    failed: list[str] = []
     moved = [rel for rel in report.orphan_files
              if (upload_path / rel).is_file() and _old(upload_path / rel, now)
              and _move(upload_path / rel, upload_path / ORPHANED_DIR / stamp / rel, failed, rel)]

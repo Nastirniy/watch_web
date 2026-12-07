@@ -13,7 +13,7 @@ attached database.
 """
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 
 import sqlalchemy as sa
 
@@ -57,6 +57,14 @@ def reflect_table(conn: sa.Connection, name: str, schema: Optional[str]) -> Opti
     return sa.Table(name, sa.MetaData(), schema=schema, autoload_with=conn)
 
 
+def _table(conn: sa.Connection, name: str, schema: Optional[str]) -> sa.Table:
+    """reflect_table of a table every schema has (users): CarryOverUnsupported if it is missing all the same"""
+    table = reflect_table(conn, name, schema)
+    if table is None:
+        raise CarryOverUnsupported(name)
+    return table
+
+
 def known_columns(table: sa.Table, values: dict) -> dict:
     """The values of the columns the table has (the others are left out: an older schema lacks them). Public, like
     reflect_table."""
@@ -93,7 +101,7 @@ def _add_placeholders(conn: sa.Connection, outgoing: Optional[str], incoming: Op
     the incoming data lacks, a username taken in the incoming data suffixed with ~<id>"""
     if not user_ids:
         return ()
-    out_users, in_users = reflect_table(conn, USERS, outgoing), reflect_table(conn, USERS, incoming)
+    out_users, in_users = _table(conn, USERS, outgoing), _table(conn, USERS, incoming)
     posts = reflect_table(conn, POSTS, incoming)
     post_ids = set() if posts is None else set(conn.execute(sa.select(posts.c.id)).scalars())
     taken = {_name_key(name) for name in conn.execute(sa.select(in_users.c.username)).scalars()}
@@ -119,9 +127,11 @@ def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[
         dict(row) for row in conn.execute(sa.select(out_certs).order_by(out_certs.c.id)).mappings()]
     if in_certs is None and any(row["revoked_at"] is not None or row.get("ca_issued") for row in outgoing_rows):
         raise CarryOverUnsupported(CERTIFICATES)
-    revoke, missing, users_added = [], [], ()
+    revoke: list[dict[str, Any]] = []
+    users_added: tuple[tuple[int, str], ...] = ()
+    added = 0
     if in_certs is not None:
-        in_users = reflect_table(conn, USERS, incoming)
+        in_users = _table(conn, USERS, incoming)
         incoming_by_fp = {row["fingerprint_hash"]: row for row in conn.execute(sa.select(in_certs)).mappings()}
         incoming_ids = {row["id"] for row in incoming_by_fp.values()}
         user_ids = set(conn.execute(sa.select(in_users.c.id)).scalars())
@@ -134,20 +144,19 @@ def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[
                                         {row["user_id"] for row in missing} - user_ids)
         user_ids |= {user_id for user_id, _ in users_added}
 
-    for row in revoke:
-        conn.execute(sa.update(in_certs).where(in_certs.c.fingerprint_hash == row["fingerprint_hash"]).values(
-            **known_columns(in_certs, {"revoked_at": row["revoked_at"], "revoked_by": row.get("revoked_by"),
-                               "revocation_reason": row.get("revocation_reason")})))
-    added = 0
-    for row in missing:
-        values = dict(row)
-        if values["id"] in incoming_ids:
-            del values["id"]
-        if values["revoked_at"] is None:
-            values.update(revoked_at=stamp, revoked_by=None,
-                          revocation_reason=RevocationReason.CESSATION_OF_OPERATION.value)
-        conn.execute(sa.insert(in_certs).values(**known_columns(in_certs, values)))
-        added += 1
+        for row in revoke:
+            conn.execute(sa.update(in_certs).where(in_certs.c.fingerprint_hash == row["fingerprint_hash"]).values(
+                **known_columns(in_certs, {"revoked_at": row["revoked_at"], "revoked_by": row.get("revoked_by"),
+                                   "revocation_reason": row.get("revocation_reason")})))
+        for row in missing:
+            values = dict(row)
+            if values["id"] in incoming_ids:
+                del values["id"]
+            if values["revoked_at"] is None:
+                values.update(revoked_at=stamp, revoked_by=None,
+                              revocation_reason=RevocationReason.CESSATION_OF_OPERATION.value)
+            conn.execute(sa.insert(in_certs).values(**known_columns(in_certs, values)))
+            added += 1
 
     # The CRL state of the newer number, with its dates: /health compares revocations with published_at
     out_ca, in_ca = reflect_table(conn, CA_STATE, outgoing), reflect_table(conn, CA_STATE, incoming)
@@ -156,7 +165,7 @@ def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[
     in_number = None if in_ca is None else conn.execute(sa.select(sa.func.max(in_ca.c.crl_number))).scalar()
     out_number = out_state["crl_number"] if out_state else 0
     crl_number = max(out_number, in_number or 0)
-    if in_number is not None and out_number > in_number:
+    if in_ca is not None and out_state is not None and in_number is not None and out_number > in_number:
         conn.execute(sa.update(in_ca).values(**known_columns(in_ca, {
             key: out_state[key] for key in ("crl_number", "this_update", "next_update", "published_at",
                                             "revoked_count") if key in out_state})))
@@ -190,7 +199,7 @@ def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[
 def user_state_differences(conn: sa.Connection, outgoing: Optional[str],
                            incoming: Optional[str]) -> list[tuple[int, str, str]]:
     """Users whose is_active / is_deleted differ (outgoing -> incoming): reported, never changed"""
-    out_users, in_users = reflect_table(conn, USERS, outgoing), reflect_table(conn, USERS, incoming)
+    out_users, in_users = _table(conn, USERS, outgoing), _table(conn, USERS, incoming)
     rows = conn.execute(
         sa.select(out_users.c.id, out_users.c.username, out_users.c.is_active, out_users.c.is_deleted,
                   in_users.c.is_active.label("in_active"), in_users.c.is_deleted.label("in_deleted"))

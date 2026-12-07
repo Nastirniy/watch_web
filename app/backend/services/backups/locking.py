@@ -1,5 +1,6 @@
 """One writer at a time: every command that writes the backup directory or restores holds .state/lock"""
 import os
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
@@ -10,7 +11,7 @@ from app.backend.services.backups.manifest import DIR_MODE, PRIVATE_MODE
 
 LOCK_FILE = "lock"
 
-if os.name == "nt":
+if sys.platform == "win32":
     import msvcrt
 
     def _try_lock(fd: int) -> bool:

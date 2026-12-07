@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Buffer
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,11 +78,12 @@ class _HashingWriter(io.RawIOBase):
     def writable(self) -> bool:
         return True
 
-    def write(self, data) -> int:
+    def write(self, data: Buffer) -> int:
+        size = memoryview(data).nbytes     # gzip writes bytes: their length
         self.target.write(data)
         self.sha256.update(data)
-        self.size += len(data)
-        return len(data)
+        self.size += size
+        return size
 
 
 @dataclass
@@ -101,9 +103,9 @@ def _scan_text(text: str, facts: _DumpFacts) -> None:
     for match in _REVISION.finditer(text):
         facts.revision = match.group(1)
     if not facts.server_version:
-        match = _SERVER_VERSION.search(text)
-        if match:
-            facts.server_version = match.group(1)
+        version = _SERVER_VERSION.search(text)
+        if version:
+            facts.server_version = version.group(1)
 
 
 def _dump(tools: ClientTools, db: DatabaseConfig, target: Path, timeout_seconds: int) -> _DumpFacts:
@@ -112,9 +114,12 @@ def _dump(tools: ClientTools, db: DatabaseConfig, target: Path, timeout_seconds:
         command = [tools.dump, f"--defaults-extra-file={credentials}", *DUMP_ARGS, db.name]
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr, stdin=subprocess.DEVNULL,
                                    env=child_env())
+        stdout = process.stdout
+        if stdout is None:      # stdout=PIPE gives one
+            raise RuntimeError("the dump process has no stdout pipe")
         timed_out = threading.Event()
 
-        def kill():
+        def kill() -> None:
             timed_out.set()
             process.kill()
 
@@ -127,7 +132,7 @@ def _dump(tools: ClientTools, db: DatabaseConfig, target: Path, timeout_seconds:
                 with gzip.GzipFile(fileobj=hashing, mode="wb", compresslevel=6, mtime=0) as compressed:
                     carry = ""
                     while True:
-                        chunk = process.stdout.read(CHUNK)
+                        chunk = stdout.read(CHUNK)
                         if not chunk:
                             break
                         compressed.write(chunk)
@@ -142,7 +147,7 @@ def _dump(tools: ClientTools, db: DatabaseConfig, target: Path, timeout_seconds:
             if process.poll() is None:
                 process.kill()
                 process.wait()
-            process.stdout.close()
+            stdout.close()
         if timed_out.is_set():
             raise BackupFailure("timeout")
         if exit_code != 0:
@@ -271,7 +276,9 @@ def create_backup(cfg: BackupConfig, db: DatabaseConfig, label: BackupLabel, *, 
     return result
 
 
-def _create(cfg, db, label, started, copy, now, tools, object_guard) -> CreateResult:
+def _create(cfg: BackupConfig, db: DatabaseConfig, label: BackupLabel, started: datetime, copy: bool,
+            now: Callable[[], datetime], tools: Optional[ClientTools],
+            object_guard: Optional[Callable[[], list]]) -> CreateResult:
     directory = Path(cfg.dir)
     _remove_stale_tmp(directory, cfg.dump_timeout_seconds)
     if object_guard is not None:

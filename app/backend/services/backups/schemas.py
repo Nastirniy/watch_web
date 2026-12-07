@@ -7,7 +7,7 @@ three kinds are ever dropped.
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 import sqlalchemy as sa
 
@@ -111,7 +111,7 @@ def kept_pattern(db: str) -> str:
     return f"{escaped}\\_before\\_%"
 
 
-def parse_kept(db: str, rows: Iterable[tuple]) -> list[KeptSchema]:
+def parse_kept(db: str, rows: Iterable[Sequence[Any]]) -> list[KeptSchema]:
     """KeptSchema of every row (name, size) that is a kept schema of db, oldest first"""
     pattern = kept_re(db)
     kept = []

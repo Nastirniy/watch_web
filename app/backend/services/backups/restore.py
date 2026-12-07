@@ -21,7 +21,8 @@ import zlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Optional, Protocol
+from types import TracebackType
+from typing import Callable, Literal, Optional, Protocol
 
 import sqlalchemy as sa
 from loguru import logger
@@ -149,7 +150,7 @@ class _CheckedLines:
     """The dump in whole lines, each checked before it is handed on: a block may end (and the next one start) inside
     a line, where a value may begin with a backslash; the unfinished last line waits for the next block"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.pending = b""
         self.unsafe: Optional[str] = None
 
@@ -187,10 +188,11 @@ class _granted:
     def __init__(self, schema: str):
         self.schema = schema
 
-    def __enter__(self):
+    def __enter__(self) -> "_granted":
         return self
 
-    def __exit__(self, kind, exc, tb):
+    def __exit__(self, kind: Optional[type[BaseException]], exc: Optional[BaseException],
+                 tb: Optional[TracebackType]) -> Literal[False]:
         if isinstance(exc, OperationalError) and exc.orig is not None and exc.orig.args \
                 and exc.orig.args[0] in _ACCESS_DENIED:
             _logger.error(f"Backups: no grant on {self.schema} (GRANT ALL ON `<db>\\_%`.*, BACKUPS.md)")
@@ -201,7 +203,7 @@ class _granted:
 class MariaDbBackend:
     """The database steps on MariaDB (MySQL 8 too): a sync engine as the app user and the client binary"""
 
-    def __init__(self, db: DatabaseConfig, tools: ClientTools, timeout_seconds: int, engine: sa.Engine = None,
+    def __init__(self, db: DatabaseConfig, tools: ClientTools, timeout_seconds: int, engine: Optional[sa.Engine] = None,
                  lock_wait_seconds: int = 60):
         self.db = db
         self.tools = tools
@@ -240,9 +242,12 @@ class MariaDbBackend:
                        "--one-database", *(["--sandbox"] if self.tools.product == "mariadb" else []), schema]
             process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=stderr,
                                        env=child_env())
+            stdin = process.stdin
+            if stdin is None:       # stdin=PIPE gives one
+                raise RuntimeError("the client process has no stdin pipe")
             timed_out = threading.Event()
 
-            def kill():
+            def kill() -> None:
                 timed_out.set()
                 process.kill()
 
@@ -253,15 +258,15 @@ class MariaDbBackend:
                 with gzip.open(path, "rb") as dump:
                     lines = _CheckedLines()
                     for block in iter(lambda: dump.read(CHUNK), b""):
-                        process.stdin.write(lines.take(block))
+                        stdin.write(lines.take(block))
                         if lines.unsafe is not None:
                             break
                     else:
-                        process.stdin.write(lines.rest())
+                        stdin.write(lines.rest())
                     unsafe = lines.unsafe
                 if unsafe is not None:
                     process.kill()
-                process.stdin.close()
+                stdin.close()
                 exit_code = process.wait()
             except (BrokenPipeError, OSError, EOFError, zlib.error) as exc:
                 _logger.error(f"Backups: load into {schema} broke off ({type(exc).__name__}: {exc})")
@@ -300,7 +305,7 @@ class MariaDbBackend:
         with self.engine.connect() as conn:
             return user_state_differences(conn, outgoing, incoming)
 
-    def _next_ids(self, conn, schema: str) -> dict:
+    def _next_ids(self, conn: sa.Connection, schema: str) -> dict:
         """The next id of every table with an auto-increment column: AUTO_INCREMENT, at least MAX(column) + 1"""
         result = {}
         for table, auto, column in conn.execute(AUTO_INCREMENTS, {"schema": schema}).all():
@@ -587,6 +592,8 @@ def verify_backup(cfg: BackupConfig, db: DatabaseConfig, ref: str, *, deep: bool
     if not deep or not (checksum_ok and gzip_ok):
         return VerifyResult(backup_id=manifest.id, checksum_ok=checksum_ok, gzip_ok=gzip_ok, tables_ok=None,
                             revision_ok=None)
+    if backend is None:     # the CLI passes one with deep
+        raise ValueError("a deep verify needs a backend")
     scratch = verify_name(db.name)
     _check_space(cfg, backend, db, skip_space_check)
     with writer_lock(Path(cfg.dir)):
