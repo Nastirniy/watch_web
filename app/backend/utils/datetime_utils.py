@@ -42,6 +42,12 @@ def as_utc(value: Optional[datetime]) -> Optional[datetime]:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
+@overload
+def assume_utc(value: datetime) -> datetime: ...
+@overload
+def assume_utc(value: None) -> None: ...
+@overload
+def assume_utc(value: Optional[datetime]) -> Optional[datetime]: ...
 def assume_utc(value: Optional[datetime]) -> Optional[datetime]:
     """A value read from the database (naive, UTC) marked as UTC; an aware value keeps its offset"""
     if value is None or value.tzinfo is not None:

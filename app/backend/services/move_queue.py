@@ -18,7 +18,7 @@ from datetime import datetime
 from typing import Iterable, List, Optional
 
 from sqlalchemy import func
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import load_scope_tree
@@ -45,7 +45,7 @@ async def lock_moves(session: AsyncSession) -> None:
 
 
 async def waiting_moves(session: AsyncSession) -> List[PendingMove]:
-    query = select(PendingMove).where(PendingMove.status == MoveStatus.WAITING.value).order_by(PendingMove.id)
+    query = select(PendingMove).where(PendingMove.status == MoveStatus.WAITING.value).order_by(col(PendingMove.id))
     return list((await session.exec(query.execution_options(populate_existing=True))).all())
 
 
@@ -89,13 +89,14 @@ async def lock_waiting(session: AsyncSession, nodes: Iterable[Node]) -> List[Pen
     """The waiting moves of these nodes, locked (id order): a later lock of an archive, after its rows and sessions,
     before its first plain read. The caller ends them in its transaction (services/moves.py cancel_locked)."""
     moved = list(nodes)
-    post_ids = sorted(node.id for node in moved if node.kind == "post")
-    group_ids = sorted(node.id for node in moved if node.kind == "group")
+    # A post or group node always has an id (Node checks it)
+    post_ids = sorted(node.id for node in moved if node.kind == "post" and node.id is not None)
+    group_ids = sorted(node.id for node in moved if node.kind == "group" and node.id is not None)
     found: List[PendingMove] = []
     for kind, ids in ((MoveNodeKind.POST, post_ids), (MoveNodeKind.GROUP, group_ids)):
         if ids:
             found += await lock_all(session, select(PendingMove).with_hint(
                 PendingMove, "FORCE INDEX (ix_pending_moves_node)", "mysql").where(
                 PendingMove.status == MoveStatus.WAITING.value, PendingMove.node_kind == kind.value,
-                PendingMove.node_id.in_(ids)).order_by(PendingMove.id))
+                col(PendingMove.node_id).in_(ids)).order_by(col(PendingMove.id)))
     return found

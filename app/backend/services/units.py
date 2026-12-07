@@ -5,13 +5,14 @@ observation are the observation_units rows written at its create, from the datab
 """
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple, overload
 
+from pydantic import BaseModel
 from sqlalchemy import Integer, and_, delete, exists, false, literal, or_, union_all
-from sqlalchemy import select as core_select
-from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import select
+from sqlalchemy.sql.elements import ColumnElement, SQLCoreOperations
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import Select
 
 from app.backend.auth.context import AuthContext
 from app.backend.auth.scope import Node, ScopeTree
@@ -21,6 +22,7 @@ from app.backend.models.observation import Observation
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.scope_groups import UNIT_KINDS
+from app.backend.utils.columns import Archivable, not_archived, union_rows
 
 
 async def delete_observation_units(session: AsyncSession, observation_ids: Iterable[int]) -> int:
@@ -29,7 +31,7 @@ async def delete_observation_units(session: AsyncSession, observation_ids: Itera
     ids = sorted(set(observation_ids))
     if not ids:
         return 0
-    result = await session.exec(delete(ObservationUnit).where(ObservationUnit.observation_id.in_(ids)))
+    result = await session.exec(delete(ObservationUnit).where(col(ObservationUnit.observation_id).in_(ids)))
     return result.rowcount
 
 
@@ -61,7 +63,7 @@ async def unit_names(session: AsyncSession, group_ids: Iterable[int]) -> Dict[in
     ids = sorted(set(group_ids))
     if not ids:
         return {}
-    rows = await session.exec(select(ScopeGroup.id, ScopeGroup.name).where(ScopeGroup.id.in_(ids)))
+    rows = await session.exec(select(ScopeGroup.id, ScopeGroup.name).where(col(ScopeGroup.id).in_(ids)))
     return {group_id: name for group_id, name in rows.all()}
 
 
@@ -90,6 +92,12 @@ def is_unit(tree: ScopeTree, kind: ScopeGroupKind, unit_id: int) -> bool:
     return tree.group_kind.get(unit_id) == ScopeGroupKind(kind).value
 
 
+@overload
+def unit_post_ids(tree: ScopeTree, kind: ScopeGroupKind, unit_id: int) -> FrozenSet[int]: ...
+@overload
+def unit_post_ids(tree: ScopeTree, kind: ScopeGroupKind, unit_id: None) -> None: ...
+@overload
+def unit_post_ids(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int]) -> Optional[FrozenSet[int]]: ...
 def unit_post_ids(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int]) -> Optional[FrozenSet[int]]:
     """The posts under the unit now (archived ones included; the list's own archive rules apply), None without a
     unit; an id of another kind, a plain group or an unknown id: no post"""
@@ -100,7 +108,7 @@ def unit_post_ids(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int])
     return tree.posts_under(Node.group(unit_id))
 
 
-def post_filter_of(tree: ScopeTree, params) -> Optional[FrozenSet[int]]:
+def post_filter_of(tree: ScopeTree, params: BaseModel) -> Optional[FrozenSet[int]]:
     """The posts of the group_ids / corps_ids / brigade_ids fields of a posts query model, None when none is given:
     at or below any of the groups (any kind), in any of the corps, in any of the brigades, every field given holding
     (the intersection). An unknown id, or a unit id of another kind, matches no post (the routes drop ids outside the
@@ -125,7 +133,7 @@ class UnitNodes:
     groups: FrozenSet[int]
 
 
-def membership_nodes(tree: ScopeTree, params, live_only: bool = False,
+def membership_nodes(tree: ScopeTree, params: BaseModel, live_only: bool = False,
                      named: Optional[Callable[[Node], bool]] = None) -> Optional[UnitNodes]:
     """The nodes of the post_ids / group_ids / corps_ids / brigade_ids fields of a user query model (any of the ids
     of a field; every field given holding: the intersection), None when none is given. post_ids: those posts; a group
@@ -177,7 +185,7 @@ def unit_counts(auth: AuthContext, unit_id: int, viewable: Optional[FrozenSet[in
     return children, posts
 
 
-def posts_within(tree: ScopeTree, kind: ScopeGroupKind, unit_id: int, params) -> FrozenSet[int]:
+def posts_within(tree: ScopeTree, kind: ScopeGroupKind, unit_id: int, params: BaseModel) -> FrozenSet[int]:
     """The posts of a unit's posts list (GET /corps/{id}/posts): under the unit, narrowed by the group fields of the
     query model (post_filter_of: a group, corps or brigade elsewhere gives nothing)"""
     under = unit_post_ids(tree, kind, unit_id)
@@ -199,8 +207,8 @@ async def recorded_units(session: AsyncSession, observation_ids: Iterable[int]) 
         return {}
     rows = await session.exec(
         select(ObservationUnit.observation_id, ScopeGroup.kind, ScopeGroup.id, ScopeGroup.name)
-        .join(ScopeGroup, ScopeGroup.id == ObservationUnit.group_id)
-        .where(ObservationUnit.observation_id.in_(ids))
+        .join(ScopeGroup, col(ScopeGroup.id) == col(ObservationUnit.group_id))
+        .where(col(ObservationUnit.observation_id).in_(ids))
     )
     units: Dict[int, Dict[str, Tuple[int, str]]] = {}
     for observation_id, kind, group_id, name in rows.all():
@@ -215,33 +223,35 @@ class MediaShown:
     archived_post_ids: Optional[FrozenSet[int]]
 
 
-def _shown(rows: Optional[FrozenSet[int]], deleted: ColumnElement, post_column) -> Optional[ColumnElement]:
-    """Live, or archived at a post of rows (an empty set: live only; None: no condition)"""
+def _shown(rows: Optional[FrozenSet[int]], model: type[Archivable],
+           post_column: SQLCoreOperations[Optional[int]]) -> Optional[ColumnElement[bool]]:
+    """Live rows of model, or archived at a post of rows (an empty set: live only; None: no condition)"""
     if rows is None:
         return None
-    live = deleted == false()
+    live = not_archived(model)
     return or_(live, post_column.in_(sorted(rows))) if rows else live
 
 
 def _recorded_on_shown(unit_id: int, post_scope: Optional[FrozenSet[int]], archived_post_ids: Optional[FrozenSet[int]],
-                       media: Optional[MediaShown]):
+                       media: Optional[MediaShown]) -> Select[Tuple[int]]:
     """SELECT unit_id WHERE EXISTS (an observation_units row of the unit on an observation the list could show)"""
     rows = (select(ObservationUnit.observation_id)
-            .join(Observation, Observation.id == ObservationUnit.observation_id)
+            .join(Observation, col(Observation.id) == col(ObservationUnit.observation_id))
             .where(ObservationUnit.group_id == unit_id))
     if post_scope is not None:
-        rows = rows.where(Observation.post_id.in_(sorted(post_scope)))
-    observations = _shown(archived_post_ids, Observation.is_deleted, Observation.post_id)
+        rows = rows.where(col(Observation.post_id).in_(sorted(post_scope)))
+    observations = _shown(archived_post_ids, Observation, col(Observation.post_id))
     if observations is not None:
         rows = rows.where(observations)
     if media is not None:
         files = select(MediaFile.id).where(MediaFile.observation_id == Observation.id)
-        shown = _shown(media.archived_post_ids, MediaFile.is_deleted, Observation.post_id)
+        shown = _shown(media.archived_post_ids, MediaFile, col(Observation.post_id))
         if shown is not None:
             files = files.where(shown)
         rows = rows.where(exists(files))
-    # core select: a Result of rows whether alone or in the UNION ALL (sqlmodel's select would give scalars)
-    return core_select(literal(unit_id, Integer).label("group_id")).where(exists(rows))
+    # sqlmodel's Select of one column built as such: a Result of rows whether alone or in the UNION ALL (select() of one
+    # column is a SelectOfScalar, which session.exec reads as scalars); the same SQL as sqlalchemy's select()
+    return Select(literal(unit_id, Integer).label("group_id")).where(exists(rows))
 
 
 async def recorded_units_within(session: AsyncSession, unit_ids: Iterable[int], post_scope: Optional[FrozenSet[int]],
@@ -257,18 +267,21 @@ async def recorded_units_within(session: AsyncSession, unit_ids: Iterable[int], 
     for media, its files by the observation_id index of media_files); a unit with many rows none of which qualifies
     (a large foreign unit) is read in full. Not measured on MariaDB yet."""
     query = recorded_units_query(unit_ids, post_scope, archived_post_ids, media)
-    return frozenset((await session.exec(query)).scalars().all()) if query is not None else frozenset()
+    if query is None:
+        return frozenset()
+    return frozenset(row[0] for row in (await session.exec(query)).all())
 
 
 def recorded_units_query(unit_ids: Iterable[int], post_scope: Optional[FrozenSet[int]],
-                         archived_post_ids: Optional[FrozenSet[int]], media: Optional[MediaShown] = None):
+                         archived_post_ids: Optional[FrozenSet[int]],
+                         media: Optional[MediaShown] = None) -> Optional[Select[Any]]:
     """The statement of recorded_units_within (None when nothing can qualify): per id SELECT id WHERE EXISTS(...),
-    UNION ALL of them"""
+    UNION ALL of them (read as one select: union_rows)"""
     ids = sorted(set(unit_ids))
     if not ids or (post_scope is not None and not post_scope):
         return None
     selects = [_recorded_on_shown(unit_id, post_scope, archived_post_ids, media) for unit_id in ids]
-    return selects[0] if len(selects) == 1 else union_all(*selects)
+    return selects[0] if len(selects) == 1 else union_rows(union_all(*selects))
 
 
 def observation_unit_condition(tree: ScopeTree, kind: ScopeGroupKind, unit_id: Optional[int],
@@ -290,15 +303,15 @@ def recorded_in(units: List[int], created_from: Optional[datetime] = None,
                 created_to: Optional[datetime] = None) -> ColumnElement:
     """Observations recorded in any of these units; with a period, only those created in it (the subquery then reads
     a range of the primary key (group_id, created_at, observation_id) of observation_units)"""
-    rows = select(ObservationUnit.observation_id).where(ObservationUnit.group_id.in_(units))
+    rows = select(ObservationUnit.observation_id).where(col(ObservationUnit.group_id).in_(units))
     if created_from is not None:
         rows = rows.where(ObservationUnit.created_at >= created_from)
     if created_to is not None:
         rows = rows.where(ObservationUnit.created_at <= created_to)
-    return Observation.id.in_(rows)
+    return col(Observation.id).in_(rows)
 
 
-def asked_unit_ids(params) -> Dict[ScopeGroupKind, Optional[List[int]]]:
+def asked_unit_ids(params: BaseModel) -> Dict[ScopeGroupKind, Optional[List[int]]]:
     """The <kind>_ids fields of a query model or a report body (corps_ids, brigade_ids: one per UNIT_KINDS), the
     argument of observation_units_any and unit_ids_of_kind"""
     return {kind: getattr(params, f"{kind.value}_ids", None) for kind in UNIT_KINDS}
@@ -308,7 +321,7 @@ def observation_units_any(tree: ScopeTree, unit_ids: Mapping[ScopeGroupKind, Opt
                           placement: UnitPlacement) -> Optional[ColumnElement]:
     """Observations of any of the units of a kind (corps_ids: one of these corps), every kind given holding (and
     one of these brigades); None when no unit is asked for"""
-    per_kind = []
+    per_kind: List[ColumnElement[bool]] = []
     for kind, ids in unit_ids.items():
         if not ids:
             continue
@@ -320,7 +333,7 @@ def observation_units_any(tree: ScopeTree, unit_ids: Mapping[ScopeGroupKind, Opt
             per_kind.append(recorded_in(units))
         else:
             posts = frozenset().union(*(unit_post_ids(tree, kind, unit_id) for unit_id in units))
-            per_kind.append(Observation.post_id.in_(sorted(posts - tree.archived_posts)))
+            per_kind.append(col(Observation.post_id).in_(sorted(posts - tree.archived_posts)))
     return and_(*per_kind) if per_kind else None
 
 
@@ -343,7 +356,7 @@ async def unit_labels(session: AsyncSession, group_ids: Iterable[int]) -> Dict[i
     ids = sorted(set(group_ids))
     if not ids:
         return {}
-    rows = await session.exec(select(ScopeGroup.id, ScopeGroup.name, ScopeGroup.is_deleted).where(ScopeGroup.id.in_(ids)))
+    rows = await session.exec(select(ScopeGroup.id, ScopeGroup.name, ScopeGroup.is_deleted).where(col(ScopeGroup.id).in_(ids)))
     return {group_id: UnitLabel(group_id, name, bool(is_deleted)) for group_id, name, is_deleted in rows.all()}
 
 
@@ -358,15 +371,15 @@ async def observation_unit_labels(session: AsyncSession, tree: ScopeTree, observ
         if ids:
             rows = await session.exec(
                 select(ObservationUnit.observation_id, ScopeGroup.kind, ScopeGroup.id)
-                .join(ScopeGroup, ScopeGroup.id == ObservationUnit.group_id)
-                .where(ObservationUnit.observation_id.in_(ids))
+                .join(ScopeGroup, col(ScopeGroup.id) == col(ObservationUnit.group_id))
+                .where(col(ObservationUnit.observation_id).in_(ids))
             )
             for observation_id, kind, group_id in rows.all():
                 units.setdefault(observation_id, {})[kind] = group_id
     else:
         for observation in observations:
-            group_id = observation.post.group_id if observation.post is not None else None
-            units[observation.id] = post_units(tree, group_id)
+            post_group = observation.post.group_id if observation.post is not None else None
+            units[observation.id] = post_units(tree, post_group)
     labels = await unit_labels(session, (group_id for found in units.values() for group_id in found.values()))
     return {observation_id: {kind: labels[group_id] for kind, group_id in found.items() if group_id in labels}
             for observation_id, found in units.items()}

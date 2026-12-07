@@ -2,10 +2,11 @@
 the route answers."""
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple, TypeVar
 
-from sqlalchemy import false, func
-from sqlmodel import select
+from sqlalchemy import func
+from sqlalchemy.sql.selectable import Select as CoreSelect
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.scope import Node, ScopeTree
@@ -18,6 +19,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
 from app.backend.services import move_queue
 from app.backend.services.media import uploads
+from app.backend.utils.columns import not_archived
 from app.backend.utils.row_locks import lock, lock_all, lock_first, lock_ids
 
 # Levels of nested groups between the root and a post: a root group is level 1
@@ -34,13 +36,19 @@ ALLOWED_PARENT: Dict[ScopeGroupKind, FrozenSet[Optional[ScopeGroupKind]]] = {
 # The kinds that are units of the organisation, top down (fields of posts and observations, report columns)
 UNIT_KINDS: Tuple[ScopeGroupKind, ...] = (ScopeGroupKind.CORPS, ScopeGroupKind.BRIGADE)
 
+# A select of groups or posts (of the entity or of its id) narrowed to one parent: the same select comes back
+SelectT = TypeVar("SelectT", bound=CoreSelect[Any])
+
 
 async def get_group(session: AsyncSession, group_id: int, include_deleted: bool = False, lock: bool = False) -> ScopeGroup:
     """The group; lock=True locks it as the first statement of the write (utils/row_locks.py)"""
     query = select(ScopeGroup).where(ScopeGroup.id == group_id)
     if not include_deleted:
-        query = query.where(ScopeGroup.is_deleted == false())
-    group = await lock_first(session, query) if lock else (await session.exec(query)).first()
+        query = query.where(not_archived(ScopeGroup))
+    if lock:
+        group = await lock_first(session, query)
+    else:
+        group = (await session.exec(query)).first()
     if group is None:
         raise CodedError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
     return group
@@ -56,7 +64,7 @@ async def name_taken(session: AsyncSession, name: str, parent_id: Optional[int],
     return (await session.exec(query)).first() is not None
 
 
-def _top_down(tree: ScopeTree, group_id: int) -> tuple:
+def _top_down(tree: ScopeTree, group_id: int) -> Tuple[int, int]:
     """Sort key of the lock order: depth in the tree, then id"""
     return len(tree.ancestors(Node.group(group_id))), group_id
 
@@ -66,26 +74,26 @@ async def lock_groups(session: AsyncSession, tree: ScopeTree, group_ids: Iterabl
     """Lock these groups top down (the first with lock_first unless the write has started); False when there is none
     and the write had not begun. Only groups the tree knows: a lock on a row that may not exist would take a gap lock
     that holds up concurrent creates (the caller's own existence check answers 404 for an unknown id)."""
-    ordered = sorted({group_id for group_id in group_ids if group_id in tree.group_parent},
+    ordered = sorted({group_id for group_id in group_ids if group_id is not None and group_id in tree.group_parent},
                      key=lambda g: _top_down(tree, g))
     for position, group_id in enumerate(ordered):
         await (lock if position or started else lock_first)(session, select(ScopeGroup).where(ScopeGroup.id == group_id))
     return started or bool(ordered)
 
 
-def groups_of_parent(query, parent_id: int):
+def groups_of_parent(query: SelectT, parent_id: int) -> SelectT:
     """A locking read of the groups of one parent: one statement per parent, through its index. A locking read holds
     what it scans; over a list of parents MariaDB scans the whole index or the table when the list is long against the
     table (FORCE INDEX does not stop that), and a scan of every group deadlocks with any create or rename (1213, the
     review of queued moves). The caller holds the parent, and a create holds its parent too (POST /scope-groups), so
     this never meets a row on its way in."""
     return query.with_hint(ScopeGroup, "FORCE INDEX (ix_scope_groups_parent_id)", "mysql").where(
-        ScopeGroup.parent_id == parent_id)
+        col(ScopeGroup.parent_id) == parent_id)
 
 
-def _posts_of_group(query, group_id: int):
+def _posts_of_group(query: SelectT, group_id: int) -> SelectT:
     """The same for the posts of one group"""
-    return query.with_hint(Post, "FORCE INDEX (ix_posts_group_id)", "mysql").where(Post.group_id == group_id)
+    return query.with_hint(Post, "FORCE INDEX (ix_posts_group_id)", "mysql").where(col(Post.group_id) == group_id)
 
 
 async def lock_posts_of(session: AsyncSession, tree: ScopeTree, group_ids: Iterable[int],
@@ -106,13 +114,13 @@ async def lock_posts_of(session: AsyncSession, tree: ScopeTree, group_ids: Itera
     for group_id in wanted:
         query = _posts_of_group(select(Post.id), group_id)
         if live_only:
-            query = query.where(Post.is_deleted == false())
-        found += await lock_all(session, query.order_by(Post.id))
+            query = query.where(not_archived(Post))
+        found += await lock_all(session, query.order_by(col(Post.id)))
     return sorted(found)
 
 
 async def _live_parents(session: AsyncSession) -> Dict[int, Optional[int]]:
-    rows = await session.exec(select(ScopeGroup.id, ScopeGroup.parent_id).where(ScopeGroup.is_deleted == false()))
+    rows = await session.exec(select(ScopeGroup.id, ScopeGroup.parent_id).where(not_archived(ScopeGroup)))
     return {row[0]: row[1] for row in rows.all()}
 
 
@@ -156,10 +164,10 @@ async def check_new_parent(session: AsyncSession, group_id: Optional[int], paren
 async def check_empty(session: AsyncSession, group_id: int) -> None:
     """No live subgroup and no live post in the group"""
     groups = (await session.exec(
-        select(func.count()).select_from(ScopeGroup).where(ScopeGroup.parent_id == group_id, ScopeGroup.is_deleted == false())
+        select(func.count()).select_from(ScopeGroup).where(ScopeGroup.parent_id == group_id, not_archived(ScopeGroup))
     )).one()
     posts = (await session.exec(
-        select(func.count()).select_from(Post).where(Post.group_id == group_id, Post.is_deleted == false())
+        select(func.count()).select_from(Post).where(Post.group_id == group_id, not_archived(Post))
     )).one()
     if groups or posts:
         raise CodedError(ErrorCode.SCOPE_GROUP_NOT_EMPTY)
@@ -220,7 +228,7 @@ async def archive_unit(session: AsyncSession, tree: ScopeTree, unit: ScopeGroup,
     changes = ArchiveChanges()
     now = datetime.now(timezone.utc)
     children = await lock_all(session, groups_of_parent(select(ScopeGroup), unit.id).where(
-        ScopeGroup.is_deleted == false()).order_by(ScopeGroup.id))
+        not_archived(ScopeGroup)).order_by(col(ScopeGroup.id)))
     if children and not cascade:
         raise CodedError(ErrorCode.CORPS_HAS_BRIGADES)
     holders = [unit.id, *(child.id for child in children)]
@@ -233,7 +241,7 @@ async def archive_unit(session: AsyncSession, tree: ScopeTree, unit: ScopeGroup,
     posts: List[Post] = []
     for group_id in holders:
         posts += await lock_all(session, _posts_of_group(select(Post), group_id).where(
-            Post.is_deleted == false()).order_by(Post.id))
+            not_archived(Post)).order_by(col(Post.id)))
     posts.sort(key=lambda post: post.id)
 
     for post in posts:

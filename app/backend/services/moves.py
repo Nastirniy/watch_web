@@ -40,11 +40,11 @@ the plain reads of a run (the mover's grants, the tree, the names) come after th
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_auth_context, load_scope_tree
@@ -62,6 +62,7 @@ from app.backend.models.upload_session import UploadSession
 from app.backend.models.user import User
 from app.backend.services import scope_groups as groups_service
 from app.backend.services.audit import create_audit_log
+from app.backend.services.audit.writer import ClientInfo
 from app.backend.services.events import publish, publish_scope_changed
 from app.backend.services.media import uploads
 from app.backend.services.move_queue import kind_of, lock_moves, node_of, waiting_moves
@@ -71,6 +72,9 @@ from app.backend.utils.logging_config import get_logger
 from app.backend.utils.row_locks import lock, lock_all, lock_ids, start_write
 
 _logger = get_logger("moves")
+
+# No request behind the change (the worker, the end of an upload): create_audit_log's defaults
+NO_CLIENT: ClientInfo = {"session_id": None, "ip_address": None, "user_agent": None, "request_url": None}
 
 
 class MoveStep(Enum):
@@ -126,6 +130,13 @@ def _location(group_id: Optional[int]) -> Node:
     return Node.group(group_id) if group_id is not None else ROOT
 
 
+def _node_id(node: Node) -> int:
+    """The id of a moved node: a move moves a post or a group (Node gives both an id), never the root"""
+    if node.id is None:
+        raise ValueError("a move moves a post or a group, never the root")
+    return node.id
+
+
 def step_of(current: Optional[int], target: Optional[int], expected_sent: bool, expected: Optional[int]) -> MoveStep:
     """A request sent the parent target; current is the parent on the locked row, expected what the request says it
     is. Force changes nothing here. The node at the target: a move that has happened when the request expected another
@@ -141,7 +152,8 @@ def takes_move_locks(tree: ScopeTree, node: Node, target: Optional[int]) -> bool
     cycle, refused by the route's rules in their order). Nothing is decided here: step_of decides on the row, under
     its lock, and a request that turns out to be a move without these locks answers as a stale form (the tree said
     the node sat there and the row says it no longer does: it moved after the request began)."""
-    current = tree.post_group.get(node.id) if node.kind == "post" else tree.group_parent.get(node.id)
+    node_id = _node_id(node)
+    current = tree.post_group.get(node_id) if node.kind == "post" else tree.group_parent.get(node_id)
     if target == current:
         return False
     return target is None or not tree.contains(node, Node.group(target))
@@ -174,7 +186,7 @@ async def _lock_groups_below(session: AsyncSession, tree: ScopeTree, group_id: i
         children: List[int] = []
         for parent in parents:
             children += await lock_all(session, groups_service.groups_of_parent(select(ScopeGroup.id), parent)
-                                       .order_by(ScopeGroup.id))
+                                       .order_by(col(ScopeGroup.id)))
         parents = sorted(set(children) - found)
         found.update(parents)
     return sorted(found)
@@ -184,14 +196,15 @@ async def lock_for_move(session: AsyncSession, tree: ScopeTree, node: Node, new_
     """The locks of a move, the first statements of its write (the module docstring has the order and why). tree
     gives the order of the groups: the request's tree in a route. A plain read comes only after this."""
     await lock_moves(session)
+    node_id = _node_id(node)
     if node.kind == "post":
-        await groups_service.lock_groups(session, tree, [tree.post_group.get(node.id), new_parent], started=True)
+        await groups_service.lock_groups(session, tree, [tree.post_group.get(node_id), new_parent], started=True)
         group_ids: List[int] = []
-        post_ids = await lock_all(session, select(Post.id).where(Post.id == node.id))
+        post_ids = await lock_all(session, select(Post.id).where(Post.id == node_id))
     else:
-        await groups_service.lock_groups(session, tree, [tree.group_parent.get(node.id), new_parent, node.id],
+        await groups_service.lock_groups(session, tree, [tree.group_parent.get(node_id), new_parent, node_id],
                                          started=True)
-        group_ids = await _lock_groups_below(session, tree, node.id)
+        group_ids = await _lock_groups_below(session, tree, node_id)
         post_ids = await groups_service.lock_posts_of(session, tree, group_ids)
     pending = await uploads.lock_pending(session, post_ids=post_ids)
     return MoveLocks(tuple(group_ids), tuple(post_ids), tuple(pending))
@@ -206,8 +219,9 @@ async def _pending_sessions(session: AsyncSession, post_ids: Iterable[int]) -> L
     ids = sorted(post_ids)
     if not ids:
         return []
-    query = select(UploadSession).where(UploadSession.post_id.in_(ids), UploadSession.status.in_(uploads.PENDING_STATUSES))
-    return list((await session.exec(query.order_by(UploadSession.id).execution_options(populate_existing=True))).all())
+    query = select(UploadSession).where(col(UploadSession.post_id).in_(ids),
+                                        col(UploadSession.status).in_(uploads.PENDING_STATUSES))
+    return list((await session.exec(query.order_by(col(UploadSession.id)).execution_options(populate_existing=True))).all())
 
 
 async def view_of(session: AsyncSession, move: PendingMove, tree: ScopeTree, with_uploads: bool = True,
@@ -244,9 +258,10 @@ async def _audit_params(session: AsyncSession, move: PendingMove) -> dict:
 
 
 async def _audit(session: AsyncSession, event: AuditEvent, move: PendingMove, user_id: int,
-                 client: Optional[Dict[str, Optional[str]]] = None, **params) -> None:
+                 client: Optional[ClientInfo] = None, **params: object) -> None:
     await create_audit_log(session, event, params={**await _audit_params(session, move), **params},
-                           scope=node_of(move), resource_id=move.id, user_id=user_id, **(client or {}))
+                           scope=node_of(move), resource_id=move.id, user_id=user_id,
+                           **(client if client is not None else NO_CLIENT))
 
 
 def _publish_status(session: AsyncSession, move: PendingMove, status: MoveStatus) -> None:
@@ -271,7 +286,7 @@ def _in_the_way(tree: ScopeTree, waiting: PendingMove, moved: Node, target_group
 
 async def admit(session: AsyncSession, node: Node, target_group_id: Optional[int], user_id: int, locks: MoveLocks,
                 force: bool, changed_fields: Sequence[str],
-                client: Optional[Dict[str, Optional[str]]] = None) -> Optional[PendingMove]:
+                client: Optional[ClientInfo] = None) -> Optional[PendingMove]:
     """The decision on a move request, under lock_for_move and after every check of the route, as its last step before
     any change. None: the move runs now in the route's transaction (nothing below the node holds it, or force; a
     forced move over running uploads leaves a done row and a move.completed row in that transaction). A row: the move
@@ -293,7 +308,7 @@ async def admit(session: AsyncSession, node: Node, target_group_id: Optional[int
         return None
     now = _now()
     if force:
-        move = PendingMove(node_kind=kind_of(node).value, node_id=node.id, target_group_id=target_group_id,
+        move = PendingMove(node_kind=kind_of(node).value, node_id=_node_id(node), target_group_id=target_group_id,
                            requested_by=user_id, requested_at=now, status=MoveStatus.DONE.value, force=True,
                            finished_at=now)
         session.add(move)
@@ -303,7 +318,7 @@ async def admit(session: AsyncSession, node: Node, target_group_id: Optional[int
         return None
     if changed_fields:
         raise CodedError(ErrorCode.MOVE_NOT_ALONE, changed_fields=sorted(changed_fields))
-    move = PendingMove(node_kind=kind_of(node).value, node_id=node.id, target_group_id=target_group_id,
+    move = PendingMove(node_kind=kind_of(node).value, node_id=_node_id(node), target_group_id=target_group_id,
                        requested_by=user_id, requested_at=now)
     session.add(move)
     await session.flush()
@@ -320,19 +335,21 @@ async def _end_waiting(session: AsyncSession, move_id: int, status: MoveStatus, 
     result = await session.exec(
         update(PendingMove)
         .execution_options(synchronize_session=False)
-        .where(PendingMove.id == move_id, PendingMove.status == MoveStatus.WAITING.value)
+        .where(col(PendingMove.id) == move_id, col(PendingMove.status) == MoveStatus.WAITING.value)
         .values(status=status.value, finished_at=_now(), error=error)
     )
     return result.rowcount == 1
 
 
 async def cancel(session: AsyncSession, move_id: int, user_id: int,
-                 client: Optional[Dict[str, Optional[str]]] = None) -> PendingMove:
+                 client: Optional[ClientInfo] = None) -> PendingMove:
     """POST /moves/{id}/cancel: the block lifts with this commit. CodedError move_not_waiting when it has ended (a run
     that claimed it first holds its row until it committed: this waits and answers from the result)."""
     await start_write(session)
     cancelled = await _end_waiting(session, move_id, MoveStatus.CANCELLED)
     move = await get_move(session, move_id)
+    if move is None:        # the route found it; pending_moves rows are never deleted
+        raise LookupError(f"move {move_id} not found")
     if not cancelled:
         await session.commit()
         raise CodedError(ErrorCode.MOVE_NOT_WAITING, move_status=move.status)
@@ -344,7 +361,7 @@ async def cancel(session: AsyncSession, move_id: int, user_id: int,
 
 
 async def cancel_locked(session: AsyncSession, moves: Iterable[PendingMove], cause: MoveCancelCause, user_id: int,
-                        client: Optional[Dict[str, Optional[str]]] = None) -> None:
+                        client: Optional[ClientInfo] = None) -> None:
     """The waiting moves an archive locked (move_queue.lock_waiting) end cancelled in its transaction (no commit)"""
     now = _now()
     for move in moves:
@@ -432,6 +449,8 @@ async def _fail(session: AsyncSession, move_id: int, code: ProblemType) -> None:
     await session.rollback()
     if await _end_waiting(session, move_id, MoveStatus.FAILED, code.value):
         move = await get_move(session, move_id)
+        if move is None:    # the UPDATE above matched its row
+            raise LookupError(f"move {move_id} not found")
         await _audit(session, AuditEvent.MOVE_FAILED, move, move.requested_by, failure_code=code.value)
         _publish_status(session, move, MoveStatus.FAILED)
         _logger.warning(f"move {move_id} failed: {code.value}")

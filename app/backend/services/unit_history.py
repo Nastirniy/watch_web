@@ -16,11 +16,13 @@ moves or unit writes.
 """
 from collections import Counter
 from dataclasses import dataclass
-from typing import Dict, List
+from datetime import datetime
+from typing import Dict, List, Tuple
 
 from sqlalchemy import exists, insert
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import Select
 
 from app.backend.enums.audit import AuditEvent
 from app.backend.models.observation import Observation
@@ -51,19 +53,19 @@ class HistoryFill:
     dry_run: bool
 
 
-def _without_unit(post_id: int, after_id: int):
+def _without_unit(post_id: int, after_id: int) -> Select[Tuple[int, datetime]]:
     """The observations of the post after after_id that have no observation_units row at all (id, created_at)"""
     return (select(Observation.id, Observation.created_at)
             .where(Observation.post_id == post_id, Observation.id > after_id,
-                   ~exists().where(ObservationUnit.observation_id == Observation.id))
-            .order_by(Observation.id))
+                   ~exists().where(col(ObservationUnit.observation_id) == col(Observation.id)))
+            .order_by(col(Observation.id)))
 
 
 async def fill_unit_history(session: AsyncSession, dry_run: bool = False, chunk_size: int = CHUNK_SIZE) -> HistoryFill:
     """Fill the missing observation_units rows of old observations (see the module). Commits per chunk; a database
     error stops the run and the chunks done stay (run it again to continue). dry_run reads the same way, writes and
     locks nothing."""
-    post_ids = list((await session.exec(select(Post.id).order_by(Post.id))).all())
+    post_ids = list((await session.exec(select(Post.id).order_by(col(Post.id)))).all())
     await session.commit()
 
     per_unit: Counter = Counter()      # unit group id -> observations that got it
@@ -133,7 +135,7 @@ async def fill_unit_history(session: AsyncSession, dry_run: bool = False, chunk_
     described: Dict[int, tuple] = {}
     if per_unit:
         found = await session.exec(select(ScopeGroup.id, ScopeGroup.kind, ScopeGroup.name)
-                                   .where(ScopeGroup.id.in_(sorted(per_unit))))
+                                   .where(col(ScopeGroup.id).in_(sorted(per_unit))))
         described = {group_id: (kind, name) for group_id, kind, name in found.all()}
         await session.commit()
     units_filled = sorted(

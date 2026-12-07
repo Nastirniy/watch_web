@@ -1,17 +1,11 @@
-from typing import Optional, TypedDict
+from typing import Optional
 
 from fastapi import Request
 
 from app.backend.auth.context import AuthContext
 from app.backend.models.audit import AuditLog
+from app.backend.services.audit.writer import ClientInfo
 from app.backend.utils.text import fit_column
-
-
-class ClientInfo(TypedDict):
-    session_id: Optional[str]
-    ip_address: Optional[str]
-    user_agent: Optional[str]
-    request_url: Optional[str]
 
 
 def client_info(request: Request, auth: Optional[AuthContext] = None) -> ClientInfo:

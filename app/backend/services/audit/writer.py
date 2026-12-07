@@ -1,5 +1,5 @@
 """create_audit_log: the one writer of audit rows (raw INSERTs aside: the restore tool and frozen migrations)."""
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, TypedDict
 
 from pydantic_core import to_jsonable_python
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -13,6 +13,14 @@ from app.backend.utils.logging_config import request_id_context
 from app.backend.utils.text import fit_column
 
 NO_SCOPE = {"scope_group_id": None, "scope_post_id": None, "scope_key": None}
+
+
+class ClientInfo(TypedDict):
+    """Who made the request, as create_audit_log takes it (**client): api/shared/helpers/audit_helper.client_info"""
+    session_id: Optional[str]
+    ip_address: Optional[str]
+    user_agent: Optional[str]
+    request_url: Optional[str]
 
 # A search event (search.<entity>) keeps action "search" with the singular entity as resource_type; every other
 # event writes its code split at the dot. Search rows written before the catalog keep their stored PLURAL
