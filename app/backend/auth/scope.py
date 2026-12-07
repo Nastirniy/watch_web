@@ -22,8 +22,8 @@ from typing import Dict, FrozenSet, Iterable, List, Literal, Mapping, Optional, 
 
 NodeKind = Literal["root", "group", "post"]
 
-_PREFIXES = {"group": "g", "post": "p"}
-_KINDS = {prefix: kind for kind, prefix in _PREFIXES.items()}
+_PREFIXES: Dict[NodeKind, str] = {"group": "g", "post": "p"}
+_KINDS: Dict[str, NodeKind] = {prefix: kind for kind, prefix in _PREFIXES.items()}
 ROOT_KEY = "root"
 PLAIN_GROUP = "group"   # ScopeGroupKind.GROUP; every other kind is a unit (corps, brigade)
 
@@ -34,7 +34,7 @@ class Node:
     kind: NodeKind
     id: Optional[int] = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.kind == "root":
             if self.id is not None:
                 raise ValueError("the root node has no id")
@@ -123,7 +123,7 @@ class ScopeTree:
         return {post_id: self._group_chain(group_id) for post_id, group_id in self.post_group.items()}
 
     def _groups_above(self, node: Node) -> Tuple[int, ...]:
-        if node.kind == "post":
+        if node.kind == "post" and node.id is not None:
             return self._post_chains.get(node.id, ())
         if node.kind == "group":
             return self._group_chain(node.id)[1:]
@@ -155,7 +155,7 @@ class ScopeTree:
         """Every post at or below the node, archived posts included"""
         if node.kind == "root":
             return frozenset(self.post_group)
-        if node.kind == "post":
+        if node.kind == "post" and node.id is not None:
             return frozenset({node.id})
         return frozenset(post_id for post_id, chain in self._post_chains.items() if node.id in chain)
 

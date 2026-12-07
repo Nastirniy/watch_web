@@ -9,6 +9,8 @@ from cryptography import x509
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
 from sqlalchemy import and_, or_
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import col
 
 from app.backend.utils.logging_config import get_security_logger
 
@@ -80,10 +82,10 @@ class CertificateParser:
         """cn, serial and fingerprint of a loaded certificate (see parse_certificate)"""
         # Common Name; without one, an identifier from other subject fields, else the full subject DN
         cn_attributes = cert.subject.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME)
-        cn = cn_attributes[0].value if cn_attributes else None
+        cn = str(cn_attributes[0].value) if cn_attributes else None   # text: a CN is a string attribute
         if not cn:
             subject_parts = [
-                attributes[0].value
+                str(attributes[0].value)
                 for oid in (x509.oid.NameOID.ORGANIZATION_NAME, x509.oid.NameOID.STATE_OR_PROVINCE_NAME)
                 if (attributes := cert.subject.get_attributes_for_oid(oid))
             ]
@@ -249,14 +251,14 @@ async def hash_certificate_data(
     return cn_hash, serial_hash, fingerprint_hash
 
 
-async def cn_hash_matches(certificate_cn: str):
+async def cn_hash_matches(certificate_cn: str) -> ColumnElement[bool]:
     """SQL condition: the certificate row holds this name under the rule of its own scheme (scheme 1 rows were
     hashed with hash_data, scheme 2 rows with hash_cn)."""
     # models load auth.sessions, which imports this module
     from app.backend.models.user_certificate import UserCertificate
     return or_(
-        and_(UserCertificate.cn_hash_scheme == CN_SCHEME_LEGACY,
-             UserCertificate.cn_hash == await hash_data(certificate_cn)),
-        and_(UserCertificate.cn_hash_scheme == CN_SCHEME_CURRENT,
-             UserCertificate.cn_hash == await hash_cn(certificate_cn)),
+        and_(col(UserCertificate.cn_hash_scheme) == CN_SCHEME_LEGACY,
+             col(UserCertificate.cn_hash) == await hash_data(certificate_cn)),
+        and_(col(UserCertificate.cn_hash_scheme) == CN_SCHEME_CURRENT,
+             col(UserCertificate.cn_hash) == await hash_cn(certificate_cn)),
     )

@@ -23,10 +23,10 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Optional
+from typing import Optional, overload
 
 from sqlalchemy import Row, or_, update
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.certificates import hash_data
@@ -35,12 +35,19 @@ from app.backend.config import settings
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus
 from app.backend.models.session_liveness import idle_timeout, session_cap, utc_now
 from app.backend.models.user import User, UserSession
+from app.backend.utils.columns import select_columns
 from app.backend.utils.logging_config import get_auth_logger
 from app.backend.utils.row_locks import lock_first
 
 _logger = get_auth_logger()
 
 
+@overload
+def utc(value: datetime) -> datetime: ...
+@overload
+def utc(value: None) -> None: ...
+@overload
+def utc(value: Optional[datetime]) -> Optional[datetime]: ...
 def utc(value: Optional[datetime]) -> Optional[datetime]:
     """Aware UTC; the database returns naive UTC values"""
     if value is None:
@@ -90,8 +97,8 @@ async def begin_account_session_write(session: AsyncSession, user_id: int) -> Op
     refreshes) would meet session rows the other changed after that view: error 1020. The session's copy of the user
     is left as it is (no populate_existing on an entity)."""
     return await lock_first(
-        session, select(User.id, User.is_active, User.is_deleted, User.username, User.post_id).where(User.id == user_id),
-        shared=True)
+        session, select_columns(User.id, User.is_active, User.is_deleted, User.username, User.post_id)
+        .where(User.id == user_id), shared=True)
 
 
 class TouchResult(Enum):
@@ -115,8 +122,8 @@ async def touch_session(session: AsyncSession, row: UserSession, now: Optional[d
     await begin_session_write(session, row.user_id)
     result = await session.exec(
         update(UserSession)
-        .where(UserSession.id == row.id, UserSession.last_activity <= row.last_activity,
-               UserSession.ended_at.is_(None))
+        .where(col(UserSession.id) == row.id, col(UserSession.last_activity) <= row.last_activity,
+               col(UserSession.ended_at).is_(None))
         .values(last_activity=now, expires_at=expires_at)
         .execution_options(synchronize_session=False)
     )
@@ -186,7 +193,7 @@ async def record_end(session: AsyncSession, row: UserSession, state: SessionStat
         await begin_session_write(session, row.user_id)
     result = await session.exec(
         update(UserSession)
-        .where(UserSession.id == row.id, UserSession.ended_at.is_(None))
+        .where(col(UserSession.id) == row.id, col(UserSession.ended_at).is_(None))
         .values(ended_at=ended_at, end_reason=reason, revoke_cause=None)
         .execution_options(synchronize_session=False)
     )
@@ -247,16 +254,16 @@ async def claim_refresh(session: AsyncSession, session_id: str, user_id: int, pr
         update(UserSession)
         .execution_options(synchronize_session=False)
         .where(
-            UserSession.id == session_id,
-            UserSession.user_id == user_id,
-            or_(UserSession.refresh_jti == presented_jti, UserSession.refresh_jti.is_(None)),
+            col(UserSession.id) == session_id,
+            col(UserSession.user_id) == user_id,
+            or_(col(UserSession.refresh_jti) == presented_jti, col(UserSession.refresh_jti).is_(None)),
         )
         # In this order: MySQL and MariaDB assign left to right, so previous_refresh_jti takes refresh_jti as it was
         # (SQLite reads the old row whatever the order)
         .ordered_values(
-            (UserSession.previous_refresh_jti, UserSession.refresh_jti),
-            (UserSession.refresh_jti, next_jti),
-            (UserSession.refresh_rotated_at, utc_now()),
+            (col(UserSession.previous_refresh_jti), col(UserSession.refresh_jti)),
+            (col(UserSession.refresh_jti), next_jti),
+            (col(UserSession.refresh_rotated_at), utc_now()),
         )
     )
     return next_jti if result.rowcount == 1 else None
@@ -289,4 +296,6 @@ async def certificate_matches(row: UserSession, fingerprint: Optional[str]) -> b
     """A bound session accepts only its own certificate; an unbound one (development login) any request"""
     if not row.certificate_fingerprint_hash:
         return True
-    return bool(fingerprint) and await hash_data(fingerprint) == row.certificate_fingerprint_hash
+    if not fingerprint:
+        return False
+    return await hash_data(fingerprint) == row.certificate_fingerprint_hash

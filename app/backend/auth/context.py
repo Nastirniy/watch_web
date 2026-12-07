@@ -12,13 +12,13 @@ archived post or at an archived group applies nowhere (it is kept: it applies ag
 count as held anywhere either.
 """
 from dataclasses import dataclass, field
-from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from loguru import logger
-from sqlalchemy import false
 from sqlalchemy import null as sa_null
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import Select
 
 from app.backend.auth.integrity import effective_permissions
 from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
@@ -29,6 +29,7 @@ from app.backend.models.role_assignment import RoleAssignment, node_of
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
+from app.backend.utils.columns import not_archived, select_columns
 
 
 def permission_name(permission: Union[Permissions, str]) -> str:
@@ -45,7 +46,7 @@ class AuthContext:
     # every permission of the grants in effect, computed once (require() reads it on every request)
     _held_anywhere: FrozenSet[str] = field(init=False, repr=False, compare=False, default=frozenset())
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         held = frozenset().union(*(grant.permissions for grant in self.grants if not self.tree.is_archived(grant.node)))
         object.__setattr__(self, "_held_anywhere", held)
 
@@ -115,7 +116,9 @@ class AuthContext:
         below_root = [grant for grant in self.grants if grant.node != ROOT and grant.permissions]
         reached: Set[int] = set()
         for grant in below_root:
-            reached |= self.tree.posts_in_effect(grant.node)
+            reach = self.tree.posts_in_effect(grant.node)   # None only for the root, left out above
+            if reach is not None:
+                reached |= reach
         entries = {post_id: self._held_at(post_id, below_root) for post_id in sorted(reached)}
         return {post_id: held for post_id, held in entries.items() if held}
 
@@ -171,31 +174,31 @@ class AuthContext:
         return self.has_at_post(permission, post_id)
 
 
-def _tree_grant_query(lead: tuple, include_archived_roles: bool):
+def _tree_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Select[Any]:
     query = (
-        select(*lead, RoleAssignment.id, RoleAssignment.scope_group_id, RoleAssignment.scope_post_id,
-               Role.id, Role.name, Role.display_name, Role.builtin_key, Permission.name, Role.kind)
+        select_columns(*lead, RoleAssignment.id, RoleAssignment.scope_group_id, RoleAssignment.scope_post_id,
+                       Role.id, Role.name, Role.display_name, Role.builtin_key, Permission.name, Role.kind)
         .select_from(RoleAssignment)
-        .join(Role, Role.id == RoleAssignment.role_id)
-        .outerjoin(RolePermission, RolePermission.role_id == Role.id)
-        .outerjoin(Permission, Permission.id == RolePermission.permission_id)
+        .join(Role, col(Role.id) == col(RoleAssignment.role_id))
+        .outerjoin(RolePermission, col(RolePermission.role_id) == col(Role.id))
+        .outerjoin(Permission, col(Permission.id) == col(RolePermission.permission_id))
     )
-    return query if include_archived_roles else query.where(Role.is_deleted == false())
+    return query if include_archived_roles else query.where(not_archived(Role))
 
 
-def _system_grant_query(lead: tuple, include_archived_roles: bool):
+def _system_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Select[Any]:
     query = (
-        select(*lead, SystemRoleAssignment.id, sa_null(), sa_null(),
-               Role.id, Role.name, Role.display_name, Role.builtin_key, Permission.name, Role.kind)
+        select_columns(*lead, SystemRoleAssignment.id, sa_null(), sa_null(),
+                       Role.id, Role.name, Role.display_name, Role.builtin_key, Permission.name, Role.kind)
         .select_from(SystemRoleAssignment)
-        .join(Role, Role.id == SystemRoleAssignment.role_id)
-        .outerjoin(RolePermission, RolePermission.role_id == Role.id)
-        .outerjoin(Permission, Permission.id == RolePermission.permission_id)
+        .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
+        .outerjoin(RolePermission, col(RolePermission.role_id) == col(Role.id))
+        .outerjoin(Permission, col(Permission.id) == col(RolePermission.permission_id))
     )
-    return query if include_archived_roles else query.where(Role.is_deleted == false())
+    return query if include_archived_roles else query.where(not_archived(Role))
 
 
-def grant_rows(user_id: int, include_archived_roles: bool = False):
+def grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[Any]:
     """The one definition of what a user holds: every role assignment of a role that is not archived, one row per
     permission of the role (permission None for a role without any): (assignment id, group id, post id, role id,
     name, display name, builtin_key, permission name). include_archived_roles reads every existing assignment
@@ -203,7 +206,7 @@ def grant_rows(user_id: int, include_archived_roles: bool = False):
     return _tree_grant_query((), include_archived_roles).where(RoleAssignment.user_id == user_id)
 
 
-def system_grant_rows(user_id: int, include_archived_roles: bool = False):
+def system_grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[Any]:
     """grant_rows of the user's system role assignments, in the same shape (both scope ids null: the root)"""
     return _system_grant_query((), include_archived_roles).where(SystemRoleAssignment.user_id == user_id)
 
@@ -224,11 +227,11 @@ def _in_effect(user: User, kind: str, assignment_id: int, names: FrozenSet[str],
     return kept
 
 
-def grants_of(rows: Iterable, kind: str = "tree", user: Optional[User] = None) -> Tuple[Grant, ...]:
+def grants_of(rows: Iterable[Sequence[Any]], kind: str = "tree", user: Optional[User] = None) -> Tuple[Grant, ...]:
     """The grants of grant_rows (kind tree) or system_grant_rows (kind system), in assignment id order. With user,
     each grant holds only what it puts in effect for that user: the permissions of the kind's level inside the
     boundary of the user's type (auth/integrity.py)."""
-    heads: Dict[int, tuple] = {}            # assignment id -> role id, name, display name, built-in, node
+    heads: Dict[int, Tuple[int, str, str, bool, Node]] = {}  # assignment id -> role id, name, display name, built-in, node
     role_kinds: Dict[int, str] = {}
     permissions: Dict[int, Set[str]] = {}
     for assignment_id, group_id, post_id, role_id, name, display_name, builtin_key, permission, role_kind in rows:
@@ -260,16 +263,16 @@ async def load_grants_of(session: AsyncSession, users: Sequence[User], chunk: in
     table and chunk of users, each grant through grants_of(..., user=user), so the boundary of the type applies exactly
     as on a request. Every user given has an entry, empty when it holds nothing."""
     by_id = {user.id: user for user in users}
-    tree_rows: Dict[int, List[tuple]] = {user_id: [] for user_id in by_id}
-    system_rows: Dict[int, List[tuple]] = {user_id: [] for user_id in by_id}
+    tree_rows: Dict[int, List[Tuple[Any, ...]]] = {user_id: [] for user_id in by_id}
+    system_rows: Dict[int, List[Tuple[Any, ...]]] = {user_id: [] for user_id in by_id}
     ids = sorted(by_id)
     for start in range(0, len(ids), chunk):
         part = ids[start:start + chunk]
         for rows, query in (
                 (tree_rows, _tree_grant_query((RoleAssignment.user_id,), False)
-                 .where(RoleAssignment.user_id.in_(part))),
+                 .where(col(RoleAssignment.user_id).in_(part))),
                 (system_rows, _system_grant_query((SystemRoleAssignment.user_id,), False)
-                 .where(SystemRoleAssignment.user_id.in_(part)))):
+                 .where(col(SystemRoleAssignment.user_id).in_(part)))):
             for user_id, *row in (await session.exec(query)).all():
                 rows[user_id].append(tuple(row))
     return {user_id: grants_of(tree_rows[user_id], user=user) + grants_of(system_rows[user_id], kind="system", user=user)

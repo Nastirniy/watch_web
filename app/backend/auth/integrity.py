@@ -18,10 +18,12 @@ holding an active certificate: someone who can log in and act as the administrat
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, List, Set, Tuple, Union
 
-from sqlalchemy import exists, false, func, true
+from sqlalchemy import exists, func, true
 from sqlalchemy.orm import aliased
-from sqlmodel import select
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
 from app.backend.auth.user_types import USER_TYPES, boundary
@@ -34,6 +36,7 @@ from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import state_clause
+from app.backend.utils.columns import not_archived, select_columns
 from app.backend.utils.row_locks import lock_first
 
 ROOT_KEY = "root"
@@ -103,30 +106,30 @@ def login_requires_client_certificate() -> bool:
     return settings.app.environment != AppEnvironment.DEVELOPMENT.value
 
 
-def administrators_query():
+def administrators_query() -> SelectOfScalar[int]:
     """User ids of the effective administrators (the module docstring), the one definition: privileges.py, the revoke
     of a certificate and the report read it. An administrator whose only certificate expires stops counting by
     itself: nothing is written, the state of a certificate is computed when read."""
     tree_role = aliased(Role)
     at_root = (
-        select(RoleAssignment.id).join(tree_role, tree_role.id == RoleAssignment.role_id)
+        select(RoleAssignment.id).join(tree_role, col(tree_role.id) == col(RoleAssignment.role_id))
         .where(RoleAssignment.user_id == SystemRoleAssignment.user_id,
-               tree_role.builtin_key == BuiltinRole.ADMINISTRATOR.value, tree_role.is_deleted == false(),
+               tree_role.builtin_key == BuiltinRole.ADMINISTRATOR.value, not_archived(tree_role),
                RoleAssignment.scope_key == ROOT_KEY)
     )
-    conditions = [
-        Role.builtin_key == BuiltinRole.SYSTEM_ADMINISTRATOR.value, Role.is_deleted == false(),
+    conditions: List[ColumnElement[bool]] = [
+        col(Role.builtin_key) == BuiltinRole.SYSTEM_ADMINISTRATOR.value, not_archived(Role),
         exists(at_root),
-        User.is_active == true(), User.is_deleted == false(),
-        User.user_type.in_(administrator_types()),
+        col(User.is_active) == true(), not_archived(User),
+        col(User.user_type).in_(administrator_types()),
     ]
     if login_requires_client_certificate():
         conditions.append(exists(select(UserCertificate.id).where(
             UserCertificate.user_id == SystemRoleAssignment.user_id, state_clause(CertificateState.ACTIVE))))
     return (
         select(SystemRoleAssignment.user_id)
-        .join(Role, Role.id == SystemRoleAssignment.role_id)
-        .join(User, User.id == SystemRoleAssignment.user_id)
+        .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
+        .join(User, col(User.id) == col(SystemRoleAssignment.user_id))
         .where(*conditions)
     )
 
@@ -153,20 +156,20 @@ async def authorization_report(session: AsyncSession) -> AuthorizationReport:
     """Every grant of both tables (archived roles and users included: they apply again after a restore) that leaves
     permissions out, and the number of effective administrators. Three reads."""
     tree = (await session.exec(
-        select(RoleAssignment.id, RoleAssignment.user_id, RoleAssignment.role_id, RoleAssignment.scope_key,
-               User.user_type, Permission.name, Role.kind)
-        .join(User, User.id == RoleAssignment.user_id)
-        .join(Role, Role.id == RoleAssignment.role_id)
-        .join(RolePermission, RolePermission.role_id == RoleAssignment.role_id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
+        select_columns(RoleAssignment.id, RoleAssignment.user_id, RoleAssignment.role_id, RoleAssignment.scope_key,
+                       User.user_type, Permission.name, Role.kind)
+        .join(User, col(User.id) == col(RoleAssignment.user_id))
+        .join(Role, col(Role.id) == col(RoleAssignment.role_id))
+        .join(RolePermission, col(RolePermission.role_id) == col(RoleAssignment.role_id))
+        .join(Permission, col(Permission.id) == col(RolePermission.permission_id))
     )).all()
     system = (await session.exec(
-        select(SystemRoleAssignment.id, SystemRoleAssignment.user_id, SystemRoleAssignment.role_id, User.user_type,
-               Permission.name, Role.kind)
-        .join(User, User.id == SystemRoleAssignment.user_id)
-        .join(Role, Role.id == SystemRoleAssignment.role_id)
-        .join(RolePermission, RolePermission.role_id == SystemRoleAssignment.role_id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
+        select_columns(SystemRoleAssignment.id, SystemRoleAssignment.user_id, SystemRoleAssignment.role_id,
+                       User.user_type, Permission.name, Role.kind)
+        .join(User, col(User.id) == col(SystemRoleAssignment.user_id))
+        .join(Role, col(Role.id) == col(SystemRoleAssignment.role_id))
+        .join(RolePermission, col(RolePermission.role_id) == col(SystemRoleAssignment.role_id))
+        .join(Permission, col(Permission.id) == col(RolePermission.permission_id))
     )).all()
     grants: Dict[Tuple[str, int], Tuple[int, int, str, str, str]] = {}
     names: Dict[Tuple[str, int], Set[str]] = {}
