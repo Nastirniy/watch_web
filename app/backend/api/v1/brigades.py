@@ -183,7 +183,7 @@ async def update_brigade(
             Depends(require(all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE])),
         ],
         version: Annotated[PublishedVersion, Depends(request_version)],
-) -> Union[BrigadeResponse, BrigadeUpdateResponse, JSONResponse]:
+) -> Union[BrigadeResponse, JSONResponse]:
     """Rename, describe or move a brigade; only the fields sent change. Archived, another kind of group, or outside
     the caller's scope_group.view: 404. scope_group.update must cover its corps (403 permission_required_for_action,
     action update_brigade): a holder at the brigade does not manage the brigade itself. A new name without a move also

@@ -74,7 +74,7 @@ def _camel(code: str) -> str:
 
 
 @lru_cache(maxsize=None)
-def audit_params_model(event: AuditEvent) -> type[AuditParamsBase]:
+def _params_model(event: AuditEvent) -> type[AuditParamsBase]:
     """The params model of an event (the params of its entry model)"""
     fields: Dict[str, Any] = {name: (annotation, None) if is_optional(annotation) else (annotation, ...)
                               for name, annotation in event.params.items()}
@@ -87,7 +87,7 @@ def _entry_model(event: AuditEvent) -> type[AuditEntryBase]:
     model = create_model(
         f"{_camel(event.code)}AuditEntry", __base__=AuditEntryBase,
         event=(Literal[event.code], Field(description=_CODE_DOC)),
-        params=(audit_params_model(event), ...),
+        params=(_params_model(event), ...),
     )
     model.__doc__ = f"{event.title} (event {event.code}, category {event.category.value})"
     return model
@@ -126,7 +126,7 @@ def _served(entry: AuditEntry) -> Tuple[AuditEvent, Union[AuditParamsBase, Dict[
     (stored_event)."""
     event = audit_event(entry.event) if entry.event else None
     if event is not None:
-        params_model = audit_params_model(event)
+        params_model = _params_model(event)
         stored = dict(entry.params) if isinstance(entry.params, dict) else {}
         if event is AuditEvent.LEGACY_UNKNOWN:
             for name in _SERVED_PARAMS:

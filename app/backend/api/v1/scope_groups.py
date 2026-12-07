@@ -239,7 +239,7 @@ async def update_scope_group(
         auth: Annotated[AuthContext, Depends(require(
             all=[Permissions.SCOPE_GROUP_VIEW, Permissions.SCOPE_GROUP_UPDATE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-) -> Union[ScopeGroupResponse, ScopeGroupUpdateResponse, JSONResponse]:
+) -> Union[ScopeGroupResponse, JSONResponse]:
     """Rename, describe or move a group (parent_id null: directly under the root). Only the fields sent change.
     A group cannot move into its own subtree, and the moved subtree must still fit 6 levels. Archived, or outside
     the caller's scope_group.view (the group or the new parent): 404. scope_group.update must cover the parent of the

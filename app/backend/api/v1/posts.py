@@ -274,7 +274,7 @@ async def update_post(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_UPDATE]))],
         version: Annotated[PublishedVersion, Depends(request_version)],
-) -> Union[PostResponse, PostUpdateResponse, JSONResponse]:
+) -> Union[PostResponse, JSONResponse]:
     """Update post by ID. post.view (403 post_access_denied) and post.update (403 post_write_denied) must be in effect
     at the post; a move (group_id) also needs post.update and post.view covering both the old and the new location
     (the group or above it; the root for a post directly under it; 403 permission_required_for_action, move_post).
