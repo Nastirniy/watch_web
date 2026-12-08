@@ -1,0 +1,11 @@
+# Removes retired token signing keys every day (a missed run runs at the next boot).
+[Unit]
+Description=Remove the retired watch_web token signing keys daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

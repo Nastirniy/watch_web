@@ -17,6 +17,12 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - `POST /api/v1/auth/login` and `POST /api/v1/auth/refresh` may answer `429` from nginx when one client certificate
   exceeds their limit: an infrastructure answer without a problem body, handled by status (wait, then try again;
   API.md "Errors").
+- Deployment (DEPLOYMENT.md "Token keys"): `.env` needs `JWT_KEYS_DIR`, `JWT_KEYS_UID` and `JWT_KEYS_GID` (compose
+  stops without them); the keyring directory is mounted read-only into the api only, which joins `JWT_KEYS_GID`. The
+  tool service `jwt-keys` (profile `tools`, no network, no `.env`) runs `init`, `rotate`, `prune`, `status`, `check`;
+  `deploy/systemd/watch-web-jwt-rotate.timer` rotates monthly and `watch-web-jwt-prune.timer` prunes daily, both only
+  where the image has the tool. `deploy/release.sh` checks the keyring from the release it deploys or rolls back to
+  (`ok   token keys: <dir>`), before anything changes. Set the keyring up (`jwt-keys init`) before the deploy.
 
 ### Changed
 

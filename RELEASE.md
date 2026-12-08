@@ -8,7 +8,7 @@ side of a release (local testing against a release, publishing the web client): 
 ## What a release is
 
 - **One image per commit**, used by every watch-web service: `api`, `media-worker`, `pki-signer`, the tools
-  `db-backup` and `migrate`. Its tag is `<YYYY.MM.DD>-<sha7>`: the commit's date (UTC) and the first 7 characters of
+  `db-backup`, `migrate` and `jwt-keys`. Its tag is `<YYYY.MM.DD>-<sha7>`: the commit's date (UTC) and the first 7 characters of
   its hash, for example `watch-web:2026.11.24-2a8c1e7`. Building the same commit again gives the same tag.
 - **`.env` names the release** with one line, `WATCH_WEB_TAG=2026.11.24-2a8c1e7`. `deploy/release.sh` changes that line
   and nothing else in `.env`. `docker compose` never builds or downloads a watch-web image (`pull_policy: never`):
@@ -54,6 +54,9 @@ On the server, before the first deploy (check each):
       imgproxy"). First time on a running server: "Adopt release.sh on a running server".
 - [ ] Backups are set up: `COMPOSE_FILE` in `.env` includes `docker-compose.backup.yml` (BACKUPS.md, Setup).
       `docker compose run --rm db-backup status` answers. Without them `deploy` refuses unless `--no-backup`.
+- [ ] The token keyring is set up: `JWT_KEYS_DIR`, `JWT_KEYS_UID` and `JWT_KEYS_GID` in `.env`, and
+      `docker compose run --rm jwt-keys status` names an active key (DEPLOYMENT.md, "Token keys"). The deploy checks
+      it from the new release, as its api will read it.
 - [ ] `docker compose config -q` prints nothing (it names any variable missing from `.env`).
 - [ ] Free disk: the backup needs about the size of a compressed dump (`docker compose run --rm db-backup list`
       shows the last ones), the image about 1.2 GB (`df -h / /var/lib/docker <BACKUP_DIR>`). `release.sh` refuses
@@ -168,6 +171,7 @@ Checks:
   ok   docker compose config
   ok   image watch-web:2026.11.24-2a8c1e7 (revision 2a8c1e7..., created 2026-11-24T09:12:00Z)
   ok   schema: Schema check: database at 037_outbox_events; release 2026.11.24-2a8c1e7 migrates it to 038_x
+  ok   token keys: /srv/watch_web/jwt
   ok   imgproxy image id matches IMGPROXY_IMAGE_ID
   ok   .env writable
   ok   backup service configured, 41000 MB free in /srv/watch_web/backups
@@ -224,7 +228,7 @@ deploy/release.sh rollback
 ```
 
 It takes the release before the current one from `deploy/release-history.log` (the last `deploy <old> -> <current>`
-line with another `<old>`, also one that failed while starting: after an exit 5 this is how you go back), runs that image's schema check against the database, then sets `.env`, restarts and waits. No backup, no
+line with another `<old>`, also one that failed while starting: after an exit 5 this is how you go back), runs that image's schema check against the database and, when the image has the token keys tool, its token keys check, then sets `.env`, restarts and waits. No backup, no
 migration: the old release runs on the new schema without migrating or seeding, and logs
 `Schema check: database at <new revision>, newer than this release (<its head>); allowed (min code head ...); not
 migrating, not seeding`.
@@ -258,6 +262,9 @@ of the running release knows every revision up to its own, so it restores a back
 a NEWER release took (after a rollback) needs that release's tool:
 `WATCH_WEB_TAG=<newer tag> docker compose run --rm db-backup restore <id>`.
 
+The token keyring (`JWT_KEYS_DIR`) is not in the database or its backups: a restore leaves it as it is. It is
+backed up and restored on its own, as a whole (DEPLOYMENT.md, "Token keys").
+
 ## Prune
 
 ```
@@ -290,6 +297,7 @@ Removes `watch-web:*` images except the newest N, the one in `.env`, and every t
 | `ok   schema: Schema check: database at H, the head of release T` | nothing to migrate |
 | `ok   schema: Schema check: database at R, newer than this release (H); allowed ...` | rollback: the old release runs on the newer schema |
 | `ok   schema: watch-web:<tag> predates the schema check; ...` | rollback to the build before release.sh: its head is the database revision |
+| `ok   token keys: DIR` | the release reads the token keyring in DIR as its api will (user, group, read-only mount); a release without the token keys tool is not checked |
 | `ok   imgproxy image id matches IMGPROXY_IMAGE_ID` | the pinned imgproxy is the one here |
 | `ok   backup service configured, N MB free in DIR` | the deploy will back up first |
 | `--   no backup service (--no-backup)` | deploy without a backup; you took one yourself |
@@ -317,9 +325,12 @@ Every error of release.sh is one line on stderr: `release.sh: <what failed>. Fix
 | `release.sh: docker does not answer` | docker not running or no permission | `systemctl start docker`; run with `sudo` |
 | `release.sh: docker compose v2 is missing` | old docker-compose v1 or no plugin | install the docker compose plugin |
 | `release.sh: no docker-compose.yml in` | run from another directory | `cd` to the project directory |
+| `release.sh: JWT_KEYS_DIR is not set in .env` (or `JWT_KEYS_UID`, `JWT_KEYS_GID`) | the token keyring is not set up | DEPLOYMENT.md, "Token keys": user, group, directory, the three lines, `jwt-keys init` |
 | `release.sh: docker compose config failed` | a variable missing in `.env` (named above the line) | add it (`.env.example` lists them) |
 | `release.sh: image watch-web:<tag> is not on this machine` | not built or not loaded here | `release.sh load <file>`; `docker image ls watch-web` |
 | `release.sh: the schema check of watch-web:<tag> failed (exit N)` | database unreachable, or a broken image | read the lines above it; check MariaDB and `MYSETTINGS_DATABASE__*` |
+| `jwt_keys: ...` followed by `release.sh: watch-web:<tag> cannot use the token keys in DIR` | the api of that release would refuse to start: no keyring (`init` not run), modes or owner wrong, the directory missing | the `jwt_keys:` line names it; DEPLOYMENT.md, "Token keys" (`jwt-keys init`, directory 0750, files 0640, owner `JWT_KEYS_UID`, group `JWT_KEYS_GID`) |
+| `release.sh: watch-web:<tag> did not say whether it has the token keyring tool` | the container did not start (docker, the image, `.env`) | run the command the line names and read its error |
 | `SCHEMA CHECK FAILED (migrate): ...` (deploy, exit 3) | the database is at a revision this release does not know and admits only newer code | deploy the newer release that migrated it, or restore |
 | `release.sh: IMGPROXY_IMAGE is not set in .env` / `IMGPROXY_IMAGE_ID is not set` | not pinned yet | "Pin imgproxy" |
 | `release.sh: imgproxy image ... is not on this machine` | not loaded | `release.sh load <file>` from a `save` that included it |

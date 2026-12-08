@@ -106,7 +106,7 @@ nginx is the control point for user certificates. `ssl_verify_client on` makes e
 - The API sees the certificate only through four headers nginx sets in `nginx-proxy.conf`: `X-SSL-Client-Verify`, `-DN`, `-Serial`, `-Fingerprint`. `POST /auth/login` maps them to a user. nginx replaces any header of these names the client sends, but only in locations that include the snippet: every location with `proxy_pass http://watch_web_api` must include it (`tests/infra/test_nginx_conf.py` fails otherwise).
 - Certificates are issued, listed and revoked in the application (PKI.md). Revoking one through the API ends its sessions at once and publishes a new CRL; `deploy/systemd/watch-web-crl.path` reloads nginx when the file changes, and nginx refuses the certificate from then on. A resumed TLS session is not checked again, for at most `ssl_session_timeout` (10 minutes). The CRL is signed again every day (`watch-web-crl-refresh.timer`) and is valid 7 days: a CRL past its `nextUpdate` makes nginx refuse every certificate of its CA (`/health` turns `degraded` 2 days before).
 - `ssl_verify_depth 1`: a user certificate is signed directly by a CA of the bundle; there are no intermediates.
-- Servers run with `MYSETTINGS_APP__ENVIRONMENT=production` (the Docker image sets it; `app/config.toml` says `development`, so a venv run must set it). The API refuses to start in production with an empty or placeholder `MYSETTINGS_SECURITY__SECRET_KEY`. In `development` the login takes the certificate fields from a JSON body without any check.
+- Servers run with `MYSETTINGS_APP__ENVIRONMENT=production` (the Docker image sets it; `app/config.toml` says `development`, so a venv run must set it). The API refuses to start in production without a usable token keyring (`JWT_KEYS_DIR`, "Token keys" below). In `development` the login takes the certificate fields from a JSON body without any check.
 - Excel reports: the rows are read into memory, then the workbook is written as a stream (XlsxWriter `constant_memory`) into a temporary file in a directory of the report under `TMPDIR` (the container's `/tmp` unless set; removed when the report is done or fails); only the zipped result is held in memory (about 2 MB for 20000 `all_fields` rows; the same build with every cell in memory would peak at about 120 MB), and the build runs in a worker thread, off the event loop. End to end, database load included, 19 500 rows took 9 s on the test server with the earlier 17-column layout and the earlier writer, about 0.45 ms per band row. The workbook build alone of the 24-column `all_fields` layout is about 0.19 ms per row, 20000 rows in 3.85 s in-process (measured 2026-11-28, best of 3, on the development machine); the `rc_freq_part` / `video_freq_part` build about 0.08 ms per row, 20000 rows in 1.5 s. `MYSETTINGS_REPORTS__MAX_ROWS` (default 20000) limits the band rows of one `POST /observations/report`; a larger result answers `422 report_too_large`. A 20000-row `all_fields` export needs about 50 MB of `TMPDIR` while it runs (the row file plus the sheet file XlsxWriter's packager writes before zipping; 52 MB measured 2026-11-28). Raise it only together with the memory of the api container (the rows) and the room in `TMPDIR`.
 - The first administrator on a server: `init_user` without a certificate, then `python -m app.backend.cli.pki issue` for them (PKI.md, "The first administrator"). `MYSETTINGS_ADMIN__PKI_CERTIFICATE_CN` / `_SERIAL` / `_FINGERPRINT` only serve the development seed; credentials generated on first start have no private key anyone can install.
 - `/health` is limited to loopback in production (`MYSETTINGS_HEALTH__ENABLE_HOST_CHECK` defaults to on there): run the check on the host (`curl --resolve <name>:443:127.0.0.1 --cert-type P12 --cert user.p12:'<password>' https://<name>/health`); from another machine it answers 403.
@@ -120,12 +120,99 @@ The containers connect to `MYSETTINGS_DATABASE__HOST=127.0.0.1` over the host ne
 
 `docker-compose.backup.yml` adds the `db-backup` tool service (`mariadb-dump` in the `watch-web` image, run by `deploy/systemd/watch-web-db-backup.timer`) and mounts `BACKUP_DIR` read-only into the api; `docker-compose.backup-copy.yml` adds an off-host copy on a mounted share. Setup, the restore runbook and what a rollback does not bring back: `BACKUPS.md`. The database user needs `ALL` on `` `radio\_monitoring\_%`.* `` (staging and kept schemas) and `PROCESS`.
 
+## Token keys
+
+The API signs its tokens (JWS `EdDSA`, Ed25519) with the keys of a keyring on the host: `JWT_KEYS_DIR`, a directory
+of its own, mounted read-only into the api container only (`docker-compose.yml`). The api reads it as a member of
+the group `JWT_KEYS_GID` (`group_add`), never through `MEDIA_GID`: the api runs as `MEDIA_UID`, often the nginx user,
+so files of that user or group would be readable by host nginx. Nothing else mounts it; it is kept apart from the
+PKI (never inside `PKI_DIR`, never the signer's socket group). The api refuses to start in production without a
+keyring it can use, and `deploy/release.sh deploy` checks it first (`ok   token keys: <dir>`).
+
+The tool is `python -m app.backend.cli.jwt_keys` in the one-off service `jwt-keys` (profile `tools`): no network,
+no database, no `.env` (it gets `JWT_KEYS_DIR` only), user `JWT_KEYS_UID:JWT_KEYS_GID`, the directory read-write.
+
+Setup, once per server:
+
+```bash
+sudo groupadd --system watch-web-jwt
+sudo useradd --system --gid watch-web-jwt --no-create-home --shell /usr/sbin/nologin watch-web-jwt
+sudo install -d -m 0750 -o watch-web-jwt -g watch-web-jwt /srv/watch_web/jwt   # outside the project directory and PKI_DIR
+# .env:
+#   JWT_KEYS_DIR=/srv/watch_web/jwt
+#   JWT_KEYS_UID=<id -u watch-web-jwt>
+#   JWT_KEYS_GID=<getent group watch-web-jwt | cut -d: -f3>
+docker compose run --rm jwt-keys init       # one active key: keyring.json, <kid>.key (0640)
+docker compose run --rm jwt-keys status     # active=, pending=, key= lines; never key material
+docker compose run --rm jwt-keys check      # exit 0: the files and modes are as the api needs them
+```
+
+Create the directory before `init`: a bind mount of a missing directory is created by Docker as root, and the tool
+cannot write there. `docker compose` stops while `JWT_KEYS_DIR`, `JWT_KEYS_UID` or `JWT_KEYS_GID` is missing from
+`.env` (`set JWT_KEYS_DIR in .env (see DEPLOYMENT.md)`), and `release.sh` names the missing line before it runs
+anything.
+
+Rules:
+
+- Modes: the directory 0750, the files 0640, owner `JWT_KEYS_UID`, group `JWT_KEYS_GID`; the group may read, never
+  write, other users get nothing. The api refuses anything else (`jwt_keys: ... writable by its group or open to
+  other users`). The tool writes every file that way; never `chmod` or `chown` them by hand.
+- Run the tool only as the keyring's owner, through the `jwt-keys` service. `init`, `rotate` and `prune` refuse
+  uid 0 in the container: `docker compose run --user 0`, root in a rootless Docker and a user-namespace remapped
+  root are refused alike.
+- The directory holds the keyring and nothing else. Back it up and restore it as a whole, with owners and modes
+  (`sudo tar -C /srv/watch_web -cpf jwt-keys.tar jwt`, back with `sudo tar -C /srv/watch_web -xpf jwt-keys.tar`):
+  `keyring.json` and the key files belong together. The keys are not in the database or its backups, and a database
+  restore does not touch them. A restored older copy is valid; tokens signed with a key made after the copy answer
+  401 and their users sign in again.
+- The clock must not step back more than 5 minutes after a rotation: a keyring whose times lie more than 5 minutes
+  ahead of the clock is refused, so a new process (an api start, the tool) refuses until the clock catches up;
+  running workers keep the keyring they have.
+- `prune` removes keys retired 7 days ago or more. Keep that age above `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES`
+  and `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES` (the lifetimes of the access and the refresh token): a token
+  signed before a rotation must expire before its key is removed. With the defaults (30 minutes each) the margin is
+  wide; `prune --retired-days D` takes another age.
+
+Rotation: `deploy/systemd/watch-web-jwt-rotate.timer` runs `rotate` and then `prune` once a month,
+`watch-web-jwt-prune.timer` runs `prune` every day (a key retired by the rotation is gone a week later). `rotate`
+adds a new key that only verifies, waits until every api worker has read it (15 s), then makes it the signing key;
+the old key stays as a public key, so tokens signed before go on working until they expire. Signed-in users notice
+nothing. Both units run only where the image has the tool (`ExecCondition`): after a rollback to a release without
+it they are skipped, never failed. `/health` turns `degraded` (`token_keys.rotation_overdue`) when the signing key is
+older than `MYSETTINGS_SECURITY__TOKEN_KEY_ROTATION_DAYS` (30) plus 7 days: the timer stopped, or skipped because it
+could not start the tool (`journalctl -u watch-web-jwt-rotate`). Install (systemd 243 or newer, for `ExecCondition`):
+
+```bash
+sudo cp deploy/systemd/watch-web-jwt-rotate.{service,timer} deploy/systemd/watch-web-jwt-prune.{service,timer} /etc/systemd/system/
+sudoedit /etc/systemd/system/watch-web-jwt-rotate.service /etc/systemd/system/watch-web-jwt-prune.service  # WorkingDirectory
+sudo systemctl daemon-reload
+sudo systemctl enable --now watch-web-jwt-rotate.timer watch-web-jwt-prune.timer
+systemctl list-timers 'watch-web-jwt-*'
+```
+
+Emergency rotation (a key may have leaked): `docker compose run --rm jwt-keys rotate`, then
+`docker compose run --rm jwt-keys prune --now`. Tokens signed with the old key answer 401 at once: everyone signs in
+again (a client with a certificate logs in by itself). Without `prune --now` a rotation by hand is the ordinary
+rotation and logs nobody out. An interrupted `rotate` (Ctrl-C, a reboot) is finished by running `rotate` again.
+
+Losing the keyring: create the directory again if it is gone (`install -d` above), then
+`docker compose run --rm jwt-keys init`. When only `keyring.json` was lost, the api refuses to start and `init`
+removes the old key files and creates a new key. Either way every user signs in again; no data is lost.
+
+Upgrading to token keys (the release after `2026.12.07-9f83e09`): set up the keyring as above before
+`deploy/release.sh deploy`; its check refuses the deploy until `init` has run. Every signed-in user logs in once
+again after the switch (the tokens of the previous release answer 401). Keep `MYSETTINGS_SECURITY__SECRET_KEY` in
+`.env` for one more release: only the previous release reads it, after a `release.sh rollback`, which runs on the
+same compose files (that release ignores `JWT_KEYS_DIR`, the mount and the group). A rollback logs everyone out once
+more. The next release removes the variable.
+
 ## Application containers
 
 ```bash
-cp .env.example .env        # fill: database password, secret key, IMGPROXY_KEY/SALT, MEDIA_ROOT, MEDIA_UID/GID; PKI (below)
+cp .env.example .env        # fill: database password, IMGPROXY_KEY/SALT, MEDIA_ROOT, MEDIA_UID/GID, JWT_KEYS_*; PKI (below)
                             # and the release lines WATCH_WEB_TAG, IMGPROXY_IMAGE, IMGPROXY_IMAGE_ID (RELEASE.md)
 deploy/release.sh load watch-web-<tag>.tgz    # or deploy/release.sh build on a machine with the source (RELEASE.md)
+docker compose run --rm jwt-keys init         # once: the token keyring ("Token keys" above)
 docker compose up -d
 docker compose ps           # api, media-worker, pki-signer and imgproxy report healthy (RELEASE.md, "Verify")
 docker compose logs -f media-worker
@@ -139,7 +226,7 @@ Client certificates add the `pki-signer` container and the api's PKI mounts thro
 
 Key and salt: `python3 -c "import secrets; print(secrets.token_hex(32))"` twice. The same values go to `IMGPROXY_KEY` / `IMGPROXY_SALT` (imgproxy container) and `MYSETTINGS_STORAGE__IMGPROXY__KEY` / `SALT` (API). Rotating them invalidates every issued public thumbnail URL at once.
 
-Air-gapped hosts: `deploy/release.sh save <tag> <file>` on a connected machine, copy, `deploy/release.sh load <file>` (RELEASE.md, "Move a release to the server"). Nothing is downloaded at runtime. `pki-signer`, `db-backup` and `migrate` run the same `watch-web:<tag>` image and are never pulled (`pull_policy: never`).
+Air-gapped hosts: `deploy/release.sh save <tag> <file>` on a connected machine, copy, `deploy/release.sh load <file>` (RELEASE.md, "Move a release to the server"). Nothing is downloaded at runtime. `pki-signer`, `db-backup`, `migrate` and `jwt-keys` run the same `watch-web:<tag>` image and are never pulled (`pull_policy: never`).
 
 Upgrades: `deploy/release.sh deploy <tag>` (RELEASE.md): a pre-upgrade backup, the migration with the new release while the old one serves, the switch of `WATCH_WEB_TAG`, the restart, the wait until healthy; `deploy/release.sh rollback` goes back one release without a restore. The API still migrates at its start too (under the same lock), and every process checks at start that it may run on the database's schema. Upgrading to authorization v2: run the report on a copy first (see "Upgrading to authorization v2" below). Upgrading to PKI client certificates: the order of steps is in "Upgrading to PKI client certificates" below. Upgrading to storyboards with `MYSETTINGS_STORAGE__POSTER__CONCURRENCY=1`: see the upgrade note under "Storyboards" (the worker refuses to start until the concurrency is 2 or storyboards are off).
 

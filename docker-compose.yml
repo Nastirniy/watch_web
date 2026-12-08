@@ -11,7 +11,8 @@
 # and nothing has to be reconfigured on the host. See the "bridge network" note at the bottom for
 # Docker Desktop or hosts where host networking is not wanted.
 #
-#   cp .env.example .env            # database, secret key, imgproxy key/salt, MEDIA_ROOT, MEDIA_UID/GID
+#   cp .env.example .env            # database, imgproxy key/salt, MEDIA_ROOT, MEDIA_UID/GID, JWT_KEYS_*
+#   docker compose run --rm jwt-keys init   # once: the token keyring (DEPLOYMENT.md, "Token keys")
 #   deploy/release.sh build         # on a machine with the source and internet: builds watch-web:<tag>
 #   deploy/release.sh deploy <tag>  # on the server: backup, migrate, WATCH_WEB_TAG in .env, up -d (RELEASE.md)
 #
@@ -19,6 +20,12 @@
 # <YYYY.MM.DD>-<sha7> per commit. Compose never builds or pulls it (pull_policy: never, no build:): an image is made
 # by deploy/release.sh build and brought to the server with docker load. imgproxy is pinned in .env (IMGPROXY_IMAGE,
 # IMGPROXY_IMAGE_ID, checked by release.sh).
+#
+# Token keys (the Ed25519 keyring that signs the API's tokens, DEPLOYMENT.md "Token keys"): JWT_KEYS_DIR, a host
+# directory of its own (0750, JWT_KEYS_UID:JWT_KEYS_GID), outside the project and PKI directories, mounted read-only
+# into the api only, which reads it as a member of JWT_KEYS_GID (never MEDIA_GID: host accounts such as the nginx
+# user share that one). The jwt-keys tool service writes it (init, rotate, prune); the systemd timers
+# watch-web-jwt-rotate / watch-web-jwt-prune run it. Required: compose stops while JWT_KEYS_* are missing.
 #
 # PKI client certificates (signer container, API mounts): docker-compose.pki.yml, enabled through COMPOSE_FILE in
 # .env (see .env.example and PKI.md). Without it this file runs as it is.
@@ -58,9 +65,16 @@ services:
       MYSETTINGS_STORAGE__IMGPROXY__MAX_SRC_RESOLUTION_MP: ${IMGPROXY_MAX_SRC_RESOLUTION:-250}
       # Real-time events (API.md): the same value on api and media-worker (the worker removes old rows)
       MYSETTINGS_EVENTS__ENABLED: ${EVENTS_ENABLED:-false}
+      # The token keyring (read-only): the api refuses to start without a usable one. A release before the keyring
+      # ignores the variable, the mount and the group (a rollback runs on this file)
+      MYSETTINGS_SECURITY__JWT_KEYS_DIR: ${JWT_KEYS_DIR:?set JWT_KEYS_DIR in .env (see DEPLOYMENT.md)}
+    # the keyring's group (key files 0640): how the api, and only the api, reads the keys
+    group_add:
+      - "${JWT_KEYS_GID:?set JWT_KEYS_GID in .env (see DEPLOYMENT.md)}"
     volumes:
       - ${MEDIA_ROOT}:${MEDIA_ROOT}
       - ${NGINX_UPLOAD_TEMP}:${NGINX_UPLOAD_TEMP}
+      - ${JWT_KEYS_DIR}:${JWT_KEYS_DIR}:ro
     healthcheck:
       # /health/ready (database reachable, schema in range); an image from before it answers 404 there and is
       # checked on /health instead, so a rollback to it is not reported unhealthy (RELEASE.md)
@@ -119,6 +133,26 @@ services:
     network_mode: host
     user: "${MEDIA_UID:-10001}:${MEDIA_GID:-10001}"
     entrypoint: ["python", "-m", "app.backend.cli.migrations_manager", "migrate"]
+    logging:
+      driver: json-file
+      options: { max-size: "50m", max-file: "5" }
+
+  # One-off: the token keyring tool (cli/jwt_keys), never started by `up` (profile tools). The operator and the
+  # systemd timers run it as the keyring's owner:
+  #   docker compose run --rm jwt-keys init | rotate | prune [--now] | status | check
+  # No network, no database, no .env (it gets JWT_KEYS_DIR only), nothing of the media or PKI directories; the keyring
+  # directory read-write. It refuses to change the keyring as root.
+  jwt-keys:
+    image: watch-web:${WATCH_WEB_TAG:?set WATCH_WEB_TAG in .env (see RELEASE.md)}
+    pull_policy: never
+    profiles: ["tools"]
+    network_mode: none
+    user: "${JWT_KEYS_UID:?set JWT_KEYS_UID in .env (see DEPLOYMENT.md)}:${JWT_KEYS_GID:?set JWT_KEYS_GID in .env (see DEPLOYMENT.md)}"
+    entrypoint: ["python", "-m", "app.backend.cli.jwt_keys"]
+    environment:
+      JWT_KEYS_DIR: ${JWT_KEYS_DIR:?set JWT_KEYS_DIR in .env (see DEPLOYMENT.md)}
+    volumes:
+      - ${JWT_KEYS_DIR}:${JWT_KEYS_DIR}
     logging:
       driver: json-file
       options: { max-size: "50m", max-file: "5" }

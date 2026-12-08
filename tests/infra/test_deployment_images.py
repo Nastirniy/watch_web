@@ -31,7 +31,7 @@ def test_every_watch_web_service_runs_the_one_release_tag():
     found = {(name, service) for name, service, _ in watch_web_services()}
     assert found == {
         ("docker-compose.yml", "api"), ("docker-compose.yml", "media-worker"), ("docker-compose.yml", "migrate"),
-        ("docker-compose.pki.yml", "pki-signer"), ("docker-compose.backup.yml", "db-backup"),
+        ("docker-compose.yml", "jwt-keys"), ("docker-compose.pki.yml", "pki-signer"), ("docker-compose.backup.yml", "db-backup"),
     }
     for name, service, spec in watch_web_services():
         assert spec["image"] == WATCH_WEB_IMAGE, (name, service)

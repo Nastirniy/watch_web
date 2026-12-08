@@ -1,0 +1,14 @@
+# Started by watch-web-jwt-prune.timer: removes the token keys retired 7 days ago or more (jwt-keys prune), so a
+# key retired by the monthly rotation is gone a week later instead of a month. Never the active key. Only where the
+# image has the tool (ExecCondition): after a rollback to a release before the keyring the unit is skipped.
+[Unit]
+Description=Remove the retired watch_web token signing keys
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# edit: the directory with docker-compose.yml and .env
+WorkingDirectory=/opt/watch_web
+ExecCondition=/usr/bin/docker compose run --rm -T --entrypoint python jwt-keys -c "import importlib.util,sys; sys.exit(importlib.util.find_spec('app.backend.cli.jwt_keys') is None)"
+ExecStart=/usr/bin/docker compose run --rm -T jwt-keys prune

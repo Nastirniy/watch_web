@@ -1,0 +1,12 @@
+# A new token signing key every month; a run missed while the server was off runs at the next boot (Persistent).
+# /health reports the rotation overdue 37 days after the last one (security.token_key_rotation_days + 7).
+[Unit]
+Description=Rotate the watch_web token signing keys monthly
+
+[Timer]
+OnCalendar=monthly
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

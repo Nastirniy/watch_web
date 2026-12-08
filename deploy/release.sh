@@ -27,6 +27,9 @@ POLL_SECONDS=${RELEASE_POLL_SECONDS:-5}
 WAIT_SECONDS=${RELEASE_WAIT_SECONDS:-1200}     # the api's start_period (20 min): a long migration at its start
 MIN_FREE_MB=${RELEASE_MIN_FREE_MB:-2048}        # free space the backup needs at least
 SCHEMA_CHECK="compose run --rm -T --no-deps --entrypoint python migrate -m app.backend.cli.schema_check"
+# The api service itself (its user, group_add and read-only keyring mount): the token keys are read as the api reads them
+API_PYTHON="compose run --rm --no-deps -T --entrypoint python api"
+TOKEN_KEYS_ENV="JWT_KEYS_DIR JWT_KEYS_UID JWT_KEYS_GID"
 # Every `docker compose run` below reads </dev/null: compose run stays interactive with -T and would read the answer
 # meant for the Proceed? question (echo y | release.sh ...)
 
@@ -122,6 +125,15 @@ check_project_dir() {
         die "no docker-compose.yml in $(pwd)" "run release.sh from the project directory (cd /path/to/watch_web)" 1
 }
 
+# check_token_keys_env: the token keyring lines of .env, before any compose command (every one of them stops on a
+# missing ${JWT_KEYS_DIR:?...})
+check_token_keys_env() {
+    for name in $TOKEN_KEYS_ENV; do
+        [ -n "$(env_value "$name")" ] ||
+            die "$name is not set in .env" "create the token keyring and set $(printf '%s' "$TOKEN_KEYS_ENV" | sed 's/ /, /g') as DEPLOYMENT.md, Token keys, says"
+    done
+}
+
 check_compose_config() {
     if ! output=$(docker compose config -q 2>&1); then
         printf '%s\n' "$output" >&2
@@ -181,6 +193,33 @@ legacy_schema_check() {
 # schema_status TAG: the key=value lines of cli/schema_check status, run from that image
 schema_status() {
     WATCH_WEB_TAG="$1" docker $SCHEMA_CHECK status </dev/null 2>/dev/null | grep -E '^[a-z_]+=' || true
+}
+
+# has_token_keys_tool TAG: release TAG has the token keyring tool (a release without it never reads the keyring)
+has_token_keys_tool() {
+    answer=$(WATCH_WEB_TAG="$1" docker $API_PYTHON -c "import importlib.util; print('token_keys_tool=' + ('yes' if importlib.util.find_spec('app.backend.cli.jwt_keys') else 'no'))" </dev/null 2>/dev/null | grep '^token_keys_tool=' | tail -n 1) || true
+    case "$answer" in
+        token_keys_tool=yes) return 0 ;;
+        token_keys_tool=no) return 1 ;;
+    esac
+    die "watch-web:$1 did not say whether it has the token keyring tool" "run WATCH_WEB_TAG=$1 docker compose run --rm --no-deps -T --entrypoint python api -c 'import app' and read its error"
+}
+
+# check_token_keys TAG: release TAG reads the token keyring as its api will; a keyring the api would refuse at its
+# start (missing, not initialised, unreadable for JWT_KEYS_GID, writable by others) stops here, before any change.
+# A release without the tool never reads the keyring: nothing to check (deploy after a restore, rollback)
+check_token_keys() {
+    has_token_keys_tool "$1" || return 0
+    keys_dir=$(env_value JWT_KEYS_DIR)
+    set +e
+    output=$(WATCH_WEB_TAG="$1" docker $API_PYTHON -m app.backend.cli.jwt_keys check </dev/null 2>&1)
+    code=$?
+    set -e
+    if [ "$code" -ne 0 ]; then
+        printf '%s\n' "$output" >&2
+        die "watch-web:$1 cannot use the token keys in $keys_dir (exit $code)" "read the jwt_keys line above; DEPLOYMENT.md, Token keys (init once; directory 0750 and files 0640, owner JWT_KEYS_UID, group JWT_KEYS_GID)"
+    fi
+    say "  ok   token keys: $keys_dir"
 }
 
 check_imgproxy() {
@@ -311,9 +350,11 @@ cmd_deploy() {
     old=$(current_tag)
     say "Checks:"
     check_docker
+    check_token_keys_env
     check_compose_config
     check_image "$tag"
     schema_check "$tag" migrate || exit 3
+    check_token_keys "$tag"
     check_imgproxy
     check_env_writable
     check_backup
@@ -377,6 +418,7 @@ cmd_rollback() {
         die "$current was deployed over a release release.sh did not know" "follow RELEASE.md, Adopt release.sh on a running server, or restore backup ${backup_id:-of that deploy}"
     say "Checks:"
     check_docker
+    check_token_keys_env
     check_compose_config
     check_image "$target"
     if ! schema_check "$target" api; then
@@ -387,6 +429,7 @@ cmd_rollback() {
         *" migrates it to "*)
             die "watch-web:$target would migrate the database at its start, and a rollback never migrates" "deploy/release.sh deploy $target (it backs up first) if that is what you want" 3 ;;
     esac
+    check_token_keys "$target"
     check_env_writable
     say "Plan (running release $current):"
     say "  1. set WATCH_WEB_TAG=$target in .env (old file kept as .env.bak); no backup, no migration"

@@ -1,0 +1,17 @@
+# Started by watch-web-jwt-rotate.timer: rotates the token keys in the jwt-keys tool service (DEPLOYMENT.md, "Token
+# keys"): a new key, verify-only until every api worker has read it, then active; the old one stays verify-only.
+# Then prune removes keys retired 7 days ago or more. Only where the image has the tool (ExecCondition): after a
+# rollback to a release before the keyring the unit is skipped, never failed (the rule of the compose healthchecks).
+# A skip is logged by systemd; /health turns degraded (token_keys rotation_overdue) when no rotation came for 37 days.
+[Unit]
+Description=Rotate the watch_web token signing keys
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# edit: the directory with docker-compose.yml and .env
+WorkingDirectory=/opt/watch_web
+ExecCondition=/usr/bin/docker compose run --rm -T --entrypoint python jwt-keys -c "import importlib.util,sys; sys.exit(importlib.util.find_spec('app.backend.cli.jwt_keys') is None)"
+ExecStart=/usr/bin/docker compose run --rm -T jwt-keys rotate
+ExecStart=/usr/bin/docker compose run --rm -T jwt-keys prune

@@ -21,6 +21,9 @@ TAG_OLD = "2026.11.20-73a93fa"
 TAG_NEW = "2026.11.24-2a8c1e7"
 IMGPROXY = "ghcr.io/imgproxy/imgproxy:v3.31.4"
 IMGPROXY_ID = "sha256:" + "ab" * 32
+KEYS_DIR = "/srv/watch_web/jwt"
+TOKEN_KEYS_CHECK = "compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check"
+TOKEN_KEYS_GATE = "compose run --rm --no-deps -T --entrypoint python api -c"
 
 STUB = r'''#!/bin/sh
 args="$*"
@@ -64,6 +67,9 @@ class Project:
             f"IMGPROXY_IMAGE_ID={IMGPROXY_ID}\n"
             f"BACKUP_DIR={self.backups.as_posix()}\n"
             "MEDIA_ROOT=/srv/media\n"
+            f"JWT_KEYS_DIR={KEYS_DIR}\n"
+            "JWT_KEYS_UID=10002\n"
+            "JWT_KEYS_GID=10002\n"
         )
         (root / ".env").write_text(self.env_text, newline="\n")
         (root / "docker-compose.yml").write_text("services: {}\n", newline="\n")  # docker itself is a stub
@@ -92,6 +98,8 @@ class Project:
                   "INFO: Loaded configuration for environment: production\ndatabase_revision=037_outbox_events\n"
                   "min_code_head=\ncode_head=037_outbox_events\nversion=" + TAG_OLD + "\n")
         self.rule("compose run --rm -T db-backup create --label pre-upgrade", 0, "20261124T101420Z-pre-upgrade\n")
+        self.rule(TOKEN_KEYS_GATE + " *", 0, "token_keys_tool=yes\n")
+        self.rule(TOKEN_KEYS_CHECK, 0, "")
         self.ps(tag)
 
     def ps(self, tag: str, api_health: str = "healthy") -> None:
@@ -294,6 +302,55 @@ def test_deploy_refuses_a_failing_compose_config(project):
     assert not project.changing_calls()
 
 
+def test_deploy_dry_run_stops_on_a_failing_token_keys_check(project):
+    """The candidate reads the keyring as its api will (user, group_add, mount): an api that would refuse to start is
+    never deployed"""
+    project.rule(TOKEN_KEYS_CHECK, 2, f"jwt_keys: the keyring directory {KEYS_DIR} is missing\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert f"jwt_keys: the keyring directory {KEYS_DIR} is missing" in result.stderr
+    assert "token keys" in fix_line(result) and "DEPLOYMENT.md" in fix_line(result)
+    assert f"{TAG_NEW}|{TOKEN_KEYS_CHECK}" in project.calls_with_tag(), "the check runs from the NEW image"
+    assert "Dry run: every check passed" not in result.stdout
+    assert not project.changing_calls() and project.env == project.env_text
+
+
+def test_deploy_prints_the_token_keys_line(project):
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"  ok   token keys: {KEYS_DIR}\n" in result.stdout
+
+
+def test_deploy_of_an_image_without_the_token_keys_tool(project):
+    """The restore runbook deploys the release that took the backup; one without the tool never reads the keyring"""
+    project.rule(TOKEN_KEYS_GATE + " *", 0, "token_keys_tool=no\n")
+    project.rule(TOKEN_KEYS_CHECK, 2, "jwt_keys: must not run\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"{TAG_NEW}|{TOKEN_KEYS_GATE}" in "\n".join(project.calls_with_tag()), "asked of the NEW image"
+    assert TOKEN_KEYS_CHECK not in project.calls() and "token keys" not in result.stdout
+
+
+def test_a_token_keys_tool_question_without_an_answer_stops(project):
+    project.rule(TOKEN_KEYS_GATE + " *", 125, "Error response from daemon: something\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "token keyring tool" in fix_line(result)
+    assert TOKEN_KEYS_CHECK not in project.calls() and not project.changing_calls()
+
+
+@pytest.mark.parametrize("line", ["", "JWT_KEYS_DIR=\n", "JWT_KEYS_DIR=''\n"])
+def test_deploy_refuses_without_jwt_keys_dir_in_env(project, line):
+    """Every compose command interpolates ${JWT_KEYS_DIR:?...}: the script names the line before it runs one"""
+    text = project.env_text.replace(f"JWT_KEYS_DIR={KEYS_DIR}\n", line)
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "JWT_KEYS_DIR" in fix_line(result) and "DEPLOYMENT.md" in fix_line(result)
+    assert [call for call in project.calls() if call.startswith("compose")] == ["compose version --short"]
+    assert project.env == text
+
+
 # ---------------------------------------------------------------- deploy: the prompt, dry run, steps
 
 def test_no_at_the_prompt_changes_nothing(project):
@@ -433,6 +490,43 @@ def test_rollback_to_an_image_older_than_the_schema_check(project):
     project.add_history(f"2026-11-24T11:00:00Z deploy {TAG_OLD} -> {TAG_NEW} ok backup=b by=x")
     (project.root / ".env").write_text(project.env_text.replace(TAG_OLD, TAG_NEW), newline="\n")
     assert project.run("rollback", "--yes").returncode == 3
+
+
+def test_rollback_to_an_image_without_the_token_keys_tool(project):
+    """A target from before the keyring (2026.12.07-9f83e09) never reads it: no token keys check"""
+    project.add_history(f"2026-11-24T10:00:00Z deploy {TAG_OLD} -> {TAG_NEW} ok backup=b by=x")
+    (project.root / ".env").write_text(project.env_text.replace(TAG_OLD, TAG_NEW), newline="\n")
+    project.rule(TOKEN_KEYS_GATE + " *", 0, "token_keys_tool=no\n")
+    project.rule(TOKEN_KEYS_CHECK, 2, "jwt_keys: must not run\n")
+    project.ps(TAG_OLD)
+    result = project.run("rollback", "--yes")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"WATCH_WEB_TAG={TAG_OLD}" in project.env
+    assert f"{TAG_OLD}|{TOKEN_KEYS_GATE}" in "\n".join(project.calls_with_tag()), "asked of the TARGET image"
+    assert TOKEN_KEYS_CHECK not in project.calls()
+    assert "token keys" not in result.stdout
+
+
+def test_rollback_checks_the_token_keys_of_a_target_with_the_tool(project):
+    project.add_history(f"2026-11-24T10:00:00Z deploy {TAG_OLD} -> {TAG_NEW} ok backup=b by=x")
+    (project.root / ".env").write_text(project.env_text.replace(TAG_OLD, TAG_NEW), newline="\n")
+    project.rule(TOKEN_KEYS_CHECK, 2, f"jwt_keys: {KEYS_DIR} is writable by its group\n")
+    result = project.run("rollback", "--yes")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert f"jwt_keys: {KEYS_DIR} is writable by its group" in result.stderr
+    assert f"{TAG_OLD}|{TOKEN_KEYS_CHECK}" in project.calls_with_tag()
+    assert f"WATCH_WEB_TAG={TAG_NEW}" in project.env and not project.changing_calls()
+
+
+def test_rollback_refuses_without_jwt_keys_dir_in_env(project):
+    project.add_history(f"2026-11-24T10:00:00Z deploy {TAG_OLD} -> {TAG_NEW} ok backup=b by=x")
+    text = project.env_text.replace(TAG_OLD, TAG_NEW).replace(f"JWT_KEYS_DIR={KEYS_DIR}\n", "")
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("rollback", "--yes")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "JWT_KEYS_DIR" in fix_line(result)
+    assert [call for call in project.calls() if call.startswith("compose")] == ["compose version --short"]
+    assert project.env == text
 
 
 def test_rollback_no_at_the_prompt(project):

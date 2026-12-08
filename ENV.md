@@ -15,7 +15,6 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 | Variable | Description |
 |----------|-------------|
 | `MYSETTINGS_DATABASE__PASSWORD` | MySQL password. No default. |
-| `MYSETTINGS_SECURITY__SECRET_KEY` | JWT signing key. No default; in production an empty value or a placeholder (`your-secret-key-change-this-in-production`, the one in `app/config.toml`, and `CHANGE_ME`, the one in `.env.example`) stops the start. Generate: `python3 -c "import secrets; print(secrets.token_hex(32))"` |
 
 ---
 
@@ -29,6 +28,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 | `MYSETTINGS_DATABASE__NAME` | `radio_monitoring` | Set to your database name |
 | `MYSETTINGS_APP__ENVIRONMENT` | `production` | Must be `production` (disables debug output). The Docker image sets it; the committed `app/config.toml` (local runs) says `development`, so a venv deployment must set it |
 | `MYSETTINGS_APP__DEBUG` | `false` | Must stay `false` in production |
+| `MYSETTINGS_SECURITY__JWT_KEYS_DIR` | empty | The token keyring; production refuses to start without a usable one. With Docker, `docker-compose.yml` sets it from `JWT_KEYS_DIR` ("Token keys" below) |
 
 ---
 
@@ -38,7 +38,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 |----------|---------|-------------|
 | `MYSETTINGS_APP__NAME` | `Radio Monitoring System` | Application name shown in logs |
 | `MYSETTINGS_APP__DEBUG` | `false` | Enable debug mode |
-| `MYSETTINGS_APP__ENVIRONMENT` | `production` in the code and the Docker image, `development` in `app/config.toml` | `development` or `production`. Outside production a warning line is logged at start; in production a placeholder secret stops the start |
+| `MYSETTINGS_APP__ENVIRONMENT` | `production` in the code and the Docker image, `development` in `app/config.toml` | `development` or `production`; any other value stops the start. Outside production a warning line is logged at start; in production a missing or unusable token keyring stops the start |
 | `MYSETTINGS_APP__PROBLEM_BASE_URL` | empty | Base of the `type` URI of every error (RFC 9457), e.g. `https://monitoring.example/problems`. Empty: the request origin + `/problems`, served by the API itself |
 
 ---
@@ -62,7 +62,11 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MYSETTINGS_SECURITY__SECRET_KEY` | **[REQUIRED]** | JWT signing key; production refuses an empty or placeholder value |
+| `MYSETTINGS_SECURITY__JWT_KEYS_DIR` | empty | The directory of the token keyring (Ed25519 keys that sign the tokens, DEPLOYMENT.md "Token keys"). Production: required, a directory 0750 with files 0640 the api reads through its group, never writable by the group; the start refuses anything else. Empty outside production: a development keyring in a per-user directory outside the repository (`$XDG_DATA_HOME` or `~/.local/share`, `%LOCALAPPDATA%` on Windows, `/watch-web/jwt-keys`), created when missing. With Docker, set by `docker-compose.yml` from `JWT_KEYS_DIR`: do not set it in `.env` |
+| `MYSETTINGS_SECURITY__TOKEN_ISSUER` | `watch-web` | `iss` of every token; a token with another one is refused |
+| `MYSETTINGS_SECURITY__TOKEN_AUDIENCE` | `watch-web-api` | `aud` of every token; a token with another one is refused |
+| `MYSETTINGS_SECURITY__TOKEN_KEY_ROTATION_DAYS` | `30` | The rotation interval of the token keys (the systemd timer rotates monthly): `/health` reports `token_keys.rotation_overdue` (degraded) when the signing key is older than this plus 7 days |
+| `MYSETTINGS_SECURITY__SECRET_KEY` | none | Read only by the previous release (2026.12.07-9f83e09 and older, HS256), for a rollback to it: keep it in `.env` for this release; this release never reads it and does not warn about it. Removed in the next release |
 | `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Access token lifetime in minutes, never beyond the hard end of its session |
 | `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES` | `30` | A session ends after this long without a request; every request and refresh moves the end |
 | `MYSETTINGS_SECURITY__SESSION_MAX_HOURS` | `0` | Optional hard limit since the login, whatever the activity. `0`: an active session never ends by itself |
@@ -266,6 +270,23 @@ Read by `docker compose` and `deploy/release.sh`, not by the application.
 
 ---
 
+## Token keys (docker compose, DEPLOYMENT.md "Token keys")
+
+Read by `docker compose` and `deploy/release.sh`, not by the application. Required: compose stops while one is
+missing (`set JWT_KEYS_DIR in .env (see DEPLOYMENT.md)`), and `release.sh deploy` / `rollback` name the missing line
+before they run anything.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `JWT_KEYS_DIR` | none | Host directory of the token keyring (e.g. `/srv/watch_web/jwt`), outside the project directory and `PKI_DIR`, holding nothing else; mounted at the same path read-only into the api (compose sets `MYSETTINGS_SECURITY__JWT_KEYS_DIR`) and read-write into the `jwt-keys` tool service. Backed up and restored as a whole, apart from the database |
+| `JWT_KEYS_UID` | none | The keyring's owner (`id -u watch-web-jwt`): the `jwt-keys` service runs as it; never root, never `MEDIA_UID` |
+| `JWT_KEYS_GID` | none | The keyring's group (`getent group watch-web-jwt`): the `jwt-keys` service runs with it and the api joins it (`group_add`) to read the keys; never `MEDIA_GID` (often the nginx user's group) |
+
+The prune age of the timers (7 days) must stay above `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES` and
+`MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES`.
+
+---
+
 ## Reports
 
 | Variable | Default | Description |
@@ -355,7 +376,7 @@ MYSETTINGS_DATABASE__NAME=radio_monitoring
 MYSETTINGS_DATABASE__USER=appuser
 MYSETTINGS_DATABASE__PASSWORD=strong-db-password
 
-MYSETTINGS_SECURITY__SECRET_KEY=replace-with-output-of-secrets-token-hex-32
+MYSETTINGS_SECURITY__JWT_KEYS_DIR=/srv/watch_web/jwt   # with Docker: JWT_KEYS_DIR, JWT_KEYS_UID, JWT_KEYS_GID instead
 
 MYSETTINGS_STORAGE__UPLOAD_PATH=/opt/app/uploads
 
