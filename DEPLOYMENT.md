@@ -148,8 +148,10 @@ docker compose run --rm jwt-keys status     # active=, pending=, key= lines; nev
 docker compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check
 ```
 
-The first time, on a server still running a release without the tool, run `init` and `status` from the new
-release: `WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys init` ("Upgrading to token keys" below).
+The first time, on a server still running a release without the tool, run all three from the new release:
+`WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys init`, the same for `status`, and
+`WATCH_WEB_TAG=<new tag> docker compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check`
+("Upgrading to token keys" below).
 `docker compose run --rm jwt-keys check` runs as the owner: it finds a missing or broken keyring, but a file of
 another group or mode 0600 passes it and fails the api; the api-side command above is the one `release.sh` runs.
 
@@ -163,9 +165,11 @@ anything.
 Rules:
 
 - Place and ids: a directory of its own, outside the project directory, `MEDIA_ROOT`, `NGINX_UPLOAD_TEMP`,
-  `BACKUP_DIR` and `PKI_DIR`; a user and a group of their own. `release.sh` refuses `JWT_KEYS_UID` or `JWT_KEYS_GID`
-  0, `JWT_KEYS_UID` equal to `MEDIA_UID`, `BACKUP_UID` or `PKI_SIGNER_UID`, and `JWT_KEYS_GID` equal to `MEDIA_GID`,
-  `PKI_SOCKET_GID` or `BACKUP_GID` (the group reads the keys: the nginx user, the signer or the backup tool would).
+  `BACKUP_DIR` and `PKI_DIR`; a user and a group of their own. `release.sh` refuses a `JWT_KEYS_UID` or
+  `JWT_KEYS_GID` that is not a number or is 0, `JWT_KEYS_UID` equal to `MEDIA_UID`, `BACKUP_UID` or `PKI_SIGNER_UID`,
+  and `JWT_KEYS_GID` equal to `MEDIA_GID`, `PKI_SOCKET_GID` or `BACKUP_GID` (the group reads the keys: the nginx
+  user, the signer or the backup tool would). Ids compare as numbers (`033` is `33`); `MEDIA_UID` / `MEDIA_GID`
+  unset count as compose's default, 10001.
 - Modes: the directory 0750, the files 0640, owner `JWT_KEYS_UID`, group `JWT_KEYS_GID`; the group may read, never
   write, other users get nothing. The api refuses anything else (`jwt_keys: ... writable by its group or open to
   other users`). The tool writes every file that way; never `chmod` or `chown` them by hand.
@@ -179,10 +183,9 @@ Rules:
   401 and their users sign in again.
 - The clock must not step back more than 5 minutes after a rotation: a keyring whose times lie more than 5 minutes
   ahead of the clock is refused, so a new process (an api start, the tool) refuses until the clock catches up;
-  running workers keep the keyring they have. Keep the clock synchronised (NTP) and enable
-  `systemd-time-wait-sync.service` (or the distribution's equivalent) so that `time-sync.target`, which both units
-  wait for, means a synchronised clock: a timer catching up right after a boot with the clock ahead would store
-  times from the future.
+  running workers keep the keyring they have. Keep the clock synchronised (NTP). Both units are ordered after
+  `time-sync.target` without pulling it in; it means a synchronised clock only where a wait service is enabled
+  (below), otherwise it is reached at once.
 - `prune` removes keys retired 7 days ago or more. Keep that age above `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES`
   and `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES` (the lifetimes of the access and the refresh token): a token
   signed before a rotation must expire before its key is removed. With the defaults (30 minutes each) the margin is
@@ -202,10 +205,27 @@ could not start the tool (`journalctl -u watch-web-jwt-rotate`). Install (system
 sudo cp deploy/systemd/watch-web-jwt-rotate.{service,timer} deploy/systemd/watch-web-jwt-prune.{service,timer} /etc/systemd/system/
 sudoedit /etc/systemd/system/watch-web-jwt-rotate.service /etc/systemd/system/watch-web-jwt-prune.service  # WorkingDirectory
 sudo systemctl daemon-reload
-sudo systemctl enable systemd-time-wait-sync.service     # time-sync.target waits for a synchronised clock
 sudo systemctl enable --now watch-web-jwt-rotate.timer watch-web-jwt-prune.timer
 systemctl list-timers 'watch-web-jwt-*'
 ```
+
+Waiting for the clock after a boot (a timer catching up with the clock still ahead would store key times from the
+future): enable a wait service only with a reachable time source (an NTP server the host can reach; not on an
+air-gapped host without one). Every `OnCalendar` timer of the host is ordered after `time-sync.target`, the database
+backup and the CRL refresh included, and the wait services wait without a limit: always give the one you enable a
+timeout, so a missing source releases the timers after 5 minutes. With systemd-timesyncd:
+
+```bash
+sudo mkdir -p /etc/systemd/system/systemd-time-wait-sync.service.d
+printf '[Service]\nTimeoutStartSec=5min\n' | sudo tee /etc/systemd/system/systemd-time-wait-sync.service.d/timeout.conf
+sudo systemctl daemon-reload
+sudo systemctl enable systemd-time-wait-sync.service
+```
+
+The drop-in `/etc/systemd/system/systemd-time-wait-sync.service.d/timeout.conf` holds two lines, `[Service]` and
+`TimeoutStartSec=5min`. With chrony use its own wait unit (`chrony-wait.service` on most distributions) with the same
+drop-in under `/etc/systemd/system/chrony-wait.service.d/timeout.conf`. Without a wait service the timers do not
+wait; a clock ahead at boot is then caught only by the 5 minute check above.
 
 Emergency rotation (a key may have leaked): `docker compose run --rm jwt-keys rotate`, then
 `docker compose run --rm jwt-keys prune --now`. Tokens signed with the old key answer 401 at once: everyone signs in

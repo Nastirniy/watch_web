@@ -166,16 +166,21 @@ def test_rotation_timer_gates_on_module():
 
 def test_timers_are_ordered_and_wait_for_the_clock():
     """After a power-off both timers catch up at boot (Persistent): prune waits for rotate (the writer lock refuses
-    the loser), and both wait for a synchronised clock (a clock ahead at boot would store times that new processes
-    refuse once NTP steps it back)"""
+    the loser), and both are ordered after time-sync.target (a clock ahead at boot would store times that new
+    processes refuse once NTP steps it back). Ordered only, never pulled in (systemd.special): a wait service that
+    never finishes would hold every OnCalendar timer of the server, the backup and the CRL refresh included"""
     for name in ("watch-web-jwt-rotate.service", "watch-web-jwt-prune.service"):
-        assert "time-sync.target" in unit_values(name, "Wants"), name
+        assert "time-sync.target" not in unit_values(name, "Wants") + unit_values(name, "Requires"), name
         assert "time-sync.target" in unit_values(name, "After"), name
         assert "docker.service" in unit_values(name, "After"), name
     assert "watch-web-jwt-rotate.service" in unit_values("watch-web-jwt-prune.service", "After")
     assert "watch-web-jwt-prune.service" not in unit_values("watch-web-jwt-rotate.service", "After")
-    deployment = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
-    assert "systemd-time-wait-sync" in deployment
+    tokens = section((ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8"), "## Token keys")
+    # a wait service only with a reachable time source, always with a timeout that releases the timers
+    assert "sudo systemctl enable systemd-time-wait-sync" not in tokens.split("only with a reachable time source")[0]
+    assert "only with a reachable time source" in tokens
+    assert "/etc/systemd/system/systemd-time-wait-sync.service.d/timeout.conf" in tokens
+    assert "TimeoutStartSec=5min" in tokens
 
 
 def section(text: str, heading: str) -> str:
@@ -208,6 +213,19 @@ def test_api_side_check_is_documented():
     """jwt-keys check runs as the owner (it passes 0600 or a wrong group); the api-side command is release.sh's"""
     deployment = section((ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8"), "## Token keys")
     assert "docker compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check" in deployment
+    assert "WATCH_WEB_TAG=<new tag> docker compose run --rm --no-deps -T --entrypoint python api -m " \
+           "app.backend.cli.jwt_keys check" in deployment, "before the first deploy .env names a release without it"
+
+
+def test_cross_references_and_env_example_comment():
+    release = (ROOT / "RELEASE.md").read_text(encoding="utf-8")
+    assert '("Move a release to the server", steps 3 and 4)' in release
+    example = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    index = next(number for number, line in enumerate(example) if line.startswith("JWT_KEYS_DIR="))
+    comment = " ".join(example[max(0, index - 5):index])
+    for word in ("project directory", "PKI_DIR", "MEDIA_ROOT", "NGINX_UPLOAD_TEMP", "BACKUP_DIR", "must exist",
+                 "0750"):
+        assert word in comment, word
 
 
 def test_token_keys_files_are_ascii():

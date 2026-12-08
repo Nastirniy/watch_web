@@ -5,9 +5,9 @@
 # A skip is logged by systemd; /health turns degraded (token_keys rotation_overdue) when no rotation came for 37 days.
 [Unit]
 Description=Rotate the watch_web token signing keys
-# a synchronised clock first: a clock ahead at boot would store key times that new processes refuse once NTP
-# steps it back (enable systemd-time-wait-sync, DEPLOYMENT.md)
-Wants=time-sync.target
+# ordered after time-sync.target, never pulling it in: where a wait service for a time source is enabled
+# (DEPLOYMENT.md, with its 5 minute timeout), a clock still ahead at boot does not store key times that new
+# processes refuse once NTP steps it back; without one the target is reached at once
 After=docker.service time-sync.target
 Requires=docker.service
 

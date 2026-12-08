@@ -103,7 +103,7 @@ has no `WATCH_WEB_TAG`). Nothing restarts.
    `TZ=UTC git show -s --date=format-local:%Y.%m.%d --format=%cd <commit>` and `git rev-parse --short=7 <commit>`).
 2. Keep a copy of what is there (`tar -czf ~/watch_web-before-release.tgz -C <parent> watch_web` and
    `cp -p .env ~/env-before-release`), then unpack the deployment files and load the image of the first release
-   with release.sh ("Move a release to the server", step 3). The running containers are not touched.
+   with release.sh ("Move a release to the server", steps 3 and 4). The running containers are not touched.
 3. In `.env`: add `WATCH_WEB_TAG=<the tag of step 1>`, `IMGPROXY_IMAGE=` and `IMGPROXY_IMAGE_ID=` ("Pin imgproxy"; the
    imgproxy of the release archive once it is loaded, or the one that runs: `docker compose ps imgproxy`), and make
    `COMPOSE_FILE` name every override the server uses, the backup ones included

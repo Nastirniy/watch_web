@@ -141,14 +141,30 @@ check_token_keys_env() {
     check_own_id JWT_KEYS_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID"
 }
 
-# check_own_id NAME OTHERS: the id in NAME is not root and not the id of another service named in OTHERS (where set)
+# numeric_id VALUE: VALUE without leading zeros when it is a number (digits only), else empty (033 and 33 are one id)
+numeric_id() {
+    case "$1" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
+    printf '%s' "$1" | sed 's/^0*//; s/^$/0/'
+}
+
+# check_own_id NAME OTHERS: the id in NAME is a number, not root, and not the id of another service named in OTHERS
+# (where set; MEDIA_UID / MEDIA_GID unset are compose's default 10001), compared as numbers
 check_own_id() {
-    id_value=$(env_value "$1")
-    [ "$id_value" != 0 ] ||
-        die "$1=0 in .env: the token keyring would belong to root" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+    raw=$(env_value "$1")
+    own=$(numeric_id "$raw")
+    [ -n "$own" ] ||
+        die "$1=$raw in .env is not a number" "set the numeric id of the keyring's own user or group (id -u watch-web-jwt, getent group watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+    [ "$own" != 0 ] ||
+        die "$1=$raw in .env: the token keyring would belong to root" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
     for other in $2; do
-        if [ "$(env_value "$other")" = "$id_value" ]; then
-            die "$1 and $other are both $id_value in .env: the token keyring must not share its ids with another service" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+        other_raw=$(env_value "$other")
+        case "$other" in
+            MEDIA_UID|MEDIA_GID) other_raw=${other_raw:-10001} ;;   # docker-compose.yml: ${MEDIA_UID:-10001}
+        esac
+        if [ -n "$other_raw" ] && [ "$(numeric_id "$other_raw")" = "$own" ]; then
+            die "$1=$raw and $other=$other_raw in .env are one id: the token keyring must not share its ids with another service" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
         fi
     done
 }

@@ -279,8 +279,8 @@ before they run anything.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `JWT_KEYS_DIR` | none | Host directory of the token keyring (e.g. `/srv/watch_web/jwt`), outside the project directory, `MEDIA_ROOT`, `NGINX_UPLOAD_TEMP`, `BACKUP_DIR` and `PKI_DIR`, holding nothing else; mounted at the same path read-only into the api (compose sets `MYSETTINGS_SECURITY__JWT_KEYS_DIR`) and read-write into the `jwt-keys` tool service. Backed up and restored as a whole, apart from the database. Must exist: compose never creates it (`create_host_path: false`) and refuses to start the api or the tool without it |
-| `JWT_KEYS_UID` | none | The keyring's owner (`id -u watch-web-jwt`): the `jwt-keys` service runs as it. `release.sh` refuses 0 and the value of `MEDIA_UID`, `BACKUP_UID` or `PKI_SIGNER_UID` |
-| `JWT_KEYS_GID` | none | The keyring's group (`getent group watch-web-jwt`): the `jwt-keys` service runs with it and the api joins it (`group_add`) to read the keys. `release.sh` refuses 0 and the value of `MEDIA_GID` (often the nginx user's group), `PKI_SOCKET_GID` or `BACKUP_GID` |
+| `JWT_KEYS_UID` | none | The keyring's owner (`id -u watch-web-jwt`): the `jwt-keys` service runs as it. `release.sh` refuses a non-number, 0 and the value of `MEDIA_UID` (unset: 10001), `BACKUP_UID` or `PKI_SIGNER_UID` |
+| `JWT_KEYS_GID` | none | The keyring's group (`getent group watch-web-jwt`): the `jwt-keys` service runs with it and the api joins it (`group_add`) to read the keys. `release.sh` refuses a non-number, 0 and the value of `MEDIA_GID` (unset: 10001; often the nginx user's group), `PKI_SOCKET_GID` or `BACKUP_GID` |
 
 The prune age of the timers (7 days) must stay above `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES` and
 `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES`.

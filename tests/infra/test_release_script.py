@@ -392,17 +392,54 @@ def test_deploy_refuses_token_key_ids_shared_with_another_service(project, keys_
 
 
 @pytest.mark.parametrize("name", ["JWT_KEYS_UID", "JWT_KEYS_GID"])
-def test_deploy_refuses_root_token_key_ids(project, name):
-    text = project.env_text.replace(f"{name}=10002\n", f"{name}=0\n")
+@pytest.mark.parametrize("value", ["0", "00"])
+def test_deploy_refuses_root_token_key_ids(project, name, value):
+    text = project.env_text.replace(f"{name}=10002\n", f"{name}={value}\n")
     (project.root / ".env").write_text(text, newline="\n")
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 2, result.stdout + result.stderr
-    assert f"{name}=0" in fix_line(result) and "root" in fix_line(result)
+    assert f"{name}={value}" in fix_line(result) and "root" in fix_line(result)
+    assert only_docker_answered(project)
+
+
+@pytest.mark.parametrize("name", ["JWT_KEYS_UID", "JWT_KEYS_GID"])
+@pytest.mark.parametrize("value", ["watch-web-jwt", "CHANGE_ME", "10002 ", "-1"])
+def test_deploy_refuses_non_numeric_token_key_ids(project, name, value):
+    text = project.env_text.replace(f"{name}=10002\n", f"{name}={value}\n")
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert name in fix_line(result) and "number" in fix_line(result)
+    assert only_docker_answered(project)
+
+
+@pytest.mark.parametrize("keys_line, other_line", [
+    ("JWT_KEYS_GID=033", "MEDIA_GID=33"),
+    ("JWT_KEYS_UID=10002", "BACKUP_UID=010002"),
+])
+def test_ids_are_compared_as_numbers(project, keys_line, other_line):
+    name = keys_line.split("=")[0]
+    text = project.env_text.replace(f"{name}=10002\n", keys_line + "\n") + other_line + "\n"
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert name in fix_line(result) and other_line.split("=")[0] in fix_line(result)
+    assert only_docker_answered(project)
+
+
+@pytest.mark.parametrize("name, other", [("JWT_KEYS_UID", "MEDIA_UID"), ("JWT_KEYS_GID", "MEDIA_GID")])
+def test_unset_media_ids_are_compose_default(project, name, other):
+    """compose runs the api and the worker as ${MEDIA_UID:-10001}:${MEDIA_GID:-10001}: unset means 10001"""
+    text = project.env_text.replace(f"{name}=10002\n", f"{name}=10001\n")
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert name in fix_line(result) and other in fix_line(result) and "10001" in fix_line(result)
     assert only_docker_answered(project)
 
 
 def test_unset_other_ids_are_no_collision(project):
-    """MEDIA_UID / MEDIA_GID unset (compose falls back to 10001) and no PKI or backup ids: nothing to compare"""
+    """MEDIA_UID / MEDIA_GID unset (10001, not the keyring's 10002) and no PKI or backup ids"""
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 0, result.stdout + result.stderr
 

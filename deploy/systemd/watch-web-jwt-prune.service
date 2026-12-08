@@ -3,10 +3,10 @@
 # image has the tool (ExecCondition): after a rollback to a release before the keyring the unit is skipped.
 [Unit]
 Description=Remove the retired watch_web token signing keys
-# a synchronised clock first: a clock ahead at boot would store key times that new processes refuse once NTP
-# steps it back (enable systemd-time-wait-sync, DEPLOYMENT.md). After a rotation started at the same time (both
-# catch up at boot, Persistent=true): the keyring's writer lock would refuse the second
-Wants=time-sync.target
+# ordered after time-sync.target, never pulling it in: where a wait service for a time source is enabled
+# (DEPLOYMENT.md, with its 5 minute timeout), a clock still ahead at boot does not store key times that new
+# processes refuse once NTP steps it back; without one the target is reached at once. After a rotation started at
+# the same time (both catch up at boot, Persistent=true): the keyring's writer lock would refuse the second
 After=docker.service time-sync.target watch-web-jwt-rotate.service
 Requires=docker.service
 
