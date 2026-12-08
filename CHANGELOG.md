@@ -5,6 +5,32 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Token signing: Ed25519 keys with rotation
+
+### Added
+
+- `GET /health`: part `token_keys` (`TokenKeysHealthModel`) with `status` (`healthy`, or `degraded` when the
+  rotation is overdue) and `rotation_overdue` (the active signing key is older than
+  `security.token_key_rotation_days` plus 7 days). Nothing else: no kid, date, age, key count or directory. The
+  overall `status` follows it (degraded); null when no keyring can be read (the log has the reason).
+  `GET /health/ready` ignores it: an overdue rotation never makes the api unready.
+- `POST /api/v1/auth/login` and `POST /api/v1/auth/refresh` may answer `429` from nginx when one client certificate
+  exceeds their limit: an infrastructure answer without a problem body, handled by status (wait, then try again;
+  API.md "Errors").
+
+### Changed
+
+- Tokens are signed with Ed25519 keys (JWS `alg` `EdDSA`) of a keyring on the server (`security.jwt_keys_dir`,
+  rotated with `python -m app.backend.cli.jwt_keys`): the header carries the `kid` of the key, the claims `iss`
+  (`security.token_issuer`) and `aud` (`security.token_audience`); a token without them or signed otherwise is
+  refused. HS256 and `security.secret_key` are gone; `MYSETTINGS_SECURITY__SECRET_KEY` stays in `.env` for one more
+  release, read only by the releases before this one (a rollback). Tokens stay opaque strings to the client.
+- Every signed-in user logs in once again after the upgrade: the tokens of the previous release answer 401
+  (`invalid_token`; the refresh `invalid_refresh_token`). With a client certificate the client can log in by itself.
+  No schema change.
+- `app.environment` must be exactly `development` or `production`; any other value (a misspelled or capitalised one
+  included) stops the start.
+
 ## Observations: two statuses
 
 ### Removed

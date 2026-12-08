@@ -11,6 +11,8 @@ from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.integrity import authorization_report
+from app.backend.auth.token_keys import KeyringError, rotation_overdue
+from app.backend.auth.token_signing import token_keyring
 from app.backend.bootstrap import schema_range
 from app.backend.config import settings
 from app.backend.enums.general import ObservationStatus, ServiceHealthStatus, ServiceUptimeStatus
@@ -120,6 +122,13 @@ class EventsHealthModel(ResponseModel):
                                                                     "when the table is empty")
 
 
+class TokenKeysHealthModel(ResponseModel):
+    """The keyring that signs the tokens (auth/token_keys.py): whether its rotation is overdue, nothing else"""
+    status: str = Field(..., description="healthy, or degraded: the rotation of the signing key is overdue")
+    rotation_overdue: bool = Field(..., description="The active signing key is older than "
+                                                    "security.token_key_rotation_days plus 7 days")
+
+
 class SchemaHealthModel(ResponseModel):
     """The database schema against this release (RELEASE.md, "Release rules for developers")"""
     revision: Optional[str] = Field(..., description="Migration revision of the database; null before the first")
@@ -144,6 +153,8 @@ class HealthResponse(ResponseModel):
     authorization: Optional[AuthorizationHealthModel] = Field(None, description="Authorization data, counts only")
     moves: Optional[MovesHealthModel] = Field(None, description="Moves waiting for uploads, counts only")
     events: Optional[EventsHealthModel] = Field(None, description="Real-time events, counts only; only when they are on")
+    token_keys: Optional[TokenKeysHealthModel] = Field(
+        None, description="Token signing keys, whether the rotation is overdue only; null when no keyring can be read")
     schema_: Optional[SchemaHealthModel] = Field(None, alias="schema", serialization_alias="schema",
                                                  description="The database schema against this release")
 
@@ -422,6 +433,21 @@ async def check_events_health(session: AsyncSession) -> Optional[EventsHealthMod
         workers=len(running), workers_down=down, lag_ms=lag_ms,
         **{name: sum(report.get(name, 0) for report in running) for name in ("streams", "gaps", "slow_closed", "reloads")},
         oldest_row_age_seconds=await oldest_row_age_seconds(session))
+
+
+async def check_token_keys_health() -> Optional[TokenKeysHealthModel]:
+    """The token_keys part of /health from the process cache (auth/token_signing.token_keyring: no loader of its own,
+    no disk read beyond the cache's interval). None when no keyring can be read: the cache has the error and logs a
+    failed re-read once; /health says nothing of it (no kid, age, date, count or directory: /health is relatively
+    public)"""
+    try:
+        keyring = token_keyring().current()
+    except KeyringError:
+        return None
+    overdue = rotation_overdue(keyring, datetime.now(timezone.utc), settings.security.token_key_rotation_days)
+    return TokenKeysHealthModel(
+        status=(ServiceHealthStatus.DEGRADED if overdue else ServiceHealthStatus.HEALTHY).value,
+        rotation_overdue=overdue)
 
 
 async def check_pki_health(session: AsyncSession) -> Optional[PkiHealthModel]:

@@ -19,6 +19,7 @@ from app.backend.api.system.health_checks import (
     check_moves_health,
     check_pki_health,
     check_services_health,
+    check_token_keys_health,
     health_rate_limiter,
     is_host_allowed,
     readiness,
@@ -119,6 +120,7 @@ async def health_check(
         authorization_health = await check_authorization_health(session)
         moves_health = await check_moves_health(session)
         events_health = await check_events_health(session)
+        token_keys_health = await check_token_keys_health()
         schema = await schema_state(session)
         schema_health = SchemaHealthModel(revision=schema.revision, code_head=schema.code_head,
                                           min_code_head=schema.min_code_head, compatible=schema.compatible)
@@ -130,6 +132,7 @@ async def health_check(
                 backups_health is not None and backups_health.status != ServiceHealthStatus.HEALTHY.value) or (
                 authorization_health.status != ServiceHealthStatus.HEALTHY.value) or (
                 events_health is not None and events_health.status != ServiceHealthStatus.HEALTHY.value) or (
+                token_keys_health is not None and token_keys_health.status != ServiceHealthStatus.HEALTHY.value) or (
                 not schema.compatible):
             overall_status = ServiceHealthStatus.DEGRADED.value
 
@@ -147,6 +150,7 @@ async def health_check(
             authorization=authorization_health,
             moves=moves_health,
             events=events_health,
+            token_keys=token_keys_health,
             schema=schema_health,
         )
 

@@ -44766,6 +44766,17 @@
             ],
             "description": "Real-time events, counts only; only when they are on"
           },
+          "token_keys": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenKeysHealthModel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Token signing keys, whether the rotation is overdue only; null when no keyring can be read"
+          },
           "schema": {
             "anyOf": [
               {
@@ -44793,6 +44804,7 @@
           "authorization",
           "moves",
           "events",
+          "token_keys",
           "schema"
         ],
         "title": "HealthResponse",
@@ -71020,6 +71032,27 @@
             "type": "https://example.org/problems/token_certificate_mismatch"
           }
         ]
+      },
+      "TokenKeysHealthModel": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "healthy, or degraded: the rotation of the signing key is overdue"
+          },
+          "rotation_overdue": {
+            "type": "boolean",
+            "title": "Rotation Overdue",
+            "description": "The active signing key is older than security.token_key_rotation_days plus 7 days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "rotation_overdue"
+        ],
+        "title": "TokenKeysHealthModel",
+        "description": "The keyring that signs the tokens (auth/token_keys.py): whether its rotation is overdue, nothing else"
       },
       "UnitObservationStatsResponse": {
         "properties": {

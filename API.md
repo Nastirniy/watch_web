@@ -58,7 +58,7 @@ Two kinds of error reach the client, told apart by `Content-Type`:
 | Response | Who answered | Handle it by |
 |----------|--------------|--------------|
 | `Content-Type: application/problem+json` | the API | its `code` and params (below) |
-| any other content type with a 4xx / 5xx status | the infrastructure in front of the API (nginx: TLS client certificate, request size, the API not reachable or too slow, file serving) | the HTTP status only (RFC 9110): a generic message per status; never parse the body |
+| any other content type with a 4xx / 5xx status | the infrastructure in front of the API (nginx: TLS client certificate, request size, the API not reachable or too slow, file serving, too many logins or refreshes of one client certificate) | the HTTP status only (RFC 9110): a generic message per status; never parse the body |
 | no response (the request failed) | the network | a generic connection message |
 
 Every error the API makes is a problem; the API never answers an error in another format, and the infrastructure never answers in this one. Where nginx and the API check the same thing (body size, whether a file exists), the API decides, so the client gets the problem with its params.
@@ -315,6 +315,7 @@ Send `Authorization: Bearer <access token>` from `POST /api/v1/auth/login`.
 - `refresh_token_reused` (only from `POST /auth/refresh`): a refresh token that was used already came again, and the session ended for it (`revoke_cause` `refresh_token_reused`): someone else may hold a copy of its tokens. Log in again; the newest tokens of the session answer `session_expired` as well.
 - `credentials_required`, `account_not_found`, `account_deactivated`, `account_deleted`, `invalid_refresh_token`: log in again.
 - At login: `certificate_revoked` (the certificate is registered but revoked: the person needs a new one), `certificate_not_recognized` (no user has this certificate, or it expired).
+- `429` without a problem body from `POST /api/v1/auth/login` or `POST /api/v1/auth/refresh`: nginx, one client certificate sent more logins or refreshes than its limit (set well above what a client does: a page load refreshes at most once per tab). An infrastructure answer ("Errors"): handle it by status, wait a few seconds plus a random part and try again; never loop on it. Nothing was done: a refresh token sent with a refused refresh is still the current one.
 
 Session lifetime: a session lives while it is used. It ends after `security.session_idle_timeout_minutes` (30) without a request; every request and every refresh moves that end (`expires_at` of the session). `security.session_max_hours` can add a hard limit since the login (0, the default: none). Every refresh issues a new access and refresh token; a refresh token stays usable for the access token lifetime plus the idle timeout, so a client that refreshes when its access token expires never loses an active session. A refresh token works once: the refresh that uses it retires it. A used token presented again (RFC 9700 section 4.14):
 
@@ -968,6 +969,19 @@ revoking the old one.
 
 Field codes inside `validation_error`: `certificate_label_invalid` (the label), `validity_days_too_long` (param
 `max_days`).
+
+## Server health (`GET /health`)
+
+For monitoring and the operators, not for pages of the web: the server answers it only to the hosts of
+`health.allowed_hosts` (in production by default the server itself; any other caller gets 403
+`health_host_not_allowed`) and limits its rate (429 `health_rate_limited`). `GET /health/ready` says only whether
+the process may take requests (database and schema); the parts below never change it.
+
+- `status`: `healthy`, `degraded` (a part is not healthy) or `unhealthy` (the report itself failed).
+- `token_keys`: the keys that sign the tokens. `status` (`healthy`, or `degraded` when the rotation is overdue) and
+  `rotation_overdue` (the active key is older than `security.token_key_rotation_days` plus 7 days: the scheduled
+  rotation has not run). Nothing else (no kid, date, age or count of keys); null when no keyring can be
+  read, the server log has the reason.
 
 ## Database and backups (status only)
 
