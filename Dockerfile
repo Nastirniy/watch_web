@@ -87,7 +87,7 @@ EXPOSE 8000
 # Docker's restart policy tries again with a growing delay. uvicorn is then exec'd: PID 1, it gets SIGTERM itself.
 # While a check runs sh is PID 1: it runs the check in the background and waits, so a stop (SIGTERM) ends the check
 # and the container at once (143) instead of after the whole stop_grace_period.
-# The token keyring check follows (cli/jwt_keys, DEPLOYMENT.md): a configured keyring the api cannot use (missing,
-# unreadable, group-writable) prints one line `jwt_keys: <message>` and exits 2 here, before any worker starts; with
-# no keyring directory set (development images) it passes silently.
+# The token keyring check follows (cli/jwt_keys, DEPLOYMENT.md): a keyring the api cannot use (missing, unreadable,
+# group-writable), or no keyring directory in production, prints one line `jwt_keys: <message>` and exits 2 here,
+# before any worker starts; only a development environment (MYSETTINGS_APP__ENVIRONMENT) without one passes silently.
 CMD ["sh", "-c", "trap 'kill -TERM $check 2>/dev/null; exit 143' TERM INT; python -m app.backend.cli.schema_check check --role api & check=$!; wait $check || exit $?; python -m app.backend.cli.jwt_keys check --if-configured & check=$!; wait $check || exit $?; trap - TERM INT; exec python -m uvicorn app.main:fastapi_app --host \"$MYSETTINGS_SERVER__HOST\" --port \"$MYSETTINGS_SERVER__PORT\" --workers \"$MYSETTINGS_SERVER__WORKERS\" --proxy-headers --timeout-graceful-shutdown 25"]

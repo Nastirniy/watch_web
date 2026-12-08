@@ -313,7 +313,7 @@ def _check_mode(path: Path, what: str) -> None:
     try:
         mode = path.stat().st_mode
     except OSError as exc:
-        raise KeyringError(f"cannot stat the {what} of the token keyring") from exc
+        raise KeyringError(f"cannot stat the {what} of the token keyring ({path})") from exc
     if mode & _FORBIDDEN_BITS:
         raise KeyringError(f"the {what} of the token keyring ({path}) is writable by its group or open to "
                            f"other users: mode {mode & 0o777:o}")

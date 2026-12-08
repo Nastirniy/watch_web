@@ -2,17 +2,18 @@
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Optional
 
 import pytest
 
-from app.backend.auth.token_keys import STATE_FILE, load_keyring
+from app.backend.auth.token_keys import STATE_FILE, activate_pending, add_pending, load_keyring
 from app.backend.cli import jwt_keys
-from tests.auth.helpers import read_keyring_state, write_keyring_state
+from tests.auth.helpers import read_keyring_state, utc_now, write_keyring_state
 
 
 @pytest.fixture(autouse=True)
 def _no_keyring_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in jwt_keys.ENV_DIRECTORIES:
+    for name in (*jwt_keys.ENV_DIRECTORIES, jwt_keys.ENVIRONMENT_VARIABLE):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -119,10 +120,23 @@ def test_status_prints_no_key_material(keys_dir: Path, capsys: pytest.CaptureFix
         assert body not in out
 
 
-def test_check_if_configured_without_dir_is_silent(capsys: pytest.CaptureFixture[str]) -> None:
+def test_check_if_configured_without_dir_is_silent_in_development(monkeypatch: pytest.MonkeyPatch,
+                                                                  capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setenv("MYSETTINGS_APP__ENVIRONMENT", "development")
     assert jwt_keys.main(["check", "--if-configured"]) == 0
     captured = capsys.readouterr()
     assert captured.out == "" and captured.err == ""
+
+
+@pytest.mark.parametrize("environment", [None, "production"])
+def test_check_if_configured_without_dir_refuses_production(monkeypatch: pytest.MonkeyPatch,
+                                                            capsys: pytest.CaptureFixture[str],
+                                                            environment: Optional[str]) -> None:
+    if environment is not None:
+        monkeypatch.setenv("MYSETTINGS_APP__ENVIRONMENT", environment)
+    assert jwt_keys.main(["check", "--if-configured"]) == 2
+    err = capsys.readouterr().err
+    assert len(err.splitlines()) == 1 and err.startswith("jwt_keys: ") and "MYSETTINGS_SECURITY__JWT_KEYS_DIR" in err
 
 
 def test_check_without_dir_and_not_if_configured_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
@@ -140,8 +154,81 @@ def test_dir_falls_back_to_the_environment(keys_dir: Path, monkeypatch: pytest.M
     assert capsys.readouterr().err == ""
 
 
-def test_dir_option_wins_over_the_environment(keys_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_api_setting_wins_over_the_tool_variable(keys_dir: Path, tmp_path: Path,
+                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MYSETTINGS_SECURITY__JWT_KEYS_DIR", str(keys_dir))
     monkeypatch.setenv("JWT_KEYS_DIR", str(tmp_path / "other"))
+    assert jwt_keys.main(["init"]) == 0
+    assert (keys_dir / STATE_FILE).exists() and not (tmp_path / "other").exists()
+
+
+def test_an_empty_dir_argument_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as raised:
+        jwt_keys.main(["check", "--dir", ""])
+    assert raised.value.code == 2
+
+
+def test_rotate_resumes_a_pending_key(keys_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _init(keys_dir)
+    pending = add_pending(keys_dir, utc_now()).pending
+    assert pending is not None
+    capsys.readouterr()
+    assert jwt_keys.main(["rotate", "--dir", str(keys_dir), "--wait-seconds", "0"]) == 0
+    assert capsys.readouterr().out == f"{pending.kid}\n"
+    state = read_keyring_state(keys_dir)
+    assert state["active"] == pending.kid and state["pending"] is None and len(state["keys"]) == 2
+
+
+def test_a_second_rotation_that_resumed_fails_cleanly_at_activate(keys_dir: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                  capsys: pytest.CaptureFixture[str]) -> None:
+    _init(keys_dir)
+    pending = add_pending(keys_dir, utc_now()).pending
+    assert pending is not None
+    capsys.readouterr()
+
+    def other_rotation_finishes(seconds: float) -> None:
+        activate_pending(keys_dir, utc_now())
+
+    monkeypatch.setattr(jwt_keys.time, "sleep", other_rotation_finishes)
+    assert jwt_keys.main(["rotate", "--dir", str(keys_dir), "--wait-seconds", "1"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "jwt_keys: no pending token key to activate\n"
+    assert read_keyring_state(keys_dir)["active"] == pending.kid
+
+
+def test_rotate_interrupted_during_the_wait_prints_one_line(keys_dir: Path, monkeypatch: pytest.MonkeyPatch,
+                                                            capsys: pytest.CaptureFixture[str]) -> None:
+    _init(keys_dir)
+
+    def interrupt(seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(jwt_keys.time, "sleep", interrupt)
+    assert jwt_keys.main(["rotate", "--dir", str(keys_dir), "--wait-seconds", "1"]) == 130
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "jwt_keys: rotation interrupted; run rotate again to finish it\n"
+    assert read_keyring_state(keys_dir)["pending"] is not None
+
+
+@pytest.mark.parametrize("arguments", [
+    ["rotate", "--wait-seconds", "nan"], ["rotate", "--wait-seconds", "inf"], ["rotate", "--wait-seconds", "-5"],
+    ["rotate", "--wait-seconds", "86401"], ["rotate", "--wait-seconds", "1e999"],
+    ["prune", "--retired-days", "0"], ["prune", "--retired-days", "-1"], ["prune", "--retired-days", "36501"],
+    ["prune", "--retired-days", "99999999999999999999"],
+])
+def test_bounded_arguments_are_refused_before_the_keyring_is_touched(keys_dir: Path, arguments: list[str]) -> None:
+    _init(keys_dir)
+    before = read_keyring_state(keys_dir)
+    with pytest.raises(SystemExit) as raised:
+        jwt_keys.main([*arguments, "--dir", str(keys_dir)])
+    assert raised.value.code == 2
+    assert read_keyring_state(keys_dir) == before
+
+
+def test_dir_option_wins_over_the_environment(keys_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MYSETTINGS_SECURITY__JWT_KEYS_DIR", str(tmp_path / "other"))
     _init(keys_dir)
     assert (keys_dir / STATE_FILE).exists() and not (tmp_path / "other").exists()
 
@@ -160,6 +247,7 @@ def test_status_and_check_run_as_root(keys_dir: Path, monkeypatch: pytest.Monkey
     _init(keys_dir)
     monkeypatch.setattr(jwt_keys, "_effective_uid", lambda: 0)
     assert jwt_keys.main(["status", "--dir", str(keys_dir)]) == 0
+    assert jwt_keys.main(["check", "--dir", str(keys_dir)]) == 0
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
