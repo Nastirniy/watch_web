@@ -9,7 +9,7 @@ from typing import Dict, List
 
 from tests.paths import PROJECT_ROOT
 
-HEAD = "037_outbox_events"
+HEAD = "038_idempotency_keys"
 
 
 def run_migrate(db_file: Path, cwd: Path = PROJECT_ROOT) -> subprocess.CompletedProcess:

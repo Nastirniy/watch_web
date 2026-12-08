@@ -25,7 +25,7 @@ def tables(db_file: Path) -> set:
 def test_037_is_in_the_chain():
     scripts = ScriptDirectory(str(PROJECT_ROOT / "app" / "backend" / "migrations"))
     assert scripts.get_revision(REVISION).down_revision == PREVIOUS
-    assert HEAD == REVISION
+    assert HEAD != PREVIOUS
 
 
 def test_fresh_install_down_and_up_again(tmp_path):

@@ -1,6 +1,7 @@
 from sqlmodel import SQLModel
 
 from .audit import AuditLog, ExportJob
+from .idempotency_key import IdempotencyKey
 from .media import MediaFile
 from .media_format import MediaFormat
 from .observation import Category, Observation, ObservationFrequency, ObservationTag, SignalType, Tag
@@ -26,7 +27,7 @@ __all__ = [
     'SignalType', 'Category',
     'Observation', 'ObservationFrequency', 'Tag', 'ObservationTag', 'MediaFile',
     'AuditLog', 'ExportJob', 'WorkerHeartbeat', 'MediaFormat', 'UploadSession', 'VideoStoryboard',
-    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'MoveLock', 'PendingMove', 'live_clause', 'metadata'
+    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'IdempotencyKey', 'MoveLock', 'PendingMove', 'live_clause', 'metadata'
 ]
 
 from .presence_properties import configure_presence_properties
