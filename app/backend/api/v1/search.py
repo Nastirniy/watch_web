@@ -130,7 +130,7 @@ async def search_observations(
     items = result.all()
 
     # Convert database objects to response models automatically
-    processed_items = await observations_to_response(session, items)
+    processed_items = await observations_to_response(session, auth, items)
 
     count_query = select(func.count()).select_from(Observation)
     count_query = ObservationFilterService.apply_filters_for_count(count_query, criteria, access_post_ids, archived_post_ids=archived,

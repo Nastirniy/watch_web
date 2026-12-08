@@ -46202,7 +46202,7 @@
           "observation_id": {
             "type": "integer",
             "title": "Observation Id",
-            "description": "The observation the media belongs to: its media list (and the media_ids of GET /observations/{observation_id}) changed on created, archived and restored. Media without an observation (old data) sends no event"
+            "description": "The observation the media belongs to: its media list (and its media_ids, present with media.view at the post) changed on created, archived and restored. Media without an observation (old data) sends no event"
           },
           "media_change": {
             "$ref": "#/components/schemas/MediaChange",
@@ -55644,7 +55644,7 @@
             },
             "type": "array",
             "title": "Media Ids",
-            "default": []
+            "description": "Ids of the attached, not archived media files. Absent (never null) where media.view is not in effect at the observation's post; [] for an observation without files"
           },
           "tag_ids": {
             "items": {
@@ -55722,7 +55722,6 @@
           "updated_at",
           "disappeared_at",
           "disappeared_by",
-          "media_ids",
           "tag_ids",
           "frequencies",
           "tags",
@@ -55732,7 +55731,7 @@
           "brigade"
         ],
         "title": "ObservationWithMedia",
-        "description": "Observation with attached media file IDs"
+        "description": "Observation with attached media file IDs (absent without media.view at its post)"
       },
       "ObservationsByPost": {
         "properties": {

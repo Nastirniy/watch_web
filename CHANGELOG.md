@@ -5,6 +5,21 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Observations: media ids follow media.view
+
+### Changed (breaking)
+
+- `ObservationWithMedia.media_ids` (`GET /observations/list-all`, `GET /search/observations`, and the answers of
+  `POST /observations/create`, `PUT /observations/{id}`, `POST /observations/{id}/archive` and `/restore`) is present
+  only where `media.view` is in effect at the observation's post, and ABSENT from the body elsewhere (never null; `[]`
+  still means an observation without files). A list decides per row. Before, every reader with `observation.view`
+  saw the ids and the count of the files. The schema: `media_ids` left `required` and lost its default (API.md
+  "Authorization: pages, buttons, scope").
+- Known, unchanged, pending an owner decision: the audit log and `GET /statistics` still name media to readers
+  without `media.view`, by their own permissions (API.md, same section).
+- Code: `utils/validators.AbsentMembersModel`, a response base whose class names the members a body may leave out
+  (`absent_members`); every other None member stays null and required.
+
 ## Token signing: Ed25519 keys with rotation
 
 ### Added

@@ -92,8 +92,8 @@ class ObservationChangedData(ResponseModel):
 class MediaChangedData(ResponseModel):
     media_id: int = Field(description="Read GET /media/{media_id}/info where the media is on screen; a list that does "
                                       "not show this id treats it as new")
-    observation_id: int = Field(description="The observation the media belongs to: its media list (and the media_ids "
-                                            "of GET /observations/{observation_id}) changed on created, archived and "
+    observation_id: int = Field(description="The observation the media belongs to: its media list (and its media_ids, "
+                                            "present with media.view at the post) changed on created, archived and "
                                             "restored. Media without an observation (old data) sends no event")
     media_change: MediaChange = Field(description="created (stored, by any upload), archived, restored, or processed "
                                                   "(thumbnail_status or storyboard_status reached ready, failed or "

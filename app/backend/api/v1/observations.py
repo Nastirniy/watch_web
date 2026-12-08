@@ -104,8 +104,10 @@ async def _load_observation(session: AsyncSession, observation_id: int) -> Obser
     return result.one()
 
 
-async def _load_observation_response(session: AsyncSession, observation_id: int) -> ObservationWithMedia:
-    return (await observations_to_response(session, [await _load_observation(session, observation_id)]))[0]
+async def _load_observation_response(session: AsyncSession, auth: AuthContext,
+                                     observation_id: int) -> ObservationWithMedia:
+    """The answer of a write route: media_ids only with media.view in effect at the post (observations_to_response)"""
+    return (await observations_to_response(session, auth, [await _load_observation(session, observation_id)]))[0]
 
 
 async def _validate_and_get_tags(session: AsyncSession, tag_ids: List[int], keep_ids: Optional[List[int]] = None) -> List[Tag]:
@@ -165,7 +167,7 @@ async def list_observations(
     result = await session.exec(query)
     observations = result.all()
 
-    return await observations_to_response(session, observations)
+    return await observations_to_response(session, auth, observations)
 
 
 @router.post(
@@ -284,7 +286,7 @@ async def create_observation(
         observation_id = await write()
 
     logger.info(f"User {username} created observation {observation_id}")
-    return await _load_observation_response(session, observation_id)
+    return await _load_observation_response(session, auth, observation_id)
 
 
 @router.put(
@@ -384,7 +386,7 @@ async def update_observation(
     publish_observation_changed(session, observation.id, observation.post_id, ObservationChange.UPDATED)
     await session.commit()
 
-    return await _load_observation_response(session, observation.id)
+    return await _load_observation_response(session, auth, observation.id)
 
 
 @router.post(
@@ -747,7 +749,7 @@ async def _set_observation_archived(
     await remove_cancelled_parts(session, cancelled)
     logger.info(f"User {current_user.username} {action}d observation {observation.id}"
                 + (f", {len(cancelled)} pending uploads cancelled" if cancelled else ""))
-    return await _load_observation_response(session, observation.id)
+    return await _load_observation_response(session, auth, observation.id)
 
 
 @router.post(

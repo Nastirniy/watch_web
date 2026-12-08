@@ -6,7 +6,7 @@ Following OWASP security guidelines and industry standards
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, Dict, Optional
+from typing import Annotated, Any, ClassVar, Dict, FrozenSet, Optional
 
 from email_validator import EmailNotValidError, validate_email
 from pydantic import (
@@ -250,13 +250,17 @@ def absent_not_null(schema: Dict[str, Any]) -> None:
     so generators type it as optional (post_id?: number) and not as a present nullable value"""
     required = set(schema.get("required", ()))
     for name, prop in schema.get("properties", {}).items():
-        if name in required:
-            continue
-        variants = [v for v in prop.get("anyOf", []) if v != {"type": "null"}]
-        if "anyOf" in prop and len(variants) == 1:
-            del prop["anyOf"]
-            prop.update(variants[0])
-        prop.pop("default", None)
+        if name not in required:
+            _absent_not_null_member(prop)
+
+
+def _absent_not_null_member(prop: Dict[str, Any]) -> None:
+    """The schema of one member a body may leave out: its null variant and its default removed"""
+    variants = [v for v in prop.get("anyOf", []) if v != {"type": "null"}]
+    if "anyOf" in prop and len(variants) == 1:
+        del prop["anyOf"]
+        prop.update(variants[0])
+    prop.pop("default", None)
 
 
 def drop_absent(model: BaseModel, handler: SerializerFunctionWrapHandler) -> object:
@@ -274,6 +278,52 @@ class AbsentModel(BaseModel):
         """The model's schema with drop_absent as its serializer. Built here, not with model_serializer, which reads the
         serializer's return annotation into a return schema: the OpenAPI schema would become a plain object"""
         return {**handler(source), "serialization": core_schema.wrap_serializer_function_ser_schema(drop_absent,
+                                                                                                    info_arg=False)}
+
+
+def absent_members_schema(schema: Dict[str, Any], cls: type[Any]) -> None:
+    """The schema rule of AbsentMembersModel: exactly the members the class names leave `required` and lose their
+    null variant and default (absent_not_null for those members only); every other member keeps its schema"""
+    members = cls.absent_members if issubclass(cls, AbsentMembersModel) else frozenset()
+    required = [name for name in schema.get("required", ()) if name not in members]
+    if required:
+        schema["required"] = required
+    else:
+        schema.pop("required", None)
+    for name, prop in schema.get("properties", {}).items():
+        if name in members:
+            _absent_not_null_member(prop)
+
+
+class AbsentMembersModel(BaseModel):
+    """Base of a response model with SOME members a body may leave out, named by the class in absent_members (each an
+    optional field with the default None). Every dump drops a named member when it is None; any other None member
+    stays null. The schema takes exactly the named members out of `required` (absent_members_schema). Combine it with
+    a base that sets SERIALIZED_DEFAULTS_REQUIRED (PlainTextModel, ResponseModel) for the other members. AbsentModel
+    is the base whose every optional member is absent."""
+    absent_members: ClassVar[FrozenSet[str]] = frozenset()
+    model_config = ConfigDict(json_schema_extra=absent_members_schema)
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        """A named member that is not an optional field with the default None is a mistake of the class: refused when
+        the class is defined"""
+        super().__pydantic_init_subclass__(**kwargs)
+        wrong = sorted(name for name in cls.absent_members
+                       if name not in cls.model_fields or cls.model_fields[name].default is not None)
+        if wrong:
+            raise TypeError(f"{cls.__name__}.absent_members names no optional field with the default None: {wrong}")
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:
+        """The model's schema with a serializer that drops the named members when None (built here for the reason
+        given in AbsentModel)"""
+        members = cls.absent_members
+
+        def drop_absent_members(model: BaseModel, serialize: SerializerFunctionWrapHandler) -> object:
+            return {name: value for name, value in serialize(model).items() if value is not None or name not in members}
+
+        return {**handler(source), "serialization": core_schema.wrap_serializer_function_ser_schema(drop_absent_members,
                                                                                                     info_arg=False)}
 
 

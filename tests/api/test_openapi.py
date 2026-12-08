@@ -8,18 +8,19 @@
 - no success response is documented as JSON without a schema.
 """
 import json
-from typing import Optional
+from typing import List, Optional
 
 import pytest
 from pydantic import BaseModel, ConfigDict
 
 from app.backend.api.v1 import V1
+from app.backend.api.v1.models.response.search import SearchResponse
 from app.backend.auth.require import Require
 from app.backend.enums.errors import PROBLEM_ENUMS, AccessErrorCode, AuthErrorCode, ErrorCode, FieldErrorCode
 from app.backend.enums.routes import APIVersionRoutes, PostRoutes, TagRoutes
 from app.backend.errors.openapi import FRAMEWORK_PROBLEMS, problem_models, schema_name
 from app.backend.errors.problems import PROBLEM_JSON
-from app.backend.utils.validators import AbsentModel
+from app.backend.utils.validators import AbsentMembersModel, AbsentModel, PlainTextModel
 from tests.helpers import make_admin, make_user
 
 # Answered by the framework outside any operation
@@ -219,6 +220,45 @@ def test_absent_model_leaves_none_members_out_of_every_dump(model):
     nested = AbsentHolder(probe=probe, optional_probe=probe)
     assert json.loads(nested.model_dump_json()) == {"probe": {"kept": 1}, "optional_probe": {"kept": 1}}
     assert nested.model_dump(mode="json")["probe"] == {"kept": 1}
+
+
+class AbsentMembersProbe(PlainTextModel, AbsentMembersModel):
+    absent_members = frozenset({"gone"})
+    kept: Optional[int] = None
+    gone: Optional[List[int]] = None
+
+
+def test_absent_members_model_leaves_only_the_named_members_out():
+    """AbsentMembersModel (utils/validators.py): only the members a class names may be absent; every other None
+    member stays null in the body and present in `required` (SERIALIZED_DEFAULTS_REQUIRED of the other base)"""
+    probe = AbsentMembersProbe()
+    assert probe.model_dump() == {"kept": None}
+    assert probe.model_dump(mode="json") == {"kept": None}
+    assert json.loads(probe.model_dump_json()) == {"kept": None}
+    assert AbsentMembersProbe(gone=[]).model_dump() == {"kept": None, "gone": []}, "only None is absent"
+    nested = json.loads(SearchResponse[AbsentMembersProbe].create("probe", [probe], 1, 1, 10).model_dump_json())
+    assert nested["items"] == [{"kept": None}]
+    schema = AbsentMembersProbe.model_json_schema(mode="serialization")
+    assert schema["required"] == ["kept"]
+    assert schema["properties"]["gone"] == {"type": "array", "items": {"type": "integer"}, "title": "Gone"}
+    assert {"type": "null"} in schema["properties"]["kept"]["anyOf"]
+
+
+def test_absent_members_must_be_optional_fields():
+    with pytest.raises(TypeError, match="unknown"):
+        type("Wrong", (AbsentMembersModel,), {"__annotations__": {"kept": int}, "absent_members": frozenset({"unknown"})})
+    with pytest.raises(TypeError, match="kept"):
+        type("Wrong", (AbsentMembersModel,), {"__annotations__": {"kept": int}, "absent_members": frozenset({"kept"})})
+
+
+def test_observation_media_ids_is_absent_not_null(schema):
+    """media_ids is left out without media.view at the post (API.md): optional, never null"""
+    observation = schema["components"]["schemas"]["ObservationWithMedia"]
+    assert "media_ids" not in observation["required"]
+    media_ids = dict(observation["properties"]["media_ids"])
+    assert media_ids.pop("description").startswith("Ids of the attached")
+    assert media_ids == {"type": "array", "items": {"type": "integer"}, "title": "Media Ids"}
+    assert {"comment", "tag_ids", "corps"} <= set(observation["required"])
 
 
 def _validate(response):

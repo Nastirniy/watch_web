@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Iterable, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional
 
 from pydantic import ConfigDict, Field
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -7,10 +7,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.api.v1.models.response.posts import UnitRefResponse
 from app.backend.api.v1.models.response.tags import TagBriefResponse
 from app.backend.api.v1.models.response.users import UserPublicResponse
-from app.backend.enums.general import ScopeGroupKind
+from app.backend.enums.general import Permissions, ScopeGroupKind
 from app.backend.models.observation import Observation
 from app.backend.services.units import recorded_units
-from app.backend.utils.validators import PlainTextModel, ResponseDatetime, ResponseModel
+from app.backend.utils.validators import AbsentMembersModel, PlainTextModel, ResponseDatetime, ResponseModel
+
+if TYPE_CHECKING:
+    from app.backend.auth.context import AuthContext
 
 
 class ReportTypeChoice(ResponseModel):
@@ -43,9 +46,10 @@ class ObservationFrequencyResponse(ResponseModel):
     updated_at: ResponseDatetime
 
 
-class ObservationWithMedia(PlainTextModel):
-    """Observation with attached media file IDs"""
+class ObservationWithMedia(PlainTextModel, AbsentMembersModel):
+    """Observation with attached media file IDs (absent without media.view at its post)"""
     model_config = ConfigDict(from_attributes=True)
+    absent_members = frozenset({"media_ids"})
 
     id: int
     user_id: int
@@ -61,7 +65,10 @@ class ObservationWithMedia(PlainTextModel):
     updated_at: ResponseDatetime
     disappeared_at: Optional[ResponseDatetime] = None
     disappeared_by: Optional[int] = None
-    media_ids: List[int] = []
+    media_ids: Optional[List[int]] = Field(
+        default=None,
+        description="Ids of the attached, not archived media files. Absent (never null) where media.view is not in "
+                    "effect at the observation's post; [] for an observation without files")
     tag_ids: List[int] = []
     # Active bands only; archived ones: GET /observations/{id}/frequencies?include_deleted=true
     frequencies: List[ObservationFrequencyResponse] = []
@@ -76,19 +83,24 @@ class ObservationWithMedia(PlainTextModel):
     brigade: Optional[UnitRefResponse] = Field(default=None, description="Brigade of the post when the observation was created; null: outside any brigade")
 
 
-async def observations_to_response(session: AsyncSession, observations: Iterable[Observation]) -> List[ObservationWithMedia]:
+async def observations_to_response(session: AsyncSession, auth: "AuthContext",
+                                   observations: Iterable[Observation]) -> List[ObservationWithMedia]:
     """Observation answers with their recorded units (one query for a page); the observations come with the
-    relationships of OBSERVATION_LOAD_OPTIONS"""
+    relationships of OBSERVATION_LOAD_OPTIONS. media_ids only where media.view is in effect at the observation's post
+    (the posts computed once for the page), absent elsewhere"""
     observations = list(observations)
     units = await recorded_units(session, (observation.id for observation in observations))
+    media_posts = auth.posts_with(Permissions.MEDIA_VIEW)    # None: every post
 
     def ref(observation_id: int, kind: ScopeGroupKind) -> Optional[UnitRefResponse]:
         unit = units.get(observation_id, {}).get(kind.value)
         return UnitRefResponse(id=unit[0], name=unit[1]) if unit else None
 
-    return [
-        ObservationWithMedia.model_validate(observation).model_copy(update={
-            "corps": ref(observation.id, ScopeGroupKind.CORPS), "brigade": ref(observation.id, ScopeGroupKind.BRIGADE),
-        })
-        for observation in observations
-    ]
+    def answer(observation: Observation) -> ObservationWithMedia:
+        update: Dict[str, Any] = {"corps": ref(observation.id, ScopeGroupKind.CORPS),
+                  "brigade": ref(observation.id, ScopeGroupKind.BRIGADE)}
+        if media_posts is not None and observation.post_id not in media_posts:
+            update["media_ids"] = None
+        return ObservationWithMedia.model_validate(observation).model_copy(update=update)
+
+    return [answer(observation) for observation in observations]

@@ -385,6 +385,16 @@ archive) when its permission is in effect there. Lists need no filtering in the 
 posts and rows where the permission is in effect. `POST /api/v1/auth/check-permission` with `{all, any, post_id}`
 answers the same question on the server (`allowed` when in effect at that post; without `post_id`: held at some node).
 
+Media of an observation follow `media.view`, not `observation.view`. Every answer with `ObservationWithMedia`
+(`GET /observations/list-all`, `GET /search/observations`, and the answers of create, update, archive and restore)
+carries `media_ids` only where `media.view` is in effect at the observation's post; elsewhere the member is absent
+from the body (never null, and never `[]`, which means an observation without files). A list decides per row: the
+same page may hold rows with and without it. Show the media part of an observation only when the member is there.
+Two places still name an observation's media to a reader without `media.view`, by their own permission (known,
+pending an owner decision): the audit log (`media.*` and `upload_session.*` rows carry `observation_id`,
+`file_name`, `media_type` and the media id, read with `audit.view` / `audit.view_scope`) and `GET /statistics` (the
+`media` aggregates over the posts where `statistics.view` is in effect).
+
 An assignment change applies to the user's next request; the fields above are as fresh as the last login, refresh or
 `/auth/me`, so read `/auth/me` again after changing the current user's access. A type change ends every session of
 the user (`session_expired`, `revoke_cause` `user_type_changed`): the new pages come with the next login.
@@ -679,7 +689,7 @@ counts).
 | Type | When | Who receives it | Refetch |
 |---|---|---|---|
 | `observation.changed` | `created`: `POST /observations/create`. `updated`: `PUT /observations/{id}` (any field, its tags), `POST /observations/{id}/disappeared`, and every band change (`/observations/{id}/frequencies`: add, update, archive, restore). `archived` / `restored`: those routes | Holders of `observation.view` in effect at the post | The observation: `GET /observations/{observation_id}`. A list: refetch the page it shows (an `archived` one leaves a list without `include_deleted`) |
-| `media.changed` | `created`: a file stored by any upload (`POST /media/upload`, `/media/nginx-upload`, the `complete` of a resumable upload), once, at the end. `archived` / `restored`: those routes. `processed`: the media worker ended a video's poster or storyboard ready, failed or unsupported (`thumbnail_status` / `storyboard_status` changed) | Holders of `media.view` in effect at the post of the media's observation; media of old data without an observation (listed nowhere) sends none | The media: `GET /media/{media_id}/info`. On `created`, `archived`, `restored` also the media list of that observation (`?observation_ids=<observation_id>`) (and `media_ids` of `GET /observations/{observation_id}`, if shown) |
+| `media.changed` | `created`: a file stored by any upload (`POST /media/upload`, `/media/nginx-upload`, the `complete` of a resumable upload), once, at the end. `archived` / `restored`: those routes. `processed`: the media worker ended a video's poster or storyboard ready, failed or unsupported (`thumbnail_status` / `storyboard_status` changed) | Holders of `media.view` in effect at the post of the media's observation; media of old data without an observation (listed nowhere) sends none | The media: `GET /media/{media_id}/info`. On `created`, `archived`, `restored` also the media list of that observation (`?observation_ids=<observation_id>`) (and `media_ids` of that observation, present only with `media.view` at the post) |
 
 - **Conflated per observation and per media.** While a stream is behind only the latest event of one observation or
   one media waits in its queue, so a `created` may arrive as the `updated` (or `processed`) that followed it. A list
