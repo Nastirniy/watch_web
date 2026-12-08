@@ -8,6 +8,7 @@ from app.backend.api.system import health
 from app.backend.api.system import problems as problem_pages
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.events import render_v1
+from app.backend.auth.token_signing import token_keyring
 from app.backend.bootstrap.backups import check_backup_config
 from app.backend.bootstrap.deployment import check_deployment
 from app.backend.bootstrap.pki import check_pki_settings, publish_crl_at_startup
@@ -121,6 +122,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application lifecycle"""
     try:
         check_deployment(settings)
+        token_keyring().current()   # every worker loads the token keyring at start (development: creates it once)
         check_pki_settings(settings.pki)
         check_backup_config(settings.backup)
         _logger.info("Starting application...")

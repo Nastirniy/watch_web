@@ -656,7 +656,16 @@ def imported_modules(path: Path, root: Path = APP_DIR.parent):
                 yield node.lineno, alias.name
 
 
+def _token_segment(token: str, index: int) -> Dict[str, Any]:
+    segment = token.split(".")[index]
+    return json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+
+
 def token_claims(token: str) -> Dict[str, Any]:
     """The payload of a JWT, read without checking the signature and without a JWT library"""
-    payload = token.split(".")[1]
-    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    return _token_segment(token, 1)
+
+
+def token_header(token: str) -> Dict[str, Any]:
+    """The header of a JWT (alg, kid, typ), read without checking the signature and without a JWT library"""
+    return _token_segment(token, 0)

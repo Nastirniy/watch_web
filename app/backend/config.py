@@ -36,8 +36,12 @@ class DatabaseConfig(BaseModel):
 
 
 class SecurityConfig(BaseModel):
-    secret_key: str
-    algorithm: str = "HS256"
+    # The Ed25519 keyring that signs the tokens (auth/token_keys.py, auth/token_signing.py): required in production;
+    # empty outside production: a development keyring in a per-user directory outside the repository
+    jwt_keys_dir: str = ""
+    token_issuer: str = "watch-web"           # iss of every token; checked when a token is read
+    token_audience: str = "watch-web-api"     # aud of every token; checked when a token is read
+    token_key_rotation_days: int = Field(default=30, ge=1)   # the rotation interval of the token keys
     access_token_expire_minutes: int = 30  # never beyond the hard end of its session
     # A session ends after this long without a request; every request and refresh moves the end
     session_idle_timeout_minutes: int = 30
@@ -463,11 +467,18 @@ class BackupConfig(BaseModel):
         return bool(self.dir)
 
 
+# Read only by the releases before the EdDSA token keys (MYSETTINGS_SECURITY__SECRET_KEY stays in .env for a rollback
+# to one of them): never a warning here. Removed, together with the variable, in the next release.
+ROLLBACK_ONLY_SETTINGS = frozenset({"security.secret_key"})
+
+
 def _warn_unknown_settings(values: dict, fields: dict, prefix: str = "") -> None:
     """A key that no settings model declares is ignored: a setting that was removed or renamed, or a typo.
     Say so at startup instead of running silently with the default (logging is not set up yet: print)."""
     for key, value in values.items():
         name = f"{prefix}{key}"
+        if name in ROLLBACK_ONLY_SETTINGS:
+            continue
         if key not in fields:
             print(f"WARNING: unknown setting {name} is ignored (removed, renamed or misspelled; see ENV.md)")
             continue
@@ -480,7 +491,7 @@ def _warn_unknown_settings(values: dict, fields: dict, prefix: str = "") -> None
 class Settings(BaseSettings):
     app: AppConfig = Field(default_factory=AppConfig)
     database: DatabaseConfig   # no default: the password has none
-    security: SecurityConfig   # no default: the token secret has none
+    security: SecurityConfig = Field(default_factory=SecurityConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)
     admin: AdminConfig = Field(default_factory=AdminConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)

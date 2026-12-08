@@ -67,7 +67,7 @@ ENV USER=watchweb \
 
 # Defaults; docker-compose.yml overrides them with the host paths from .env.
 # The image runs in production (config.toml, used by local runs, is development): the app refuses to start there
-# without a real MYSETTINGS_SECURITY__SECRET_KEY. uvicorn trusts X-Forwarded-* only from FORWARDED_ALLOW_IPS
+# without a usable token keyring (MYSETTINGS_SECURITY__JWT_KEYS_DIR). uvicorn trusts X-Forwarded-* only from FORWARDED_ALLOW_IPS
 # (127.0.0.1 when unset), which is where host nginx connects from.
 ENV MYSETTINGS_APP__ENVIRONMENT=production \
     MYSETTINGS_STORAGE__UPLOAD_PATH=/srv/uploads \

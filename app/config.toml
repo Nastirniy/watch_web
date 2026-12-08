@@ -15,8 +15,10 @@ pool_size = 10
 max_overflow = 10
 
 [security]
-secret_key = "your-secret-key-change-this-in-production"  # Use MYSETTINGS_SECURITY__SECRET_KEY env var in production
-algorithm = "HS256"
+jwt_keys_dir = ""                   # the token keyring (production: required); empty: a per-user development keyring
+token_issuer = "watch-web"          # iss of every token
+token_audience = "watch-web-api"    # aud of every token
+token_key_rotation_days = 30        # rotation interval of the token keys
 access_token_expire_minutes = 30
 session_idle_timeout_minutes = 30   # a session ends after this long without a request; requests move the end
 session_max_hours = 0               # optional hard limit since the login; 0: an active session never ends by itself

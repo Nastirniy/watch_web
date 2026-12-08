@@ -15,6 +15,7 @@ from app.backend.auth.certificates import (
     validate_certificate_data,
 )
 from app.backend.auth.scope import ROOT
+from app.backend.auth.token_signing import ALGORITHM, signing_key, verifying_key
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AuthErrorCode
@@ -76,7 +77,7 @@ class AuthService:
         if additional_claims:
             payload.update(additional_claims)
 
-        return jwt.encode(payload, settings.security.secret_key, algorithm=settings.security.algorithm)
+        return AuthService._sign(payload)
 
     @staticmethod
     def create_refresh_token(user_id: int, session_id: Optional[str] = None, expires_at: Optional[datetime] = None,
@@ -98,7 +99,14 @@ class AuthService:
         if session_id:
             payload["sid"] = session_id
 
-        return jwt.encode(payload, settings.security.secret_key, algorithm=settings.security.algorithm)
+        return AuthService._sign(payload)
+
+    @staticmethod
+    def _sign(payload: Dict[str, Any]) -> str:
+        """EdDSA with the active key of the keyring: header alg, kid and typ; claims plus iss and aud (RFC 8725)"""
+        kid, key = signing_key()
+        claims = {**payload, "iss": settings.security.token_issuer, "aud": settings.security.token_audience}
+        return jwt.encode(claims, key, algorithm=ALGORITHM, headers={"kid": kid, "typ": "JWT"})
 
     @staticmethod
     def refresh_window() -> timedelta:
@@ -125,23 +133,44 @@ class AuthService:
 
     @staticmethod
     def verify_token(token: str, token_type: str = "access") -> Optional[Dict[str, Any]]:
-        """Verify and decode JWT token"""
+        """The claims of a valid token of `token_type`, else None.
+
+        The key is picked by the kid of the header (a kid this process does not know: the keyring is read once more,
+        at most once per reload interval); no kid or an unknown one is refused like a bad signature. Only EdDSA is
+        accepted, and iss, aud, exp, iat, nbf, sub and jti are required and checked. A log line names only the
+        error class, never a value of the token: its header is unverified input."""
         try:
-            payload = jwt.decode(
-                token,
-                settings.security.secret_key,
-                algorithms=[settings.security.algorithm],
-                leeway=settings.security.jwt_leeway_seconds
-            )
-
-            if payload.get("type") != token_type:
-                _logger.warning(f"Invalid token type: expected {token_type}, got {payload.get('type')}")
-                return None
-
-            return payload
+            header = jwt.get_unverified_header(token)
         except jwt.PyJWTError as e:
             _logger.warning(f"Token verification failed: {type(e).__name__}")
             return None
+        kid = header.get("kid")
+        if not isinstance(kid, str):
+            _logger.warning("Token verification failed: the token names no key")
+            return None
+        key = verifying_key(kid)
+        if key is None:
+            _logger.warning("Token verification failed: the token names an unknown key")
+            return None
+        try:
+            payload: Dict[str, Any] = jwt.decode(
+                token,
+                key=key,
+                algorithms=[ALGORITHM],
+                audience=settings.security.token_audience,
+                issuer=settings.security.token_issuer,
+                leeway=settings.security.jwt_leeway_seconds,
+                options={"require": ["exp", "iat", "nbf", "iss", "aud", "sub", "jti"]},
+            )
+        except jwt.PyJWTError as e:
+            _logger.warning(f"Token verification failed: {type(e).__name__}")
+            return None
+
+        if payload.get("type") != token_type:
+            _logger.warning(f"Invalid token type: expected {token_type}, got {payload.get('type')}")
+            return None
+
+        return payload
 
     @staticmethod
     async def create_session(

@@ -23,6 +23,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.api.versioning import PublishedVersion
 from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
+from app.backend.auth.token_keys import init_keyring
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.config import settings
 from app.backend.database import get_session
@@ -38,6 +39,18 @@ from app.main import fastapi_app
 from tests import helpers as factories
 from tests.helpers import FormClient, audit_params_mismatch, errors_are_problems
 from tests.pki_helpers import DownTransport, client_ca, write_ca_files
+
+
+@pytest.fixture(scope="session", autouse=True)
+def token_keyring_of_the_tests(tmp_path_factory):
+    """One throwaway token keyring per test process (each xdist worker has its own basetemp): the tokens of every test
+    are signed with it, and no test ever creates the development keyring of the user running them"""
+    directory = tmp_path_factory.mktemp("token-keys") / "keyring"
+    init_keyring(directory, datetime.now(timezone.utc))
+    previous = settings.security.jwt_keys_dir
+    settings.security.jwt_keys_dir = str(directory)
+    yield directory
+    settings.security.jwt_keys_dir = previous
 
 
 @pytest.fixture(autouse=True)
