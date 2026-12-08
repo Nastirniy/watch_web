@@ -137,23 +137,35 @@ Setup, once per server:
 ```bash
 sudo groupadd --system watch-web-jwt
 sudo useradd --system --gid watch-web-jwt --no-create-home --shell /usr/sbin/nologin watch-web-jwt
-sudo install -d -m 0750 -o watch-web-jwt -g watch-web-jwt /srv/watch_web/jwt   # outside the project directory and PKI_DIR
+sudo install -d -m 0750 -o watch-web-jwt -g watch-web-jwt /srv/watch_web/jwt   # a directory of its own (below)
 # .env:
 #   JWT_KEYS_DIR=/srv/watch_web/jwt
 #   JWT_KEYS_UID=<id -u watch-web-jwt>
 #   JWT_KEYS_GID=<getent group watch-web-jwt | cut -d: -f3>
 docker compose run --rm jwt-keys init       # one active key: keyring.json, <kid>.key (0640)
 docker compose run --rm jwt-keys status     # active=, pending=, key= lines; never key material
-docker compose run --rm jwt-keys check      # exit 0: the files and modes are as the api needs them
+# the api's view (its user, group and read-only mount): exit 0 means the api can use the keyring
+docker compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check
 ```
 
-Create the directory before `init`: a bind mount of a missing directory is created by Docker as root, and the tool
-cannot write there. `docker compose` stops while `JWT_KEYS_DIR`, `JWT_KEYS_UID` or `JWT_KEYS_GID` is missing from
+The first time, on a server still running a release without the tool, run `init` and `status` from the new
+release: `WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys init` ("Upgrading to token keys" below).
+`docker compose run --rm jwt-keys check` runs as the owner: it finds a missing or broken keyring, but a file of
+another group or mode 0600 passes it and fails the api; the api-side command above is the one `release.sh` runs.
+
+Create the directory before `init`: compose never creates it (`create_host_path: false`), so `up`, `run` and
+`release.sh` refuse while it is missing (`bind source path does not exist`; `release.sh`: `the token keyring
+directory JWT_KEYS_DIR=... does not exist`). A directory Docker created would belong to root (0755) and the tool
+could not write there. `docker compose` stops while `JWT_KEYS_DIR`, `JWT_KEYS_UID` or `JWT_KEYS_GID` is missing from
 `.env` (`set JWT_KEYS_DIR in .env (see DEPLOYMENT.md)`), and `release.sh` names the missing line before it runs
 anything.
 
 Rules:
 
+- Place and ids: a directory of its own, outside the project directory, `MEDIA_ROOT`, `NGINX_UPLOAD_TEMP`,
+  `BACKUP_DIR` and `PKI_DIR`; a user and a group of their own. `release.sh` refuses `JWT_KEYS_UID` or `JWT_KEYS_GID`
+  0, `JWT_KEYS_UID` equal to `MEDIA_UID`, `BACKUP_UID` or `PKI_SIGNER_UID`, and `JWT_KEYS_GID` equal to `MEDIA_GID`,
+  `PKI_SOCKET_GID` or `BACKUP_GID` (the group reads the keys: the nginx user, the signer or the backup tool would).
 - Modes: the directory 0750, the files 0640, owner `JWT_KEYS_UID`, group `JWT_KEYS_GID`; the group may read, never
   write, other users get nothing. The api refuses anything else (`jwt_keys: ... writable by its group or open to
   other users`). The tool writes every file that way; never `chmod` or `chown` them by hand.
@@ -167,14 +179,18 @@ Rules:
   401 and their users sign in again.
 - The clock must not step back more than 5 minutes after a rotation: a keyring whose times lie more than 5 minutes
   ahead of the clock is refused, so a new process (an api start, the tool) refuses until the clock catches up;
-  running workers keep the keyring they have.
+  running workers keep the keyring they have. Keep the clock synchronised (NTP) and enable
+  `systemd-time-wait-sync.service` (or the distribution's equivalent) so that `time-sync.target`, which both units
+  wait for, means a synchronised clock: a timer catching up right after a boot with the clock ahead would store
+  times from the future.
 - `prune` removes keys retired 7 days ago or more. Keep that age above `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES`
   and `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES` (the lifetimes of the access and the refresh token): a token
   signed before a rotation must expire before its key is removed. With the defaults (30 minutes each) the margin is
   wide; `prune --retired-days D` takes another age.
 
 Rotation: `deploy/systemd/watch-web-jwt-rotate.timer` runs `rotate` and then `prune` once a month,
-`watch-web-jwt-prune.timer` runs `prune` every day (a key retired by the rotation is gone a week later). `rotate`
+`watch-web-jwt-prune.timer` runs `prune` every day (a key retired by the rotation is gone a week later; when both
+catch up after the server was off, prune waits for the rotation, `After=`). `rotate`
 adds a new key that only verifies, waits until every api worker has read it (15 s), then makes it the signing key;
 the old key stays as a public key, so tokens signed before go on working until they expire. Signed-in users notice
 nothing. Both units run only where the image has the tool (`ExecCondition`): after a rollback to a release without
@@ -186,6 +202,7 @@ could not start the tool (`journalctl -u watch-web-jwt-rotate`). Install (system
 sudo cp deploy/systemd/watch-web-jwt-rotate.{service,timer} deploy/systemd/watch-web-jwt-prune.{service,timer} /etc/systemd/system/
 sudoedit /etc/systemd/system/watch-web-jwt-rotate.service /etc/systemd/system/watch-web-jwt-prune.service  # WorkingDirectory
 sudo systemctl daemon-reload
+sudo systemctl enable systemd-time-wait-sync.service     # time-sync.target waits for a synchronised clock
 sudo systemctl enable --now watch-web-jwt-rotate.timer watch-web-jwt-prune.timer
 systemctl list-timers 'watch-web-jwt-*'
 ```
@@ -199,9 +216,28 @@ Losing the keyring: create the directory again if it is gone (`install -d` above
 `docker compose run --rm jwt-keys init`. When only `keyring.json` was lost, the api refuses to start and `init`
 removes the old key files and creates a new key. Either way every user signs in again; no data is lost.
 
-Upgrading to token keys (the release after `2026.12.07-9f83e09`): set up the keyring as above before
-`deploy/release.sh deploy`; its check refuses the deploy until `init` has run. Every signed-in user logs in once
-again after the switch (the tokens of the previous release answer 401). Keep `MYSETTINGS_SECURITY__SECRET_KEY` in
+Upgrading to token keys (the release after `2026.12.07-9f83e09`), in this order:
+
+```bash
+# 1. before the new compose files arrive: user, group, directory (as above) and the three lines in .env. The new
+#    files stop every compose command without them (the backup timer, the CRL refresh, a restore); the files of
+#    the running release ignore them
+sudo groupadd --system watch-web-jwt && sudo useradd --system --gid watch-web-jwt --no-create-home --shell /usr/sbin/nologin watch-web-jwt
+sudo install -d -m 0750 -o watch-web-jwt -g watch-web-jwt /srv/watch_web/jwt
+#    .env: JWT_KEYS_DIR=/srv/watch_web/jwt, JWT_KEYS_UID=..., JWT_KEYS_GID=...
+# 2. the release files and the image (RELEASE.md, "Move a release to the server")
+tar -xzf /path/to/watch-web-<new tag>-files.tar.gz
+deploy/release.sh load /path/to/watch-web-<new tag>.tgz
+# 3. the keyring, from the NEW release: .env still names the running one, which has no jwt_keys tool
+WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys init
+WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys status
+# 4. the deploy; its check refuses until the keyring is there
+deploy/release.sh deploy <new tag>
+```
+
+Only this first upgrade needs `WATCH_WEB_TAG=<new tag>` in front of the tool: afterwards `.env` names a release
+that has it. Every signed-in user logs in once again after the switch (the tokens of the previous release answer
+401). Keep `MYSETTINGS_SECURITY__SECRET_KEY` in
 `.env` for one more release: only the previous release reads it, after a `release.sh rollback`, which runs on the
 same compose files (that release ignores `JWT_KEYS_DIR`, the mount and the group). A rollback logs everyone out once
 more. The next release removes the variable.

@@ -21,7 +21,6 @@ TAG_OLD = "2026.11.20-73a93fa"
 TAG_NEW = "2026.11.24-2a8c1e7"
 IMGPROXY = "ghcr.io/imgproxy/imgproxy:v3.31.4"
 IMGPROXY_ID = "sha256:" + "ab" * 32
-KEYS_DIR = "/srv/watch_web/jwt"
 TOKEN_KEYS_CHECK = "compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check"
 TOKEN_KEYS_GATE = "compose run --rm --no-deps -T --entrypoint python api -c"
 
@@ -52,7 +51,9 @@ class Project:
         self.stub = root / "stub"
         self.bin = root / "bin"
         self.backups = root / "backups"
-        for directory in (self.stub / "rules", self.bin, self.root / "deploy", self.backups):
+        self.keys = root / "jwt"   # the token keyring directory must exist on the host (release.sh refuses otherwise)
+        self.keys_dir = self.keys.as_posix()
+        for directory in (self.stub / "rules", self.bin, self.root / "deploy", self.backups, self.keys):
             directory.mkdir(parents=True, exist_ok=True)
         for name in ("docker", "git"):
             path = self.bin / name
@@ -67,7 +68,7 @@ class Project:
             f"IMGPROXY_IMAGE_ID={IMGPROXY_ID}\n"
             f"BACKUP_DIR={self.backups.as_posix()}\n"
             "MEDIA_ROOT=/srv/media\n"
-            f"JWT_KEYS_DIR={KEYS_DIR}\n"
+            f"JWT_KEYS_DIR={self.keys_dir}\n"
             "JWT_KEYS_UID=10002\n"
             "JWT_KEYS_GID=10002\n"
         )
@@ -305,11 +306,13 @@ def test_deploy_refuses_a_failing_compose_config(project):
 def test_deploy_dry_run_stops_on_a_failing_token_keys_check(project):
     """The candidate reads the keyring as its api will (user, group_add, mount): an api that would refuse to start is
     never deployed"""
-    project.rule(TOKEN_KEYS_CHECK, 2, f"jwt_keys: the keyring directory {KEYS_DIR} is missing\n")
+    project.rule(TOKEN_KEYS_CHECK, 2, f"jwt_keys: the keyring directory {project.keys_dir} is missing\n")
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 2, result.stdout + result.stderr
-    assert f"jwt_keys: the keyring directory {KEYS_DIR} is missing" in result.stderr
+    assert f"jwt_keys: the keyring directory {project.keys_dir} is missing" in result.stderr
     assert "token keys" in fix_line(result) and "DEPLOYMENT.md" in fix_line(result)
+    # .env still names the running release: init must run from the release being deployed (the first upgrade)
+    assert f"WATCH_WEB_TAG={TAG_NEW} docker compose run --rm jwt-keys init" in fix_line(result)
     assert f"{TAG_NEW}|{TOKEN_KEYS_CHECK}" in project.calls_with_tag(), "the check runs from the NEW image"
     assert "Dry run: every check passed" not in result.stdout
     assert not project.changing_calls() and project.env == project.env_text
@@ -318,7 +321,7 @@ def test_deploy_dry_run_stops_on_a_failing_token_keys_check(project):
 def test_deploy_prints_the_token_keys_line(project):
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert f"  ok   token keys: {KEYS_DIR}\n" in result.stdout
+    assert f"  ok   token keys: {project.keys_dir}\n" in result.stdout
 
 
 def test_deploy_of_an_image_without_the_token_keys_tool(project):
@@ -342,13 +345,66 @@ def test_a_token_keys_tool_question_without_an_answer_stops(project):
 @pytest.mark.parametrize("line", ["", "JWT_KEYS_DIR=\n", "JWT_KEYS_DIR=''\n"])
 def test_deploy_refuses_without_jwt_keys_dir_in_env(project, line):
     """Every compose command interpolates ${JWT_KEYS_DIR:?...}: the script names the line before it runs one"""
-    text = project.env_text.replace(f"JWT_KEYS_DIR={KEYS_DIR}\n", line)
+    text = project.env_text.replace(f"JWT_KEYS_DIR={project.keys_dir}\n", line)
     (project.root / ".env").write_text(text, newline="\n")
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 2, result.stdout + result.stderr
     assert "JWT_KEYS_DIR" in fix_line(result) and "DEPLOYMENT.md" in fix_line(result)
     assert [call for call in project.calls() if call.startswith("compose")] == ["compose version --short"]
     assert project.env == text
+
+
+def only_docker_answered(project) -> bool:
+    """No compose command ran but `compose version`: nothing created a host directory or changed anything"""
+    return [call for call in project.calls() if call.startswith("compose")] == ["compose version --short"]
+
+
+def test_deploy_refuses_a_missing_keyring_directory(project):
+    """compose would not create it (create_host_path: false) and refuses every run without it; a root-owned
+    directory Docker made would keep init from writing there"""
+    project.keys.rmdir()
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    line = fix_line(result)
+    assert project.keys_dir in line and "does not exist" in line and "DEPLOYMENT.md" in line
+    assert f"WATCH_WEB_TAG={TAG_NEW} docker compose run --rm jwt-keys init" in line
+    assert only_docker_answered(project) and not project.keys.exists()
+
+
+@pytest.mark.parametrize("keys_line, other_line", [
+    ("JWT_KEYS_GID=10002", "MEDIA_GID=10002"),
+    ("JWT_KEYS_GID=10002", "PKI_SOCKET_GID=10002"),
+    ("JWT_KEYS_GID=10002", "BACKUP_GID=10002"),
+    ("JWT_KEYS_UID=10002", "MEDIA_UID=10002"),
+    ("JWT_KEYS_UID=10002", "BACKUP_UID=10002"),
+    ("JWT_KEYS_UID=10002", "PKI_SIGNER_UID=10002"),
+])
+def test_deploy_refuses_token_key_ids_shared_with_another_service(project, keys_line, other_line):
+    """The key files are 0640 for JWT_KEYS_GID: a group the nginx user, the signer or the backup tool holds would
+    read them, an owner they run as could rewrite them"""
+    text = project.env_text + other_line + "\n"
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    line = fix_line(result)
+    assert keys_line.split("=")[0] in line and other_line.split("=")[0] in line and "DEPLOYMENT.md" in line
+    assert only_docker_answered(project) and project.env == text
+
+
+@pytest.mark.parametrize("name", ["JWT_KEYS_UID", "JWT_KEYS_GID"])
+def test_deploy_refuses_root_token_key_ids(project, name):
+    text = project.env_text.replace(f"{name}=10002\n", f"{name}=0\n")
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert f"{name}=0" in fix_line(result) and "root" in fix_line(result)
+    assert only_docker_answered(project)
+
+
+def test_unset_other_ids_are_no_collision(project):
+    """MEDIA_UID / MEDIA_GID unset (compose falls back to 10001) and no PKI or backup ids: nothing to compare"""
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 # ---------------------------------------------------------------- deploy: the prompt, dry run, steps
@@ -510,17 +566,17 @@ def test_rollback_to_an_image_without_the_token_keys_tool(project):
 def test_rollback_checks_the_token_keys_of_a_target_with_the_tool(project):
     project.add_history(f"2026-11-24T10:00:00Z deploy {TAG_OLD} -> {TAG_NEW} ok backup=b by=x")
     (project.root / ".env").write_text(project.env_text.replace(TAG_OLD, TAG_NEW), newline="\n")
-    project.rule(TOKEN_KEYS_CHECK, 2, f"jwt_keys: {KEYS_DIR} is writable by its group\n")
+    project.rule(TOKEN_KEYS_CHECK, 2, f"jwt_keys: {project.keys_dir} is writable by its group\n")
     result = project.run("rollback", "--yes")
     assert result.returncode == 2, result.stdout + result.stderr
-    assert f"jwt_keys: {KEYS_DIR} is writable by its group" in result.stderr
+    assert f"jwt_keys: {project.keys_dir} is writable by its group" in result.stderr
     assert f"{TAG_OLD}|{TOKEN_KEYS_CHECK}" in project.calls_with_tag()
     assert f"WATCH_WEB_TAG={TAG_NEW}" in project.env and not project.changing_calls()
 
 
 def test_rollback_refuses_without_jwt_keys_dir_in_env(project):
     project.add_history(f"2026-11-24T10:00:00Z deploy {TAG_OLD} -> {TAG_NEW} ok backup=b by=x")
-    text = project.env_text.replace(TAG_OLD, TAG_NEW).replace(f"JWT_KEYS_DIR={KEYS_DIR}\n", "")
+    text = project.env_text.replace(TAG_OLD, TAG_NEW).replace(f"JWT_KEYS_DIR={project.keys_dir}\n", "")
     (project.root / ".env").write_text(text, newline="\n")
     result = project.run("rollback", "--yes")
     assert result.returncode == 2, result.stdout + result.stderr

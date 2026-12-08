@@ -74,7 +74,14 @@ services:
     volumes:
       - ${MEDIA_ROOT}:${MEDIA_ROOT}
       - ${NGINX_UPLOAD_TEMP}:${NGINX_UPLOAD_TEMP}
-      - ${JWT_KEYS_DIR}:${JWT_KEYS_DIR}:ro
+      # never created by compose (it would be root's, 0755, and init could not write there): a missing directory
+      # stops the start with "bind source path does not exist" (DEPLOYMENT.md, "Token keys")
+      - type: bind
+        source: ${JWT_KEYS_DIR}
+        target: ${JWT_KEYS_DIR}
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       # /health/ready (database reachable, schema in range); an image from before it answers 404 there and is
       # checked on /health instead, so a rollback to it is not reported unhealthy (RELEASE.md)
@@ -152,7 +159,11 @@ services:
     environment:
       JWT_KEYS_DIR: ${JWT_KEYS_DIR:?set JWT_KEYS_DIR in .env (see DEPLOYMENT.md)}
     volumes:
-      - ${JWT_KEYS_DIR}:${JWT_KEYS_DIR}
+      - type: bind
+        source: ${JWT_KEYS_DIR}
+        target: ${JWT_KEYS_DIR}
+        bind:
+          create_host_path: false
     logging:
       driver: json-file
       options: { max-size: "50m", max-file: "5" }

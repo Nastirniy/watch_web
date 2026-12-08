@@ -2,6 +2,7 @@
 and the separation from the PKI (DEPLOYMENT.md, "Token keys")"""
 import ast
 import re
+import shlex
 
 import yaml
 
@@ -26,8 +27,18 @@ def compose_services() -> dict[str, list[dict]]:
     return services
 
 
-def keys_volumes(definition: dict) -> list[str]:
-    return [volume for volume in definition.get("volumes", []) if "JWT_KEYS_DIR" in volume]
+def keys_volumes(definition: dict) -> list:
+    return [volume for volume in definition.get("volumes", []) if "JWT_KEYS_DIR" in str(volume)]
+
+
+def keyring_mount(read_only: bool) -> dict:
+    """The long syntax with create_host_path false: compose refuses a missing directory instead of creating it as
+    root (0755), where the tool could not write"""
+    mount = {"type": "bind", "source": "${JWT_KEYS_DIR}", "target": "${JWT_KEYS_DIR}",
+             "bind": {"create_host_path": False}}
+    if read_only:
+        mount["read_only"] = True
+    return mount
 
 
 def test_only_api_mounts_jwt_keys_dir():
@@ -38,14 +49,14 @@ def test_only_api_mounts_jwt_keys_dir():
     for name in ("pki-signer", "media-worker", "imgproxy", "db-backup", "migrate"):
         assert name in services, name
         assert "JWT_KEYS" not in str(services[name]), name
-    assert keys_volumes(BASE["api"]) == ["${JWT_KEYS_DIR}:${JWT_KEYS_DIR}:ro"]
-    assert keys_volumes(BASE["jwt-keys"]) == ["${JWT_KEYS_DIR}:${JWT_KEYS_DIR}"]
+    assert keys_volumes(BASE["api"]) == [keyring_mount(read_only=True)]
+    assert keys_volumes(BASE["jwt-keys"]) == [keyring_mount(read_only=False)]
     assert BASE["api"]["environment"]["MYSETTINGS_SECURITY__JWT_KEYS_DIR"] == KEYS_DIR
     # neither directory inside the other, as far as the compose variables show
     for definitions in services.values():
         for definition in definitions:
             for volume in definition.get("volumes", []):
-                assert not ("JWT_KEYS_DIR" in volume and "PKI_DIR" in volume), volume
+                assert not ("JWT_KEYS_DIR" in str(volume) and "PKI_DIR" in str(volume)), volume
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     keys_dir = re.search(r"^#? ?JWT_KEYS_DIR=(\S+)$", example, re.MULTILINE).group(1)
     pki_dir = re.search(r"^#? ?PKI_DIR=(\S+)$", example, re.MULTILINE).group(1)
@@ -117,6 +128,12 @@ def unit_lines(name: str) -> list[str]:
     return [line.strip() for line in (SYSTEMD / name).read_text(encoding="utf-8").splitlines()]
 
 
+def unit_values(name: str, key: str) -> list[str]:
+    """Every value of `key=` in the unit, space-separated lists split"""
+    return [value for line in unit_lines(name) if line.startswith(key + "=")
+            for value in line.split("=", 1)[1].split()]
+
+
 def test_rotation_timer_gates_on_module():
     """Both units run the tool only where the image has it: after a rollback to an image without the module they
     do nothing (the rule of the compose healthchecks)"""
@@ -134,6 +151,11 @@ def test_rotation_timer_gates_on_module():
         starts = [line for line in lines if line.startswith("ExecStart")]
         assert starts == [f"ExecStart=/usr/bin/docker compose run --rm -T jwt-keys {command}" for command in commands]
         assert lines.index(gate) < lines.index(starts[0]), name
+        words = shlex.split(gate.split("=", 1)[1])
+        assert words[:8] == ["/usr/bin/docker", "compose", "run", "--rm", "-T", "--entrypoint", "python", "jwt-keys"]
+        assert words[8] == "-c" and len(words) == 10, words
+        assert words[9] == "import importlib.util,sys; sys.exit(importlib.util.find_spec('app.backend.cli.jwt_keys') " \
+                           "is None)", "the script is one argument"
     rotate = unit_lines("watch-web-jwt-rotate.timer")
     for line in ("OnCalendar=monthly", "Persistent=true", "RandomizedDelaySec=1h", "WantedBy=timers.target"):
         assert line in rotate, line
@@ -142,9 +164,60 @@ def test_rotation_timer_gates_on_module():
         assert line in prune, line
 
 
+def test_timers_are_ordered_and_wait_for_the_clock():
+    """After a power-off both timers catch up at boot (Persistent): prune waits for rotate (the writer lock refuses
+    the loser), and both wait for a synchronised clock (a clock ahead at boot would store times that new processes
+    refuse once NTP steps it back)"""
+    for name in ("watch-web-jwt-rotate.service", "watch-web-jwt-prune.service"):
+        assert "time-sync.target" in unit_values(name, "Wants"), name
+        assert "time-sync.target" in unit_values(name, "After"), name
+        assert "docker.service" in unit_values(name, "After"), name
+    assert "watch-web-jwt-rotate.service" in unit_values("watch-web-jwt-prune.service", "After")
+    assert "watch-web-jwt-prune.service" not in unit_values("watch-web-jwt-rotate.service", "After")
+    deployment = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    assert "systemd-time-wait-sync" in deployment
+
+
+def section(text: str, heading: str) -> str:
+    start = text.index(heading)
+    end = text.find("\n## ", start + len(heading))
+    return text[start:] if end < 0 else text[start:end]
+
+
+def test_first_upgrade_runs_the_tool_from_the_new_release():
+    """Before the deploy .env still names the running release, which has no jwt_keys tool"""
+    upgrade = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    upgrade = upgrade[upgrade.index("Upgrading to token keys"):]
+    assert "WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys init" in upgrade
+    assert "WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys status" in upgrade
+    release = (ROOT / "RELEASE.md").read_text(encoding="utf-8")
+    assert "WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys status" in section(release, "## Preconditions")
+
+
+def test_keyring_env_lines_come_before_the_new_compose_files():
+    """Every compose command interpolates ${JWT_KEYS_*:?...}: unpacked before .env has the lines, the backup timer,
+    the CRL refresh and the restore stop. The runbook adds them first"""
+    move = section((ROOT / "RELEASE.md").read_text(encoding="utf-8"), "## Move a release to the server")
+    assert move.index("JWT_KEYS_DIR") < move.index("tar -xzf"), "the .env lines come before unpacking"
+    upgrade = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    upgrade = upgrade[upgrade.index("Upgrading to token keys"):]
+    assert upgrade.index("JWT_KEYS_DIR") < upgrade.index("tar -xzf")
+
+
+def test_api_side_check_is_documented():
+    """jwt-keys check runs as the owner (it passes 0600 or a wrong group); the api-side command is release.sh's"""
+    deployment = section((ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8"), "## Token keys")
+    assert "docker compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check" in deployment
+
+
 def test_token_keys_files_are_ascii():
+    """release.sh, RELEASE.md and .env.example are also covered by tests/infra/test_release_script.py and
+    tests/pki/test_pki_deployment.py; CHANGELOG.md holds Ukrainian report text, so only its token keys entry"""
     for name in ("watch-web-jwt-rotate.service", "watch-web-jwt-rotate.timer", "watch-web-jwt-prune.service",
                  "watch-web-jwt-prune.timer"):
         (SYSTEMD / name).read_bytes().decode("ascii")
-    for name in ("DEPLOYMENT.md", "ENV.md"):
+    for name in ("DEPLOYMENT.md", "ENV.md", "RELEASE.md", ".env.example", "deploy/release.sh", "docker-compose.yml"):
         (ROOT / name).read_bytes().decode("ascii")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    start = changelog.index("## Token signing: Ed25519 keys with rotation")
+    changelog[start:changelog.index("\n## ", start + 1)].encode("ascii")

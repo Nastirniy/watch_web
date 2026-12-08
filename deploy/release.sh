@@ -125,12 +125,31 @@ check_project_dir() {
         die "no docker-compose.yml in $(pwd)" "run release.sh from the project directory (cd /path/to/watch_web)" 1
 }
 
-# check_token_keys_env: the token keyring lines of .env, before any compose command (every one of them stops on a
-# missing ${JWT_KEYS_DIR:?...})
+# check_token_keys_env TAG: the token keyring lines of .env and its host directory, before any compose command (every
+# one of them stops on a missing ${JWT_KEYS_DIR:?...}, and refuses a missing directory: create_host_path false).
+# The keyring's ids are its own: the key files are 0640 for JWT_KEYS_GID, owned by JWT_KEYS_UID
 check_token_keys_env() {
+    init="WATCH_WEB_TAG=$1 docker compose run --rm jwt-keys init"
     for name in $TOKEN_KEYS_ENV; do
         [ -n "$(env_value "$name")" ] ||
-            die "$name is not set in .env" "create the token keyring and set $(printf '%s' "$TOKEN_KEYS_ENV" | sed 's/ /, /g') as DEPLOYMENT.md, Token keys, says"
+            die "$name is not set in .env" "create the token keyring and set $(printf '%s' "$TOKEN_KEYS_ENV" | sed 's/ /, /g') as DEPLOYMENT.md, Token keys, says, then $init"
+    done
+    keys_dir=$(env_value JWT_KEYS_DIR)
+    [ -d "$keys_dir" ] ||
+        die "the token keyring directory JWT_KEYS_DIR=$keys_dir does not exist" "create it as DEPLOYMENT.md, Token keys, says (install -d -m 0750 -o <JWT_KEYS_UID> -g <JWT_KEYS_GID> $keys_dir), then $init"
+    check_own_id JWT_KEYS_UID "MEDIA_UID BACKUP_UID PKI_SIGNER_UID"
+    check_own_id JWT_KEYS_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID"
+}
+
+# check_own_id NAME OTHERS: the id in NAME is not root and not the id of another service named in OTHERS (where set)
+check_own_id() {
+    id_value=$(env_value "$1")
+    [ "$id_value" != 0 ] ||
+        die "$1=0 in .env: the token keyring would belong to root" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+    for other in $2; do
+        if [ "$(env_value "$other")" = "$id_value" ]; then
+            die "$1 and $other are both $id_value in .env: the token keyring must not share its ids with another service" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+        fi
     done
 }
 
@@ -217,7 +236,7 @@ check_token_keys() {
     set -e
     if [ "$code" -ne 0 ]; then
         printf '%s\n' "$output" >&2
-        die "watch-web:$1 cannot use the token keys in $keys_dir (exit $code)" "read the jwt_keys line above; DEPLOYMENT.md, Token keys (init once; directory 0750 and files 0640, owner JWT_KEYS_UID, group JWT_KEYS_GID)"
+        die "watch-web:$1 cannot use the token keys in $keys_dir (exit $code)" "read the jwt_keys line above; DEPLOYMENT.md, Token keys (once: WATCH_WEB_TAG=$1 docker compose run --rm jwt-keys init; directory 0750 and files 0640, owner JWT_KEYS_UID, group JWT_KEYS_GID)"
     fi
     say "  ok   token keys: $keys_dir"
 }
@@ -350,7 +369,7 @@ cmd_deploy() {
     old=$(current_tag)
     say "Checks:"
     check_docker
-    check_token_keys_env
+    check_token_keys_env "$tag"
     check_compose_config
     check_image "$tag"
     schema_check "$tag" migrate || exit 3
@@ -418,7 +437,7 @@ cmd_rollback() {
         die "$current was deployed over a release release.sh did not know" "follow RELEASE.md, Adopt release.sh on a running server, or restore backup ${backup_id:-of that deploy}"
     say "Checks:"
     check_docker
-    check_token_keys_env
+    check_token_keys_env "$current"
     check_compose_config
     check_image "$target"
     if ! schema_check "$target" api; then

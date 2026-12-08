@@ -54,9 +54,11 @@ On the server, before the first deploy (check each):
       imgproxy"). First time on a running server: "Adopt release.sh on a running server".
 - [ ] Backups are set up: `COMPOSE_FILE` in `.env` includes `docker-compose.backup.yml` (BACKUPS.md, Setup).
       `docker compose run --rm db-backup status` answers. Without them `deploy` refuses unless `--no-backup`.
-- [ ] The token keyring is set up: `JWT_KEYS_DIR`, `JWT_KEYS_UID` and `JWT_KEYS_GID` in `.env`, and
-      `docker compose run --rm jwt-keys status` names an active key (DEPLOYMENT.md, "Token keys"). The deploy checks
-      it from the new release, as its api will read it.
+- [ ] The token keyring is set up: `JWT_KEYS_DIR`, `JWT_KEYS_UID` and `JWT_KEYS_GID` in `.env`, the directory
+      exists, and `docker compose run --rm jwt-keys status` names an active key (DEPLOYMENT.md, "Token keys"). The
+      first time, while `.env` still names a release without the tool, run it from the new release:
+      `WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys status` (and `init` the same way). The deploy checks
+      the keyring from the new release, as its api will read it.
 - [ ] `docker compose config -q` prints nothing (it names any variable missing from `.env`).
 - [ ] Free disk: the backup needs about the size of a compressed dump (`docker compose run --rm db-backup list`
       shows the last ones), the image about 1.2 GB (`df -h / /var/lib/docker <BACKUP_DIR>`). `release.sh` refuses
@@ -144,7 +146,12 @@ A release is the image plus the deployment files of the same commit (compose fil
    `save` writes `watch-web-<tag>.tgz` and `watch-web-<tag>.tgz.sha256`. A server with internet and the source can
    instead build there (`deploy/release.sh build` in its checkout) and skip `save` / `load`.
 2. Copy the three files to the server (scp, a USB disk), next to each other.
-3. On the server:
+3. Before unpacking, give `.env` every variable the new compose files require (`.env.example` and CHANGELOG list
+   them; for the release that brings the token keys: the `JWT_KEYS_DIR` directory and the lines `JWT_KEYS_DIR`,
+   `JWT_KEYS_UID`, `JWT_KEYS_GID`, DEPLOYMENT.md "Token keys"). The old compose files ignore them; the new ones
+   stop every compose command without them, also the ones that run while you are not deploying (the backup timer,
+   the CRL refresh).
+4. On the server:
    ```
    cd /path/to/watch_web
    tar -xzf /path/to/watch-web-<tag>-files.tar.gz        # updates the tracked files; .env, signer.env and
@@ -152,7 +159,8 @@ A release is the image plus the deployment files of the same commit (compose fil
    deploy/release.sh load /path/to/watch-web-<tag>.tgz
    ```
    `load` checks the `.sha256` first and refuses a damaged archive. It prints `Loaded image: watch-web:<tag>` and
-   the imgproxy line. Unpacking the files does not restart anything; the running release keeps running.
+   the imgproxy line. Unpacking the files does not restart anything; the running release keeps running, but every
+   compose command from now on reads the new files (step 3).
 
 The new compose files run the old release too (a rollback keeps them).
 
@@ -326,6 +334,8 @@ Every error of release.sh is one line on stderr: `release.sh: <what failed>. Fix
 | `release.sh: docker compose v2 is missing` | old docker-compose v1 or no plugin | install the docker compose plugin |
 | `release.sh: no docker-compose.yml in` | run from another directory | `cd` to the project directory |
 | `release.sh: JWT_KEYS_DIR is not set in .env` (or `JWT_KEYS_UID`, `JWT_KEYS_GID`) | the token keyring is not set up | DEPLOYMENT.md, "Token keys": user, group, directory, the three lines, `jwt-keys init` |
+| `release.sh: the token keyring directory JWT_KEYS_DIR=... does not exist` | the directory was not created (compose never creates it) | create it as DEPLOYMENT.md, "Token keys", says, then `WATCH_WEB_TAG=<tag> docker compose run --rm jwt-keys init` (the line names the tag) |
+| `release.sh: JWT_KEYS_UID=0` / `JWT_KEYS_GID=0`, or `JWT_KEYS_... and <OTHER> are both N` | the keyring would belong to root, or share an id with the media user, the backup tool or the signer | a user and group of their own (`watch-web-jwt`), DEPLOYMENT.md "Token keys" |
 | `release.sh: docker compose config failed` | a variable missing in `.env` (named above the line) | add it (`.env.example` lists them) |
 | `release.sh: image watch-web:<tag> is not on this machine` | not built or not loaded here | `release.sh load <file>`; `docker image ls watch-web` |
 | `release.sh: the schema check of watch-web:<tag> failed (exit N)` | database unreachable, or a broken image | read the lines above it; check MariaDB and `MYSETTINGS_DATABASE__*` |
