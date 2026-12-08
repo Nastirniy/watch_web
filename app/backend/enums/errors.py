@@ -433,6 +433,9 @@ class ErrorCode(ProblemType):
     FREQUENCY_NOT_FOUND = ("frequency_not_found", problem(404, "Frequency not found"))
     FREQUENCY_NOT_ARCHIVED = ("frequency_not_archived", problem(409, "Frequency is not archived"))
     LAST_FREQUENCY_NOT_ARCHIVABLE = ("last_frequency_not_archivable", problem(409, "The last active frequency of an observation cannot be archived"))
+    # An Idempotency-Key the caller already used for this operation with another request (services/idempotency.py)
+    IDEMPOTENCY_KEY_REUSED = ("idempotency_key_reused", problem(
+        422, "Idempotency key already used", "This Idempotency-Key was used with another request; send a new key"))
 
     # ---------------------------------------------------------------- statistics
     PERIOD_REVERSED = ("period_reversed", problem(
@@ -634,6 +637,8 @@ class FieldErrorCode(FieldCode):
         "before_id pages by itself: use it with page 1 and a descending sort_order"))
     TIME_OUT_OF_RANGE = ("time_out_of_range", field(
         "Time must be between {earliest} and {latest}", earliest=str, latest=str))
+    IDEMPOTENCY_KEY_INVALID = ("idempotency_key_invalid", field(
+        "Idempotency-Key must be 16 to 64 characters: letters, digits, - and _"))
 
 
 PROBLEM_ENUMS = (AuthErrorCode, AccessErrorCode, ErrorCode)

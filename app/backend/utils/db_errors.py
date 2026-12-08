@@ -18,6 +18,17 @@ def is_unique_violation(exc: IntegrityError) -> bool:
     return _mysql_errno(exc) == MYSQL_DUPLICATE_ENTRY or "UNIQUE constraint failed" in str(exc.orig)
 
 
+def is_unique_violation_of(exc: IntegrityError, table: str, index: str) -> bool:
+    """A unique violation of one index. MySQL / MariaDB 1062 name it quoted in the driver's message, also a localized
+    one ("... for key 'index'", MySQL 8 "'table.index'"); sqlite names the table's columns ("UNIQUE constraint failed:
+    table.col"), so on sqlite this holds for any unique index of the table"""
+    if _mysql_errno(exc) == MYSQL_DUPLICATE_ENTRY:
+        args: tuple[object, ...] = getattr(exc.orig, "args", ())
+        message = args[1] if len(args) > 1 and isinstance(args[1], str) else ""
+        return f"'{index}'" in message or f".{index}'" in message
+    return f"UNIQUE constraint failed: {table}." in str(exc.orig)
+
+
 def is_data_too_long(exc: DBAPIError) -> bool:
     """A value is longer than its column: MySQL 1406 (sqlite does not check lengths)"""
     return _mysql_errno(exc) == MYSQL_DATA_TOO_LONG
