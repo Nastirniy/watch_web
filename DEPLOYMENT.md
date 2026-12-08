@@ -129,6 +129,10 @@ so files of that user or group would be readable by host nginx. Nothing else mou
 PKI (never inside `PKI_DIR`, never the signer's socket group). The api refuses to start in production without a
 keyring it can use, and `deploy/release.sh deploy` checks it first (`ok   token keys: <dir>`).
 
+The directory holds `keyring.json` (the list of keys and their times), `<kid>.key` (the private key, for the active
+and the pending key), `<kid>.pub` (the public key of a retired key, which still verifies tokens until `prune`
+removes it) and `.lock` (the lock the tool takes while it changes the keyring; empty, kept).
+
 The tool is `python -m app.backend.cli.jwt_keys` in the one-off service `jwt-keys` (profile `tools`): no network,
 no database, no `.env` (it gets `JWT_KEYS_DIR` only), user `JWT_KEYS_UID:JWT_KEYS_GID`, the directory read-write.
 
@@ -258,6 +262,8 @@ deploy/release.sh load /path/to/watch-web-<new tag>.tgz
 # 3. the keyring, from the NEW release: .env still names the running one, which has no jwt_keys tool
 WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys init
 WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys status
+#    the api's view (its user, group and read-only mount): exit 0 means the api can use the keyring
+WATCH_WEB_TAG=<new tag> docker compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check
 # 4. the deploy; its check refuses until the keyring is there
 deploy/release.sh deploy <new tag>
 # 5. nginx: the login and refresh limits are a zone (nginx-http.conf) and its locations (nginx-app.conf); unpacking
@@ -268,15 +274,19 @@ sudo cp /etc/nginx/conf.d/00-watch-web-http.conf /etc/nginx/watch-web-http.conf.
 sudo cp /etc/nginx/snippets/watch-web-app.conf /etc/nginx/watch-web-app.conf.before-$ts
 sudo cp nginx-http.conf /etc/nginx/conf.d/00-watch-web-http.conf
 sudo cp nginx-app.conf /etc/nginx/snippets/watch-web-app.conf
-sudo diff /etc/nginx/watch-web-http.conf.before-$ts /etc/nginx/conf.d/00-watch-web-http.conf
-sudo diff /etc/nginx/watch-web-app.conf.before-$ts /etc/nginx/snippets/watch-web-app.conf
+sudo diff --strip-trailing-cr /etc/nginx/watch-web-http.conf.before-$ts /etc/nginx/conf.d/00-watch-web-http.conf
+sudo diff --strip-trailing-cr /etc/nginx/watch-web-app.conf.before-$ts /etc/nginx/snippets/watch-web-app.conf
 sudoedit /etc/nginx/conf.d/00-watch-web-http.conf /etc/nginx/snippets/watch-web-app.conf   # the server's values back
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
 The backups stay outside `conf.d/` and `snippets/`, so nginx never loads them. When `nginx -t` fails, copy both
-backups back: nothing changes before the reload. The limits answer 429 from nginx (API.md "Errors"); the previous
-release runs behind them unchanged, so a `release.sh rollback` needs no nginx step.
+backups back: nothing changes before the reload. `--strip-trailing-cr` keeps an installed copy with CRLF line endings
+from marking every line. Login and refresh keep their paths, so this step works before or after the deploy. The
+limits answer 429 from nginx (API.md "Errors"); the previous release runs behind them unchanged, so a
+`release.sh rollback` needs no nginx step. A refusal is the 429 line of the access log (`watch_web` format, upstream
+status `-`); the error log shows it only when its level is `warn` or lower, and no change of the host's `error_log`
+level is required.
 
 Only this first upgrade needs `WATCH_WEB_TAG=<new tag>` in front of the tool: afterwards `.env` names a release
 that has it. Every signed-in user logs in once again after the switch (the tokens of the previous release answer

@@ -171,13 +171,14 @@ A release is the image plus the deployment files of the same commit (compose fil
    sudo cp /etc/nginx/snippets/watch-web-app.conf /etc/nginx/watch-web-app.conf.before-$ts
    sudo cp nginx-http.conf /etc/nginx/conf.d/00-watch-web-http.conf
    sudo cp nginx-app.conf /etc/nginx/snippets/watch-web-app.conf
-   sudo diff /etc/nginx/watch-web-http.conf.before-$ts /etc/nginx/conf.d/00-watch-web-http.conf
-   sudo diff /etc/nginx/watch-web-app.conf.before-$ts /etc/nginx/snippets/watch-web-app.conf
+   sudo diff --strip-trailing-cr /etc/nginx/watch-web-http.conf.before-$ts /etc/nginx/conf.d/00-watch-web-http.conf
+   sudo diff --strip-trailing-cr /etc/nginx/watch-web-app.conf.before-$ts /etc/nginx/snippets/watch-web-app.conf
    sudoedit /etc/nginx/conf.d/00-watch-web-http.conf /etc/nginx/snippets/watch-web-app.conf   # the server's values back
    sudo nginx -t && sudo systemctl reload nginx
    ```
    The diff shows this server's own values (the table in DEPLOYMENT.md "Host nginx": paths, ports, sizes); put them
-   back before `nginx -t`. When `nginx -t` fails, copy both backups back: nothing changes before the reload.
+   back before `nginx -t`. `--strip-trailing-cr` keeps a copy with CRLF line endings from marking every line.
+   Login and refresh keep their paths, so this step may also come before the deploy. When `nginx -t` fails, copy both backups back: nothing changes before the reload.
 
 The new compose files run the old release too (a rollback keeps them).
 

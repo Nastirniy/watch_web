@@ -261,3 +261,28 @@ def test_token_keys_files_are_ascii():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     start = changelog.index("## Token signing: Ed25519 keys with rotation")
     changelog[start:changelog.index("\n## ", start + 1)].encode("ascii")
+
+
+def test_docs_list_the_keyring_files():
+    deployment = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    env = (ROOT / "ENV.md").read_text(encoding="utf-8")
+    for name in ("keyring.json", "<kid>.key", "<kid>.pub", ".lock"):
+        assert name in deployment, name
+        assert name in env, name
+
+
+def test_docs_diff_nginx_files_without_line_endings():
+    """An installed copy with CRLF endings marks every line of a plain diff"""
+    for name in ("DEPLOYMENT.md", "RELEASE.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        diffs = [line for line in text.splitlines() if "diff " in line and "/etc/nginx/" in line]
+        assert len(diffs) == 2, name
+        for line in diffs:
+            assert "--strip-trailing-cr" in line, line
+
+
+def test_upgrade_block_checks_the_keyring_as_the_api():
+    text = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    block = text[text.index("Upgrading to token keys"):]
+    block = block[:block.index("## Application containers")]
+    assert "docker compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check" in block
