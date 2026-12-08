@@ -13,7 +13,7 @@ import yaml
 from app.backend.api.v1 import V1
 from app.backend.api.v1.auth import login
 from app.backend.config import EventsConfig, settings
-from app.backend.enums.routes import EventRoutes
+from app.backend.enums.routes import AuthRoutes, EventRoutes
 from app.backend.services.files.formats import hard_limit_bytes
 from app.backend.services.files.serve import NGINX_ADDED_HEADERS
 from app.main import fastapi_app
@@ -427,6 +427,29 @@ def test_the_zones_live_at_http_level_in_both_stacks():
         assert "zone=events_connects_per_certificate:" in flat and "zone=events_connects:" in flat, name
         upstream = dict(nginx_blocks(text, "upstream"))["watch_web_events"]
         assert "keepalive" not in upstream, f"{name}: a stream holds its upstream connection for its whole life"
+
+
+LOGIN = f"= {V1.path(AuthRoutes.LOGIN)}"
+REFRESH = f"= {V1.path(AuthRoutes.REFRESH)}"
+AUTH_ZONES = {LOGIN: "auth_login_per_certificate", REFRESH: "auth_refresh_per_certificate"}
+
+
+def test_login_and_refresh_are_rate_limited_per_certificate():
+    for header, zone in AUTH_ZONES.items():
+        body = nginx_location_body(NGINX_APP_CONF, header)
+        assert re.search(rf"limit_req zone={zone} burst=\d+ nodelay;", body), header
+        assert "limit_req_status 429;" in body, header
+        assert "add_header" not in body, "X-Request-ID is inherited only by a location that sets no add_header"
+        for name, text in (("nginx-http.conf", HTTP), ("nginx-http.test.conf", E2E_HTTP)):
+            assert re.search(rf"limit_req_zone\s+\$ssl_client_fingerprint\s+zone={zone}:\d+m rate=\d+r/m;",
+                             nginx_directives(text)), f"{name}: {zone}"
+
+
+def test_auth_limit_locations_include_proxy_snippet():
+    for header in AUTH_ZONES:
+        body = nginx_location_body(NGINX_APP_CONF, header)
+        assert f"include {PROXY_SNIPPET};" in body
+        assert "proxy_pass http://watch_web_api;" in body
 
 
 def test_production_speaks_http2():
