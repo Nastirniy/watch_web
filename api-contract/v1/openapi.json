@@ -44775,7 +44775,7 @@
                 "type": "null"
               }
             ],
-            "description": "Token signing keys, whether the rotation is overdue only; null when no keyring can be read"
+            "description": "Token signing keys, whether the rotation is overdue only; null only when no keyring was ever loaded in this process (never in production: the api does not start without one)"
           },
           "schema": {
             "anyOf": [
@@ -71038,7 +71038,7 @@
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "healthy, or degraded: the rotation of the signing key is overdue"
+            "description": "healthy, or degraded: the rotation of the signing key is overdue, or the keyring on disk can no longer be re-read (the process signs on with the keyring it loaded; a restart would fail)"
           },
           "rotation_overdue": {
             "type": "boolean",

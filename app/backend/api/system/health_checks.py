@@ -124,7 +124,9 @@ class EventsHealthModel(ResponseModel):
 
 class TokenKeysHealthModel(ResponseModel):
     """The keyring that signs the tokens (auth/token_keys.py): whether its rotation is overdue, nothing else"""
-    status: str = Field(..., description="healthy, or degraded: the rotation of the signing key is overdue")
+    status: str = Field(..., description="healthy, or degraded: the rotation of the signing key is overdue, or the "
+                                         "keyring on disk can no longer be re-read (the process signs on with the "
+                                         "keyring it loaded; a restart would fail)")
     rotation_overdue: bool = Field(..., description="The active signing key is older than "
                                                     "security.token_key_rotation_days plus 7 days")
 
@@ -154,7 +156,8 @@ class HealthResponse(ResponseModel):
     moves: Optional[MovesHealthModel] = Field(None, description="Moves waiting for uploads, counts only")
     events: Optional[EventsHealthModel] = Field(None, description="Real-time events, counts only; only when they are on")
     token_keys: Optional[TokenKeysHealthModel] = Field(
-        None, description="Token signing keys, whether the rotation is overdue only; null when no keyring can be read")
+        None, description="Token signing keys, whether the rotation is overdue only; null only when no keyring was "
+                          "ever loaded in this process (never in production: the api does not start without one)")
     schema_: Optional[SchemaHealthModel] = Field(None, alias="schema", serialization_alias="schema",
                                                  description="The database schema against this release")
 
