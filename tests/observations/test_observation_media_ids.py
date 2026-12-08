@@ -3,8 +3,8 @@ as "no files") where media.view is not in effect at the observation's post; deci
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
-from app.backend.enums.general import Permissions
+from app.backend.auth.scope import ROOT, Node
+from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import ObservationRoutes, SearchRoutes
 from tests.helpers import (
     give,
@@ -79,8 +79,8 @@ async def test_media_ids_decided_per_post_in_a_list(client, db, headers):
     group = await make_group(db)
     first, second = await make_post(db, group_id=group.id), await make_post(db, group_id=group.id)
     ids = await make_dictionary(db)
-    user = await make_user(db)
-    await give(db, user, [Permissions.OBSERVATION_VIEW], Node.group(group.id))
+    user = await make_user(db, user_type=UserType.OPERATOR)
+    await give(db, user, [Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_CREATE], Node.group(group.id))
     await give(db, user, [Permissions.MEDIA_VIEW], Node.post(first.id))
     seen = await make_observation(db, user, first, ids["signal_type_id"])
     hidden = await make_observation(db, user, second, ids["signal_type_id"])
@@ -91,3 +91,42 @@ async def test_media_ids_decided_per_post_in_a_list(client, db, headers):
                  (await client.get(SEARCH, headers=headers(user))).json()["items"]):
         assert _row(rows, seen.id)["media_ids"] == [media.id]
         assert "media_ids" not in _row(rows, hidden.id)
+    # A write answer follows the post it acts at, not media.view held elsewhere
+    at_first = await client.post(CREATE, json=observation_payload(first.id, ids["signal_type_id"]), headers=headers(user))
+    at_second = await client.post(CREATE, json=observation_payload(second.id, ids["signal_type_id"]), headers=headers(user))
+    assert at_first.status_code == at_second.status_code == 200, (at_first.text, at_second.text)
+    assert at_first.json()["media_ids"] == [] and "media_ids" not in at_second.json()
+
+
+@pytest.mark.asyncio
+async def test_media_ids_with_media_view_at_the_root(client, db, headers):
+    post = await make_post(db)
+    ids = await make_dictionary(db)
+    user = await make_user(db)
+    await give(db, user, [Permissions.OBSERVATION_VIEW, Permissions.MEDIA_VIEW], ROOT)
+    observation = await make_observation(db, user, post, ids["signal_type_id"])
+    media = await make_media(db, observation, user)
+
+    rows = (await client.get(LIST, headers=headers(user))).json()
+    assert _row(rows, observation.id)["media_ids"] == [media.id]
+
+
+@pytest.mark.asyncio
+async def test_media_ids_absent_when_media_view_sits_at_an_archived_group(client, db, headers):
+    """media.view at an archived group counts nowhere (as GET /media decides), while observation.view at the live
+    group above still reaches the post"""
+    group = await make_group(db)
+    archived = await make_group(db, parent_id=group.id)
+    post = await make_post(db, group_id=archived.id)
+    ids = await make_dictionary(db)
+    user = await make_user(db)
+    await give(db, user, [Permissions.OBSERVATION_VIEW], Node.group(group.id))
+    await give(db, user, [Permissions.MEDIA_VIEW], Node.group(archived.id))
+    observation = await make_observation(db, user, post, ids["signal_type_id"])
+    await make_media(db, observation, user)
+    archived.is_deleted = True
+    db.add(archived)
+    await db.commit()
+
+    rows = (await client.get(LIST, headers=headers(user))).json()
+    assert "media_ids" not in _row(rows, observation.id)

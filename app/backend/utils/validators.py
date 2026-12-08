@@ -306,13 +306,16 @@ class AbsentMembersModel(BaseModel):
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        """A named member that is not an optional field with the default None is a mistake of the class: refused when
-        the class is defined"""
+        """A named member that is not an optional field with the default None, or a json_schema_extra of the class's own
+        (it would replace absent_members_schema: the schema would require a member the body leaves out), is a mistake
+        of the class: refused when the class is defined"""
         super().__pydantic_init_subclass__(**kwargs)
         wrong = sorted(name for name in cls.absent_members
                        if name not in cls.model_fields or cls.model_fields[name].default is not None)
         if wrong:
             raise TypeError(f"{cls.__name__}.absent_members names no optional field with the default None: {wrong}")
+        if cls.model_config.get("json_schema_extra") is not absent_members_schema:
+            raise TypeError(f"{cls.__name__} replaces json_schema_extra of AbsentMembersModel")
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:

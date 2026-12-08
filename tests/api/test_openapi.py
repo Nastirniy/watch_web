@@ -249,6 +249,8 @@ def test_absent_members_must_be_optional_fields():
         type("Wrong", (AbsentMembersModel,), {"__annotations__": {"kept": int}, "absent_members": frozenset({"unknown"})})
     with pytest.raises(TypeError, match="kept"):
         type("Wrong", (AbsentMembersModel,), {"__annotations__": {"kept": int}, "absent_members": frozenset({"kept"})})
+    with pytest.raises(TypeError, match="json_schema_extra"):
+        type("Wrong", (AbsentMembersModel,), {"model_config": ConfigDict(json_schema_extra={"examples": []})})
 
 
 def test_observation_media_ids_is_absent_not_null(schema):
