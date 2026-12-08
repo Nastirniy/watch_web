@@ -128,7 +128,7 @@ def test_check_if_configured_without_dir_is_silent_in_development(monkeypatch: p
     assert captured.out == "" and captured.err == ""
 
 
-@pytest.mark.parametrize("environment", [None, "production"])
+@pytest.mark.parametrize("environment", [None, "production", "prod", "staging"])
 def test_check_if_configured_without_dir_refuses_production(monkeypatch: pytest.MonkeyPatch,
                                                             capsys: pytest.CaptureFixture[str],
                                                             environment: Optional[str]) -> None:

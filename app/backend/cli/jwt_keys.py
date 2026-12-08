@@ -3,8 +3,8 @@
     python -m app.backend.cli.jwt_keys init [--dir DIR]
         creates the keyring with one active key; refuses when one exists
     python -m app.backend.cli.jwt_keys rotate [--dir DIR] [--wait-seconds N]
-        adds a pending key (or resumes the one an interrupted rotation left), waits N seconds (default 3 * RELOAD_SECONDS) so every api worker has read it, then makes
-        it the active one; prints the new kid only
+        adds a pending key (or resumes the one an interrupted rotation left), waits N seconds (default
+        3 * RELOAD_SECONDS) so every api worker has read it, then makes it the active one; prints the new kid only
     python -m app.backend.cli.jwt_keys prune [--dir DIR] [--retired-days D | --now]
         removes the retired keys retired at least D days ago (default 7); prints the removed count
     python -m app.backend.cli.jwt_keys status [--dir DIR]
@@ -14,7 +14,7 @@
 
 DIR is `--dir`, else the environment variable MYSETTINGS_SECURITY__JWT_KEYS_DIR (the setting the api reads), else
 JWT_KEYS_DIR (the tool service). With `check --if-configured` and no directory, nothing is checked only when
-MYSETTINGS_APP__ENVIRONMENT is set and is not production (development images, tests); otherwise exit 2.
+MYSETTINGS_APP__ENVIRONMENT is `development` (development images, tests); otherwise exit 2.
 The api image runs `check --if-configured` before uvicorn. Exit 0 ok, 2 refused: one line `jwt_keys: <message>` on
 stderr, never key material. The tool builds no Settings (the tool service has no database settings) and imports only
 auth/token_keys. init, rotate and prune change files and must run as the keyring's owner, never as root.
@@ -29,10 +29,10 @@ from typing import Optional
 
 from app.backend.auth import token_keys
 from app.backend.auth.token_keys import RELOAD_SECONDS, KeyringError
+from app.backend.enums.general import AppEnvironment
 
 ENV_DIRECTORIES = ("MYSETTINGS_SECURITY__JWT_KEYS_DIR", "JWT_KEYS_DIR")  # the api's setting first: check what it reads
 ENVIRONMENT_VARIABLE = "MYSETTINGS_APP__ENVIRONMENT"
-PRODUCTION = "production"
 MAX_WAIT_SECONDS = 86400.0
 MAX_RETIRED_DAYS = 36500
 DEFAULT_WAIT_SECONDS = 3 * RELOAD_SECONDS
@@ -70,10 +70,10 @@ def _refuse_root() -> None:
 
 
 def _development() -> bool:
-    """The environment is named and is not production (the api image sets production); read from the environment
-    only, the tool builds no Settings"""
+    """The environment is exactly `development` (the api image sets production); read from the environment only,
+    the tool builds no Settings"""
     environment = os.environ.get(ENVIRONMENT_VARIABLE)
-    return environment is not None and environment != "" and environment.strip().lower() != PRODUCTION
+    return environment == AppEnvironment.DEVELOPMENT.value
 
 
 def _now() -> datetime:
@@ -136,7 +136,8 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check", help="exit 0 when the api can use the keyring, 2 when it cannot")
     check.add_argument("--dir", type=_directory_argument, help=directory_help)
     check.add_argument("--if-configured", action="store_true",
-                       help="exit 0 silently when no directory is given or set")
+                       help="with no directory given or set: exit 0 silently only in a development environment "
+                            "(MYSETTINGS_APP__ENVIRONMENT=development), else refuse")
     return parser
 
 
