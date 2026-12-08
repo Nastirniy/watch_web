@@ -16,6 +16,16 @@ class AppConfig(BaseModel):
     # the request + /problems, so every deployment documents its own problem types.
     problem_base_url: str = ""
 
+    @field_validator("environment")
+    @classmethod
+    def known_environment(cls, value: str) -> str:
+        """Exactly one of AppEnvironment: a misspelled "Production" must stop the start, not run the development
+        login and keyring"""
+        known = [environment.value for environment in AppEnvironment]
+        if value not in known:
+            raise ValueError(f"app.environment must be one of {', '.join(known)} (exactly, lower case)")
+        return value
+
 
 class DatabaseConfig(BaseModel):
     host: str = "localhost"

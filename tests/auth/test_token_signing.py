@@ -1,12 +1,14 @@
 """The keyring of the process (auth/token_signing.py): where it lives, the development keyring, threads."""
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from loguru import logger
 
+from app.backend.auth import token_signing
 from app.backend.auth.service import AuthService
-from app.backend.auth.token_keys import KeyringError, activate_pending, add_pending, load_keyring
+from app.backend.auth.token_keys import KeyringError, activate_pending, add_pending, load_keyring, writer_lock
 from app.backend.auth.token_signing import development_keys_directory, keys_directory, token_keyring
 from app.backend.config import settings
 from app.backend.enums.general import AppEnvironment
@@ -103,3 +105,48 @@ def test_threads_verify_across_a_reload(monkeypatch, tmp_path):
     with ThreadPoolExecutor(threads) as pool:
         assert all(pool.map(verify_all, range(threads)))
     assert pending is not None and token_keyring().current().active.kid == pending.kid
+
+
+def test_the_cache_follows_the_development_directory(development_home, monkeypatch, tmp_path):
+    first = token_keyring()
+    other = tmp_path / "other-user"
+    monkeypatch.setenv("LOCALAPPDATA", str(other))
+    monkeypatch.setenv("XDG_DATA_HOME", str(other))
+    second = token_keyring()
+    assert second is not first
+    assert second.current().active.kid != first.current().active.kid
+    assert (other / "watch-web" / "jwt-keys" / "keyring.json").exists()
+
+
+def test_development_keyring_failure_is_raised_at_once(development_home, monkeypatch):
+    """Not a lost race (here the directory is a file): no waiting for another worker"""
+    monkeypatch.setattr(token_signing, "DEVELOPMENT_WAIT_SECONDS", 30.0)
+    target = development_keys_directory()
+    target.parent.mkdir(parents=True)
+    target.write_text("not a directory", encoding="ascii")
+    started = time.monotonic()
+    with pytest.raises(KeyringError, match="cannot change the token keyring"):
+        keys_directory(settings)
+    assert time.monotonic() - started < 5
+
+
+def test_development_keyring_waits_only_while_another_writer_holds_the_lock(development_home, monkeypatch):
+    """A writer that holds the lock and then leaves no keyring: the waiting worker stops when the lock is free"""
+    monkeypatch.setattr(token_signing, "DEVELOPMENT_WAIT_SECONDS", 30.0)
+    target = development_keys_directory()
+    target.mkdir(parents=True)
+    outcome = []
+
+    def worker():
+        try:
+            keys_directory(settings)
+        except KeyringError as exc:
+            outcome.append(exc)
+
+    with writer_lock(target):
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join(timeout=0.5)
+        assert thread.is_alive()                     # waiting for the holder of the lock
+    thread.join(timeout=5)
+    assert not thread.is_alive() and len(outcome) == 1 and "being changed" in str(outcome[0])

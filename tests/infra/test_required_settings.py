@@ -1,11 +1,14 @@
 """The database password has no default: a configuration without its section stops the start. The token settings
 all have defaults (the keys live in the keyring, never in a setting), so the [security] table may be left out."""
 import os
+import re
 
 import pytest
 from pydantic import ValidationError
 
-from app.backend.config import Settings
+from app.backend.config import AppConfig, Settings
+from app.backend.enums.general import AppEnvironment
+from tests.paths import PROJECT_ROOT
 
 SECTIONS = {
     "database": '[database]\npassword = "test-password"\n',
@@ -60,3 +63,29 @@ def test_other_unknown_security_key_still_warns(monkeypatch, tmp_path, capsys, v
     Settings()
     name = variable.removeprefix("MYSETTINGS_").lower().replace("__", ".")
     assert f"unknown setting {name} is ignored" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("environment", [member.value for member in AppEnvironment])
+def test_every_known_environment_loads(monkeypatch, tmp_path, environment):
+    _config_with(monkeypatch, tmp_path, ["database"])
+    monkeypatch.setenv("MYSETTINGS_APP__ENVIRONMENT", environment)
+    assert Settings().app.environment == environment
+
+
+@pytest.mark.parametrize("environment", ["Production", "PRODUCTION", "production ", "prod", "Development", "testing",
+                                         ""])
+def test_an_unknown_or_mis_cased_environment_is_refused(monkeypatch, tmp_path, environment):
+    """A typo must stop the start: anything but "production" would run the development login and keyring"""
+    _config_with(monkeypatch, tmp_path, ["database"])
+    monkeypatch.setenv("MYSETTINGS_APP__ENVIRONMENT", environment)
+    with pytest.raises(ValidationError, match="app.environment must be one of development, production"):
+        Settings()
+
+
+@pytest.mark.parametrize("path", ["app/config.toml", "Dockerfile", ".env.example", "tests/docker/compose.test.yml"])
+def test_shipped_files_set_a_known_environment(path):
+    text = (PROJECT_ROOT / path).read_text(encoding="utf-8")
+    values = re.findall(r"(?:MYSETTINGS_APP__ENVIRONMENT[=:]\s*|^environment = \")([a-z]+)", text, re.MULTILINE)
+    assert values, f"{path} sets no environment"
+    for value in values:
+        assert AppConfig(environment=value).environment == value

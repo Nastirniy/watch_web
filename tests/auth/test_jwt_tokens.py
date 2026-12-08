@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from loguru import logger
 
-from app.backend.auth import token_keys
+from app.backend.auth import token_keys, token_signing
 from app.backend.auth.service import AuthService
 from app.backend.auth.token_keys import activate_pending, add_pending, prune
 from app.backend.auth.token_signing import token_keyring
@@ -117,7 +117,8 @@ def test_token_of_pruned_key_is_refused(monkeypatch, tmp_path):
 
 
 def test_unknown_kid_rereads_at_most_once_per_interval(monkeypatch, tmp_path):
-    use_token_keyring(monkeypatch, tmp_path / "keys")
+    now = [1000.0]
+    use_token_keyring(monkeypatch, tmp_path / "keys", clock=lambda: now[0])
     token_keyring().current()                                        # the first load
     loads = []
     real_load = token_keys.load_keyring
@@ -132,6 +133,13 @@ def test_unknown_kid_rereads_at_most_once_per_interval(monkeypatch, tmp_path):
     for _ in range(3):
         assert AuthService.verify_token(token, "access") is None
     assert len(loads) == 1
+    now[0] += token_signing.KEYRING_RELOAD_SECONDS - 0.5           # still within the interval
+    assert AuthService.verify_token(token, "access") is None
+    assert len(loads) == 1
+    now[0] += 1.0                                                    # the interval has passed: one more re-read
+    for _ in range(3):
+        assert AuthService.verify_token(token, "access") is None
+    assert len(loads) == 2
 
 
 def test_expired_within_leeway_verifies():  # jwt_leeway_seconds = 10

@@ -7,7 +7,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import jwt
 import pytest
@@ -57,13 +57,16 @@ def private_key_pem() -> bytes:
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
 
 
-def use_token_keyring(monkeypatch: pytest.MonkeyPatch, directory: Path,
-                      reload_seconds: Optional[float] = None) -> Path:
+def use_token_keyring(monkeypatch: pytest.MonkeyPatch, directory: Path, reload_seconds: Optional[float] = None,
+                      clock: Optional[Callable[[], float]] = None) -> Path:
     """A new token keyring in `directory` that settings point at for this test (token_signing builds its cache for
-    it at the next use); `reload_seconds` sets the re-read interval of that cache (0: every use looks at the state)"""
+    it at the next use); `reload_seconds` sets the re-read interval of that cache (0: every use looks at the state),
+    `clock` its monotonic clock"""
     init_keyring(directory, utc_now())
     if reload_seconds is not None:
         monkeypatch.setattr(token_signing, "KEYRING_RELOAD_SECONDS", reload_seconds)
+    if clock is not None:
+        monkeypatch.setattr(token_signing, "KEYRING_CLOCK", clock)
     monkeypatch.setattr(settings.security, "jwt_keys_dir", str(directory))
     return directory
 
