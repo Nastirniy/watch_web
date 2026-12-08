@@ -437,16 +437,20 @@ async def check_events_health(session: AsyncSession) -> Optional[EventsHealthMod
 
 async def check_token_keys_health() -> Optional[TokenKeysHealthModel]:
     """The token_keys part of /health from the process cache (auth/token_signing.token_keyring: no loader of its own,
-    no disk read beyond the cache's interval). None when no keyring can be read: the cache has the error and logs a
-    failed re-read once; /health says nothing of it (no kid, age, date, count or directory: /health is relatively
-    public)"""
+    no disk read beyond the cache's interval). None only when this process never loaded a keyring (production never
+    gets here: the start refuses). Degraded when the rotation is overdue, or when the keyring on disk can no longer be
+    read (`reload_failing`: the process still signs with the keyring it kept, a restart would fail; the cache logs
+    the failed re-read once per distinct error). /health says nothing more (no kid, age, date, count, directory or
+    error: /health is relatively public)"""
     try:
-        keyring = token_keyring().current()
+        cache = token_keyring()
+        keyring = cache.current()
     except KeyringError:
         return None
     overdue = rotation_overdue(keyring, datetime.now(timezone.utc), settings.security.token_key_rotation_days)
+    healthy = not overdue and not cache.reload_failing
     return TokenKeysHealthModel(
-        status=(ServiceHealthStatus.DEGRADED if overdue else ServiceHealthStatus.HEALTHY).value,
+        status=(ServiceHealthStatus.HEALTHY if healthy else ServiceHealthStatus.DEGRADED).value,
         rotation_overdue=overdue)
 
 

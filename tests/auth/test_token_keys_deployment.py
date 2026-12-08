@@ -165,8 +165,8 @@ def test_rotation_timer_gates_on_module():
 
 
 def test_timers_are_ordered_and_wait_for_the_clock():
-    """After a power-off both timers catch up at boot (Persistent): prune waits for rotate (the writer lock refuses
-    the loser), and both are ordered after time-sync.target (a clock ahead at boot would store times that new
+    """After a power-off both timers catch up at boot (Persistent): prune waits for rotate (the writer lock waits
+    only 10 s, then refuses the loser), and both are ordered after time-sync.target (a clock ahead at boot would store times that new
     processes refuse once NTP steps it back). Ordered only, never pulled in (systemd.special): a wait service that
     never finishes would hold every OnCalendar timer of the server, the backup and the CRL refresh included"""
     for name in ("watch-web-jwt-rotate.service", "watch-web-jwt-prune.service"):
@@ -207,6 +207,28 @@ def test_keyring_env_lines_come_before_the_new_compose_files():
     upgrade = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
     upgrade = upgrade[upgrade.index("Upgrading to token keys"):]
     assert upgrade.index("JWT_KEYS_DIR") < upgrade.index("tar -xzf")
+
+
+def test_upgrade_installs_the_nginx_limits():
+    """The login and refresh limits are a zone (nginx-http.conf, http context) and its use (nginx-app.conf,
+    locations): unpacking the release files installs neither, so the upgrade copies both together, after a backup of
+    the installed files, then nginx -t and a reload (a location naming a zone nginx does not have fails nginx -t)"""
+    deployment = section((ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8"), "## Token keys")
+    upgrade = deployment[deployment.index("Upgrading to token keys (the release after"):]
+    for text, where in ((upgrade, "DEPLOYMENT.md upgrade"),
+                        (section((ROOT / "RELEASE.md").read_text(encoding="utf-8"), "## Move a release to the server"),
+                         "RELEASE.md move")):
+        for needed in ("nginx-http.conf", "nginx-app.conf", "/etc/nginx/conf.d/00-watch-web-http.conf",
+                       "/etc/nginx/snippets/watch-web-app.conf", "sudo nginx -t", "sudo systemctl reload nginx"):
+            assert needed in text, f"{where}: {needed}"
+        backup = text.index("watch-web-http.conf.before-")
+        assert backup < text.index("sudo cp nginx-http.conf"), f"{where}: the backup comes first"
+        assert backup < text.index("sudo cp nginx-app.conf"), f"{where}: the backup comes first"
+        assert text.index("sudo cp nginx-app.conf") < text.index("sudo nginx -t"), where
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    entry = changelog[changelog.index("## Token signing: Ed25519 keys with rotation"):]
+    entry = entry[:entry.index("\n## ", 1)]
+    assert "nginx-http.conf" in entry and "nginx-app.conf" in entry and "nginx -t" in entry
 
 
 def test_api_side_check_is_documented():

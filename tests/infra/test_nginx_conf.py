@@ -439,6 +439,7 @@ def test_login_and_refresh_are_rate_limited_per_certificate():
         body = nginx_location_body(NGINX_APP_CONF, header)
         assert re.search(rf"limit_req zone={zone} burst=\d+ nodelay;", body), header
         assert "limit_req_status 429;" in body, header
+        assert "limit_req_log_level warn;" in body, f"{header}: a refused login is a client's, not a server error"
         assert "add_header" not in body, "X-Request-ID is inherited only by a location that sets no add_header"
         for name, text in (("nginx-http.conf", HTTP), ("nginx-http.test.conf", E2E_HTTP)):
             assert re.search(rf"limit_req_zone\s+\$ssl_client_fingerprint\s+zone={zone}:\d+m rate=\d+r/m;",

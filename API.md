@@ -978,10 +978,13 @@ For monitoring and the operators, not for pages of the web: the server answers i
 the process may take requests (database and schema); the parts below never change it.
 
 - `status`: `healthy`, `degraded` (a part is not healthy) or `unhealthy` (the report itself failed).
-- `token_keys`: the keys that sign the tokens. `status` (`healthy`, or `degraded` when the rotation is overdue) and
-  `rotation_overdue` (the active key is older than `security.token_key_rotation_days` plus 7 days: the scheduled
-  rotation has not run). Nothing else (no kid, date, age or count of keys); null when no keyring can be
-  read, the server log has the reason.
+- `token_keys`: the keys that sign the tokens. `status` (`healthy`, or `degraded` when the rotation is overdue or
+  the keyring on disk can no longer be read) and `rotation_overdue` (the active key is older than
+  `security.token_key_rotation_days` plus 7 days: the scheduled rotation has not run). A keyring that can no longer
+  be read leaves `rotation_overdue` as it was: the process goes on signing with the keyring it loaded, but a restart
+  would fail; the server log has one warning line per distinct error (`Token keyring re-read failed, keeping the
+  last good keyring: <reason>`). Nothing else (no kid, date, age or count of keys). Null only when this process
+  never loaded a keyring, which production never answers (the api does not start without one).
 
 ## Database and backups (status only)
 

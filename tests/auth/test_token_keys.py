@@ -2,6 +2,7 @@
 import errno
 import json
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -25,7 +26,7 @@ from app.backend.auth.token_keys import (
     rotation_overdue,
     writer_lock,
 )
-from tests.auth.helpers import private_key_pem, read_keyring_state, write_keyring_state
+from tests.auth.helpers import hold_writer_lock, private_key_pem, read_keyring_state, write_keyring_state
 
 NOW = datetime(2026, 1, 5, 12, 0, tzinfo=timezone.utc)  # in the past: loading bounds stored times by the clock
 LATER = NOW + timedelta(hours=1)
@@ -408,13 +409,77 @@ def test_reader_never_sees_partial_state(tmp_path, monkeypatch):
     assert list(tmp_path.glob("*.tmp")) == []
 
 
-def test_second_writer_waits_for_lock(tmp_path):
+def test_second_writer_refuses_after_the_wait(tmp_path, monkeypatch):
+    monkeypatch.setattr(token_keys, "WRITER_WAIT_SECONDS", 0.2)
     init_keyring(tmp_path, NOW)
     with writer_lock(tmp_path):
         assert (tmp_path / LOCK_FILE).exists()
         with pytest.raises(KeyringError, match="keyring is being changed"):
             add_pending(tmp_path, NOW)
     assert add_pending(tmp_path, NOW).pending is not None
+
+
+def test_writer_lock_waits_for_a_lock_released_within_the_window(tmp_path):
+    holder = hold_writer_lock(tmp_path, release_after=0.3)
+    started = time.monotonic()
+    with writer_lock(tmp_path, wait_seconds=5.0):
+        waited = time.monotonic() - started
+    holder.join(timeout=5)
+    assert 0.2 <= waited < 5.0
+
+
+def test_writer_lock_refuses_after_the_window(tmp_path):
+    holder = hold_writer_lock(tmp_path, release_after=1.5)
+    started = time.monotonic()
+    with pytest.raises(KeyringError, match="keyring is being changed"):
+        with writer_lock(tmp_path, wait_seconds=0.3):
+            pass
+    waited = time.monotonic() - started
+    holder.join(timeout=5)
+    assert 0.3 <= waited < 1.5
+
+
+def test_writer_lock_without_a_wait_refuses_at_once(tmp_path):
+    holder = hold_writer_lock(tmp_path, release_after=1.0)
+    started = time.monotonic()
+    with pytest.raises(KeyringError, match="keyring is being changed"):
+        with writer_lock(tmp_path):
+            pass
+    assert time.monotonic() - started < 0.5
+    holder.join(timeout=5)
+
+
+def _init(directory):
+    return init_keyring(directory, NOW)
+
+
+def _add(directory):
+    return add_pending(directory, LATER)
+
+
+def _activate(directory):
+    return activate_pending(directory, LATER)
+
+
+def _prune(directory):
+    return prune(directory, LATER, timedelta(0))
+
+
+@pytest.mark.parametrize("writer", [_init, _add, _activate, _prune], ids=["init", "add", "activate", "prune"])
+def test_writers_wait_for_the_lock(tmp_path, writer):
+    """A rotation that meets the daily prune (or the other way round) waits for it instead of failing"""
+    assert token_keys.WRITER_WAIT_SECONDS == 10.0
+    directory = tmp_path / "keys"
+    if writer is not _init:
+        init_keyring(directory, NOW)
+        add_pending(directory, NOW)
+        if writer is not _activate:
+            activate_pending(directory, NOW)
+    else:
+        directory.mkdir()
+    holder = hold_writer_lock(directory, release_after=0.3)
+    writer(directory)
+    holder.join(timeout=5)
 
 
 def test_rotation_overdue(tmp_path):
@@ -467,6 +532,47 @@ def test_cache_rereads_on_change_only(tmp_path, monkeypatch):
     activate_pending(tmp_path, NOW)
     ticks[0] = 129.0
     assert cache.current().active.kid == staged.pending.kid  # a good state again: re-read
+
+
+def test_cache_reports_a_failing_reread_until_the_next_good_load(tmp_path):
+    """The kept keyring still serves, and the cache says that the keyring on disk can no longer be read"""
+    init_keyring(tmp_path, NOW)
+    ticks = [0.0]
+    cache = KeyringCache(tmp_path, check_permissions=False, reload_seconds=5.0, clock=lambda: ticks[0])
+    first = cache.current()
+    assert cache.reload_failing is False
+
+    good_state = (tmp_path / STATE_FILE).read_text(encoding="ascii")
+    (tmp_path / STATE_FILE).write_text("{broken", encoding="ascii")
+    ticks[0] = 5.0
+    assert cache.current() is first
+    assert cache.reload_failing is True
+    ticks[0] = 7.0
+    assert cache.current() is first and cache.reload_failing is True  # inside the interval: still failing
+
+    (tmp_path / STATE_FILE).write_text(good_state, encoding="ascii")
+    ticks[0] = 10.0
+    cache.current()
+    assert cache.reload_failing is False
+
+
+def test_cache_reports_a_failing_forced_reread(tmp_path):
+    init_keyring(tmp_path, NOW)
+    ticks = [0.0]
+    cache = KeyringCache(tmp_path, check_permissions=False, reload_seconds=5.0, clock=lambda: ticks[0])
+    first = cache.current()
+    (tmp_path / STATE_FILE).unlink()
+    ticks[0] = 1.0
+    assert cache.reread_for_unknown_kid() is first
+    assert cache.reload_failing is True
+
+
+def test_cache_without_any_keyring_is_not_reload_failing(tmp_path):
+    """reload_failing speaks of a keyring once loaded; before any good load current() raises instead"""
+    cache = KeyringCache(tmp_path / "none", check_permissions=False, reload_seconds=5.0, clock=lambda: 0.0)
+    with pytest.raises(KeyringError):
+        cache.current()
+    assert cache.reload_failing is False
 
 
 def test_reread_for_unknown_kid_is_rate_limited(tmp_path, monkeypatch):

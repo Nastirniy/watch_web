@@ -10,9 +10,11 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 ### Added
 
 - `GET /health`: part `token_keys` (`TokenKeysHealthModel`) with `status` (`healthy`, or `degraded` when the
-  rotation is overdue) and `rotation_overdue` (the active signing key is older than
-  `security.token_key_rotation_days` plus 7 days). Nothing else: no kid, date, age, key count or directory. The
-  overall `status` follows it (degraded); null when no keyring can be read (the log has the reason).
+  rotation is overdue or the keyring on disk can no longer be read: the api goes on with the keyring it loaded, a
+  restart would fail, the log has one warning line per distinct error) and `rotation_overdue` (the active signing
+  key is older than `security.token_key_rotation_days` plus 7 days). Nothing else: no kid, date, age, key count or
+  directory. The overall `status` follows it (degraded); null only when the process never loaded a keyring (never
+  in production: the api does not start without one).
   `GET /health/ready` ignores it: an overdue rotation never makes the api unready.
 - `POST /api/v1/auth/login` and `POST /api/v1/auth/refresh` may answer `429` from nginx when one client certificate
   exceeds their limit: an infrastructure answer without a problem body, handled by status (wait, then try again;
@@ -23,6 +25,10 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `deploy/systemd/watch-web-jwt-rotate.timer` rotates monthly and `watch-web-jwt-prune.timer` prunes daily, both only
   where the image has the tool. `deploy/release.sh` checks the keyring from the release it deploys or rolls back to
   (`ok   token keys: <dir>`), before anything changes. Set the keyring up (`jwt-keys init`) before the deploy.
+- Deployment, nginx: the login and refresh limits are a zone in `nginx-http.conf` and its locations in
+  `nginx-app.conf`; unpacking the release installs neither. Back up the installed copies, copy both files together,
+  carry the server's own values over, `sudo nginx -t`, `sudo systemctl reload nginx` (DEPLOYMENT.md "Upgrading to
+  token keys", step 5; RELEASE.md "Move a release to the server", step 5).
 
 ### Changed
 

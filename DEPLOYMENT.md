@@ -171,8 +171,11 @@ Rules:
   user, the signer or the backup tool would). Ids compare as numbers (`033` is `33`); `MEDIA_UID` / `MEDIA_GID`
   unset count as compose's default, 10001.
 - Modes: the directory 0750, the files 0640, owner `JWT_KEYS_UID`, group `JWT_KEYS_GID`; the group may read, never
-  write, other users get nothing. The api refuses anything else (`jwt_keys: ... writable by its group or open to
-  other users`). The tool writes every file that way; never `chmod` or `chown` them by hand.
+  write, other users get nothing. The tool writes every file that way; never `chmod` or `chown` them by hand. The
+  api refuses a directory or file writable by its group or open to other users (`jwt_keys: ... writable by its
+  group or open to other users`). A narrower mode (0700, 0600) or another group passes that check, but the api reads
+  as a member of `JWT_KEYS_GID`, not as the owner: it cannot read the file and refuses to start as well (`cannot
+  read ...`).
 - Run the tool only as the keyring's owner, through the `jwt-keys` service. `init`, `rotate` and `prune` refuse
   uid 0 in the container: `docker compose run --user 0`, root in a rootless Docker and a user-namespace remapped
   root are refused alike.
@@ -193,7 +196,8 @@ Rules:
 
 Rotation: `deploy/systemd/watch-web-jwt-rotate.timer` runs `rotate` and then `prune` once a month,
 `watch-web-jwt-prune.timer` runs `prune` every day (a key retired by the rotation is gone a week later; when both
-catch up after the server was off, prune waits for the rotation, `After=`). `rotate`
+catch up after the server was off, prune waits for the rotation, `After=`; a command that meets another one changing
+the keyring waits up to 10 s for it before it refuses with `keyring is being changed`). `rotate`
 adds a new key that only verifies, waits until every api worker has read it (15 s), then makes it the signing key;
 the old key stays as a public key, so tokens signed before go on working until they expire. Signed-in users notice
 nothing. Both units run only where the image has the tool (`ExecCondition`): after a rollback to a release without
@@ -231,6 +235,9 @@ Emergency rotation (a key may have leaked): `docker compose run --rm jwt-keys ro
 `docker compose run --rm jwt-keys prune --now`. Tokens signed with the old key answer 401 at once: everyone signs in
 again (a client with a certificate logs in by itself). Without `prune --now` a rotation by hand is the ordinary
 rotation and logs nobody out. An interrupted `rotate` (Ctrl-C, a reboot) is finished by running `rotate` again.
+The pending key an interrupted rotation left keeps its creation time: the resumed `rotate` makes that key the
+signing key as it is, so after a long interruption `/health` may turn `rotation_overdue` soon after. If it does, run
+`rotate` once more (a fresh key).
 
 Losing the keyring: create the directory again if it is gone (`install -d` above), then
 `docker compose run --rm jwt-keys init`. When only `keyring.json` was lost, the api refuses to start and `init`
@@ -253,14 +260,32 @@ WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys init
 WATCH_WEB_TAG=<new tag> docker compose run --rm jwt-keys status
 # 4. the deploy; its check refuses until the keyring is there
 deploy/release.sh deploy <new tag>
+# 5. nginx: the login and refresh limits are a zone (nginx-http.conf) and its locations (nginx-app.conf); unpacking
+#    installs neither. Back up the installed files, copy both together, carry this server's own values over (the
+#    table in "Host nginx": the diff against the backup shows them), then check and reload
+ts=$(date +%Y%m%d-%H%M%S)
+sudo cp /etc/nginx/conf.d/00-watch-web-http.conf /etc/nginx/watch-web-http.conf.before-$ts
+sudo cp /etc/nginx/snippets/watch-web-app.conf /etc/nginx/watch-web-app.conf.before-$ts
+sudo cp nginx-http.conf /etc/nginx/conf.d/00-watch-web-http.conf
+sudo cp nginx-app.conf /etc/nginx/snippets/watch-web-app.conf
+sudo diff /etc/nginx/watch-web-http.conf.before-$ts /etc/nginx/conf.d/00-watch-web-http.conf
+sudo diff /etc/nginx/watch-web-app.conf.before-$ts /etc/nginx/snippets/watch-web-app.conf
+sudoedit /etc/nginx/conf.d/00-watch-web-http.conf /etc/nginx/snippets/watch-web-app.conf   # the server's values back
+sudo nginx -t && sudo systemctl reload nginx
 ```
+
+The backups stay outside `conf.d/` and `snippets/`, so nginx never loads them. When `nginx -t` fails, copy both
+backups back: nothing changes before the reload. The limits answer 429 from nginx (API.md "Errors"); the previous
+release runs behind them unchanged, so a `release.sh rollback` needs no nginx step.
 
 Only this first upgrade needs `WATCH_WEB_TAG=<new tag>` in front of the tool: afterwards `.env` names a release
 that has it. Every signed-in user logs in once again after the switch (the tokens of the previous release answer
 401). Keep `MYSETTINGS_SECURITY__SECRET_KEY` in
 `.env` for one more release: only the previous release reads it, after a `release.sh rollback`, which runs on the
 same compose files (that release ignores `JWT_KEYS_DIR`, the mount and the group). A rollback logs everyone out once
-more. The next release removes the variable.
+more. Each process of the previous release prints one line at its start, `WARNING: unknown setting
+security.jwt_keys_dir is ignored (removed, renamed or misspelled; see ENV.md)`: harmless, that release has no such
+setting. The next release removes the variable.
 
 ## Application containers
 

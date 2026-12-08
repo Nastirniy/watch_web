@@ -24,7 +24,6 @@ x-app-env: &app-env
   MYSETTINGS_DATABASE__NAME: radio_monitoring
   MYSETTINGS_DATABASE__USER: radio_user
   MYSETTINGS_DATABASE__PASSWORD: e2e_password
-  MYSETTINGS_SECURITY__SECRET_KEY: e2e-secret-key-0123456789abcdef0123456789abcdef
   MYSETTINGS_STORAGE__UPLOAD_PATH: /var/www/radio_monitoring/uploads
   MYSETTINGS_STORAGE__TEMP_PATH: /var/www/radio_monitoring/uploads/_tmp
   MYSETTINGS_STORAGE__IMGPROXY__KEY: 943b421c9eb07c830af81030552c86009268de4e532ba2ee2eab8247c6da0881

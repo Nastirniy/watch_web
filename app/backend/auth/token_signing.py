@@ -72,9 +72,9 @@ def keys_directory(config: Settings) -> Path:
 
 
 def _ensure_development_keyring(directory: Path) -> None:
-    """Create the development keyring when missing. Several workers may start at once: init_keyring takes the
-    writer lock and refuses when another worker holds it or the keyring exists, so a worker that lost that race
-    waits for the winner's state file (written last), and only while the lock is held. A file system failure
+    """Create the development keyring when missing. Several workers may start at once: init_keyring waits for the
+    writer lock (token_keys.WRITER_WAIT_SECONDS) and refuses when the keyring exists by then or the lock stays held,
+    so a worker that lost that race waits for the winner's state file (written last), and only while the lock is held. A file system failure
     (permission denied, a lock file that cannot be opened: a KeyringError raised from an OSError) is raised at once."""
     if (directory / STATE_FILE).exists():
         return
@@ -95,7 +95,7 @@ def _ensure_development_keyring(directory: Path) -> None:
 
 
 def _writer_busy(directory: Path) -> bool:
-    """Another process or thread holds the writer lock of the keyring"""
+    """Another process or thread holds the writer lock of the keyring (one try: a probe never waits for the lock)"""
     try:
         with writer_lock(directory):
             return False
@@ -131,8 +131,8 @@ _cache_for: Optional[tuple[str, bool, str]] = None
 
 def token_keyring() -> KeyringCache:
     """The keyring cache of this process (built at the first use; again when the keys directory setting, the
-    environment or the development directory changed). KeyringError when production has no `jwt_keys_dir` or the development keyring cannot be
-    created; a keyring that cannot be read raises from the cache's `current()`."""
+    environment or the development directory changed). KeyringError when production has no `jwt_keys_dir` or the
+    development keyring cannot be created; a keyring that cannot be read raises from the cache's `current()`."""
     global _cache, _cache_for
     configured = settings.security.jwt_keys_dir
     # with jwt_keys_dir empty the directory follows LOCALAPPDATA / XDG_DATA_HOME (a path computation, no disk access)

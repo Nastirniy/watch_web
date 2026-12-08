@@ -7,6 +7,7 @@ import pytest
 
 from app.backend.api.system import health_checks
 from app.backend.auth import token_signing
+from app.backend.auth.token_keys import STATE_FILE
 from app.backend.config import settings
 from app.backend.enums.routes import SystemRoutes
 from app.backend.utils.alembic_history import code_head
@@ -55,6 +56,26 @@ async def test_health_token_keys_reveals_nothing_else(client, db, overdue_keyrin
     kid = token_signing.token_keyring().current().active.kid
     assert kid not in response.text
     assert overdue_keyring.name not in response.text
+
+
+async def test_health_token_keys_degraded_when_the_keyring_can_no_longer_be_read(client, db, monkeypatch, tmp_path):
+    """The api keeps signing with the keyring it loaded, but a restart would fail: degraded until a good re-read"""
+    await make_admin(db)
+    directory = use_keyring_created_at(monkeypatch, tmp_path / "breaking", datetime.now(timezone.utc))
+    monkeypatch.setattr(token_signing, "KEYRING_RELOAD_SECONDS", 0.0)
+    assert (await health(client))["token_keys"] == {"status": "healthy", "rotation_overdue": False}
+
+    good_state = (directory / STATE_FILE).read_text(encoding="ascii")
+    (directory / STATE_FILE).write_text("{broken", encoding="ascii")
+    body = await health(client)
+    assert body["token_keys"] == {"status": "degraded", "rotation_overdue": False}
+    assert body["status"] == "degraded"
+    assert directory.name not in str(body) and "broken" not in str(body)
+
+    (directory / STATE_FILE).write_text(good_state, encoding="ascii")
+    body = await health(client)
+    assert body["token_keys"] == {"status": "healthy", "rotation_overdue": False}
+    assert body["status"] == "healthy"
 
 
 async def test_health_token_keys_absent_without_keyring(client, db, monkeypatch, tmp_path):

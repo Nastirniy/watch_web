@@ -4,6 +4,8 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,7 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.backend.auth import token_signing
-from app.backend.auth.token_keys import STATE_FILE, init_keyring
+from app.backend.auth.token_keys import STATE_FILE, init_keyring, writer_lock
 from app.backend.config import settings
 from app.backend.models.user import UserSession
 
@@ -49,6 +51,22 @@ def read_keyring_state(directory: Path) -> dict[str, Any]:
 def write_keyring_state(directory: Path, state: dict[str, Any]) -> None:
     """Overwrite the token keyring's state file in place (a test that breaks the keyring on purpose)"""
     (directory / STATE_FILE).write_text(json.dumps(state), encoding="ascii")
+
+
+def hold_writer_lock(directory: Path, release_after: float) -> threading.Thread:
+    """Another thread takes the writer lock of the keyring in `directory` and releases it `release_after` seconds
+    later; returns once the lock is held (join the thread to wait for the release)"""
+    held = threading.Event()
+
+    def holder() -> None:
+        with writer_lock(directory):
+            held.set()
+            time.sleep(release_after)
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    assert held.wait(timeout=5), "the writer lock was not taken"
+    return thread
 
 
 def private_key_pem() -> bytes:

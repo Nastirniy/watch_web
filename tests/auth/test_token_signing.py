@@ -8,7 +8,14 @@ from loguru import logger
 
 from app.backend.auth import token_signing
 from app.backend.auth.service import AuthService
-from app.backend.auth.token_keys import KeyringError, activate_pending, add_pending, load_keyring, writer_lock
+from app.backend.auth.token_keys import (
+    STATE_FILE,
+    KeyringError,
+    activate_pending,
+    add_pending,
+    load_keyring,
+    writer_lock,
+)
 from app.backend.auth.token_signing import development_keys_directory, keys_directory, token_keyring
 from app.backend.config import settings
 from app.backend.enums.general import AppEnvironment
@@ -131,7 +138,8 @@ def test_development_keyring_failure_is_raised_at_once(development_home, monkeyp
 
 
 def test_development_keyring_waits_only_while_another_writer_holds_the_lock(development_home, monkeypatch):
-    """A writer that holds the lock and then leaves no keyring: the waiting worker stops when the lock is free"""
+    """A writer that holds the lock and then leaves no keyring: the waiting worker takes the free lock and creates
+    the keyring itself (init_keyring waits for the lock, token_keys.WRITER_WAIT_SECONDS)"""
     monkeypatch.setattr(token_signing, "DEVELOPMENT_WAIT_SECONDS", 30.0)
     target = development_keys_directory()
     target.mkdir(parents=True)
@@ -149,4 +157,5 @@ def test_development_keyring_waits_only_while_another_writer_holds_the_lock(deve
         thread.join(timeout=0.5)
         assert thread.is_alive()                     # waiting for the holder of the lock
     thread.join(timeout=5)
-    assert not thread.is_alive() and len(outcome) == 1 and "being changed" in str(outcome[0])
+    assert not thread.is_alive() and outcome == []
+    assert (target / STATE_FILE).exists()

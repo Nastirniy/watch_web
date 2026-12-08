@@ -161,6 +161,23 @@ A release is the image plus the deployment files of the same commit (compose fil
    `load` checks the `.sha256` first and refuses a damaged archive. It prints `Loaded image: watch-web:<tag>` and
    the imgproxy line. Unpacking the files does not restart anything; the running release keeps running, but every
    compose command from now on reads the new files (step 3).
+5. Unpacking does not install the nginx files: the host reads its copies in `/etc/nginx` (DEPLOYMENT.md, "Host
+   nginx"). When CHANGELOG names a change of them (the release that brings the token keys does: the login and
+   refresh limits, a zone in `nginx-http.conf` and its locations in `nginx-app.conf`), install the changed files
+   together, after the deploy, from a backup of the installed ones:
+   ```
+   ts=$(date +%Y%m%d-%H%M%S)
+   sudo cp /etc/nginx/conf.d/00-watch-web-http.conf /etc/nginx/watch-web-http.conf.before-$ts
+   sudo cp /etc/nginx/snippets/watch-web-app.conf /etc/nginx/watch-web-app.conf.before-$ts
+   sudo cp nginx-http.conf /etc/nginx/conf.d/00-watch-web-http.conf
+   sudo cp nginx-app.conf /etc/nginx/snippets/watch-web-app.conf
+   sudo diff /etc/nginx/watch-web-http.conf.before-$ts /etc/nginx/conf.d/00-watch-web-http.conf
+   sudo diff /etc/nginx/watch-web-app.conf.before-$ts /etc/nginx/snippets/watch-web-app.conf
+   sudoedit /etc/nginx/conf.d/00-watch-web-http.conf /etc/nginx/snippets/watch-web-app.conf   # the server's values back
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+   The diff shows this server's own values (the table in DEPLOYMENT.md "Host nginx": paths, ports, sizes); put them
+   back before `nginx -t`. When `nginx -t` fails, copy both backups back: nothing changes before the reload.
 
 The new compose files run the old release too (a rollback keeps them).
 

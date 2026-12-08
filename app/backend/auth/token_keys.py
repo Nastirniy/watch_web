@@ -16,7 +16,9 @@ intermediate state, and every state a crash leaves, loads:
 - add_pending: write `<new>.key`, then the state;
 - activate_pending: write `<old>.pub`, then the state, then remove `<old>.key`;
 - prune: write the state, then remove the `.pub` files.
-Files the state does not name for their kind are ignored by readers and removed by the next writer. A reader that
+A writer waits up to WRITER_WAIT_SECONDS for the lock another writer holds (a timed rotation that meets the daily
+prune), then refuses. Files the state does not name for their kind are ignored by readers and removed by the next
+writer. A reader that
 raced a writer (the state file changed while it read the key files) reads again.
 """
 import json
@@ -47,12 +49,14 @@ PRIVATE_SUFFIX = ".key"
 PUBLIC_SUFFIX = ".pub"
 CLOCK_SKEW = timedelta(minutes=5)  # a stored time later than now plus this is refused
 LOAD_ATTEMPTS = 3
+WRITER_WAIT_SECONDS = 10.0  # how long a writer waits for the lock another writer holds (rotation against prune)
 
 _KID = re.compile(r"[A-Za-z0-9_-]{1,64}")  # token_urlsafe output; also keeps a kid from naming a path
 _TEMP_SUFFIX = ".tmp"
 _FORBIDDEN_BITS = 0o027  # group may read, never write; other gets nothing
 _BINARY = getattr(os, "O_BINARY", 0)  # Windows opens descriptors in text mode otherwise
 _POSIX = os.name != "nt"
+_LOCK_POLL_SECONDS = 0.05
 
 _Signature = tuple[int, int, int]
 
@@ -132,15 +136,27 @@ else:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
 
+def _lock_within(fd: int, wait_seconds: float) -> bool:
+    """Try the non-blocking lock until it is taken or `wait_seconds` have passed (0: one try)"""
+    deadline = time.monotonic() + wait_seconds
+    while not _try_lock(fd):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(_LOCK_POLL_SECONDS, remaining))
+    return True
+
+
 @contextmanager
-def writer_lock(directory: Path) -> Iterator[None]:
-    """Hold `.lock` of the keyring; KeyringError at once when another writer holds it"""
+def writer_lock(directory: Path, *, wait_seconds: float = 0.0) -> Iterator[None]:
+    """Hold `.lock` of the keyring; KeyringError when another writer still holds it after `wait_seconds` (0: at
+    once, the default: a probe must never block)"""
     try:
         fd = os.open(directory / LOCK_FILE, os.O_RDWR | os.O_CREAT | _BINARY, FILE_MODE)
     except OSError as exc:
         raise KeyringError(f"cannot open the lock file of the token keyring in {directory}") from exc
     try:
-        if not _try_lock(fd):
+        if not _lock_within(fd, wait_seconds):
             raise KeyringError("keyring is being changed")
         try:
             yield
@@ -445,7 +461,7 @@ def init_keyring(directory: Path, now: datetime) -> Keyring:
         else:
             if _POSIX:
                 os.chmod(directory, DIR_MODE)  # the umask may have narrowed the mode given to mkdir()
-        with writer_lock(directory):
+        with writer_lock(directory, wait_seconds=WRITER_WAIT_SECONDS):
             if (directory / STATE_FILE).exists():
                 raise KeyringError(f"a token keyring exists already in {directory}")
             _tidy(directory, set(), set())
@@ -459,7 +475,7 @@ def add_pending(directory: Path, now: datetime) -> Keyring:
     """Rotation phase 1: add a new private key that verifies but does not sign yet; refuses when one is pending"""
     created = _utc(now)
     _require_directory(directory)
-    with _changing(directory), writer_lock(directory):
+    with _changing(directory), writer_lock(directory, wait_seconds=WRITER_WAIT_SECONDS):
         state, _ = _open_for_change(directory, created)
         if state.pending is not None:
             raise KeyringError("a pending token key exists already: activate it first")
@@ -473,7 +489,7 @@ def activate_pending(directory: Path, now: datetime) -> Keyring:
     """Rotation phase 2: the pending key signs; the old active key is retired, kept only as its public key"""
     retired_at = _utc(now)
     _require_directory(directory)
-    with _changing(directory), writer_lock(directory):
+    with _changing(directory), writer_lock(directory, wait_seconds=WRITER_WAIT_SECONDS):
         state, keyring = _open_for_change(directory, retired_at)
         if state.pending is None:
             raise KeyringError("no pending token key to activate")
@@ -493,7 +509,7 @@ def prune(directory: Path, now: datetime, retired_for: timedelta) -> list[str]:
     Never the active or pending key; `retired_for=timedelta(0)` removes every retired key."""
     moment = _utc(now)
     _require_directory(directory)
-    with _changing(directory), writer_lock(directory):
+    with _changing(directory), writer_lock(directory, wait_seconds=WRITER_WAIT_SECONDS):
         state, _ = _open_for_change(directory, moment)
         removed = [kid for kid, entry in state.keys.items()
                    if entry.retired_at is not None and moment - entry.retired_at >= retired_for]
@@ -516,9 +532,10 @@ def rotation_overdue(keyring: Keyring, now: datetime, rotation_days: int, margin
 class KeyringCache:
     """The keyring of one process, re-read when the state file changes (a stat at most every `reload_seconds`).
 
-    A failed re-read keeps the last good keyring and logs once per distinct failure; it is tried again at the next
-    check. Without any good keyring yet, `current()` raises KeyringError, and within `reload_seconds` of a failed
-    first load raises it again without touching the disk."""
+    A failed re-read keeps the last good keyring, logs one warning per distinct failure (the KeyringError line, never
+    key material) and sets `reload_failing` until the next good load; it is tried again at the next check. Without
+    any good keyring yet, `current()` raises KeyringError, and within `reload_seconds` of a failed first load raises
+    it again without touching the disk."""
 
     def __init__(self, directory: Path, *, check_permissions: bool, reload_seconds: float = RELOAD_SECONDS,
                  clock: Callable[[], float] = time.monotonic) -> None:
@@ -532,6 +549,13 @@ class KeyringCache:
         self._forced_at: Optional[float] = None
         self._failed_at: Optional[float] = None
         self._failure: Optional[str] = None
+        self._reload_failing = False
+
+    @property
+    def reload_failing(self) -> bool:
+        """A keyring was loaded, and the last re-read of it failed: this process still signs with the kept keyring,
+        but a process started now would not start (false again after the next good load)"""
+        return self._reload_failing
 
     def current(self) -> Keyring:
         now = self._clock()
@@ -569,12 +593,14 @@ class KeyringCache:
         keyring = load_keyring(self._directory, check_permissions=self._check_permissions)
         self._keyring, self._signature, self._checked_at = keyring, signature, now
         self._failed_at = self._failure = None
+        self._reload_failing = False
         return keyring
 
     def _reload_or_keep(self, now: float, previous: Keyring) -> Keyring:
         try:
             keyring = self._reload(now)
         except KeyringError as exc:
+            self._reload_failing = True
             message = str(exc)
             if message != self._failure:
                 self._failure = message
