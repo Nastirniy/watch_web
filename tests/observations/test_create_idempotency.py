@@ -267,7 +267,7 @@ async def test_a_repeat_after_the_post_was_archived_still_replays(client, db, he
 
 
 @pytest.mark.asyncio
-async def test_a_write_conflict_retry_stores_one_key(client, db, headers, session_maker, monkeypatch):
+async def test_a_write_conflict_retry_stores_one_key(client, db, headers, session_maker, monkeypatch, events_on):
     from app.backend.api.v1 import observations as observations_module
     post, signal_type_id, user = await _setup(db)
     real = observations_module.create_audit_log
@@ -285,12 +285,12 @@ async def test_a_write_conflict_retry_stores_one_key(client, db, headers, sessio
     assert response.status_code == 200, response.text
     assert len(attempts) == 2
     observation_id = response.json()["id"]
-    assert await _counts(session_maker, observation_id) == (1, 1, 0, [observation_id])
+    assert await _counts(session_maker, observation_id) == (1, 1, 1, [observation_id]), "one audit row, one event"
 
 
 @pytest.mark.asyncio
 async def test_a_key_stored_meanwhile_replays_after_the_unique_index_refuses(client, db, headers, session_maker,
-                                                                            monkeypatch):
+                                                                            monkeypatch, events_on):
     """The other request committed the key between this request's read and its insert: the unique index refuses the
     insert, the write runs again and replays (a rerun that does not spend the write-conflict retry)"""
     post, signal_type_id, user = await _setup(db)
@@ -308,12 +308,15 @@ async def test_a_key_stored_meanwhile_replays_after_the_unique_index_refuses(cli
     assert again.status_code == 200, again.text
     assert len(reads) == 2
     assert again.headers["idempotency-replayed"] == "true" and again.json()["id"] == first.json()["id"]
-    assert await _counts(session_maker, first.json()["id"]) == (1, 1, 0, [first.json()["id"]])
+    assert await _counts(session_maker, first.json()["id"]) == (1, 1, 1, [first.json()["id"]]), "the rerun wrote nothing"
 
 
 @pytest.mark.separate_connections
 @pytest.mark.asyncio
 async def test_two_requests_with_one_key_at_once(client, db, headers, session_maker):
+    """The answers of a double click. SQLite serialises the two writes (BEGIN IMMEDIATE), so the second one finds the
+    key and replays; the unique-index path of a true overlap is the blind_once test above and the MariaDB race of
+    Task B4 (commit 000a5bf), not this test"""
     post, signal_type_id, user = await _setup(db)
     body = observation_payload(post.id, signal_type_id)
     auth = _with_key(headers(user))

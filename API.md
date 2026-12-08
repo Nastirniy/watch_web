@@ -792,8 +792,9 @@ dropped connection, a 5xx from the infrastructure) can be sent again without sto
 - **One key per submit.** Make a key when the user submits the form (`newSubmitKey()` in the web kit: a UUID; 16 to
   64 letters, digits, `-` and `_`), send the same key with every retry of that submit, and drop it when an answer
   arrives. Never use one key for two different observations.
-- **A repeat answers the first result.** The same key with the same request (the body as sent: the JSON members
-  and their values, not their order) answers 200 with the observation the first request created, as it is now
+- **A repeat answers the first result.** The same key with the same request (the members the body sets, read as the
+  API reads them: their order, repeated tag ids and the time zone of `observed_at` do not count; a number written
+  another way, `433.9` against `433.900`, does: send the retry byte for byte as the first) answers 200 with the observation the first request created, as it is now
   (`is_deleted` shows if it was archived since; a post archived since does not change the answer), with the response
   header `Idempotency-Replayed: true`. Nothing is written again: no second observation, audit row or
   `observation.changed`. A body without `observed_at` replays too, with the time of the first request.

@@ -41,8 +41,15 @@ def _log(message: str) -> None:
 
 
 def upgrade() -> None:
-    if TABLE in set(sa.inspect(op.get_bind()).get_table_names()):
-        _log(f"{TABLE} exists already, left as it is")
+    inspector = sa.inspect(op.get_bind())
+    if TABLE in set(inspector.get_table_names()):
+        # The unique index is what keeps two concurrent creates with one key to one observation: a table that exists
+        # already without it (made by hand, a partial run) gets it; its columns are left as they are
+        if INDEX in {index["name"] for index in inspector.get_indexes(TABLE)}:
+            _log(f"{TABLE} exists already with its unique index, left as it is")
+        else:
+            _log(f"{TABLE} exists already without its unique index, creating the index")
+            op.create_index(INDEX, TABLE, ["user_id", "operation", "key_hash"], unique=True)
         return
     _log(f"creating {TABLE}")
     op.create_table(

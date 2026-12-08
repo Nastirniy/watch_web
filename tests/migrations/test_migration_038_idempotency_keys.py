@@ -61,7 +61,7 @@ def test_fresh_install_down_and_up_again(tmp_path):
     assert down.returncode == 0, down.stdout + down.stderr
     assert "idempotency_keys" not in tables(db_file)
 
-    # a table that exists already (a database built with create_all) is left as it is
+    # a table that exists already keeps its rows, and gets the unique index when it lacks it
     conn = sqlite3.connect(db_file)
     conn.execute("create table idempotency_keys (id integer primary key, user_id integer not null, "
                  "operation varchar(48) not null, key_hash varchar(64) not null, request_hash varchar(64) not null, "
@@ -74,4 +74,10 @@ def test_fresh_install_down_and_up_again(tmp_path):
     assert up.returncode == 0, up.stdout + up.stderr
     conn = sqlite3.connect(db_file)
     assert conn.execute("select count(*) from idempotency_keys").fetchone() == (1,)
+    indexes = {row[1]: row[2] for row in conn.execute("pragma index_list('idempotency_keys')")}
+    assert indexes.get("uq_idempotency_keys_user_operation_key") == 1, "the missing unique index was created"
     conn.close()
+
+    # and a second run leaves the table with its index as it is
+    again = run_migrate(db_file)
+    assert again.returncode == 0, again.stdout + again.stderr

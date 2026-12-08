@@ -9,8 +9,9 @@ first lock:
 2. the ordinary create, then record() with the new resource id, in the same commit: a key and what it made are stored
    together or not at all.
 3. Two requests with one key at once: the second record() waits for the first commit and then fails on the unique
-   index (MariaDB 11.8 answers 1062, measured; a write conflict 1020 / 1213 is handled the same way). is_key_conflict()
-   recognises it; the route rolls back and runs the write again, whose stored_resource() now finds the row.
+   index (MariaDB 11.8 answers 1062, measured). is_key_conflict() recognises it; the route rolls back and runs the
+   write again, whose stored_resource() now finds the row. Should the insert meet a write conflict (1020 / 1213)
+   instead, it takes the route's one write-conflict retry like any other statement of the write.
 
 Only hashes are stored: the key's (the collation utf8mb4_unicode_ci would make keys differing by case one) and the
 request's, as the client sent it (model_dump(mode="json", exclude_unset=True): a default such as "now" would differ
