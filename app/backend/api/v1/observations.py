@@ -1,12 +1,12 @@
 import hashlib
 from datetime import datetime, timezone
-from typing import Annotated, Dict, List, Optional, Set
+from typing import Annotated, Dict, List, Optional, Set, Tuple
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response
 from loguru import logger
 from sqlalchemy import or_
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -26,9 +26,11 @@ from app.backend.api.shared.helpers.observation_helper import (
 from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived, refuse_archived_post
 from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
 from app.backend.api.shared.helpers.upload_helper import cancel_pending_uploads, remove_cancelled_parts
-from app.backend.api.shared.openapi_docs import file_response
+from app.backend.api.shared.openapi_docs import file_response, with_headers
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
 from app.backend.api.v1.models.request.observations import (
+    IDEMPOTENCY_KEY,
+    IDEMPOTENCY_KEY_DESCRIPTION,
     ObservationCreate,
     ObservationDisappeared,
     ObservationFrequencyCreate,
@@ -39,6 +41,8 @@ from app.backend.api.v1.models.request.observations import (
 )
 from app.backend.api.v1.models.response.media import FILE_SAFETY_HEADERS, disposition_header
 from app.backend.api.v1.models.response.observations import (
+    CREATE_OBSERVATION_HEADERS,
+    IDEMPOTENCY_REPLAYED,
     MessageResponse,
     ObservationFrequencyResponse,
     ObservationWithMedia,
@@ -56,6 +60,7 @@ from app.backend.enums.events import ObservationChange
 from app.backend.enums.general import ObservationReportType, ObservationStatus, Permissions
 from app.backend.enums.media_types import ContentType, Disposition
 from app.backend.enums.routes import ObservationRoutes
+from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError, field_problem
 from app.backend.filters.observation_filter import ObservationFilterService
@@ -64,6 +69,7 @@ from app.backend.filters.observation_report_filter import ObservationReportFilte
 from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.models.user import User
+from app.backend.services import idempotency
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_observation_changed
 from app.backend.services.files.serve import file_headers
@@ -172,29 +178,42 @@ async def list_observations(
 
 @router.post(
     ObservationRoutes.CREATE.value,
-    responses=problems(
-        ErrorCode.SIGNAL_TYPE_INACTIVE, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED,
-        AccessErrorCode.POST_WRITE_DENIED, ErrorCode.POST_NOT_FOUND, ErrorCode.POST_ARCHIVED, ErrorCode.SIGNAL_TYPE_NOT_FOUND,
-        ErrorCode.TAGS_NOT_FOUND, *GUARDED,
-    ),
+    responses={
+        **with_headers(200, "The observation (the stored one again for a repeated Idempotency-Key)",
+                       CREATE_OBSERVATION_HEADERS),
+        **problems(
+            ErrorCode.SIGNAL_TYPE_INACTIVE, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED,
+            AccessErrorCode.POST_WRITE_DENIED, ErrorCode.POST_NOT_FOUND, ErrorCode.POST_ARCHIVED,
+            ErrorCode.SIGNAL_TYPE_NOT_FOUND, ErrorCode.TAGS_NOT_FOUND, ErrorCode.IDEMPOTENCY_KEY_REUSED, *GUARDED,
+        ),
+    },
 )
 async def create_observation(
         request: Request,
+        response: Response,
         observation_data: ObservationCreate,
         session: SessionDep,
         auth: Annotated[
             AuthContext,
             Depends(require(all=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_CREATE])),
-        ]
+        ],
+        idempotency_key: Annotated[Optional[str], Header(alias=IDEMPOTENCY_KEY,
+                                                         description=IDEMPOTENCY_KEY_DESCRIPTION)] = None,
 ) -> ObservationWithMedia:
     """
     Create new observation.
     Needs observation.view and observation.create in effect at the post. An archived post: 409 post_archived.
     Note: Field validation is handled by Pydantic model validators.
+
+    With Idempotency-Key (API.md "Creating an observation") a lost answer is safe to retry: the same key and request
+    again answers the stored observation as it is now (also archived since, or in a post archived since) with
+    Idempotency-Replayed: true, after the same access checks; nothing is written again (no audit row, no event).
     """
     current_user = auth.user
+    if idempotency_key is not None and not idempotency.valid_key(idempotency_key):
+        raise field_problem(FieldErrorCode.IDEMPOTENCY_KEY_INVALID, ("header", IDEMPOTENCY_KEY))
     # Access first: an unknown post id and a foreign one answer alike (403); only a caller whose permissions apply
-    # at every post (held at the root) learns 404
+    # at every post (held at the root) learns 404. A repeated key is looked at only after these checks
     AccessControlService.check_post(auth, Permissions.OBSERVATION_VIEW, observation_data.post_id, "observation")
     AccessControlService.check_post(auth, Permissions.OBSERVATION_CREATE, observation_data.post_id, "observation")
 
@@ -202,9 +221,14 @@ async def create_observation(
     user_id = current_user.id
     username = current_user.username
     audit_client = client_info(request, auth)
+    # The request as the client sent it (a default such as observed_at = now differs on every retry)
+    keyed = idempotency.IdempotentRequest.of(
+        user_id, create_observation.__name__, idempotency_key,
+        observation_data.model_dump(mode="json", exclude_unset=True)) if idempotency_key is not None else None
 
-    async def write() -> int:
-        """The whole write, from the post lock to the commit: nothing of it survives a rollback, so it can run again"""
+    async def write() -> Tuple[int, bool]:
+        """The whole write, from the post lock to the commit: nothing of it survives a rollback, so it can run again.
+        The observation id and whether it is a replay of a stored key (nothing written then)"""
         # A shared lock on the post first (the write begins with it): creates at one post run side by side, an archive of
         # the post or of a unit above it waits for them, and a create after it sees the archived post. Without it the
         # insert met a post row archived after the request's snapshot (MariaDB 1020, a 500). A post the request's tree does
@@ -216,6 +240,15 @@ async def create_observation(
             post = (await session.exec(of_post)).first()
         if not post:
             raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=observation_data.post_id)
+        # A key stored already, read after the post lock and before every state check: a repeat of a stored create
+        # answers it even when the post, the signal type or a tag was archived since
+        if keyed is not None:
+            try:
+                stored = await idempotency.stored_resource(session, keyed)
+            except CodedError as exc:
+                raise ApiError.from_coded(exc) from exc
+            if stored is not None:
+                return stored, True
         refuse_archived_post(post)
 
         # Validate signal_type exists and is active
@@ -251,6 +284,10 @@ async def create_observation(
 
         session.add(observation)
         await session.flush()
+        if keyed is not None:
+            # The key with what it made, in the same commit: a second request with the key that read it before this
+            # commit fails here on the unique index and runs its write again (below)
+            await idempotency.record(session, keyed, observation.id)
         # The units the post sits in now, recorded once with the observation (services/units.py). Read from the database
         # after the post lock, not from the tree of the request: a unit added or a group moved since the tree was loaded
         # is in the history row. A brigade move does not lock its posts, so a move between the post lock and this read can
@@ -270,22 +307,38 @@ async def create_observation(
         )
         publish_observation_changed(session, observation.id, observation_data.post_id, ObservationChange.CREATED)
         await session.commit()
-        return observation.id
+        return observation.id, False
 
     # A write conflict (MariaDB 1020 / 1213: a row the insert checks changed after the read view, e.g. the creator's
     # users row edited by an administrator) stored nothing; the write runs once more in a new transaction. A second
-    # conflict, or any other error, propagates (global 500).
-    try:
-        observation_id = await write()
-    except OperationalError as exc:
-        if not is_write_conflict(exc):
-            raise
-        await session.rollback()
-        logger.warning("observation create: write conflict (database error {}), retrying once",
-                       exc.orig.args[0] if exc.orig else None)     # a write conflict always has its error number
-        observation_id = await write()
+    # conflict, or any other error, propagates (global 500). The unique index of the keys refusing this request's key
+    # (another request with it committed first; MariaDB answers 1062, measured) stored nothing either: the write runs
+    # once more and its read finds the key. That rerun does not spend the conflict retry.
+    conflict_retried = False
+    key_rerun = False
+    while True:
+        try:
+            observation_id, replayed = await write()
+            break
+        except IntegrityError as exc:
+            if keyed is None or key_rerun or not idempotency.is_key_conflict(exc):
+                raise
+            await session.rollback()
+            key_rerun = True
+            logger.info("observation create: the Idempotency-Key was stored by a concurrent request, reading it")
+        except OperationalError as exc:
+            if conflict_retried or not is_write_conflict(exc):
+                raise
+            await session.rollback()
+            conflict_retried = True
+            logger.warning("observation create: write conflict (database error {}), retrying once",
+                           exc.orig.args[0] if exc.orig else None)     # a write conflict always has its error number
 
-    logger.info(f"User {username} created observation {observation_id}")
+    if replayed:
+        response.headers[IDEMPOTENCY_REPLAYED] = "true"
+        logger.info(f"User {username} repeated the create of observation {observation_id} (Idempotency-Key)")
+    else:
+        logger.info(f"User {username} created observation {observation_id}")
     return await _load_observation_response(session, auth, observation_id)
 
 

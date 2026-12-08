@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional
 from pydantic import ConfigDict, Field
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.api.shared.openapi_docs import header
 from app.backend.api.v1.models.response.posts import UnitRefResponse
 from app.backend.api.v1.models.response.tags import TagBriefResponse
 from app.backend.api.v1.models.response.users import UserPublicResponse
@@ -14,6 +15,15 @@ from app.backend.utils.validators import AbsentMembersModel, PlainTextModel, Res
 
 if TYPE_CHECKING:
     from app.backend.auth.context import AuthContext
+
+
+#: Response header of POST /observations/create: the answer is the observation an earlier request with the same
+#: Idempotency-Key created (API.md "Creating an observation")
+IDEMPOTENCY_REPLAYED = "Idempotency-Replayed"
+CREATE_OBSERVATION_HEADERS = {
+    IDEMPOTENCY_REPLAYED: header("true when the answer is the observation an earlier request with this Idempotency-Key "
+                                 "created (nothing was written again); absent otherwise"),
+}
 
 
 class ReportTypeChoice(ResponseModel):

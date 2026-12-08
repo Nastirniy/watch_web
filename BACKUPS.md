@@ -272,6 +272,10 @@ Refusals (exit 3):
 - **Sessions:** everyone logs in again.
 - **Users:** a user deactivated or archived after the backup is active again in the restored data. The restore lists
   such users; deactivate them again if needed.
+- **Idempotency keys** (`idempotency_keys`, a day of observation creates sent with `Idempotency-Key`): the restored
+  table holds the keys of the backup only, and no carry-over rule keeps newer ones (they named observations the
+  restore took away). A client retrying across the restore a create whose key was younger than the backup creates
+  it once more. Accepted: the keys are delivery data (API.md "Creating an observation").
 
 ## Bigger databases, point in time
 

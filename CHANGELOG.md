@@ -5,6 +5,22 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Observations: Idempotency-Key on create
+
+### Added
+
+- `POST /observations/create` takes an optional request header `Idempotency-Key` (16 to 64 letters, digits, `-`,
+  `_`). The same key with the same request (the body as sent) answers 200 with the observation the first request
+  created, with the response header `Idempotency-Replayed: true`, and writes nothing again (no observation, audit row
+  or `observation.changed`); with another request 422 `idempotency_key_reused` (new problem type); a malformed key
+  422 `validation_error` with the new field code `idempotency_key_invalid` (`location: header`). The access checks
+  run before the key is read; a key belongs to its user and answers for 24 hours. Without the header nothing
+  changes. API.md "Creating an observation"; web kit `newSubmitKey()` and `createObservation()`.
+- Database: migration `038_idempotency_keys` (CONTRACT = False), table `idempotency_keys` (user, operation, sha256
+  of the key, sha256 of the request, resource id, created_at; unique index on user, operation, key hash). The media
+  worker removes rows older than a day in its sweep. After a restore, keys younger than the backup are gone (BACKUPS.md).
+- Code: `services/idempotency.py`, `utils/db_errors.is_unique_violation_of`.
+
 ## Observations: media ids follow media.view
 
 ### Changed (breaking)

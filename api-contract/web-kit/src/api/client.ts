@@ -83,6 +83,31 @@ export async function renamePost(postId: number, code: string, t: (key: string, 
   return { post: data };
 }
 
+/**
+ * A key for one submit of a form that creates something (API.md, "Creating an observation"): make it when the user
+ * submits, keep it with the pending submit, send the same key on every retry of that submit (a timeout, a lost
+ * answer, a 5xx, a reconnect), and drop it once an answer arrives. Never reuse it for another observation.
+ */
+export function newSubmitKey(): string {
+  return crypto.randomUUID();
+}
+
+/**
+ * POST /observations/create with an Idempotency-Key: a retry of a lost answer gets the observation the first request
+ * created (replayed: true) instead of a second one. The same key with another body answers 422
+ * idempotency_key_reused: the form changed, so make a new key for the new submit.
+ */
+export async function createObservation(body: Schemas["ObservationCreate"], submitKey: string) {
+  const { data, error, response } = await api.POST("/api/v1/observations/create", {
+    params: { header: { "Idempotency-Key": submitKey } },
+    body,
+  });
+  if (error) {
+    return { failure: apiFailure(response, error) };
+  }
+  return { observation: data, replayed: response.headers.get("Idempotency-Replayed") === "true" };
+}
+
 /** Answers of the storyboard route that mean "no track to show" (see media.storyboard_status) */
 const NO_STORYBOARD_TRACK: readonly number[] = [
   202, // pending or processing: ask again after Retry-After

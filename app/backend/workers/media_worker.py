@@ -38,7 +38,7 @@ from app.backend.build_info import build_info
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
 from app.backend.models.storyboard import VideoStoryboard, storyboard_relative_dir
-from app.backend.services import move_queue, moves
+from app.backend.services import idempotency, move_queue, moves
 from app.backend.services.events import cleanup as events_cleanup
 from app.backend.services.media import jobs, storyboard_jobs, uploads
 from app.backend.services.media.posters import PosterError, make_poster, resolve_binary
@@ -331,7 +331,8 @@ class MediaWorker:
     # ---- loops ---------------------------------------------------------
 
     async def _sweep_loop(self) -> None:
-        """Every sweep interval: expire abandoned resumable uploads and remove their part files, and queue the
+        """Every sweep interval: expire abandoned resumable uploads and remove their part files, remove idempotency keys
+        older than a day, and queue the
         storyboards of videos that became eligible while the worker runs (a duration filled in by probe-missing, an
         enqueue that failed); database only, the filesystem part of the reconciliation runs at start"""
         interval = settings.storage.upload.sweep_interval_seconds
@@ -341,6 +342,11 @@ class MediaWorker:
                     counts = await uploads.expire_sessions(session, self.storage_root)
                 if counts["expired"] or counts["cleaned"]:
                     _logger.info(f"upload sessions sweep: {counts}")
+            # Idempotency keys older than a day (services/idempotency.py): delivery data, batches by id
+            with contained("idempotency keys cleanup failed", level="WARNING"):  # worker loop: the next sweep tries again
+                removed = await idempotency.remove_expired(self.session_maker)
+                if removed:
+                    _logger.info(f"idempotency keys: {removed} row(s) older than a day removed")
             if settings.storage.storyboard.enabled:
                 with contained("storyboard sweep failed", level="WARNING"):  # worker loop: the next sweep tries again
                     async with self.session_maker() as session:

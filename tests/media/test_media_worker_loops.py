@@ -3,13 +3,16 @@ worker loop, through utils/containment.py): a bug is one line with its reason at
 only at ERROR), and the loop goes on to its next round. A dead heartbeat task would restart the container, a dead
 sweep stop the sweeps."""
 import asyncio
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from loguru import logger
+from sqlmodel import col, select
 
 from app.backend.config import settings
-from app.backend.services import move_queue, moves
+from app.backend.models.idempotency_key import IdempotencyKey
+from app.backend.services import idempotency, move_queue, moves
 from app.backend.services.events import cleanup as events_cleanup
 from app.backend.services.media import storyboard_jobs, uploads
 from app.backend.workers import alive, media_worker
@@ -49,19 +52,49 @@ def bug_then_stop(worker: MediaWorker, calls: list, rounds: int = 2):
 async def test_the_sweep_loop_goes_on_after_a_bug(worker, lines, monkeypatch):
     monkeypatch.setattr(settings.storage.upload, "sweep_interval_seconds", 0)
     monkeypatch.setattr(settings.storage.storyboard, "enabled", True)
-    expired, queued = [], []
+    expired, keys, queued = [], [], []
 
     async def expire(*args, **kwargs):
         expired.append(args)
         raise TypeError("bug")
 
+    async def remove_keys(*args, **kwargs):
+        keys.append(args)
+        raise TypeError("bug")
+
     monkeypatch.setattr(uploads, "expire_sessions", expire)
+    monkeypatch.setattr(idempotency, "remove_expired", remove_keys)
     monkeypatch.setattr(storyboard_jobs, "queue_missing_storyboards", bug_then_stop(worker, queued))
     async with asyncio.timeout(5):
         await worker._sweep_loop()
-    assert len(expired) == 2 and len(queued) == 2, "one failure never skips the other sweep nor the next round"
+    assert len(expired) == len(keys) == len(queued) == 2, "one failure never skips the other sweeps nor the next round"
     assert failures(lines) == [("upload sessions sweep failed: TypeError: bug", "WARNING", False),
+                               ("idempotency keys cleanup failed: TypeError: bug", "WARNING", False),
                                ("storyboard sweep failed: TypeError: bug", "WARNING", False)] * 2
+
+
+async def test_the_sweep_removes_expired_idempotency_keys(worker, db, monkeypatch):
+    monkeypatch.setattr(settings.storage.upload, "sweep_interval_seconds", 0)
+    monkeypatch.setattr(settings.storage.storyboard, "enabled", False)
+    old = idempotency.IdempotentRequest.of(1, "create_observation", "k" * 16, {})
+    young = idempotency.IdempotentRequest.of(2, "create_observation", "k" * 16, {})
+    await idempotency.record(db, old, resource_id=1)
+    await idempotency.record(db, young, resource_id=2)
+    row = (await db.exec(select(IdempotencyKey).where(col(IdempotencyKey.user_id) == 1))).one()
+    row.created_at = row.created_at - idempotency.KEY_LIFETIME - timedelta(minutes=1)
+    db.add(row)
+    await db.commit()
+    real = idempotency.remove_expired
+
+    async def remove_then_stop(*args, **kwargs):
+        worker._stop.set()
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(idempotency, "remove_expired", remove_then_stop)
+    async with asyncio.timeout(5):
+        await worker._sweep_loop()
+    await db.commit()
+    assert (await db.exec(select(IdempotencyKey.user_id))).all() == [2]
 
 
 async def test_the_events_cleanup_loop_goes_on_after_a_bug(worker, lines, monkeypatch):

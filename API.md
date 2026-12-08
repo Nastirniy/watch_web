@@ -783,6 +783,29 @@ receives.
 What a thin event can tell is no more than REST shows: ids and timing where the permission is in effect. Positions
 rise with every event of the system, so the global event rate is visible, as it is through sequential ids in REST.
 
+## Creating an observation
+
+`POST /api/v1/observations/create` takes an optional request header `Idempotency-Key` (in the spirit of the IETF
+draft "The Idempotency-Key HTTP Header Field"), so a submit whose answer was lost (a timeout, a closed tab, a
+dropped connection, a 5xx from the infrastructure) can be sent again without storing the observation twice:
+
+- **One key per submit.** Make a key when the user submits the form (`newSubmitKey()` in the web kit: a UUID; 16 to
+  64 letters, digits, `-` and `_`), send the same key with every retry of that submit, and drop it when an answer
+  arrives. Never use one key for two different observations.
+- **A repeat answers the first result.** The same key with the same request (the body as sent: the JSON members
+  and their values, not their order) answers 200 with the observation the first request created, as it is now
+  (`is_deleted` shows if it was archived since; a post archived since does not change the answer), with the response
+  header `Idempotency-Replayed: true`. Nothing is written again: no second observation, audit row or
+  `observation.changed`. A body without `observed_at` replays too, with the time of the first request.
+- **Another request with the key** answers 422 `idempotency_key_reused`: the form changed, so make a new key.
+- **A malformed key** answers 422 `validation_error` with the item `idempotency_key_invalid`, `parameter`
+  `Idempotency-Key`, `location` `header`.
+- **The access checks run first.** A repeat by a user who lost `observation.view` or `observation.create` at the
+  post answers 403 like any create. A key belongs to its user: another user's same key is another key.
+- **Two sends at once** (a double click): one observation; one answer carries `Idempotency-Replayed: true`.
+- A key answers for 24 hours. Without the header the route behaves as it always did. After a database restore keys
+  younger than the backup are gone, so a retry across a restore may create once more (BACKUPS.md).
+
 ## A move during work
 
 Three requests change where data sits in the scope tree: `PUT /posts/{id}` with `group_id`,

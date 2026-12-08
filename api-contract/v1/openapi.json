@@ -12179,25 +12179,58 @@
           "OBSERVATIONS"
         ],
         "summary": "Create Observation",
-        "description": "Create new observation.\nNeeds observation.view and observation.create in effect at the post. An archived post: 409 post_archived.\nNote: Field validation is handled by Pydantic model validators.",
+        "description": "Create new observation.\nNeeds observation.view and observation.create in effect at the post. An archived post: 409 post_archived.\nNote: Field validation is handled by Pydantic model validators.\n\nWith Idempotency-Key (API.md \"Creating an observation\") a lost answer is safe to retry: the same key and request\nagain answers the stored observation as it is now (also archived since, or in a post archived since) with\nIdempotency-Replayed: true, after the same access checks; nothing is written again (no audit row, no event).",
         "operationId": "create_observation",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional: 16 to 64 letters, digits, - and _ (a UUID fits), one per submit of a form and the same on every retry of it. A repeat with the same request answers the observation the first one created (Idempotency-Replayed: true); with another request 422 idempotency_key_reused. A key answers for 24 hours",
+              "title": "Idempotency-Key"
+            },
+            "description": "Optional: 16 to 64 letters, digits, - and _ (a UUID fits), one per submit of a form and the same on every retry of it. A repeat with the same request answers the observation the first one created (Idempotency-Replayed: true); with another request 422 idempotency_key_reused. A key answers for 24 hours"
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ObservationCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "The observation (the stored one again for a repeated Idempotency-Key)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ObservationWithMedia"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "true when the answer is the observation an earlier request with this Idempotency-Key created (nothing was written again); absent otherwise",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -12267,11 +12300,25 @@
             }
           },
           "422": {
-            "description": "`validation_error`: Request validation failed",
+            "description": "`idempotency_key_reused`: Idempotency key already used; `validation_error`: Request validation failed",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationErrorProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_error": "#/components/schemas/ValidationErrorProblem"
+                    }
+                  }
                 }
               }
             }
@@ -12356,12 +12403,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/observations/{observation_id}": {
@@ -43584,7 +43626,8 @@
           "disappeared_before_observed",
           "observed_after_disappeared",
           "before_id_needs_first_page_newest_first",
-          "time_out_of_range"
+          "time_out_of_range",
+          "idempotency_key_invalid"
         ],
         "title": "FieldErrorCode",
         "description": "Rules of the API on single values. Built-in checks keep pydantic's codes (missing, string_too_short, ...)."
@@ -44849,6 +44892,69 @@
         ],
         "title": "HomeRefResponse",
         "description": "The node a user belongs to: a post today (a scope group joins later)"
+      },
+      "IdempotencyKeyReusedProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Idempotency key already used",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 422,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "This Idempotency-Key was used with another request; send a new key"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "idempotency_key_reused",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "IdempotencyKeyReusedProblem",
+        "description": "Idempotency key already used (HTTP 422). Problem type idempotency_key_reused.",
+        "examples": [
+          {
+            "code": "idempotency_key_reused",
+            "detail": "This Idempotency-Key was used with another request; send a new key",
+            "instance": "/api/v1/...",
+            "status": 422,
+            "title": "Idempotency key already used",
+            "type": "https://example.org/problems/idempotency_key_reused"
+          }
+        ]
       },
       "ImageTooLargeForThumbnailsProblem": {
         "properties": {

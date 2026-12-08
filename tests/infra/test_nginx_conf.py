@@ -12,6 +12,7 @@ import yaml
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.auth import login
+from app.backend.api.v1.models.request.observations import IDEMPOTENCY_KEY
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.routes import AuthRoutes, EventRoutes
 from app.backend.services.files.formats import hard_limit_bytes
@@ -47,6 +48,19 @@ def test_proxy_snippet_sets_every_certificate_header_from_nginx_variables():
     assert set(expected) == _certificate_headers(), "the login route reads other headers than nginx sets"
     found = {name.lower(): value for name, value in re.findall(r"proxy_set_header (X-SSL-Client-\S+) (\S+);", nginx_directives(PROXY))}
     assert found == expected
+
+
+def test_the_api_location_passes_the_idempotency_key_through():
+    """POST /api/v1/observations/create reads Idempotency-Key (API.md "Creating an observation"): nginx passes every
+    request header of the client unless told otherwise; nothing here may drop or clear it (a header with an
+    underscore would be dropped, this one has none)"""
+    assert "_" not in IDEMPOTENCY_KEY
+    body = nginx_location_body(NGINX_APP_CONF, "/api/")
+    assert "proxy_pass http://watch_web_api" in body
+    for text in (NGINX_APP_CONF, PROXY, HTTP, SERVERS):
+        directives = nginx_directives(text).lower()
+        assert "proxy_pass_request_headers off" not in directives
+        assert f"proxy_set_header {IDEMPOTENCY_KEY.lower()}" not in directives
 
 
 API_UPSTREAMS = ("proxy_pass http://watch_web_api", "proxy_pass http://watch_web_events")
