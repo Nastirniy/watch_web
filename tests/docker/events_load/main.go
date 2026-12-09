@@ -87,7 +87,7 @@ const (
 	pathSignalTypesList  = "/api/v1/signal-types/list-all" // SignalTypeRoutes.LIST_ALL
 	pathMediaFormatsList = "/api/v1/media-formats/list-all"
 	pathObservationsList = "/api/v1/observations/list-all" // ObservationRoutes.LIST_ALL
-	pathObservationByID  = "/api/v1/observations/%d"       // ObservationRoutes.OBSERVATION_BY_ID
+	pathObservationByID  = "/api/v1/observations/list-all?id=%d" // ObservationRoutes.LIST_ALL, one observation (there is no GET by id): an array of zero or one
 	pathMediaInfo        = "/api/v1/media/%d/info"         // MediaRoutes.MEDIA_INFO
 )
 
