@@ -364,7 +364,7 @@ not `/var/lib/mysql`).
 
 ## Minimal production `.env` example
 
-What `docker compose` needs to start the api, the media worker and imgproxy (the full list with comments is
+What `docker compose` needs to start the api, the media worker and imgproxy, and `IMGPROXY_IMAGE_ID`, which compose does not read but `deploy/release.sh` requires before every deploy (the full list with comments is
 `.env.example`; `tests/infra/test_env_example.py` fails when a compose file requires a variable the example lacks).
 The containers use the host network, so the database is reached on `127.0.0.1`:
 
