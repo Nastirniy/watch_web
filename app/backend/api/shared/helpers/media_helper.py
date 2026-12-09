@@ -88,14 +88,15 @@ async def load_visible_media(session: AsyncSession, auth: AuthContext, media_id:
 
 def observation_of_media(auth: AuthContext, observation: Optional[Observation]) -> Observation:
     """The live observation of a media the caller may view (load_visible_media). An archived one is 404
-    media_observation_not_found only where the caller sees archived observations (observation.archive in effect at
-    the post, the rule of the observation lists), the same for media without an observation (the caller holds
+    media_observation_not_found only where the caller sees archived observations (observation.view and
+    observation.archive in effect at the post, the rule of the observation lists), the same for media without an observation (the caller holds
     media.view at the root); for everyone else the media of an archived observation looks unknown: 404
     media_not_found."""
     if observation is None:
         raise ApiError(ErrorCode.MEDIA_OBSERVATION_NOT_FOUND)
     if observation.is_deleted:
-        if auth.has_at_post(Permissions.OBSERVATION_ARCHIVE, observation.post_id):
+        if all(auth.has_at_post(permission, observation.post_id)
+               for permission in (Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE)):
             raise ApiError(ErrorCode.MEDIA_OBSERVATION_NOT_FOUND)
         raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
     return observation

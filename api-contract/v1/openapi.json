@@ -23704,7 +23704,7 @@
             }
           },
           "403": {
-            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `post_write_denied`: Read-only access to this post",
+            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_write_denied`: Read-only access to this post",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23722,6 +23722,9 @@
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   ],
@@ -23732,6 +23735,7 @@
                       "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
                       "observation_not_active": "#/components/schemas/ObservationNotActiveProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
                       "post_write_denied": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   }
@@ -23900,7 +23904,7 @@
             }
           },
           "403": {
-            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `post_write_denied`: Read-only access to this post",
+            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_write_denied`: Read-only access to this post",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23918,6 +23922,9 @@
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   ],
@@ -23928,6 +23935,7 @@
                       "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
                       "observation_not_active": "#/components/schemas/ObservationNotActiveProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
                       "post_write_denied": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   }

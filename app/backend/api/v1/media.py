@@ -298,6 +298,10 @@ async def _set_media_archived(request: Request, session: AsyncSession, auth: Aut
     if observation is not None:
         observation = observation_of_media(auth, observation)
         AccessControlService.check_post(auth, Permissions.MEDIA_ARCHIVE, observation.post_id, "media")
+    else:
+        # Old data without an observation: archive and restore both need media.archive at the root, as restore's
+        # visibility does (load_visible_media), so an archived row stays restorable by whoever archived it
+        AccessControlService.check_covers(auth, Permissions.MEDIA_ARCHIVE, ROOT, "archive_media")
     AccessControlService.check_media_ownership(auth, media_file, observation)
     if observation is not None:
         await ensure_post_not_archived(session, observation.post_id)
@@ -331,8 +335,8 @@ async def _set_media_archived(request: Request, session: AsyncSession, auth: Aut
     MediaRoutes.MEDIA_ARCHIVE.value,
     responses=problems(
         AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
-        AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND,
-        ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
+        AccessErrorCode.POST_WRITE_DENIED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, ErrorCode.MEDIA_NOT_FOUND,
+        ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
     ),
 )
 async def archive_media_file(
@@ -354,8 +358,8 @@ async def archive_media_file(
     MediaRoutes.MEDIA_RESTORE.value,
     responses=problems(
         AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
-        AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND,
-        ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
+        AccessErrorCode.POST_WRITE_DENIED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, ErrorCode.MEDIA_NOT_FOUND,
+        ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
     ),
 )
 async def restore_media_file(

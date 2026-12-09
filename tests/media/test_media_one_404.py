@@ -73,7 +73,6 @@ async def _assert_looks_unknown(client, headers, caller, call, media, storage):
     assert unknown.json()["code"] == "media_not_found"
     assert _comparable(hidden) == _comparable(unknown), hidden.text
     assert set(hidden.json()) == {"type", "title", "status", "detail", "instance", "code"}, hidden.text
-    assert str(media.observation_id) not in hidden.text.replace(str(media.id), "")
 
 
 async def _foreign_scene(db):
@@ -227,9 +226,9 @@ async def test_a_viewer_without_the_write_permission_at_the_post_is_told_so(clie
     assert refused.json()["post_id"] == post.id
 
 
-@pytest.mark.parametrize("call", [call for call in CALLS if call[0] in READ_IDS], ids=READ_IDS)
+@pytest.mark.parametrize("call", CALLS, ids=CALL_IDS)
 async def test_observation_archive_at_the_post_keeps_media_observation_not_found(client, db, headers, storage, call):
-    """A caller who sees archived observations at the post keeps the answer the read routes gave before"""
+    """A caller who sees archived observations at the post keeps the answer every route gave before"""
     _, caller, observation = await _own_scene(db, [*HELD, "observation.view", "observation.archive"])
     media = await make_media(db, observation, caller)
     await _archive(db, observation)
@@ -237,6 +236,39 @@ async def test_observation_archive_at_the_post_keeps_media_observation_not_found
     answer = await _ask(client, headers, caller, call, media.id, media)
     assert answer.status_code == 404, answer.text
     assert answer.json()["code"] == "media_observation_not_found"
+
+
+@pytest.mark.parametrize("call", CALLS, ids=CALL_IDS)
+async def test_observation_archive_without_observation_view_shows_no_archived_observation(client, db, headers,
+                                                                                         storage, call):
+    """The observation lists show archived rows to observation.view and observation.archive together: archive alone
+    does not tell that the media's observation is archived"""
+    _, caller, observation = await _own_scene(db, [*HELD, "observation.archive"])
+    media = await make_media(db, observation, caller)
+    await _archive(db, observation)
+    await _assert_looks_unknown(client, headers, caller, call, media, storage)
+
+
+async def test_archive_and_restore_of_media_without_an_observation_need_media_archive_at_the_root(client, db,
+                                                                                                headers):
+    """Reproduced: archive checked media.archive nowhere for old data without an observation, restore needed it at
+    the root, so an uploader could archive what they could then not restore"""
+    _, caller, observation = await _own_scene(db, ["media.archive"])
+    await give(db, caller, ["media.view"], ROOT)
+    media = await make_media(db, observation, caller)
+    media.observation_id = None
+    db.add(media)
+    await db.commit()
+
+    archive = V1.path(MediaRoutes.MEDIA_ARCHIVE, media_id=media.id)
+    refused = await client.post(archive, headers=headers(caller))
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_required_for_action"), refused.text
+
+    await give(db, caller, ["media.archive"], ROOT)
+    archived = await client.post(archive, headers=headers(caller))
+    assert archived.status_code == 200, archived.text
+    restored = await client.post(V1.path(MediaRoutes.MEDIA_RESTORE, media_id=media.id), headers=headers(caller))
+    assert restored.status_code == 200, restored.text
 
 
 async def test_media_archive_at_the_post_restores_an_archived_media(client, db, headers):

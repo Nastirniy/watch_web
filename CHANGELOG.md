@@ -19,17 +19,21 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - The same answer, where a distinct one showed that the id exists: an archived media on `/archive`, `/restore` and
   `/thumbnail/regenerate` without `media.archive` in effect at its post (was 403 `post_write_denied`; regenerate
   acted on it with `media.update` alone); a media of an archived observation without `observation.archive` in effect
-  at its post (was 404 `media_observation_not_found`, which stays for callers who see archived observations there);
+  at its post (was 404 `media_observation_not_found`, which stays for callers who see archived observations there:
+  `observation.view` and `observation.archive` in effect at the post);
   old data without an observation without `media.view` at the root (was 404 `media_observation_not_found`, or the
   write itself for the uploader).
 - A more specific answer comes only after the caller may view the media: 403 `post_write_denied` /
   `no_post_assigned` for `media.update` / `media.archive`, `media_not_owner`, `observation_not_active`, 409, 202,
-  422. A conditional request (`If-None-Match`) and a `Range` change nothing about the 404; behind nginx the stream
+  422. `/archive` and `/restore` of old data without an observation need `media.archive` at the root (403
+  `permission_required_for_action`; archive checked it nowhere before, restore did, so an uploader could archive
+  what they could not restore). A conditional request (`If-None-Match`) and a `Range` change nothing about the 404; behind nginx the stream
   location passes the API's 404 on as before (no nginx change).
 - Contract (`api-contract/v1/openapi.json`): `post_access_denied` left the 403 of all nine operations and
   `no_post_assigned` the 403 of the six read ones (`get_media_info`, `download_media_file`, `stream_media_file`,
   `get_media_thumbnail`, `get_media_storyboard`, `share_media_thumbnail`), whose 403 is now `permission_denied`
-  only; descriptions. No schema, code or param was added, renamed or removed. Web: drop the handling of 403
+  only; `permission_required_for_action` joined the 403 of `archive_media_file` and `restore_media_file`;
+  descriptions. No schema or param was added, renamed or removed. Web: drop the handling of 403
   `post_access_denied` on these routes and show 404 `media_not_found` as "not available" (API.md "One media file by
   id").
 - Code: `api/shared/helpers/media_helper.py` `load_visible_media` (the one lookup of a media by id: load, decide
