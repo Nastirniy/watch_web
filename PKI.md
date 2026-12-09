@@ -186,8 +186,8 @@ The `pki-signer` service uses the release image of every watch-web service, `wat
 
 ### Creating the client CA
 
-Once, from the directory with `docker-compose.yml`; `WATCH_WEB_TAG` is the release line of `.env` (`. ./.env` puts it
-in the shell, or write the tag by hand). The service itself mounts `ca/` and `private/` read-only, so
+Once, from the directory with `docker-compose.yml`; `WATCH_WEB_TAG` is the release line of `.env` (`grep '^WATCH_WEB_TAG=' .env` shows
+it; do not source the file, a shell cannot read it, or write the tag by hand). The service itself mounts `ca/` and `private/` read-only, so
 `docker compose run pki-signer ... init` cannot write the files (`Read-only file system`); `init` runs in a one-off
 container that mounts them writable:
 
