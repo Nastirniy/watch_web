@@ -66,7 +66,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 | `MYSETTINGS_SECURITY__TOKEN_ISSUER` | `watch-web` | `iss` of every token; a token with another one is refused |
 | `MYSETTINGS_SECURITY__TOKEN_AUDIENCE` | `watch-web-api` | `aud` of every token; a token with another one is refused |
 | `MYSETTINGS_SECURITY__TOKEN_KEY_ROTATION_DAYS` | `30` | The rotation interval of the token keys (the systemd timer rotates monthly): `/health` reports `token_keys.rotation_overdue` (degraded) when the signing key is older than this plus 7 days |
-| `MYSETTINGS_SECURITY__SECRET_KEY` | none | Read only by the previous release (2026.12.07-9f83e09 and older, HS256), for a rollback to it: keep it in `.env` for this release; this release never reads it and does not warn about it. Removed in the next release |
+| `MYSETTINGS_SECURITY__SECRET_KEY` | none | Read only by a release built before commit 0a114dc (the token keys; HS256), for a rollback to it: keep it in `.env` for this release; this release never reads it and does not warn about it. Removed in the next release |
 | `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Access token lifetime in minutes, never beyond the hard end of its session |
 | `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES` | `30` | A session ends after this long without a request; every request and refresh moves the end |
 | `MYSETTINGS_SECURITY__SESSION_MAX_HOURS` | `0` | Optional hard limit since the login, whatever the activity. `0`: an active session never ends by itself |

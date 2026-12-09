@@ -266,7 +266,7 @@ That backup was taken just before the newest deploy: restoring it goes back exac
 old release left it). To go further back, use the `backup=` of an earlier deploy line in the history.
 
 `SECRET_KEY` and the tokens: this release signs tokens with the keyring (EdDSA) and never reads
-`MYSETTINGS_SECURITY__SECRET_KEY`; the releases up to 2026.12.07-9f83e09 signed them with it (HS256). A rollback to one
+`MYSETTINGS_SECURITY__SECRET_KEY`; the releases built before commit 0a114dc (the token keys) signed them with it (HS256). A rollback to one
 of those reads the value in `.env`: keep the line of a server that ran it (`.env.example`, ENV.md); a new server has
 no such value to keep and sets one itself. Tokens of the two kinds are not valid for each other (an HS256 release cannot verify an EdDSA token), so
 expect the users to log in again after the switch in either direction. The keyring is left untouched by a rollback.
