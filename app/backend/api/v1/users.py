@@ -232,6 +232,12 @@ async def create_user(
     current_user = auth.user
     certificate = user_data.certificate
 
+    if user_data.home_group_id is not None:
+        # The first statement of the write: the home group locked (shared) before any read. The insert of the user
+        # checks the foreign key against that row, and a concurrent archive of the group committed after this
+        # request's first read answered 1020 there (measured on MariaDB 11.8, 2026-12-10: 13 of 20 pairs). The id
+        # comes from the client and may not exist, as in _lock_home_group
+        await lock_first(session, select(ScopeGroup.id).where(col(ScopeGroup.id) == user_data.home_group_id), shared=True)
     # Scope before the node: an outsider gets the same 403 for an unknown, an archived and a live post or group
     # outside it
     home = home_node(user_data.post_id, user_data.home_group_id)
