@@ -226,3 +226,6 @@ app/packages.txt
 deploy/release-history.log
 .env.bak
 .env.tmp
+# Local release archives and repository backups of the development machine (owner 2026-12-09)
+/backups/
+/release/

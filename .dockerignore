@@ -30,3 +30,6 @@ signer.env
 **/*.PEM
 **/.env
 **/signer.env
+# Local release archives and repository backups of the development machine
+backups/
+release/
