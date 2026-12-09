@@ -364,21 +364,47 @@ not `/var/lib/mysql`).
 
 ## Minimal production `.env` example
 
+What `docker compose` needs to start the api, the media worker and imgproxy (the full list with comments is
+`.env.example`; `tests/infra/test_env_example.py` fails when a compose file requires a variable the example lacks).
+The containers use the host network, so the database is reached on `127.0.0.1`:
+
 ```bash
-# /opt/app/.env
-# Permissions: chmod 600, owned by the app user
+# <project directory>/.env      chmod 600, owned by the account that runs docker compose
 
 MYSETTINGS_APP__ENVIRONMENT=production
 MYSETTINGS_APP__DEBUG=false
 
-MYSETTINGS_DATABASE__HOST=db.internal
+MYSETTINGS_DATABASE__HOST=127.0.0.1
 MYSETTINGS_DATABASE__NAME=radio_monitoring
-MYSETTINGS_DATABASE__USER=appuser
+MYSETTINGS_DATABASE__USER=radio_user
 MYSETTINGS_DATABASE__PASSWORD=strong-db-password
 
-MYSETTINGS_SECURITY__JWT_KEYS_DIR=/srv/watch_web/jwt   # with Docker: JWT_KEYS_DIR, JWT_KEYS_UID, JWT_KEYS_GID instead
+# the release every service runs: deploy/release.sh deploy <tag> writes this line (RELEASE.md)
+WATCH_WEB_TAG=2026.12.09-abcdef1
+IMGPROXY_IMAGE=ghcr.io/imgproxy/imgproxy:v3.31.4
+IMGPROXY_IMAGE_ID=sha256:<id of that image on the server>
+IMGPROXY_KEY=<python3 -c "import secrets; print(secrets.token_hex(32))">
+IMGPROXY_SALT=<the same command, another value>
+MYSETTINGS_STORAGE__IMGPROXY__KEY=${IMGPROXY_KEY}
+MYSETTINGS_STORAGE__IMGPROXY__SALT=${IMGPROXY_SALT}
+MYSETTINGS_STORAGE__IMGPROXY__PUBLIC_BASE_URL=https://yourdomain.com
 
-MYSETTINGS_STORAGE__UPLOAD_PATH=/opt/app/uploads
+# media directory, nginx upload directory and the account that owns them (the containers run as MEDIA_UID:MEDIA_GID)
+MEDIA_ROOT=/srv/watch_web/uploads
+NGINX_UPLOAD_TEMP=/srv/watch_web/nginx_uploads
+MEDIA_UID=<id -u of the media account>
+MEDIA_GID=<its group id>
+
+# the token keyring (DEPLOYMENT.md, "Token keys"): a directory of its own that exists before `jwt-keys init`
+JWT_KEYS_DIR=/srv/watch_web/jwt
+JWT_KEYS_UID=<id -u watch-web-jwt>
+JWT_KEYS_GID=<getent group watch-web-jwt | cut -d: -f3>
 
 MYSETTINGS_LOGGING__LEVEL=INFO
 ```
+
+`MYSETTINGS_SECURITY__SECRET_KEY` stays in `.env` of a server that ran an earlier release, for a rollback to it
+(this release never reads it). PKI, backups and events add their own lines (`PKI_DIR`, `PKI_SIGNER_UID`,
+`PKI_SOCKET_GID`, `BACKUP_DIR`, `BACKUP_UID`, `BACKUP_GID`, with the `COMPOSE_FILE` list) when enabled; they are in
+`.env.example`. `EVENTS_ENABLED=true` turns the event stream on (DEPLOYMENT.md, "Real-time events"). A venv run without Docker sets `MYSETTINGS_STORAGE__UPLOAD_PATH` and
+`MYSETTINGS_SECURITY__JWT_KEYS_DIR` itself (DEPLOYMENT.md, "Without Docker").
