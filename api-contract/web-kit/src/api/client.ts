@@ -11,8 +11,9 @@ export type ProblemCode = Problem["code"];
 export type FieldErrorCode = Schemas["FieldErrorCode"];
 export type FieldError = Schemas["FieldError"];
 
-// Origin of the API, e.g. from your build config (Vite: import.meta.env.VITE_API_URL)
-const API_URL = "https://api.example";
+// The web client and the API share one origin (the same nginx; in development the dev server's proxy, WEB_TOOLING.md
+// section 8), so every URL is relative: "/api/v1/...". The API sends no CORS headers; never put another origin here.
+const API_URL = "";
 
 export const api = createClient<paths>({ baseUrl: API_URL });
 

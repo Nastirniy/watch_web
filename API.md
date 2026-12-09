@@ -34,7 +34,7 @@ type Schemas = components["schemas"];
 // Every problem type is a component schema <Code>Problem; together they are the union of all problems
 type Problem = { [K in keyof Schemas]: K extends `${string}Problem` ? Schemas[K] : never }[keyof Schemas];
 
-const api = createClient<paths>({ baseUrl: "https://<api-origin>" });
+const api = createClient<paths>({ baseUrl: "" });   // same origin as the web client: relative URLs
 
 const { data, error } = await api.PUT("/api/v1/posts/{post_id}", {
   params: { path: { post_id: 7 } },
