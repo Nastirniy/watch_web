@@ -13,7 +13,8 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   a post: form field `home_group_id` on `POST /users/` and `PATCH /users/{id}`, never together with `post_id` (422,
   field error `home_node_conflict` on `home_group_id`). Setting one home clears the other; a home cannot be removed.
   `home_group_id` is on every user record (`GET /users/`, `/users/{id}`, `/search/users`, the create and update
-  answers) and on `GET /auth/me`; `home` is then `{kind: "group", ...}`, `post` null, and `brigade` / `corps` name
+  answers), on `GET /auth/me` and on the login answer (`POST /auth/login`, `LoginResponse`: next to `post_id`);
+  `home` is then `{kind: "group", ...}`, `post` null, and `brigade` / `corps` name
   the home group itself when it is one.
 - `POST /users/` with `home_group_id`: the tree base role of the type is assigned at the group; `user.create` (and
   `certificate.view` / `certificate.create` with a certificate file) must cover the group, held at it or above it
@@ -28,6 +29,13 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - Events: `user.changed`, `session.changed` and `certificate.changed` of a user homed at a group go to the holders of
   the permission at the group and above it, never below it (outbox scope key `cg:<id>`; the stream message shows
   `scope: {kind: "group", id}`). A home move publishes `user.changed` at the new and at the old home.
+
+### Fixed
+
+- `POST /users/` and `PATCH /users/{id}` with `post_id` or `home_group_id` no longer answer 500 when the post or the
+  group is archived at the same moment (MariaDB error 1020 on the foreign key check: 15 of 20 concurrent pairs for a
+  create at a post before the fix): the home node is locked shared before the user, and the request answers 200 or
+  409 `post_archived` / `scope_group_archived`.
 
 ### Database
 
