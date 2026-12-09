@@ -165,6 +165,7 @@ def _report(result: RestoreResult) -> None:
     print(f"the replaced tables are kept in {result.kept_schema} (undo-restore swaps them back)")
     print(f"carried over: {carry.revocations} revocation(s), {carry.certificates_added} certificate(s) added as "
           f"revoked, CRL number {carry.crl_number}, {carry.sessions_ended} session(s) ended, "
+          f"{carry.moves_cancelled} waiting move(s) cancelled, {carry.events_removed} event row(s) removed, "
           f"{result.ids_raised} id counter(s) raised past the replaced data")
     for user_id, username in carry.users_added:
         print(f"user {user_id} {username}: added archived (created after the backup; its certificates revoked)")
