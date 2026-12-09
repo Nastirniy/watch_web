@@ -5,11 +5,14 @@ from typing import Iterator, Optional, Tuple
 
 from fastapi import Request, Response
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.auth.context import AuthContext
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
+from app.backend.enums.general import Permissions
 from app.backend.enums.media_types import Disposition
 from app.backend.errors.problems import ApiError
 from app.backend.models.media import MediaFile
@@ -22,8 +25,11 @@ from app.backend.services.files.serve import (
     not_modified_headers,
 )
 from app.backend.services.files.store import upload_root
-from app.backend.utils.columns import not_archived
+from app.backend.utils.columns import mapped_attribute
+from app.backend.utils.logging_config import get_api_logger
 from app.backend.utils.row_locks import lock_first
+
+_logger = get_api_logger()
 
 
 def storage_root() -> Path:
@@ -31,34 +37,76 @@ def storage_root() -> Path:
     return upload_root()
 
 
-async def get_observation_from_media(session: AsyncSession, media_file: MediaFile) -> Observation:
-    """Observation the media belongs to; 404 when it is missing or deleted"""
-    obs_query = select(Observation).where(
-        col(Observation.id) == media_file.observation_id,
-        not_archived(Observation)
-    )
-    result = await session.exec(obs_query)
-    observation = result.first()
+async def load_visible_media(session: AsyncSession, auth: AuthContext, media_id: int, *, archived: bool = False,
+                             lock: bool = False, with_user: bool = False,
+                             ) -> Tuple[MediaFile, Optional[Observation]]:
+    """The media file of a route that takes a media id, and its observation (None for old data without one), for a
+    caller who may view it; otherwise 404 media_not_found, the one answer for an unknown id and for a media the
+    caller may not view (owner, 2026-12-09): the same body and headers, so walking ids shows neither which media
+    exist nor at which post. A route calls this before anything else about the media and answers something more
+    specific (403 for a write permission, 409, 202, media_observation_not_found) only afterwards.
 
-    if not observation:
-        raise ApiError(ErrorCode.MEDIA_OBSERVATION_NOT_FOUND)
+    May view: media.view in effect at the post of the media's observation (the rules of AuthContext: a grant at an
+    archived post or group counts nowhere); media without an observation has no post and needs media.view at the
+    root. An archived media is shown only with archived=True (the archive, restore and regenerate routes) and only
+    where media.archive is in effect as well, the rule of include_deleted on the lists (archived_scope). The
+    observation comes back archived or not: get_viewable_media decides for the reads, observation_of_media for the
+    writes.
 
-    return observation
-
-
-async def get_media_or_404(session: AsyncSession, media_id: int, include_deleted: bool = False,
-                           lock: bool = False) -> MediaFile:
-    """The media file; lock=True locks it as the first statement of the write (utils/row_locks.py)"""
+    lock=True locks the media row as the first statement of the write (utils/row_locks.py); with_user loads the
+    uploader for the response model."""
     query = select(MediaFile).where(col(MediaFile.id) == media_id)
-    if not include_deleted:
-        query = query.where(not_archived(MediaFile))
+    if with_user:
+        query = query.options(selectinload(mapped_attribute(MediaFile.user)))
     if lock:
         media_file = await lock_first(session, query)
     else:
         media_file = (await session.exec(query)).first()
-    if not media_file:
+    if media_file is None:
         raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
-    return media_file
+
+    observation = None
+    if media_file.observation_id is not None:
+        observation = (await session.exec(
+            select(Observation).where(col(Observation.id) == media_file.observation_id)
+        )).first()
+
+    def in_effect(permission: Permissions) -> bool:
+        if observation is None:
+            return auth.has_at_root(permission)
+        return auth.has_at_post(permission, observation.post_id)
+
+    shown = in_effect(Permissions.MEDIA_VIEW)
+    if media_file.is_deleted:
+        shown = shown and archived and in_effect(Permissions.MEDIA_ARCHIVE)
+    if not shown:
+        # Only the log tells the two cases apart
+        _logger.warning(f"User {auth.user.username} asked for media {media_id}, which they may not view")
+        raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
+    return media_file, observation
+
+
+def observation_of_media(auth: AuthContext, observation: Optional[Observation]) -> Observation:
+    """The live observation of a media the caller may view (load_visible_media). An archived one is 404
+    media_observation_not_found only where the caller sees archived observations (observation.archive in effect at
+    the post, the rule of the observation lists), the same for media without an observation (the caller holds
+    media.view at the root); for everyone else the media of an archived observation looks unknown: 404
+    media_not_found."""
+    if observation is None:
+        raise ApiError(ErrorCode.MEDIA_OBSERVATION_NOT_FOUND)
+    if observation.is_deleted:
+        if auth.has_at_post(Permissions.OBSERVATION_ARCHIVE, observation.post_id):
+            raise ApiError(ErrorCode.MEDIA_OBSERVATION_NOT_FOUND)
+        raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
+    return observation
+
+
+async def get_viewable_media(session: AsyncSession, auth: AuthContext, media_id: int, *,
+                             with_user: bool = False) -> Tuple[MediaFile, Observation]:
+    """The media file of a read route and its live observation: load_visible_media (404 media_not_found for an
+    unknown, an archived and a foreign media alike), then observation_of_media"""
+    media_file, observation = await load_visible_media(session, auth, media_id, with_user=with_user)
+    return media_file, observation_of_media(auth, observation)
 
 
 _SINGLE_RANGE = re.compile(r"^bytes\s*=\s*(\d*)\s*-\s*(\d*)$", re.IGNORECASE)

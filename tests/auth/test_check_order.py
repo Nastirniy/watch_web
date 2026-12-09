@@ -27,7 +27,8 @@ OBS_PERMS = ["observation.view", "observation.archive"]
 @pytest.mark.asyncio
 @pytest.mark.parametrize("route", [MediaRoutes.MEDIA_ARCHIVE, MediaRoutes.MEDIA_RESTORE])
 @pytest.mark.parametrize("archived", [False, True])
-async def test_media_outsider_gets_the_same_403_whatever_the_state(client, db, headers, route, archived):
+async def test_media_outsider_gets_the_same_404_whatever_the_state(client, db, headers, route, archived):
+    """The answer of an unknown id (tests/media/test_media_one_404.py compares the whole answer)"""
     home, other = await make_post(db), await make_post(db)
     ids = await make_dictionary(db)
     owner = await make_user(db, perms=MEDIA_PERMS, post_id=home.id)
@@ -36,8 +37,8 @@ async def test_media_outsider_gets_the_same_403_whatever_the_state(client, db, h
     media = await make_media(db, observation, owner, is_deleted=archived)
 
     response = await client.post(V1.path(route, media_id=media.id), headers=headers(outsider))
-    assert response.status_code == 403, response.text
-    assert response.json()["code"] == "post_access_denied"
+    assert response.status_code == 404, response.text
+    assert response.json()["code"] == "media_not_found"
 
 
 @pytest.mark.asyncio

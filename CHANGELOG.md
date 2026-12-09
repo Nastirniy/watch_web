@@ -5,6 +5,37 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Media: one answer for unknown and foreign media
+
+### Changed (breaking)
+
+- Every route that takes a media id (`GET /media/{media_id}/info`, `/download`, `/stream`, `/thumbnail`,
+  `/storyboard`, `POST /media/{media_id}/share`, `/thumbnail/regenerate`, `/archive`, `/restore`) answers a media
+  the caller may not view exactly as an id that does not exist: 404 `media_not_found`, the same body and headers
+  (owner decision 2026-12-09). Before, an unknown id was 404 and a media of another post 403 `post_access_denied`
+  with its `post_id` (or `no_post_assigned`), so a caller with `media.view` anywhere could walk the ids and learn
+  which media exist and at which post. May view: `media.view` in effect at the post of the media's observation (at
+  the root for old data without an observation).
+- The same answer, where a distinct one showed that the id exists: an archived media on `/archive`, `/restore` and
+  `/thumbnail/regenerate` without `media.archive` in effect at its post (was 403 `post_write_denied`; regenerate
+  acted on it with `media.update` alone); a media of an archived observation without `observation.archive` in effect
+  at its post (was 404 `media_observation_not_found`, which stays for callers who see archived observations there);
+  old data without an observation without `media.view` at the root (was 404 `media_observation_not_found`, or the
+  write itself for the uploader).
+- A more specific answer comes only after the caller may view the media: 403 `post_write_denied` /
+  `no_post_assigned` for `media.update` / `media.archive`, `media_not_owner`, `observation_not_active`, 409, 202,
+  422. A conditional request (`If-None-Match`) and a `Range` change nothing about the 404; behind nginx the stream
+  location passes the API's 404 on as before (no nginx change).
+- Contract (`api-contract/v1/openapi.json`): `post_access_denied` left the 403 of all nine operations and
+  `no_post_assigned` the 403 of the six read ones (`get_media_info`, `download_media_file`, `stream_media_file`,
+  `get_media_thumbnail`, `get_media_storyboard`, `share_media_thumbnail`), whose 403 is now `permission_denied`
+  only; descriptions. No schema, code or param was added, renamed or removed. Web: drop the handling of 403
+  `post_access_denied` on these routes and show 404 `media_not_found` as "not available" (API.md "One media file by
+  id").
+- Code: `api/shared/helpers/media_helper.py` `load_visible_media` (the one lookup of a media by id: load, decide
+  visibility, 404), `observation_of_media`, `get_viewable_media`; `get_media_or_404` and
+  `get_observation_from_media` are gone. Tests: `tests/media/test_media_one_404.py`.
+
 ## Observations: Idempotency-Key on create
 
 ### Added

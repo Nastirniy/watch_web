@@ -807,8 +807,8 @@ async def test_observation_view_without_media_view_at_the_post(client, db, heade
     assert observation.id in _ids(await client.get(OBSERVATIONS, headers=headers(reader)))
     _denied(await client.post(V1.path(MediaRoutes.LIST_ALL_ATTACHED_MEDIA), json={"observation_id": observation.id},
                               headers=headers(reader)), "post_access_denied", ["media.view"])
-    _denied(await client.get(V1.path(MediaRoutes.MEDIA_INFO, media_id=media.id), headers=headers(reader)),
-            "post_access_denied", ["media.view"])
+    hidden = await client.get(V1.path(MediaRoutes.MEDIA_INFO, media_id=media.id), headers=headers(reader))
+    assert hidden.status_code == 404 and hidden.json()["code"] == "media_not_found", hidden.text    # as an unknown id
     for path in (MEDIA, SEARCH_MEDIA):
         assert media.id not in _ids(await client.get(path, headers=headers(reader))), path
 

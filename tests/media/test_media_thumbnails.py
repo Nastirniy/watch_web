@@ -106,7 +106,7 @@ async def test_thumbnail_respects_post_scope(client, db, headers, monkeypatch):
     other_post = await make_post(db)
     outsider = await make_user(db, perms=VIEW, post_id=other_post.id)
     denied = await client.get(thumb_url(media.id), headers=headers(outsider))
-    assert denied.status_code == 403
+    assert denied.status_code == 404 and denied.json()["code"] == "media_not_found", denied.text
 
 
 # ----------------------------------------------------------------- videos and audio
