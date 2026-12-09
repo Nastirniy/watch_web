@@ -22,7 +22,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 
 | Variable | Default | Why it must change |
 |----------|---------|-------------------|
-| `MYSETTINGS_STORAGE__UPLOAD_PATH` | `uploads` (relative to CWD) | Must be an absolute path on the server, e.g. `/opt/app/uploads` |
+| `MYSETTINGS_STORAGE__UPLOAD_PATH` | `uploads` (relative to CWD) | Must be an absolute path on the server, e.g. `/srv/watch_web/uploads` |
 | `MYSETTINGS_DATABASE__HOST` | `localhost` | Set to your database host |
 | `MYSETTINGS_DATABASE__USER` | `dbuser` | Set to your database user |
 | `MYSETTINGS_DATABASE__NAME` | `radio_monitoring` | Set to your database name |

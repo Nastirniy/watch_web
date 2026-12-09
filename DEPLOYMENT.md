@@ -4,6 +4,12 @@
 
 Docker runs the application only. Everything stateful stays outside the containers.
 
+Install layout (every operator document and example uses it): the project directory, with the release files,
+`docker-compose*.yml`, `.env` and `deploy/`, is `/opt/watch_web`; the systemd units in `deploy/systemd/` run in it
+(`WorkingDirectory=/opt/watch_web`). Data lives outside it, under `/srv/watch_web/<part>`: `pki` (`PKI_DIR`), `jwt`
+(`JWT_KEYS_DIR`, the token keyring), `backups` (`BACKUP_DIR`), and the media and upload directories. Never put the
+keyring, `PKI_DIR` or the backup directory inside the project directory.
+
 ```
                      +----------------------- host --------------------------+
   clients  --443-->  |  nginx (entry point, TLS, upload offload, media,     |
@@ -593,12 +599,12 @@ document uploads as observation media: see the CHANGELOG rollback note before ru
 Every installation that accepts offloaded uploads needs this job. nginx deletes every upload body when its request
 ends (`client_body_in_file_only clean`), but a worker that stops in the middle of a request leaves the body (up to the
 format limit, 10 GB by default) in `NGINX_UPLOAD_TEMP`; the job removes such leftovers. Add a cron entry on the host, for
-example `/etc/cron.d/watch-web` (run as root or as a user in the `docker` group; `/srv/watch_web` stands for the
+example `/etc/cron.d/watch-web` (run as root or as a user in the `docker` group; `/opt/watch_web` is the project
 directory that holds `docker-compose.yml`):
 
 ```cron
 # minute hour day month weekday user command
-15 * * * * root cd /srv/watch_web && docker compose exec -T api python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1
+15 * * * * root cd /opt/watch_web && docker compose exec -T api python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1
 ```
 
 - `-T`: cron has no terminal, `docker compose exec` must not ask for one.
@@ -763,4 +769,4 @@ docker compose exec media-worker python -m app.backend.cli.media_tools storyboar
 
 ## Without Docker
 
-The same image contents run from a venv: `python -m uvicorn app.main:fastapi_app --host 127.0.0.1 --port 8000 --workers 4 --proxy-headers --timeout-graceful-shutdown 25` for the API (with `uvloop` installed, as requirements.txt does on Linux: without it, asyncio leaves `TCP_NODELAY` off in `--workers` mode and every response waits about 40 ms for a delayed ACK), `deploy/systemd/watch-web-media-worker.service` for the worker, and imgproxy as a Podman or Docker container (it is distributed as an image only). The application never reads the `.env` file: `app/backend/config.py` reads `config.toml` and the `MYSETTINGS_*` variables of the process environment. Compose is what reads `.env` (it fills the `${...}` values of the compose files and passes the file to the services as `env_file`); outside Docker, export the file into the environment of the process (for example `set -a; . ./.env; set +a`) and set what compose derives, such as `MYSETTINGS_STORAGE__UPLOAD_PATH` (it must equal `MEDIA_ROOT`) and `MYSETTINGS_SECURITY__JWT_KEYS_DIR`. The scheduled cleanup runs from the venv instead of the container: `15 * * * * watch-web cd /srv/watch_web && venv/bin/python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1` (as the user the API runs as, from the project root so `config.toml` is found, with the `MYSETTINGS_*` variables exported).
+The same image contents run from a venv: `python -m uvicorn app.main:fastapi_app --host 127.0.0.1 --port 8000 --workers 4 --proxy-headers --timeout-graceful-shutdown 25` for the API (with `uvloop` installed, as requirements.txt does on Linux: without it, asyncio leaves `TCP_NODELAY` off in `--workers` mode and every response waits about 40 ms for a delayed ACK), `deploy/systemd/watch-web-media-worker.service` for the worker, and imgproxy as a Podman or Docker container (it is distributed as an image only). The application never reads the `.env` file: `app/backend/config.py` reads `config.toml` and the `MYSETTINGS_*` variables of the process environment. Compose is what reads `.env` (it fills the `${...}` values of the compose files and passes the file to the services as `env_file`); outside Docker, export the file into the environment of the process (for example `set -a; . ./.env; set +a`) and set what compose derives, such as `MYSETTINGS_STORAGE__UPLOAD_PATH` (it must equal `MEDIA_ROOT`) and `MYSETTINGS_SECURITY__JWT_KEYS_DIR`. The scheduled cleanup runs from the venv instead of the container: `15 * * * * watch-web cd /opt/watch_web && venv/bin/python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1` (as the user the API runs as, from the project root so `config.toml` is found, with the `MYSETTINGS_*` variables exported).

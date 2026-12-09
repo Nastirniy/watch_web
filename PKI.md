@@ -79,8 +79,9 @@ This step does not depend on the application and can go first (DEPLOYMENT.md, st
 ### The folder
 
 `PKI_DIR` is a host directory bind-mounted at the same absolute path into the containers. It must live outside the
-project directory: the image is built from the project directory (`build: .`), and a `PKI_DIR` inside it would put
-the CA key and the issued packages into the build context.
+project directory (`/opt/watch_web`: release files, `docker-compose*.yml`, `.env`, `deploy/`); data lives outside it
+under `/srv/watch_web/<part>`, so a `PKI_DIR` of `/srv/watch_web/pki` keeps the CA key and the issued packages out of
+the project directory, its git checkout, its copies and the Docker build context (`.dockerignore`).
 
 | Path | Owner | Mode | Used by |
 |------|-------|------|---------|
