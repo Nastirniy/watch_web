@@ -19,5 +19,14 @@ app/*.pem
 .env
 signer.env
 *.md
-nul
-=11.0.0
+# Key material and certificates anywhere in the tree (tests/infra/test_build_context.py)
+**/*.key
+**/*.KEY
+**/*.p12
+**/*.P12
+**/*.pfx
+**/*.PFX
+**/*.pem
+**/*.PEM
+**/.env
+**/signer.env
