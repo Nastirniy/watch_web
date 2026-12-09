@@ -268,7 +268,7 @@ Losing the keyring: create the directory again if it is gone (`install -d` above
 `docker compose run --rm jwt-keys init`. When only `keyring.json` was lost, the api refuses to start and `init`
 removes the old key files and creates a new key. Either way every user signs in again; no data is lost.
 
-Upgrading to token keys (a release built from commit 0a114dc or later; the ones before it sign with HS256), in this order:
+Upgrading to token keys (the release after the HS256 ones: built from commit 0a114dc or later), in this order:
 
 ```bash
 # 1. before the new compose files arrive: user, group, directory (as above) and the three lines in .env. The new
