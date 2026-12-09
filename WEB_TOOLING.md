@@ -193,7 +193,13 @@ The API sends no CORS headers: in production the web client comes from the same 
 In development do the same with the dev server that `npm run dev` (or `npm start`) starts: let it proxy the API
 paths, and call the API with relative URLs (`/api/v1/...`), never `http://localhost:8000/...`.
 
-The API paths: `/api` (the documents included: `/api/v1/docs`), `/problems`, `/health`. Point the proxy at the API
+The paths the production nginx claims (`nginx-app.conf`, `tests/infra/test_nginx_conf.py` checks them against the
+routes): `/api` (the documents included: `/api/v1/docs`), `/problems`, `/health` (also `/health/ready`) and
+`/media-images`, the signed thumbnail, preview and storyboard sheet URLs that the media lists hold (an `<img src>`
+without a token; a URL is built on the request's origin unless `storage.imgproxy.public_base_url` is set, so through
+the dev server it needs the proxy too). `/media-images` is answered by imgproxy behind nginx, not by the API: it works
+against the stack of this section (port 18089) and not against a bare venv API on port 60800, which has no imgproxy.
+Point the proxy at the API
 started in development mode (`environment = "development"`: the login takes the certificate fields from a JSON
 body, no client certificate needed).
 
@@ -203,7 +209,7 @@ Vite (`vite.config.ts`):
 export default defineConfig({
   server: {
     proxy: Object.fromEntries(
-      ["/api", "/problems", "/health"]
+      ["/api", "/problems", "/health", "/media-images"]
         .map((path) => [path, { target: "http://127.0.0.1:60800", changeOrigin: true }]),
     ),
   },
@@ -216,7 +222,7 @@ webpack-dev-server (`webpack.config.js`):
 module.exports = {
   devServer: {
     proxy: [{
-      context: ["/api", "/problems", "/health"],
+      context: ["/api", "/problems", "/health", "/media-images"],
       target: "http://127.0.0.1:60800",
       changeOrigin: true,
     }],
