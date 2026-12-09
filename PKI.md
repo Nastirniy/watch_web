@@ -153,7 +153,7 @@ The signer keeps its own limits (`signer.env`, below), which the API does not se
 `SIGNER_MAX_CRL_DAYS`. Otherwise the signer refuses: an issue asking for more days answers 500, and every CRL
 publication fails (logged, `/health` reports the CRL stale and then expiring).
 
-The signer never reads `.env` (the database password and the secret key never reach it) and the api never reads
+The signer never reads `.env` (the database password and the token keyring path `JWT_KEYS_DIR` never reach it, nor does the keyring: the signer mounts only `ca/`, `private/` and `run/`) and the api never reads
 `signer.env` (the CA key password never reaches it):
 
 ```bash
@@ -179,19 +179,21 @@ The compose mounts:
 | `api` | `ca/` (read-only), `crl/`, `issued/`, `run/`; user `MEDIA_UID:MEDIA_GID` with `group_add: PKI_SOCKET_GID` |
 | `media-worker`, `imgproxy` | nothing |
 
-The `pki-signer` service uses the image `watch-web` built by the api service (`pull_policy: never`); on an
-air-gapped server `docker load` it like the api image.
+The `pki-signer` service uses the release image of every watch-web service, `watch-web:${WATCH_WEB_TAG}`
+(`pull_policy: never`, built only by `deploy/release.sh build`, RELEASE.md); on an air-gapped server
+`deploy/release.sh load <file>` brings it in like the api image.
 
 ### Creating the client CA
 
-Once, from the directory with `docker-compose.yml`. The service itself mounts `ca/` and `private/` read-only, so
+Once, from the directory with `docker-compose.yml`; `WATCH_WEB_TAG` is the release line of `.env` (`. ./.env` puts it
+in the shell, or write the tag by hand). The service itself mounts `ca/` and `private/` read-only, so
 `docker compose run pki-signer ... init` cannot write the files (`Read-only file system`); `init` runs in a one-off
 container that mounts them writable:
 
 ```bash
 docker run --rm --network none --user "$PKI_SIGNER_UID:$PKI_SOCKET_GID" --env-file signer.env \
   -v "$PKI_DIR/ca:$PKI_DIR/ca" -v "$PKI_DIR/private:$PKI_DIR/private" \
-  watch-web python -m app.backend.signer init --cn "watch_web client CA"
+  "watch-web:$WATCH_WEB_TAG" python -m app.backend.signer init --cn "watch_web client CA"
 # signer: client CA written to /srv/watch_web/pki/ca/client-ca.crt and /srv/watch_web/pki/private/client-ca.key
 ```
 
@@ -265,7 +267,7 @@ replaced.
    ```bash
    docker run --rm --network none --user 0:0 \
      -v /media/usb/old-root:/old:ro -v "$PKI_DIR/crl:$PKI_DIR/crl" \
-     watch-web python -m app.backend.signer sign-crl --ca-cert /old/rootCA.crt --ca-key /old/rootCA.key \
+     "watch-web:$WATCH_WEB_TAG" python -m app.backend.signer sign-crl --ca-cert /old/rootCA.crt --ca-key /old/rootCA.key \
        --next-update 2027-06-30 --number 1 --out "$PKI_DIR/crl/legacy-root.crl"
    # signer: CRL number 1 with 0 entries written to /srv/watch_web/pki/crl/legacy-root.crl
    ```
