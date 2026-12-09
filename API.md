@@ -335,10 +335,10 @@ The body adds `required` (`{all, any, at_root}`) and `missing` (permissions the 
 | Code | When |
 |------|------|
 | `permission_denied` | The route's permissions are held nowhere (no assignment gives them; an assignment on an archived post or at an archived group gives nothing), or those of `at_root` are not held at the root |
-| `post_access_denied` / `post_write_denied` | The permission is held, but not in effect at this post (`post_id`; `*.view` / any other permission) |
-| `no_post_assigned` | The permission is held, but in effect at no post at all (for example only at a scope group without posts) |
+| `post_access_denied` / `post_write_denied` | The permission is held, but not in effect at this post (`post_id`; `*.view` / any other permission). Never `post_access_denied` on a route of one media file: a media the caller may not view is 404 `media_not_found` (see "One media file by id") |
+| `no_post_assigned` | The permission is held, but in effect at no post at all (for example only at a scope group without posts). On a route of one media file only for its write permission (`media.update`, `media.archive`), after the caller may view the media |
 | `filter_outside_scope` | A list filter naming scope entities (`filter_name`: `post_ids`, `group_ids`, `corps_ids`, `brigade_ids`, `parent_ids`) has no id within the caller's rights; `missing`: the permissions that decide, fixed per list (on the audit log per reader class: `audit.view` for the system view, `audit.view_scope` for a scoped reader) and the same whatever the ids, so a client must not present them as "you lack X" for this code (say that the selection is outside the user's access); the same body whatever the ids (see "Filters outside your rights") |
-| `permission_required_for_action` | A permission a part or a target of the request needs (`permission`, `action`): `include_deleted`, the group a post is created in or moved to and the one it leaves (`post.create` / `post.update`, `post.view`), the old and the new parent of a moved scope group or brigade (`post.update`, `post.view`), the parent of a group created, renamed, moved, archived or restored (`scope_group.create` / `.update` / `.archive`), a corps or brigade archived with or without cascade (`post.archive` / `post.update`, `post.view`), the home post of a new or moved user, a media file without an observation (`media.update` at the root) |
+| `permission_required_for_action` | A permission a part or a target of the request needs (`permission`, `action`): `include_deleted`, the group a post is created in or moved to and the one it leaves (`post.create` / `post.update`, `post.view`), the old and the new parent of a moved scope group or brigade (`post.update`, `post.view`), the parent of a group created, renamed, moved, archived or restored (`scope_group.create` / `.update` / `.archive`), a corps or brigade archived with or without cascade (`post.archive` / `post.update`, `post.view`), the home post of a new or moved user, a media file without an observation (`media.update` at the root to regenerate, `media.archive` at the root to archive or restore) |
 | `user_self_only` | A user record outside the caller's `user.view` |
 | `target_user_more_privileged` | A change to a user the caller's `user.*` does not cover, or who holds an assignment the caller could not grant |
 | `grant_exceeds_own_permissions` | Granting or revoking permissions the caller does not hold (at the node, for an assignment; at every node the role is assigned at, for permissions added to a role and the restore of a role) |
@@ -398,6 +398,31 @@ pending an owner decision): the audit log (`media.*` and `upload_session.*` rows
 An assignment change applies to the user's next request; the fields above are as fresh as the last login, refresh or
 `/auth/me`, so read `/auth/me` again after changing the current user's access. A type change ends every session of
 the user (`session_expired`, `revoke_cause` `user_type_changed`): the new pages come with the next login.
+
+### One media file by id
+
+Every route that takes a media id (`GET /media/{id}/info`, `/download`, `/stream`, `/thumbnail`, `/storyboard`,
+`POST /media/{id}/share`, `/thumbnail/regenerate`, `/archive`, `/restore`) first decides whether the caller may view
+that media, and answers a media the caller may not view exactly as an id that does not exist: 404 `media_not_found`,
+the same body (no `post_id`, no `required` / `missing`) and the same headers, whatever the request headers (`Range`,
+`If-None-Match`) and whatever the state of the file. An id tells nothing about which media exist or where.
+
+| The media | Answer |
+|-----------|--------|
+| Unknown id | 404 `media_not_found` |
+| At a post where `media.view` is not in effect for the caller (another post; a grant at an archived post or group counts nowhere; permissions in effect at no post) | 404 `media_not_found` |
+| Archived, on a read route (anyone) | 404 `media_not_found` |
+| Archived, on `/archive`, `/restore`, `/thumbnail/regenerate`, without `media.archive` in effect at its post | 404 `media_not_found` |
+| Of an archived observation, without `observation.archive` in effect at its post | 404 `media_not_found` |
+| Of an archived observation, with `observation.archive` in effect there | 404 `media_observation_not_found` |
+| Old data without an observation, without `media.view` at the root | 404 `media_not_found` |
+
+Only for a media the caller may view does a route answer anything more specific: 403 `post_write_denied` (or
+`no_post_assigned`) for `media.update` / `media.archive` at its post, 403 `media_not_owner` /
+`observation_not_active`, 409 `post_archived` / `media_not_archived`, 202 and the 409 / 422 of thumbnails and
+storyboards, 404 `media_file_missing`. The 403 `permission_denied` of a caller who holds the route's permissions
+nowhere comes before any lookup and is the same for every id. For the client: treat 404 `media_not_found` as "not
+available" (never as "deleted"), and do not expect a 403 that names a post from these routes.
 
 ### Scope picker and assignments
 
@@ -1242,7 +1267,8 @@ Resumable uploads step by step: `UPLOADS.md`.
   well: check a download with it, after joining the parts.
 - `If-None-Match` with the `ETag` (`W/` is ignored, a list is read as a list) or `*` answers `304` with `ETag` and
   `Cache-Control` and no body, and the file is not read. Every access check comes first: a caller without access
-  gets the same `401`, `403` or `404` as without the header, and a file gone from disk its `404`.
+  gets the same `401`, `403` or `404` as without the header (a media the caller may not view: 404
+  `media_not_found`, as an unknown id, see "One media file by id"), and a file gone from disk its `404`.
 - `If-Range` with the `ETag` works behind nginx: the same file `206`, another one `200` with the whole file. Without
   nginx (development) it is ignored.
 - `If-Match` is not supported on these routes: behind nginx it answers `412` even with the right `ETag`. Compare the
@@ -1252,7 +1278,8 @@ Resumable uploads step by step: `UPLOADS.md`.
 
 A player seeks with many `Range` requests. nginx asks the API about the first request of a token, client certificate
 and media, keeps the API's yes for 30 seconds and serves the bytes itself until then; a refusal is always the API's
-own problem (`401`, `403`, `404 media_not_found`, ...). What follows for the client:
+own problem (`401`, `403 permission_denied`, `404 media_not_found` for an unknown media and for one the caller may
+not view alike, ...). What follows for the client:
 
 - Access taken away (logout, a revoked session or certificate, a removed permission, archived media) stops a stream
   within about 30 seconds, not at once (nginx counts whole seconds; measured 30.4 to 31.4 s).
@@ -1291,6 +1318,7 @@ track when it is `ready`; the route answers the same states:
 | failed | `409` problem `storyboard_failed` (param `attempts`) |
 | unsupported | `422` problem `storyboard_unsupported` (param `min_duration_seconds`), or `no_video_stream` for a video file with only audio |
 
-The permission is `media.view` in effect at the post of the media. The sheet URLs need no token (like thumbnails) and expire:
+The permission is `media.view` in effect at the post of the media (anywhere else the media answers 404
+`media_not_found`, as an unknown id). The sheet URLs need no token (like thumbnails) and expire:
 `Cache-Control: private, max-age` of the track is no longer than their lifetime, so fetch the track again after
 it. Every problem code here needs a text in the web translations.

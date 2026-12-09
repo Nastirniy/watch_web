@@ -102,7 +102,8 @@ async def _reads_the_data(client, headers, scene: Scene, user) -> bool:
     listed = scene.observation.id in await _observation_ids(client, headers, user)
     media = await client.get(V1.path(MediaRoutes.MEDIA_INFO, media_id=scene.media.id), headers=headers(user))
     filtered = await client.get(OBSERVATIONS, params={"post_ids": [scene.post.id]}, headers=headers(user))
-    assert media.status_code in (200, 403) and filtered.status_code in (200, 403), (media.text, filtered.text)
+    # a media out of scope answers as an unknown id (404 media_not_found, or 403 with the permission held nowhere)
+    assert media.status_code in (200, 403, 404) and filtered.status_code in (200, 403), (media.text, filtered.text)
     assert listed == (media.status_code == 200) == (filtered.status_code == 200), (listed, media.text, filtered.text)
     return listed
 

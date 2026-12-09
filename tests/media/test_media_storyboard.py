@@ -156,15 +156,15 @@ async def test_the_answer_follows_the_row_the_route_loaded(client, db, headers, 
 
     _, user, observation = await _scene(db)
     video = await _ready_video(db, observation, user)
-    real = media_routes.get_observation_from_media
+    real = media_routes.get_viewable_media
 
-    async def requeued_meanwhile(session, media_file):
+    async def requeued_meanwhile(session, auth, media_id):
         await session.exec(
-            update(VideoStoryboard).where(col(VideoStoryboard.media_id) == media_file.id).values(status="pending")
+            update(VideoStoryboard).where(col(VideoStoryboard.media_id) == media_id).values(status="pending")
         )
-        return await real(session, media_file)
+        return await real(session, auth, media_id)
 
-    monkeypatch.setattr(media_routes, "get_observation_from_media", requeued_meanwhile)
+    monkeypatch.setattr(media_routes, "get_viewable_media", requeued_meanwhile)
     response = await client.get(storyboard_url(video.id), headers=headers(user))
     assert response.status_code == 202, response.text
     assert response.headers["x-storyboard-status"] == "pending"
@@ -197,7 +197,7 @@ async def test_post_scope_and_archived(client, db, headers):
     other_post = await make_post(db)
     outsider = await make_user(db, perms=VIEW, post_id=other_post.id)
     denied = await client.get(storyboard_url(video.id), headers=headers(outsider))
-    assert denied.status_code == 403
+    assert denied.status_code == 404 and denied.json()["code"] == "media_not_found", denied.text
 
     archived = await _ready_video(db, observation, user, is_deleted=True)
     gone = await client.get(storyboard_url(archived.id), headers=headers(user))
