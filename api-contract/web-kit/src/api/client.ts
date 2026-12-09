@@ -84,18 +84,23 @@ export async function renamePost(postId: number, code: string, t: (key: string, 
 }
 
 /**
- * A key for one submit of a form that creates something (API.md, "Creating an observation"): make it when the user
- * submits, keep it with the pending submit, send the same key on every retry of that submit (a timeout, a lost
- * answer, a 5xx, a reconnect), and drop it once an answer arrives. Never reuse it for another observation.
+ * The Idempotency-Key of a create form (API.md, "Creating an observation"). It belongs to the form's content, not to
+ * a click; the user never sees it. Keep it in the form state (and with the draft in localStorage):
+ *
+ *   onFieldChange: state.submitKey = null;                     // other content is another request
+ *   onSend:        state.submitKey ??= newSubmitKey();         // every press with unchanged fields: the same key
+ *   on a 200:      clear the fields and state.submitKey;       // a new draft gets a new key
+ *   otherwise:     keep the fields and the key.
  */
 export function newSubmitKey(): string {
   return crypto.randomUUID();
 }
 
 /**
- * POST /observations/create with an Idempotency-Key: a retry of a lost answer gets the observation the first request
- * created (replayed: true) instead of a second one. The same key with another body answers 422
- * idempotency_key_reused: the form changed, so make a new key for the new submit.
+ * POST /observations/create with the form's Idempotency-Key. A repeat of a send whose answer was lost gets the
+ * observation the first send created (replayed: true) instead of a second one. archivedSince: that observation was
+ * archived since (the answer is still 200, never 404): clear the form, tell the user it was received earlier and
+ * archived since, and never send it again by itself. A failure keeps the fields and the key.
  */
 export async function createObservation(body: Schemas["ObservationCreate"], submitKey: string) {
   const { data, error, response } = await api.POST("/api/v1/observations/create", {
@@ -105,7 +110,8 @@ export async function createObservation(body: Schemas["ObservationCreate"], subm
   if (error) {
     return { failure: apiFailure(response, error) };
   }
-  return { observation: data, replayed: response.headers.get("Idempotency-Replayed") === "true" };
+  const replayed = response.headers.get("Idempotency-Replayed") === "true";
+  return { observation: data, replayed, archivedSince: replayed && data.is_deleted };
 }
 
 /** Answers of the storyboard route that mean "no track to show" (see media.storyboard_status) */

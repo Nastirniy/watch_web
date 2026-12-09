@@ -20,6 +20,11 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   of the key, sha256 of the request, resource id, created_at; unique index on user, operation, key hash). The media
   worker removes rows older than a day in its sweep. After a restore, keys younger than the backup are gone (BACKUPS.md).
 - Code: `services/idempotency.py`, `utils/db_errors.is_unique_violation_of`.
+- Clients (owner decision 2026-12-09): the key belongs to the form's content, not to a click: the same key on every
+  press of "Send" with unchanged fields (kept with the draft), a new one after a changed field or a 200. A repeat of a
+  create archived since answers 200 with `is_deleted: true`, never 404 (a 404 would keep the form and the next send
+  would bring the archived observation back). API.md "Creating an observation" has the table of what the form does
+  with each answer; web kit `createObservation()` returns `archivedSince`. No server or contract change.
 
 ## Observations: media ids follow media.view
 

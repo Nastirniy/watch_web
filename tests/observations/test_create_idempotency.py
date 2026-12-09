@@ -267,6 +267,33 @@ async def test_a_repeat_after_the_post_was_archived_still_replays(client, db, he
 
 
 @pytest.mark.asyncio
+async def test_a_repeat_after_the_observation_was_archived_replays_it_archived(client, db, headers, session_maker,
+                                                                             events_on):
+    """Owner decision 2026-12-09 (variant A): the web clears the form only on a 200, so a repeat of a create archived
+    since must answer it (is_deleted true), never 404: a 404 keeps the form, the user sends it again and the archived
+    observation comes back as a new one"""
+    post, signal_type_id, user = await _setup(db)
+    archiver = await make_user(db, perms=[Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE,
+                                          Permissions.OBSERVATION_MANAGE_ANY],
+                               post_id=post.id, user_type=UserType.ADMINISTRATOR)
+    body = observation_payload(post.id, signal_type_id)
+    first = await client.post(CREATE, json=body, headers=_with_key(headers(user)))
+    assert first.status_code == 200, first.text
+    observation_id = first.json()["id"]
+    archived = await client.post(V1.path(ObservationRoutes.OBSERVATION_ARCHIVE, observation_id=observation_id),
+                                 headers=headers(archiver))
+    assert archived.status_code == 200, archived.text
+    before = await _counts(session_maker, observation_id)
+    assert before == (1, 2, 2, [observation_id]), "create and archive: two audit rows, two events"
+
+    again = await client.post(CREATE, json=body, headers=_with_key(headers(user)))
+    assert again.status_code == 200, again.text
+    assert again.headers["idempotency-replayed"] == "true"
+    assert again.json()["id"] == observation_id and again.json()["is_deleted"] is True
+    assert await _counts(session_maker, observation_id) == before, "the repeat wrote nothing"
+
+
+@pytest.mark.asyncio
 async def test_a_write_conflict_retry_stores_one_key(client, db, headers, session_maker, monkeypatch, events_on):
     from app.backend.api.v1 import observations as observations_module
     post, signal_type_id, user = await _setup(db)

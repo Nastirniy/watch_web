@@ -789,16 +789,27 @@ rise with every event of the system, so the global event rate is visible, as it 
 draft "The Idempotency-Key HTTP Header Field"), so a submit whose answer was lost (a timeout, a closed tab, a
 dropped connection, a 5xx from the infrastructure) can be sent again without storing the observation twice:
 
-- **One key per submit.** Make a key when the user submits the form (`newSubmitKey()` in the web kit: a UUID; 16 to
-  64 letters, digits, `-` and `_`), send the same key with every retry of that submit, and drop it when an answer
-  arrives. Never use one key for two different observations.
+- **The key belongs to the form's content, not to a click.** The user never sees or types it. Make it the first
+  time a filled form is sent (`newSubmitKey()` in the web kit: a UUID; 16 to 64 letters, digits, `-` and `_`) and
+  keep it with the draft (in `localStorage` too, so a reload or a crashed tab sends the same key). Every further
+  press of "Send" with the fields unchanged sends the same key, however often the user presses it and whatever the
+  last answer was. Drop it in exactly two cases: the user changes a field (that is another request: the next send
+  makes a new key), or an answer 200 arrives and the form is cleared for a new draft. Never use one key for two
+  different observations.
 - **A repeat answers the first result.** The same key with the same request (the members the body sets, read as the
   API reads them: their order, repeated tag ids and the time zone of `observed_at` do not count; a number written
-  another way, `433.9` against `433.900`, does: send the retry byte for byte as the first) answers 200 with the observation the first request created, as it is now
-  (`is_deleted` shows if it was archived since; a post archived since does not change the answer), with the response
-  header `Idempotency-Replayed: true`. Nothing is written again: no second observation, audit row or
-  `observation.changed`. A body without `observed_at` replays too, with the time of the first request.
-- **Another request with the key** answers 422 `idempotency_key_reused`: the form changed, so make a new key.
+  another way, `433.9` against `433.900`, does: send the retry byte for byte as the first) answers 200 with the
+  observation the first request created, as it is now (`is_deleted` shows if it was archived since; a post archived
+  since does not change the answer), with the response header `Idempotency-Replayed: true`. Nothing is written
+  again: no second observation, audit row or `observation.changed`. A body without `observed_at` replays too, with
+  the time of the first request.
+- **An observation archived since is still answered (200, `is_deleted: true`), never 404** (owner decision
+  2026-12-09). The form is cleared only on a 200; a 404 would keep the fields, the user would press "Send" again and
+  the observation an administrator archived would come back as a new one. The repeat shows only what the user sent,
+  as it was when archived (an archived observation cannot be edited).
+- **Another request with the key** answers 422 `idempotency_key_reused`. With the rule above it does not happen (a
+  changed field drops the key): it is a fault of the client, not a message for the user; make a new key and send
+  again.
 - **A malformed key** answers 422 `validation_error` with the item `idempotency_key_invalid`, `parameter`
   `Idempotency-Key`, `location` `header`.
 - **The access checks run first.** A repeat by a user who lost `observation.view` or `observation.create` at the
@@ -806,6 +817,20 @@ dropped connection, a 5xx from the infrastructure) can be sent again without sto
 - **Two sends at once** (a double click): one observation; one answer carries `Idempotency-Replayed: true`.
 - A key answers for 24 hours. Without the header the route behaves as it always did. After a database restore keys
   younger than the backup are gone, so a retry across a restore may create once more (BACKUPS.md).
+
+What the form does with each answer:
+
+| Answer | The form |
+|---|---|
+| 200, no `Idempotency-Replayed` | clear the fields and the key, show the new observation |
+| 200, `Idempotency-Replayed: true`, `is_deleted: false` | the same: the first send arrived, only its answer was lost |
+| 200, `Idempotency-Replayed: true`, `is_deleted: true` | clear the fields and the key; tell the user "your observation was received earlier and has been archived since"; never send it again by itself |
+| 422 `idempotency_key_reused` | keep the fields; a fault of the client: new key, send again |
+| 422 `validation_error`, 403, 404, 409 | keep the fields and the key; show the problem (the user fixes a field: that drops the key) |
+| 5xx, an infrastructure error, a timeout, no answer | keep the fields and the key; the next "Send" (or an automatic retry) uses the same key |
+
+A send whose answer was lost and whose fields the user then changed before sending again creates a second
+observation with the changed content (accepted: the user sent two different observations).
 
 ## A move during work
 
