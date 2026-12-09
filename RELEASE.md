@@ -265,6 +265,22 @@ rollback needs the database restore. Fix: RELEASE.md, Restore the database; the 
 That backup was taken just before the newest deploy: restoring it goes back exactly one release (the database as the
 old release left it). To go further back, use the `backup=` of an earlier deploy line in the history.
 
+The release with migration `039_user_home_group` (a corps, a brigade or a group as the home of a user) is such a
+release: the migration names itself as the minimum, so `release.sh rollback` to a release built before it stops
+here with exit 3 and changes nothing. The older code would run on the column, but wrongly: it treats a user homed
+at a group as a user without a home (the administrators of the corps lose sight of their staff, the audit rows of
+those users are written at the root), its restore carry-over copies `home_group_id` without checking that the group
+exists, and its event stream cannot read the `cg:<id>` keys in `outbox_events`. What to do instead:
+
+- the release is faulty but the data is fine: fix forward, `deploy/release.sh deploy <a newer tag>` with the fix.
+  Nothing is lost.
+- the old release must run again: "Restore the database" with the backup the refusal names (taken just before the
+  deploy), then deploy the old tag as that section says. Everything written since the deploy is lost, so decide
+  quickly; users created and homes changed since then have to be entered again.
+
+Never run the migration's downgrade on a server to make the old release start: it removes the homes of every user
+homed at a group (they become users without a home, managed only from the root) and the waiting `cg:` events.
+
 `SECRET_KEY` and the tokens: this release signs tokens with the keyring (EdDSA) and never reads
 `MYSETTINGS_SECURITY__SECRET_KEY`; the releases built before commit 0a114dc (the token keys) signed them with it (HS256). A rollback to one
 of those reads the value in `.env`: keep the line of a server that ran it (`.env.example`, ENV.md); a new server has
@@ -439,8 +455,10 @@ compressed, 4 api workers, events on), following this runbook; the build on the 
 - **What the test cannot see, mark by hand** (`CONTRACT = True`): a stored value older code cannot read (a new value
   of a status or reason column the old enum does not have: migration 034 is the example), and a change of a
   protocol shared through the database (job claims, the move claim and its lock order, status values another
-  process acts on), a new `NOT NULL` column without a `server_default` (the old release's inserts fail), and a new
-  unique index or constraint (the old release's writes may fail on it).
+  process acts on), a new `NOT NULL` column without a `server_default` (the old release's inserts fail), a new
+  unique index or constraint (the old release's writes may fail on it), and a column an access rule reads or a new
+  key form in a table several processes read (039: a nullable `users.home_group_id` the old code would ignore,
+  reading those users as users without a home, and the `cg:<id>` scope keys of `outbox_events`).
 - **No migration in a release that must roll back to a build from before the schema check** (the first release with
   release.sh).
 - **Base image**: the `FROM` line of the Dockerfile pins `python:3.13-slim` by digest. To update:

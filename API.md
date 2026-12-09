@@ -175,7 +175,8 @@ an observation's `comment`, and a guide's `title` and `description`.
 - The signal type lists (`/signal-types/list-all`, `/search/signal-types`) take `category_ids` (any of the
   categories; only narrows).
 - The certificate list (`/certificates/`) takes `user_ids` (owners), `post_ids`, `corps_ids` and `brigade_ids` (the
-  owner's home post now; any of the values, every one given holding). The three scope fields follow "Filters outside
+  owner's home node now: the home post in the unit, or the unit itself or a group below it as the home group; any
+  of the values, every one given holding). The three scope fields follow "Filters outside
   your rights" (rights: `certificate.view` and `user.view`, the rights the list reads its rows by). It also takes
   `label_contains` (the label grammar: trimmed, no control or format characters, `certificate_label_invalid`
   otherwise; at most 64 characters, the length of a label), `serial` (hex in either form: as nginx writes it, `0A1B`
@@ -458,9 +459,9 @@ available" (never as "deleted"), and do not expect a 403 that names a post from 
   `user.update` there); a role must fit the boundary of the user's type for its kind (`tree_boundary`,
   `system_boundary`). Offer only roles that pass these checks. A grant outside the boundary never acts, even if some
   other path wrote it.
-- A new user (`POST /api/v1/users/`, form fields `user_type` and an optional `post_id`) gets the base roles of the
-  type: the tree base role at the home post (at the root without one, or for `system_administrator`), and the system
-  base roles; add more with the assignment routes. `PATCH /api/v1/users/{user_id}` with `user_type` changes the type
+- A new user (`POST /api/v1/users/`, form fields `user_type` and an optional home: `post_id` or `home_group_id`)
+  gets the base roles of the type: the tree base role at the home node (the home post or the home group; at the root
+  without a home, or for `system_administrator`), and the system base roles; add more with the assignment routes. `PATCH /api/v1/users/{user_id}` with `user_type` changes the type
   and replaces the old base roles with the new ones (tree ones at the same nodes, or at the root for an `at_root`
   base role; system ones added and removed).
 - Built-in roles (`is_builtin`, `builtin_key`): tree `viewer`, `operator`, `senior_operator`, `analyst`,
@@ -586,8 +587,27 @@ mover's own rights only.
   brigades; an id of another kind gives an empty list. A unit filter narrows what the caller sees, never widens it;
   ids outside the caller's rights are dropped, and only a field with none inside answers 403 `filter_outside_scope`
   (see "Filters outside your rights").
-- User records carry `home` (the home post's name and code), `post`, `brigade` and `corps`. `post_ids`, `group_ids`,
-  `brigade_ids` and `corps_ids` on `GET /users/` and `/search/users` match users whose home is the node or below it,
+- The home node of a user is a post (`post_id`) or a scope group of any kind (`home_group_id`: the staff of a
+  corps, a brigade or a plain group), never both, or none. It says who manages the user and grants nothing by
+  itself. A permission "covers" a user by the home: in effect at the home post; held at the home group or above it
+  (a grant at a brigade or a post below a corps does not cover the staff of the corps); held at the root for a user
+  without a home. Every route about one user (the record, changes, sessions, assignments, certificates), the user
+  lists, the certificate list and the user figures of `GET /statistics/` read this one rule. Set the home with the
+  form fields `post_id` or `home_group_id` of `POST /users/` and `PATCH /users/{user_id}`: both at once answer 422
+  (`home_node_conflict` on `home_group_id`), setting one clears the other, a home cannot be removed. The caller
+  needs `user.create` (create) or `user.update` (a move; the user's current home too) covering the new home: 403
+  `permission_required_for_action`, the same body for an unknown or archived post or group outside the caller's
+  scope; inside it an unknown one answers 404 (`post_not_found`, `scope_group_not_found`) and an archived one 409
+  (`post_archived`, `scope_group_archived`); the current home sent again is accepted. A group with a waiting move
+  ("A move during work") can become a home. A home move changes no assignment.
+- Nothing counts the users homed at a group: `PostResponse.user_count` and the presence figures of a post count the
+  users homed at that post only, and groups have no such counter. List them with `group_ids` / `corps_ids` /
+  `brigade_ids` and `membership=home` (the home side also matches the home posts below the unit).
+- User records carry `post_id`, `home_group_id`, `home` (`{kind: "post" | "group", id, name, ...}`: the home post's
+  name and code, or the home group's name and kind), `post`, `brigade` and `corps` (for a home group: the group
+  itself when it is a brigade or a corps, and the corps above it). `post_ids`, `group_ids`,
+  `brigade_ids` and `corps_ids` on `GET /users/` and `/search/users` match users whose home is the node or below it
+  (a home post there, or a home group that is the node or lies below it),
   or who hold an assignment (a tree role, not archived, on a node not archived) at the node or below it; `membership`
   selects `any` (default), `home` or `assigned`. `post_ids` therefore does not mean the home post only: for the home
   post alone (what `PostResponse.user_count` counts) pass `membership=home`. The base role of a user sits at its home
@@ -610,7 +630,9 @@ mover's own rights only.
   and `placement=current` is not affected by it. The command may be run again after later placements; it adds rows
   only to observations that still have none, and existing rows never change.
 - Unit names on posts and observations are shown to anyone who sees the post or observation, without
-  `scope_group.view`; user records show the home post's name and code and its units the same way.
+  `scope_group.view`; user records show the home's name (the home post's name and code, the home group's name and
+  kind) and its units the same way: whoever sees a user homed at a group holds `user.view` at that group or above
+  it, or is that user.
 - Observations (lists, search and the report) and media lists filter by `corps_ids` / `brigade_ids` (any of the
   values), with `placement`: `recorded` (the
   default: where the post was when the observation was created) or `current` (where the post is now; posts archived
@@ -695,9 +717,9 @@ user, certificate, role or dictionary waits in its queue.
 
 | Type | When | Who receives it | Refetch |
 |---|---|---|---|
-| `user.changed` | A user is created, updated (name, alias, home post, activation, user type), archived or restored; a tree or system role assignment is added or removed (directly, or by a type change) | Holders of `user.view` in effect at the user's home node (`scope`: the home post, or the root for a user without one), as `GET /users/{user_id}` decides; and the user themself. A move of the home post sends a second event at the old home, for those who just lost sight of the user | `GET /users/{subject_user_id}` and what the page shows of it (`/assignments`, `/system-assignments`); your own id: `GET /auth/me` (your rights may have changed) |
-| `certificate.changed` | A certificate is issued, uploaded or revoked (by the API or the CLI); never an export | Holders of `certificate.view` in effect at the user's home node, and the user | `GET /users/{subject_user_id}/certificates` |
-| `session.changed` | A login, a logout, a session ended by an administrator, by a revocation of its certificate, by a deactivation, archive or type change, by a refresh token used again. Never a session that only went idle or expired (computed when read), never a touch | Holders of `user.view` in effect at the user's home node, and the user (their own devices) | `GET /users/{subject_user_id}/sessions`; the online state and last login of the user record |
+| `user.changed` | A user is created, updated (name, alias, home post or group, activation, user type), archived or restored; a tree or system role assignment is added or removed (directly, or by a type change) | Holders of `user.view` covering the user by the home node (`scope`: the home post; the home group, `{kind: "group", id}`, delivered to holders at the group and above it only, never below it; the root for a user without a home), as `GET /users/{user_id}` decides; and the user themself. A home move sends a second event at the old home, for those who just lost sight of the user | `GET /users/{subject_user_id}` and what the page shows of it (`/assignments`, `/system-assignments`); your own id: `GET /auth/me` (your rights may have changed) |
+| `certificate.changed` | A certificate is issued, uploaded or revoked (by the API or the CLI); never an export | Holders of `certificate.view` covering the user by the home node (as `user.changed`), and the user | `GET /users/{subject_user_id}/certificates` |
+| `session.changed` | A login, a logout, a session ended by an administrator, by a revocation of its certificate, by a deactivation, archive or type change, by a refresh token used again. Never a session that only went idle or expired (computed when read), never a touch | Holders of `user.view` covering the user by the home node (as `user.changed`), and the user (their own devices) | `GET /users/{subject_user_id}/sessions`; the online state and last login of the user record |
 | `role.changed` | A role is created, cloned, updated, archived, restored or deleted permanently, or a permission is added to it or removed from it | Holders of `role.view` at any node in effect (no `scope`) | `GET /roles/{role_id}` and `/permissions` (404 after a permanent delete); assignment lists that show the role |
 | `dictionary.changed` | An entry of a dictionary is created, updated, archived or restored (a guide's files too) | `categories`, `signal_types`, `tags`, `media_formats`: holders of `category.view`, `signal_type.view`, `tag.view`, `media_format.view` at any node in effect; `guides`: every stream (reading the guides needs only a login). No `scope` | The list named, and the pickers that use it |
 
@@ -989,8 +1011,9 @@ The routes of one user check, in this order: the user exists and is visible as `
 `user_not_found`, 403 `user_self_only`), `certificate.view` covers the user (403 `permission_denied`: a user does not
 see their own certificates here without it), a change also needs its permission covering the user and every
 assignment of the user grantable by the caller (403 `target_user_more_privileged`), then the certificate (404
-`certificate_not_found`, also for another user's id) and its state. `GET /certificates/` lists users whose home post
-is where both `certificate.view` and `user.view` are in effect; its `post_ids`, `corps_ids`, `brigade_ids` follow
+`certificate_not_found`, also for another user's id) and its state. `GET /certificates/` lists users both
+`certificate.view` and `user.view` cover by their home node (a home post where both are in effect, a home group
+with both held at it or above it); its `post_ids`, `corps_ids`, `brigade_ids` follow
 "Filters outside your rights".
 
 **A record** (`CertificateResponse`): `label` (the readable name: the CN and the name browsers show in the
@@ -1167,10 +1190,11 @@ The help section: every authenticated user reads `GET /api/v1/guides/` and `GET 
 `guide.update`, `guide.archive` (`include_deleted` too).
 
 - Who sees a guide: a guide without an `audience` is for everyone. A guide for a node (a corps, a brigade, a post)
-  is for the users related to it: their home post, or a node where they hold a tree role, lies on one path with the
+  is for the users related to it: their home node (the home post or the home group), or a node where they hold a
+  tree role, lies on one path with the
   node (inside it or above it). A guide for a brigade is seen at its posts and by the administrators of the
   brigade, of its corps and of the root, not at a sibling brigade; a guide for a post is not seen at the other posts
-  of its brigade. System roles do not count, and a user without a home post and tree roles sees only guides
+  of its brigade. System roles do not count, and a user without a home and tree roles sees only guides
   without an audience. Managers (`guide.update`) see every guide. An archived audience node hides the guide from
   everyone but managers.
 - A guide the caller does not see is simply absent: left out of the list, and 404 `guide_not_found` on
