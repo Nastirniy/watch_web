@@ -11,7 +11,7 @@ import json
 from typing import List, Optional
 
 import pytest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.search import SearchResponse
@@ -251,6 +251,26 @@ def test_absent_members_must_be_optional_fields():
         type("Wrong", (AbsentMembersModel,), {"__annotations__": {"kept": int}, "absent_members": frozenset({"kept"})})
     with pytest.raises(TypeError, match="json_schema_extra"):
         type("Wrong", (AbsentMembersModel,), {"model_config": ConfigDict(json_schema_extra={"examples": []})})
+
+
+def test_absent_members_mistakes_are_refused_when_the_class_is_defined():
+    """An alias (FastAPI dumps by_alias: the member would never be absent), a subclass naming fewer members than its
+    base (the base's member would turn null and required) and AbsentModel as a second base (its serializer drops every
+    None member while the schema follows absent_members)"""
+    with pytest.raises(TypeError, match="alias"):
+        type("Wrong", (AbsentMembersModel,), {"__annotations__": {"gone": Optional[int]},
+                                              "gone": Field(default=None, alias="goneAlias"),
+                                              "absent_members": frozenset({"gone"})})
+    with pytest.raises(TypeError, match="alias"):
+        type("Wrong", (AbsentMembersModel,), {"__annotations__": {"gone": Optional[int]},
+                                              "gone": Field(default=None, serialization_alias="goneAlias"),
+                                              "absent_members": frozenset({"gone"})})
+    with pytest.raises(TypeError, match="AbsentMembersProbe names: \\['gone'\\]"):
+        type("Wrong", (AbsentMembersProbe,), {"absent_members": frozenset({"kept"})})
+    with pytest.raises(TypeError, match="combines AbsentModel"):
+        type("Wrong", (AbsentModel, AbsentMembersModel), {})
+    widened = type("Widened", (AbsentMembersProbe,), {"absent_members": frozenset({"gone", "kept"})})
+    assert widened().model_dump() == {}, "a subclass may name more members than its base"
 
 
 def test_observation_media_ids_is_absent_not_null(schema):

@@ -306,16 +306,30 @@ class AbsentMembersModel(BaseModel):
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        """A named member that is not an optional field with the default None, or a json_schema_extra of the class's own
-        (it would replace absent_members_schema: the schema would require a member the body leaves out), is a mistake
-        of the class: refused when the class is defined"""
+        """Mistakes of the class, refused when it is defined: a named member that is not an optional field with the
+        default None; a named member with an alias (the dump and the schema compare field names, so it would never be
+        absent); a subclass that names fewer members than its base (the base's member would turn null and required);
+        AbsentModel as a second base (its serializer drops every None member while the schema follows absent_members);
+        a json_schema_extra of the class's own (it would replace absent_members_schema: the schema would require a
+        member the body leaves out)"""
         super().__pydantic_init_subclass__(**kwargs)
+        name_of = cls.__name__
         wrong = sorted(name for name in cls.absent_members
                        if name not in cls.model_fields or cls.model_fields[name].default is not None)
         if wrong:
-            raise TypeError(f"{cls.__name__}.absent_members names no optional field with the default None: {wrong}")
+            raise TypeError(f"{name_of}.absent_members names no optional field with the default None: {wrong}")
+        aliased = sorted(name for name in cls.absent_members
+                         if cls.model_fields[name].alias or cls.model_fields[name].serialization_alias)
+        if aliased:
+            raise TypeError(f"{name_of}.absent_members names members with an alias: {aliased}")
+        for base in cls.__mro__[1:]:
+            if issubclass(base, AbsentMembersModel) and not base.absent_members <= cls.absent_members:
+                dropped = sorted(base.absent_members - cls.absent_members)
+                raise TypeError(f"{name_of}.absent_members leaves out members {base.__name__} names: {dropped}")
+        if issubclass(cls, AbsentModel):
+            raise TypeError(f"{name_of} combines AbsentModel and AbsentMembersModel")
         if cls.model_config.get("json_schema_extra") is not absent_members_schema:
-            raise TypeError(f"{cls.__name__} replaces json_schema_extra of AbsentMembersModel")
+            raise TypeError(f"{name_of} replaces json_schema_extra of AbsentMembersModel")
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source: type[BaseModel], handler: GetCoreSchemaHandler) -> CoreSchema:

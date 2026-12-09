@@ -130,3 +130,55 @@ async def test_media_ids_absent_when_media_view_sits_at_an_archived_group(client
 
     rows = (await client.get(LIST, headers=headers(user))).json()
     assert "media_ids" not in _row(rows, observation.id)
+
+
+@pytest.mark.asyncio
+async def test_media_ids_with_media_view_at_a_group_in_every_answer(client, db, headers):
+    """media.view granted at a group reaches its posts: present in the list, search and every write answer"""
+    group = await make_group(db)
+    post = await make_post(db, group_id=group.id)
+    ids = await make_dictionary(db)
+    user = await make_user(db, user_type=UserType.OPERATOR)
+    await give(db, user, [*WRITER, Permissions.MEDIA_VIEW], Node.group(group.id))
+    observation = await make_observation(db, user, post, ids["signal_type_id"])
+    media = await make_media(db, observation, user)
+    by_id = {"observation_id": observation.id}
+
+    answers = {
+        "list": _row((await client.get(LIST, headers=headers(user))).json(), observation.id),
+        "search": _row((await client.get(SEARCH, headers=headers(user))).json()["items"], observation.id),
+        "update": (await client.put(V1.path(ObservationRoutes.OBSERVATION_BY_ID, **by_id), json={"comment": "x"},
+                                    headers=headers(user))).json(),
+        "archive": (await client.post(V1.path(ObservationRoutes.OBSERVATION_ARCHIVE, **by_id),
+                                      headers=headers(user))).json(),
+        "restore": (await client.post(V1.path(ObservationRoutes.OBSERVATION_RESTORE, **by_id),
+                                      headers=headers(user))).json(),
+    }
+    for route, body in answers.items():
+        assert body.get("media_ids") == [media.id], f"{route}: {body}"
+
+
+@pytest.mark.asyncio
+async def test_media_ids_at_an_archived_post_follow_where_media_view_is_granted(client, db, headers):
+    """A post archived since: media.view granted at the group above still applies there (present), media.view granted
+    at the archived post itself counts nowhere (absent); both callers read the post's observations through the group"""
+    group = await make_group(db)
+    post = await make_post(db, group_id=group.id)
+    ids = await make_dictionary(db)
+    reader = [Permissions.OBSERVATION_VIEW, Permissions.OBSERVATION_ARCHIVE]
+    through_group = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await give(db, through_group, [*reader, Permissions.MEDIA_VIEW], Node.group(group.id))
+    at_post = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await give(db, at_post, reader, Node.group(group.id))
+    await give(db, at_post, [Permissions.MEDIA_VIEW], Node.post(post.id))
+    observation = await make_observation(db, through_group, post, ids["signal_type_id"])
+    media = await make_media(db, observation, through_group)
+    post.is_deleted = True
+    db.add(post)
+    await db.commit()
+
+    query = {"include_deleted": "true"}
+    seen = (await client.get(LIST, params=query, headers=headers(through_group))).json()
+    assert _row(seen, observation.id)["media_ids"] == [media.id]
+    hidden = (await client.get(LIST, params=query, headers=headers(at_post))).json()
+    assert "media_ids" not in _row(hidden, observation.id)
