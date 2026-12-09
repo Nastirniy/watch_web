@@ -206,6 +206,19 @@ def test_restore_always_names_the_crl_step(restore_calls, capsys):
     assert "with PKI: docker compose exec api python -m app.backend.cli.pki crl" in capsys.readouterr().out
 
 
+def test_restore_summary_counts_cancelled_moves_and_removed_events(configured, monkeypatch, capsys):
+    """The carry-over cancels waiting moves and deletes outbox rows: the summary says how many, zero included"""
+    carry = CarryOverResult(revocations=1, certificates_added=1, users_added=(), crl_number=4, sessions_ended=2,
+                            moves_cancelled=3, events_removed=17)
+    result = RestoreResult(kept_schema="radio_monitoring_before_20261022_120000", carry=carry, user_differences=[])
+    monkeypatch.setattr(db_backup, "plan_restore", lambda cfg, db, ref, backend: PLAN)
+    monkeypatch.setattr(db_backup, "restore_backup", lambda *args, **kw: result)
+    assert run(["restore", "latest", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "3 waiting move(s) cancelled" in out
+    assert "17 event row(s) removed" in out
+
+
 def test_undo_restore(configured, monkeypatch, capsys):
     seen = []
 

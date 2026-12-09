@@ -14,12 +14,12 @@ scope tree and client-certificate (mTLS) login behind nginx.
 
 ```bash
 python -m venv venv
-venv/Scripts/pip install -r requirements.txt        # Windows; venv/bin/pip elsewhere
+venv/Scripts/pip install -r requirements-dev.txt    # Windows; venv/bin/pip elsewhere (includes requirements.txt)
 venv/Scripts/python -m app.main                       # API with app/config.toml (development defaults)
-venv/Scripts/python -m pytest                         # in-memory SQLite, no MySQL needed
+venv/Scripts/python -m pytest -n auto                 # in-memory SQLite, no MySQL needed; about 4 minutes on 16 cores
 ```
 
-Development checks: `pip install -r requirements-dev.txt` installs ruff (the linter, configured in `pyproject.toml`,
+Development checks: `requirements-dev.txt` (above) installs pytest and pytest-xdist for the tests, ruff (the linter, configured in `pyproject.toml`,
 lint only, no formatter), mypy and pre-commit. Run `pre-commit install` once per clone, when every open branch is lint-clean;
 the hooks then run ruff, hadolint (needs Docker) and file hygiene checks on each commit. `tests/infra/test_lint.py` is
 part of the suite: it fails on any ruff finding, on a ruff version that differs from the pinned one and on any

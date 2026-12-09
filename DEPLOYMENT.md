@@ -4,6 +4,15 @@
 
 Docker runs the application only. Everything stateful stays outside the containers.
 
+Install layout: the project directory, with the release files, `docker-compose*.yml`, `.env` and `deploy/`, is
+`/opt/watch_web`; the systemd units in `deploy/systemd/` run in it (`WorkingDirectory=/opt/watch_web`). The
+application's own data directories live outside it, under `/srv/watch_web/<part>`: `pki` (`PKI_DIR`), `jwt`
+(`JWT_KEYS_DIR`, the token keyring) and `backups` (`BACKUP_DIR`). Never put the keyring, `PKI_DIR` or the backup
+directory inside the project directory. The media directory (`MEDIA_ROOT`) and nginx's upload temp directory
+(`NGINX_UPLOAD_TEMP`) are the operator's choice (the media directory is often a mounted network share); the examples
+use `/var/www/radio_monitoring/uploads` and `/var/www/nginx_uploads`, the paths written in `nginx-app.conf` and
+`.env.example`.
+
 ```
                      +----------------------- host --------------------------+
   clients  --443-->  |  nginx (entry point, TLS, upload offload, media,     |
@@ -115,6 +124,18 @@ nginx is the control point for user certificates. `ssl_verify_client on` makes e
 ## MySQL on the host
 
 The containers connect to `MYSETTINGS_DATABASE__HOST=127.0.0.1` over the host network, so MySQL only needs to listen on TCP `127.0.0.1:3306` (the default) and the application user needs `'radio_user'@'127.0.0.1'` or `'radio_user'@'localhost'` grants over TCP. A socket-only MySQL (`skip-networking`) does not work from a container.
+
+Two server settings to decide before production (the application does not set either):
+
+- `innodb_buffer_pool_size`. The test server of the load tests ran MariaDB with the default 128 MB and 349,000
+  observations; it served those tests, but that is a test figure, not a production recommendation, and no other size
+  has been measured with this application. Set it from the host's memory and the size of the database (the data and
+  indexes that are read often should fit), leaving room for the api workers, the media worker, imgproxy, ffmpeg and
+  nginx when they share the host; then watch the hit rate of the pool and resize it.
+- `max_connections` (default 151) against the application's pools: every api worker and the media worker open up to
+  `MYSETTINGS_DATABASE__POOL_SIZE + MYSETTINGS_DATABASE__MAX_OVERFLOW` connections (10 + 10 by default), the event
+  hub up to two more (1 + 1) per api worker. With `MYSETTINGS_SERVER__WORKERS` api workers the total must stay under
+  `max_connections`; the pool settings are the way to lower it.
 
 ## Database backups
 
@@ -247,7 +268,7 @@ Losing the keyring: create the directory again if it is gone (`install -d` above
 `docker compose run --rm jwt-keys init`. When only `keyring.json` was lost, the api refuses to start and `init`
 removes the old key files and creates a new key. Either way every user signs in again; no data is lost.
 
-Upgrading to token keys (the release after `2026.12.07-9f83e09`), in this order:
+Upgrading to token keys (a release built from commit 0a114dc or later; the ones before it sign with HS256), in this order:
 
 ```bash
 # 1. before the new compose files arrive: user, group, directory (as above) and the three lines in .env. The new
@@ -389,7 +410,7 @@ user: roles, home post and access rows become role assignments (a role at the ro
    Then the derived roles: where a role's permissions land on different nodes, the conversion creates
    `<role>_system` (the part at the root), `<role>_posts` (home post and write rows) or `<role>_view` (the `*.view`
    part, for read-only rows), with the part (system, posts, view; in Ukrainian) added to the display name.
-5. Deploy as usual (`docker compose build api && docker compose up -d api media-worker`): the start applies 021 -
+5. Deploy as usual (`deploy/release.sh build`, then `deploy/release.sh deploy <tag>`, RELEASE.md; compose builds nothing): the start applies 021 -
    023 and seeding creates the built-in role of every type. Every converted user gets an audit row (`action`
    `migrate`, `resource_type` `user`) with the record the report showed; the upgrade of a database that is converted
    already prints `already converted` and changes nothing.
@@ -581,12 +602,12 @@ document uploads as observation media: see the CHANGELOG rollback note before ru
 Every installation that accepts offloaded uploads needs this job. nginx deletes every upload body when its request
 ends (`client_body_in_file_only clean`), but a worker that stops in the middle of a request leaves the body (up to the
 format limit, 10 GB by default) in `NGINX_UPLOAD_TEMP`; the job removes such leftovers. Add a cron entry on the host, for
-example `/etc/cron.d/watch-web` (run as root or as a user in the `docker` group; `/srv/watch_web` stands for the
+example `/etc/cron.d/watch-web` (run as root or as a user in the `docker` group; `/opt/watch_web` is the project
 directory that holds `docker-compose.yml`):
 
 ```cron
 # minute hour day month weekday user command
-15 * * * * root cd /srv/watch_web && docker compose exec -T api python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1
+15 * * * * root cd /opt/watch_web && docker compose exec -T api python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1
 ```
 
 - `-T`: cron has no terminal, `docker compose exec` must not ask for one.
@@ -597,7 +618,7 @@ directory that holds `docker-compose.yml`):
   log after the first runs (`tail /var/log/watch-web-sweep.log`). A skipped file is a permission problem: the API user
   (`MEDIA_UID`) must be able to delete files nginx wrote there (see "Host nginx": the simplest arrangement is
   `MEDIA_UID` = the nginx worker user; `PKI_DIR/issued/` then stays out of its reach, PKI.md section 3).
-- The api container must be running; the command uses the same settings (`.env`) as the API.
+- The api container must be running; the command runs in it, so it has the same settings (`MYSETTINGS_*` from `.env` through compose) as the API.
 
 ## Storyboards (seek previews)
 
@@ -751,4 +772,20 @@ docker compose exec media-worker python -m app.backend.cli.media_tools storyboar
 
 ## Without Docker
 
-The same image contents run from a venv: `python -m uvicorn app.main:fastapi_app --host 127.0.0.1 --port 8000 --workers 4 --proxy-headers --timeout-graceful-shutdown 25` for the API (with `uvloop` installed, as requirements.txt does on Linux: without it, asyncio leaves `TCP_NODELAY` off in `--workers` mode and every response waits about 40 ms for a delayed ACK), `deploy/systemd/watch-web-media-worker.service` for the worker, and imgproxy as a Podman or Docker container (it is distributed as an image only). Settings come from `.env`; `MYSETTINGS_STORAGE__UPLOAD_PATH` must equal `MEDIA_ROOT`. The scheduled cleanup runs from the venv instead of the container: `15 * * * * watch-web cd /srv/watch_web && venv/bin/python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1` (as the user the API runs as, from the project root so `.env` is read).
+The same image contents run from a venv: `python -m uvicorn app.main:fastapi_app --host 127.0.0.1 --port 8000 --workers 4 --proxy-headers --timeout-graceful-shutdown 25` for the API (with `uvloop` installed, as requirements.txt does on Linux: without it, asyncio leaves `TCP_NODELAY` off in `--workers` mode and every response waits about 40 ms for a delayed ACK), `deploy/systemd/watch-web-media-worker.service` for the worker, and imgproxy as a Podman or Docker container (it is distributed as an image only). The application never reads the `.env` file: `app/backend/config.py` reads `config.toml` and the `MYSETTINGS_*` variables of the process environment. Compose is what reads `.env`: it fills the `${...}` values of the compose files, and it passes the file as `env_file` to `api`, `media-worker`, `migrate` and `db-backup` (not to `imgproxy`, which gets only the variables written in its `environment`, nor to `jwt-keys`, which gets `JWT_KEYS_DIR` only; `pki-signer` reads `signer.env`). Outside Docker nothing reads `.env`, and a shell cannot source it either: `MYSETTINGS_HEALTH__ALLOWED_HOSTS=["127.0.0.1", "localhost", "::1"]` is a syntax error in a shell, and where quotes are stripped the JSON lists the settings parse (`config.py`, `_parse_json_sequence`, which refuses what is not JSON) are broken. So do not source `.env`: put the `MYSETTINGS_*` values into the process environment another way. For the api and the worker, write them into a file made for it, for a systemd unit `EnvironmentFile=` or a wrapper script, with each value in single quotes so that a JSON list keeps its double quotes, and `${...}` references written out (nothing expands them). Compose also derives values from other lines of `.env` and sets them on the `api` service (docker-compose.yml, `x-app` and `api`); a venv setup sets each itself: `MYSETTINGS_SERVER__HOST` and `MYSETTINGS_SERVER__PORT`, `MYSETTINGS_STORAGE__UPLOAD_PATH` (it must equal `MEDIA_ROOT`), `MYSETTINGS_STORAGE__TEMP_PATH` (`<MEDIA_ROOT>/_tmp`), `MYSETTINGS_STORAGE__ENABLE_NGINX` (`true`), `MYSETTINGS_STORAGE__NGINX_UPLOAD_TEMP_PATH` (it must equal `NGINX_UPLOAD_TEMP` and nginx's `client_body_temp_path`), `MYSETTINGS_STORAGE__IMGPROXY__URL` (`http://127.0.0.1:<IMGPROXY_PORT>`), `MYSETTINGS_STORAGE__THUMBNAIL__PREWARM` (`false`), `MYSETTINGS_STORAGE__IMGPROXY__MAX_SRC_RESOLUTION_MP` (the same value as `IMGPROXY_MAX_SRC_RESOLUTION`, default 250), `MYSETTINGS_EVENTS__ENABLED` (from `EVENTS_ENABLED`; the same value for the api and the worker) and `MYSETTINGS_SECURITY__JWT_KEYS_DIR`; the worker needs `MYSETTINGS_STORAGE__UPLOAD_PATH`, `MYSETTINGS_STORAGE__TEMP_PATH` and `MYSETTINGS_EVENTS__ENABLED`. The shipped `deploy/systemd/watch-web-media-worker.service` names `/opt/watch_web/.env` as its `EnvironmentFile=`; check that the values the worker reads from it survive the quoting rules of `systemd.exec(5)` on your systemd (a JSON list in it needs single quotes) and add the derived values above to the unit or to a second `EnvironmentFile=`. The scheduled cleanup runs from the venv instead of the container, through a wrapper that exports the same variables, for example `/opt/watch_web/deploy/watch-web-env.sh`, owned by the API's user with mode 0600 (it holds the database password):
+
+```sh
+#!/bin/sh
+export MYSETTINGS_DATABASE__PASSWORD='<password>'
+export MYSETTINGS_STORAGE__UPLOAD_PATH='/var/www/radio_monitoring/uploads'
+export MYSETTINGS_STORAGE__NGINX_UPLOAD_TEMP_PATH='/var/www/nginx_uploads'
+export MYSETTINGS_HEALTH__ALLOWED_HOSTS='["127.0.0.1", "localhost", "::1"]'
+# ...every other MYSETTINGS_* line of .env, and the derived values above
+exec "$@"
+```
+
+```
+15 * * * * watch-web cd /opt/watch_web && deploy/watch-web-env.sh venv/bin/python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1
+```
+
+(as the user the API runs as, from the project root so `config.toml` is found: cron's environment is empty, and without the wrapper the job would read `config.toml`, the development settings.)

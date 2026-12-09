@@ -16,8 +16,8 @@ How the database of watch_web is backed up, checked and rolled back. Design:
   a backup or a restore.
 - **What it never does:** change rows by hand. The database is changed only by the API, migrations, seeding and this
   tool's restore; a restored backup at an older revision is upgraded by the migrations at the next start.
-- **What it covers:** the database only. Media files (`MEDIA_ROOT`) and the PKI directory need their own backup (see
-  "What a rollback does not bring back").
+- **What it covers:** the database only. Media files (`MEDIA_ROOT`), the PKI directory and the token keyring
+  (`JWT_KEYS_DIR`) need their own backup (see "What a rollback does not bring back").
 
 Recovery point: at most a day with the daily timer (6 hours with the 6-hour timer below). For a point in time
 (minutes), see "Bigger databases, point in time".
@@ -76,8 +76,10 @@ The newest backup is never deleted, whatever its age. Retention runs after every
    BACKUP_GID=<getent group watch-web-backup | cut -d: -f3>
    ```
 
-4. Rebuild and restart the api: `docker compose build api && docker compose up -d api`. The image now has the
-   client, and the api mounts `BACKUP_DIR` read-only. The api refuses to start if the directory cannot be read.
+4. Use a release image that has the client (any release of this repository does) and restart the api so it mounts
+   `BACKUP_DIR` read-only: compose builds nothing, so a new image comes from `deploy/release.sh build` and
+   `deploy/release.sh deploy <tag>` (RELEASE.md); with the release already running, `docker compose up -d api` is
+   enough. The api refuses to start if the directory cannot be read.
 5. First backup and check:
 
    ```bash
@@ -269,6 +271,10 @@ Refusals (exit 3):
   files and folders never meet a new row with the same id. The counters of a table the backup does not have (the
   guide tables in a backup from before migration 033, or after a downgrade of 033 and an upgrade again) start at 1:
   there `restore_reconcile --apply` is what keeps the old folders of those ids out of the way.
+- **Token keyring:** `JWT_KEYS_DIR` is not in the dump, and a restore does not touch it. Keep its own copy, as a whole
+  with owners and modes (DEPLOYMENT.md, "Token keys": `tar -p` of the directory). Without a copy of the keyring a lost
+  disk means `jwt-keys init` and every user logging in again; an older copy is valid, and tokens signed with a key made
+  after the copy answer 401.
 - **Sessions:** everyone logs in again.
 - **Users:** a user deactivated or archived after the backup is active again in the restored data. The restore lists
   such users; deactivate them again if needed.
@@ -276,6 +282,34 @@ Refusals (exit 3):
   table holds the keys of the backup only, and no carry-over rule keeps newer ones (they named observations the
   restore took away). A client retrying across the restore a create whose key was younger than the backup creates
   it once more. Accepted: the keys are delivery data (API.md "Creating an observation").
+
+## Known limits
+
+- **No point-in-time recovery.** A backup is a logical dump taken at one moment (`--single-transaction`); there is no
+  binary log in this setup. A restore returns the database to that moment, and everything the API accepted after it
+  is gone from the database. The recovery point is the age of the newest good backup: up to a day with the daily timer
+  (`/health` and `GET /database/backups` call a backup older than `MYSETTINGS_BACKUP__STALE_AFTER_HOURS`, 26 by
+  default, stale).
+- **Sessions:** every session of the backup is ended (`database_restored`); everyone logs in again. A session created
+  after the backup does not exist in the restored data at all, and its tokens answer 401.
+- **Certificates:** a revocation made after the backup is kept; a certificate issued after the backup comes back
+  revoked, and a user created after it with such a certificate comes back archived (step 4 above, and "Undo does not
+  bring back certificates"). The CRL must be published again by hand (the runbook above).
+- **Uploads in flight:** the rows of `upload_sessions` are those of the backup. A resumable upload that started after
+  the backup has no row, so the client's next chunk is refused and it starts the upload again; its part file lies in
+  `_tmp`, which `restore_reconcile` never touches. A finished upload after the backup leaves a file without a row,
+  which `restore_reconcile --apply` moves to `_orphaned`. How a resumable upload that the backup does hold behaves
+  when its part file changed since was not measured.
+- **Events and waiting moves:** the event rows (`outbox_events`) are deleted and every waiting move of the backup is
+  cancelled (step 4); the restore summary prints both counts. Clients reload what they show after they log in.
+- **Files newer than the backup:** media, guide files and certificate packages made after the backup have no rows;
+  `restore_reconcile` moves them aside, it never deletes them (and an old `_orphaned` folder is cleaned by hand).
+  Derived files (posters, storyboards) of ids without a row are the exception: it deletes them, they are rebuilt.
+- **Idempotency keys** of the last day are those of the backup (see above); **users** changed after the backup are as
+  the backup had them.
+- **Not measured:** a database of the size expected in a year, a network share as `copy_dir`, and a kill at each stage
+  of a backup or restore were not tested on a real server at the time of writing; the sizes and times in this guide
+  are those of the test server.
 
 ## Bigger databases, point in time
 

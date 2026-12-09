@@ -153,7 +153,7 @@ A release is the image plus the deployment files of the same commit (compose fil
    the CRL refresh).
 4. On the server:
    ```
-   cd /path/to/watch_web
+   cd /opt/watch_web
    tar -xzf /path/to/watch-web-<tag>-files.tar.gz        # updates the tracked files; .env, signer.env and
                                                          # deploy/release-history.log are not in it
    deploy/release.sh load /path/to/watch-web-<tag>.tgz
@@ -265,6 +265,12 @@ rollback needs the database restore. Fix: RELEASE.md, Restore the database; the 
 That backup was taken just before the newest deploy: restoring it goes back exactly one release (the database as the
 old release left it). To go further back, use the `backup=` of an earlier deploy line in the history.
 
+`SECRET_KEY` and the tokens: this release signs tokens with the keyring (EdDSA) and never reads
+`MYSETTINGS_SECURITY__SECRET_KEY`; the releases built before commit 0a114dc (the token keys) signed them with it (HS256). A rollback to one
+of those reads the value in `.env`: keep the line of a server that ran it (`.env.example`, ENV.md); a new server has
+no such value to keep and sets one itself. Tokens of the two kinds are not valid for each other (an HS256 release cannot verify an EdDSA token), so
+expect the users to log in again after the switch in either direction. The keyring is left untouched by a rollback.
+
 Rolling back twice goes one release further back each time. To return to the newer release:
 `deploy/release.sh deploy <newer tag>` (it backs up and migrates, which is then nothing to do).
 
@@ -353,7 +359,9 @@ Every error of release.sh is one line on stderr: `release.sh: <what failed>. Fix
 | `release.sh: no docker-compose.yml in` | run from another directory | `cd` to the project directory |
 | `release.sh: JWT_KEYS_DIR is not set in .env` (or `JWT_KEYS_UID`, `JWT_KEYS_GID`) | the token keyring is not set up | DEPLOYMENT.md, "Token keys": user, group, directory, the three lines, `jwt-keys init` |
 | `release.sh: the token keyring directory JWT_KEYS_DIR=... does not exist` | the directory was not created (compose never creates it) | create it as DEPLOYMENT.md, "Token keys", says, then `WATCH_WEB_TAG=<tag> docker compose run --rm jwt-keys init` (the line names the tag) |
-| `release.sh: JWT_KEYS_UID=0` / `JWT_KEYS_GID=0`, or `JWT_KEYS_... and <OTHER> are both N` | the keyring would belong to root, or share an id with the media user, the backup tool or the signer | a user and group of their own (`watch-web-jwt`), DEPLOYMENT.md "Token keys" |
+| `release.sh: JWT_KEYS_UID=<value> in .env is not a number` (or `JWT_KEYS_GID`) | the value is empty of digits or holds other characters (a name instead of an id) | the numeric id: `id -u watch-web-jwt`, `getent group watch-web-jwt` |
+| `release.sh: JWT_KEYS_UID=0 in .env: the token keyring would belong to root` (or `JWT_KEYS_GID=0`) | the keyring would belong to root | a user and group of their own (`watch-web-jwt`), DEPLOYMENT.md "Token keys" |
+| `release.sh: JWT_KEYS_UID=N and MEDIA_UID=N in .env are one id: the token keyring must not share its ids with another service` (`JWT_KEYS_UID` against `MEDIA_UID`, `BACKUP_UID`, `PKI_SIGNER_UID`; `JWT_KEYS_GID` against `MEDIA_GID`, `PKI_SOCKET_GID`, `BACKUP_GID`) | the keyring shares an id with the media user, the backup tool or the signer | a user and group of their own (`watch-web-jwt`), DEPLOYMENT.md "Token keys" |
 | `release.sh: docker compose config failed` | a variable missing in `.env` (named above the line) | add it (`.env.example` lists them) |
 | `release.sh: image watch-web:<tag> is not on this machine` | not built or not loaded here | `release.sh load <file>`; `docker image ls watch-web` |
 | `release.sh: the schema check of watch-web:<tag> failed (exit N)` | database unreachable, or a broken image | read the lines above it; check MariaDB and `MYSETTINGS_DATABASE__*` |

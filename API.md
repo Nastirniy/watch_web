@@ -34,7 +34,7 @@ type Schemas = components["schemas"];
 // Every problem type is a component schema <Code>Problem; together they are the union of all problems
 type Problem = { [K in keyof Schemas]: K extends `${string}Problem` ? Schemas[K] : never }[keyof Schemas];
 
-const api = createClient<paths>({ baseUrl: "https://<api-origin>" });
+const api = createClient<paths>({ baseUrl: "" });   // same origin as the web client: relative URLs
 
 const { data, error } = await api.PUT("/api/v1/posts/{post_id}", {
   params: { path: { post_id: 7 } },
@@ -688,7 +688,7 @@ counts).
 
 | Type | When | Who receives it | Refetch |
 |---|---|---|---|
-| `observation.changed` | `created`: `POST /observations/create`. `updated`: `PUT /observations/{id}` (any field, its tags), `POST /observations/{id}/disappeared`, and every band change (`/observations/{id}/frequencies`: add, update, archive, restore). `archived` / `restored`: those routes | Holders of `observation.view` in effect at the post | The observation: `GET /observations/{observation_id}`. A list: refetch the page it shows (an `archived` one leaves a list without `include_deleted`) |
+| `observation.changed` | `created`: `POST /observations/create`. `updated`: `PUT /observations/{id}` (any field, its tags), `POST /observations/{id}/disappeared`, and every band change (`/observations/{id}/frequencies`: add, update, archive, restore). `archived` / `restored`: those routes | Holders of `observation.view` in effect at the post | The observation: there is no `GET /observations/{observation_id}`; read it with `GET /observations/list-all?id=<observation_id>` (an array of zero or one: an empty one means the caller no longer sees it, and an `archived` one is read with `include_deleted=true`, which needs `observation.archive`). A list: refetch the page it shows (an `archived` one leaves a list without `include_deleted`) |
 | `media.changed` | `created`: a file stored by any upload (`POST /media/upload`, `/media/nginx-upload`, the `complete` of a resumable upload), once, at the end. `archived` / `restored`: those routes. `processed`: the media worker ended a video's poster or storyboard ready, failed or unsupported (`thumbnail_status` / `storyboard_status` changed) | Holders of `media.view` in effect at the post of the media's observation; media of old data without an observation (listed nowhere) sends none | The media: `GET /media/{media_id}/info`. On `created`, `archived`, `restored` also the media list of that observation (`?observation_ids=<observation_id>`) (and `media_ids` of that observation, present only with `media.view` at the post) |
 
 - **Conflated per observation and per media.** While a stream is behind only the latest event of one observation or

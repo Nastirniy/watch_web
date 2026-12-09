@@ -880,7 +880,7 @@ async def _audit_frequency(
         new_values=frequency_audit_values(frequency),
         **client_info(request, auth)
     )
-    # A band is part of the observation (GET /observations/{id}): its change is an update of the observation
+    # A band is part of the observation (read with its bands by GET /observations/list-all): its change is an update of the observation
     publish_observation_changed(session, observation.id, observation.post_id, ObservationChange.UPDATED)
 
 
