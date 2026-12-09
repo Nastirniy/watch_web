@@ -26,6 +26,7 @@ CA_STATE = CertificateAuthorityState.__tablename__
 SESSIONS = UserSession.__tablename__
 USERS = User.__tablename__
 POSTS = "posts"
+SCOPE_GROUPS = "scope_groups"
 MOVES = "pending_moves"
 OUTBOX = "outbox_events"
 
@@ -97,13 +98,16 @@ def _free_name(name: str, user_id: int, taken: set) -> str:
 
 def _add_placeholders(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[str],
                       user_ids: set[int]) -> tuple[tuple[int, str], ...]:
-    """Insert the users of user_ids from the outgoing data as archived placeholders (spec 8.2): no roles, no post
-    the incoming data lacks, a username taken in the incoming data suffixed with ~<id>"""
+    """Insert the users of user_ids from the outgoing data as archived placeholders (spec 8.2): no roles, no home
+    post and no home group the incoming data lacks (the foreign keys would refuse the insert), a username taken in
+    the incoming data suffixed with ~<id>"""
     if not user_ids:
         return ()
     out_users, in_users = _table(conn, USERS, outgoing), _table(conn, USERS, incoming)
     posts = reflect_table(conn, POSTS, incoming)
     post_ids = set() if posts is None else set(conn.execute(sa.select(posts.c.id)).scalars())
+    groups = reflect_table(conn, SCOPE_GROUPS, incoming)
+    group_ids = set() if groups is None else set(conn.execute(sa.select(groups.c.id)).scalars())
     taken = {_name_key(name) for name in conn.execute(sa.select(in_users.c.username)).scalars()}
     added = []
     for row in conn.execute(sa.select(out_users).where(out_users.c.id.in_(sorted(user_ids)))
@@ -112,6 +116,8 @@ def _add_placeholders(conn: sa.Connection, outgoing: Optional[str], incoming: Op
         values.update(known_columns(in_users, {"is_active": False, "is_deleted": True}))
         if values.get("post_id") is not None and values["post_id"] not in post_ids:
             values["post_id"] = None
+        if values.get("home_group_id") is not None and values["home_group_id"] not in group_ids:
+            values["home_group_id"] = None
         values["username"] = _free_name(values["username"], row["id"], taken)
         taken.add(_name_key(values["username"]))
         conn.execute(sa.insert(in_users).values(**values))

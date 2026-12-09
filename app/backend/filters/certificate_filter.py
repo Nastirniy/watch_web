@@ -4,14 +4,16 @@ CertificateFilterService - Filter service for the client certificates of users (
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, List, Optional, Union
+from typing import List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
 
 from app.backend.auth.certificates import serial_forms
+from app.backend.auth.context import UserScope
 from app.backend.enums.general import CertificateSource, CertificateState
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
+from app.backend.filters.user_filter import home_in
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.certificates import state_clause
@@ -24,9 +26,10 @@ class CertificateCriteria(ListCriteria):
     state: Optional[CertificateState] = None
     source: Optional[CertificateSource] = None
     user_ids: Optional[List[int]] = None
-    # The home post of the certificate's user: any of the posts, in any of the corps, in any of the brigades now. The
-    # route narrows them to the caller's rights and turns them into home_post_ids; apply_filters applies post_ids
-    # again and refuses corps_ids / brigade_ids without home_post_ids (it has no scope tree to resolve them).
+    # The home node of the certificate's user: any of the posts; in any of the corps, in any of the brigades now (a
+    # home post under the unit, or a home group that is the unit or lies below it). The route narrows them to the
+    # caller's rights and turns them into home_scope; apply_filters applies post_ids again and refuses corps_ids /
+    # brigade_ids without home_scope (it has no scope tree to resolve them).
     post_ids: Optional[List[int]] = None
     corps_ids: Optional[List[int]] = None
     brigade_ids: Optional[List[int]] = None
@@ -38,7 +41,7 @@ class CertificateCriteria(ListCriteria):
 
 
 class CertificateFilterService(SimpleFilterEngine[CertificateCriteria]):
-    """Certificates of non-archived users, in the scope of the caller (the home posts of their users)"""
+    """Certificates of non-archived users, in the scope of the caller (the home nodes of their users)"""
 
     MODEL = UserCertificate
     CRITERIA = CertificateCriteria
@@ -49,20 +52,21 @@ class CertificateFilterService(SimpleFilterEngine[CertificateCriteria]):
         cls,
         query: QueryT,
         params: Union[CertificateCriteria, BaseModel],
-        home_post_ids: Optional[Iterable[int]] = None,
+        home_scope: Optional[UserScope] = None,
     ) -> QueryT:
-        """query selects UserCertificate. home_post_ids: the posts whose users' certificates may be listed (None:
-        every user, users without a home post included; otherwise only users whose home post is in it): the caller's
-        scope and the post_ids / corps_ids / brigade_ids filters, which the route resolves against the scope tree.
-        post_ids narrow here too (defense in depth); corps_ids / brigade_ids without home_post_ids are a ValueError:
-        ignoring them would list more than asked."""
+        """query selects UserCertificate. home_scope: the users whose certificates may be listed, by home node
+        (filters/user_filter.home_in; None: every user, users without a home included): the caller's scope and the
+        post_ids / corps_ids / brigade_ids filters, which the route resolves against the scope tree. post_ids narrow
+        here too (defense in depth); corps_ids / brigade_ids without home_scope are a ValueError: ignoring them would
+        list more than asked."""
         params = cls.criteria(params)
-        if home_post_ids is None and (params.corps_ids or params.brigade_ids):
-            raise ValueError("corps_ids / brigade_ids need home_post_ids: the route resolves them against the tree")
+        if home_scope is None and (params.corps_ids or params.brigade_ids):
+            raise ValueError("corps_ids / brigade_ids need home_scope: the route resolves them against the tree")
 
         query = query.join(User, col(User.id) == col(UserCertificate.user_id)).where(not_archived(User))
-        if home_post_ids is not None:
-            query = query.where(col(User.post_id).in_(sorted(home_post_ids)))
+        covered = home_in(home_scope) if home_scope is not None else None
+        if covered is not None:
+            query = query.where(covered)
         query = cls._apply_in_list(query, col(User.post_id), params.post_ids)
 
         if params.state is not None:

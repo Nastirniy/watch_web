@@ -41,11 +41,13 @@ class CertificateFilterParams(BaseFilterParams):
                                   "?post_ids=1&post_ids=2. A post where certificate.view and user.view are not both "
                                   "in effect is outside your rights. " + _OUTSIDE)
     corps_ids: Optional[List[int]] = Field(
-        default=None, description="The certificates of the users whose home post is in any of these corps now (their "
-                                  "brigades included); an id of another kind gives nothing. " + _UNIT_RIGHTS + _OUTSIDE)
+        default=None, description="The certificates of the users whose home node is in any of these corps now (a home "
+                                  "post in it, its brigades included, or the corps or a group below it as the home "
+                                  "group); an id of another kind gives nothing. " + _UNIT_RIGHTS + _OUTSIDE)
     brigade_ids: Optional[List[int]] = Field(
-        default=None, description="The certificates of the users whose home post is in any of these brigades now; an "
-                                  "id of another kind gives nothing. " + _UNIT_RIGHTS + _OUTSIDE)
+        default=None, description="The certificates of the users whose home node is in any of these brigades now (a "
+                                  "home post in it, or the brigade or a group below it as the home group); an id of "
+                                  "another kind gives nothing. " + _UNIT_RIGHTS + _OUTSIDE)
     label_contains: Optional[str] = Field(
         default=None, max_length=LABEL_MAX_LENGTH, description="Label contains text, any case (trimmed; the label grammar: no "
                                                  "control characters, certificate_label_invalid otherwise)")

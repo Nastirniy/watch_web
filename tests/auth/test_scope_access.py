@@ -15,7 +15,7 @@ from sqlmodel import col, delete, select
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.query.users import UserFilterParams
 from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.context import AuthContext
+from app.backend.auth.context import AuthContext, UserScope
 from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
 from app.backend.config import settings
 from app.backend.enums.errors import AccessErrorCode
@@ -364,16 +364,25 @@ async def test_include_deleted_shows_archived_only_where_archive_is_held(client,
         AccessControlService.archived_scope(_context(tree, grants[1]), UserFilterParams(include_deleted=True),
                                             P.USER_ARCHIVE)
     assert refused.value.code == AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION
+    # the same for users, by home node (archived_user_scope: the posts above and the home groups covered)
+    archived_users = AccessControlService.archived_user_scope(auth, UserFilterParams(include_deleted=True))
+    assert archived_users == UserScope(posts=frozenset({a.id}), groups=frozenset())
+    assert AccessControlService.archived_user_scope(auth, UserFilterParams()) == UserScope()
+    assert AccessControlService.archived_user_scope(
+        _context(tree, grant(ROOT, P.USER_ARCHIVE)), UserFilterParams(include_deleted=True)).everyone
+    with pytest.raises(ApiError) as refused:
+        AccessControlService.archived_user_scope(_context(tree, grants[1]), UserFilterParams(include_deleted=True))
+    assert refused.value.code == AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION
 
-    # the filter: archived rows only where post_column is in archived_post_ids, live rows untouched
-    async def listed(criteria, archived_post_ids):
-        query = UserFilterService.apply_filters(select(User), criteria, frozenset({a.id, b.id}),
-                                                archived_post_ids=archived_post_ids, unit_nodes=None, assigned_nodes=None)
+    # the filter: archived rows only where the home node is in the archived scope, live rows untouched
+    async def listed(criteria, archived_scope):
+        query = UserFilterService.apply_filters(select(User), criteria, UserScope(posts=frozenset({a.id, b.id})),
+                                                archived_scope, unit_nodes=None, assigned_nodes=None)
         return {user.id for user in (await db.exec(query)).all()}
 
-    assert await listed(UserCriteria(include_deleted=True), archived) == {live_a.id, gone_a.id, live_b.id}
+    assert await listed(UserCriteria(include_deleted=True), archived_users) == {live_a.id, gone_a.id, live_b.id}
     assert await listed(UserCriteria(include_deleted=True), None) == {live_a.id, gone_a.id, live_b.id, gone_b.id}
-    assert await listed(UserCriteria(), archived) == {live_a.id, live_b.id}
+    assert await listed(UserCriteria(), archived_users) == {live_a.id, live_b.id}
 
     gone_post = await make_post(db)
     await _archive(db, gone_post)

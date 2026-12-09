@@ -9,7 +9,7 @@ The audience ({kind: post | group, id}, null: everyone) is stored as the scope k
 archived node answers 404 post_not_found / scope_group_not_found, as the assignment API does.
 
 Who sees a guide (services/guides.py guide_visible, plan decision 8): a guide without an audience, everyone; a guide
-for a node, the managers (guide.update) and the users related to the node: their home post or a node where they
+for a node, the managers (guide.update) and the users related to the node: their home node (post or group) or a node where they
 hold a tree role lies on one path with it (inside it or above it). An archived audience node hides the guide from
 everyone but managers. A guide the caller does not see is left out of the list (in SQL, before the page is cut) and
 answers 404 guide_not_found on every route of the guide and of its files, as an unknown guide does. Writes need
@@ -121,7 +121,7 @@ async def list_guides(
         version: Annotated[PublishedVersion, Depends(request_version)],
 ) -> List[GuideResponse]:
     """The guides the caller sees with their files, by sort_order then title: those without an audience, and
-    those whose audience node lies on one path with the caller's home post or with a node of the caller's tree
+    those whose audience node lies on one path with the caller's home node (post or group) or with a node of the caller's tree
     roles (managers, guide.update: every guide). Archived guides and files only with include_deleted (requires
     guide.archive)."""
     AccessControlService.check_include_deleted(auth, filters, Permissions.GUIDE_ARCHIVE)

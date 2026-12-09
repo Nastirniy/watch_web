@@ -5,6 +5,30 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Users by unit (phase B): a corps, a brigade or a group as the home node
+
+### Changed
+
+- "Covers a user" has one definition for every route that reads a user's home (`AuthContext.covers_user`): a home
+  post, the permission in effect at the post (as before); a home group (`users.home_group_id`), the permission held
+  at the group or above it (a grant below the home group does not cover its staff); no home, held at the root. It
+  decides `GET /users/{id}` and every write to a user, their sessions, assignments and certificates, and the names of
+  users in the observation report's filter rows.
+- `GET /users/` and `/search/users` list the users `user.view` covers by their home node (and the caller); archived
+  ones where `user.archive` covers them. The home side of `post_ids`, `group_ids`, `corps_ids`, `brigade_ids`
+  (`membership` = home | any) is the home node: the home post there, or a home group that is the node or lies below
+  it.
+- `GET /certificates/` lists the certificates of the users both `certificate.view` and `user.view` cover by their home
+  node; `corps_ids` / `brigade_ids` also match users homed at the unit itself or at a group below it.
+- `GET /statistics/`: the user figures count the users `statistics.view` covers by their home node (users homed at a
+  group were counted only by a caller at the root).
+- User guides: a caller homed at a group (no tree grant needed) sees the guides whose audience lies on one path with
+  the home group, as a home post does.
+- Restore: the carry-over leaves a placeholder user without a home group the restored data lacks (as for a home
+  post).
+- Audit rows about a user homed at a group (user, session, certificate events) have the scope of the home group
+  (`g:<id>`), read with `audit.view_scope` at the group or above it.
+
 ## Media: one answer for unknown and foreign media
 
 ### Changed (breaking)

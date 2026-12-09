@@ -10,10 +10,11 @@ the list filters by in SQL. Both read only the AuthContext of the request (its g
 A guide without an audience is seen by everyone. A guide for node N is seen by
   - a manager: guide.update in effect (a system permission, so a system grant at the root): every guide, also one
     whose node is archived;
-  - a caller related to N: N lies on a path through the caller's home post or through the node of one of the
+  - a caller related to N: N lies on a path through the caller's home node (the home post or the home group:
+    auth/scope.home_node) or through the node of one of the
     caller's tree grants in effect (a grant at an archived node applies nowhere and is left out; AuthContext already
     leaves out archived roles), in either direction: N contains it (its brigade, its corps) or lies inside it.
-    System grants never widen the audience; a user without a home post and without tree grants sees only guides
+    System grants never widen the audience; a user without a home and without tree grants sees only guides
     without an audience. Sibling subtrees are not on one path: a guide for one post is not for the other posts of
     its brigade.
 An archived N hides the guide from everyone but managers, also when N is on the caller's own path (only N itself
@@ -32,7 +33,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Node, ScopeTree
+from app.backend.auth.scope import Node, ScopeTree, home_node
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import Permissions, SortOrder
 from app.backend.errors.coded import CodedError
@@ -101,10 +102,11 @@ def _known(tree: ScopeTree, node: Node) -> bool:
 
 
 def _anchors(auth: AuthContext) -> Tuple[Node, ...]:
-    """The nodes the caller is related through: the home post, then the node of every tree grant in effect (not at
-    an archived node). System grants are left out."""
+    """The nodes the caller is related through: the home node (the home post or the home group; none without a
+    home), then the node of every tree grant in effect (not at an archived node). System grants are left out."""
     tree = auth.tree
-    anchors: List[Node] = [Node.post(auth.user.post_id)] if auth.user.post_id is not None else []
+    home = home_node(auth.user.post_id, auth.user.home_group_id)
+    anchors: List[Node] = [home] if home.kind != "root" else []
     anchors += [grant.node for grant in auth.grants if grant.kind == "tree" and not tree.is_archived(grant.node)]
     return tuple(dict.fromkeys(anchors))
 

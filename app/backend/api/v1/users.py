@@ -145,12 +145,14 @@ async def list_users(
     """
     List users with filters.
 
-    The users whose home post is where user.view is in effect, and the caller; users without a home post only
-    with user.view at the root. Archived users only with include_deleted (requires user.archive), and only where
-    user.archive is in effect.
+    The users user.view covers by their home node, and the caller: a home post where user.view is in effect, a home
+    group (a corps, a brigade or a plain group) with user.view held at the group or above it (a grant below the
+    home group does not cover its staff); users without a home only with user.view at the root. Archived users only
+    with include_deleted (requires user.archive), and only where user.archive covers them the same way.
 
-    post_ids, group_ids, corps_ids and brigade_ids (any of each; every field given holding) match the home post or
-    an assignment at the node or below, chosen by membership (any, home, assigned). They keep the nodes within the
+    post_ids, group_ids, corps_ids and brigade_ids (any of each; every field given holding) match the home node (the
+    home post there, or the home group at the node or below it) or an assignment at the node or below, chosen by
+    membership (any, home, assigned). They keep the nodes within the
     caller's rights, whatever the membership: a post where user.view is in effect, a group the caller may be told of
     (inside a subtree where scope_group.view is held, or on one path with a node where user.view is held: the user
     records name those units anyway); the other ids are dropped, and a field with none inside answers 403
@@ -159,20 +161,21 @@ async def list_users(
     above a hidden assignment never matches through it. role_ids (users holding any of the roles) only narrows.
     """
     current_user = auth.user
-    archived = AccessControlService.archived_scope(auth, filters, Permissions.USER_ARCHIVE)
+    archived = AccessControlService.archived_user_scope(auth, filters)
     filters = AccessControlService.narrow_scope_filters(auth, filters, posts=[Permissions.USER_VIEW],
                                                         records=[Permissions.USER_VIEW])
-    scope = AccessControlService.scope_for(auth, Permissions.USER_VIEW)     # post_ids is a membership, not the scope
+    scope = auth.user_scope(Permissions.USER_VIEW)     # by home node; post_ids is a membership, not the scope
 
     query = select(User)
-    query = UserFilterService.apply_filters(query, filters, scope, archived_post_ids=archived, caller_id=current_user.id,
+    query = UserFilterService.apply_filters(query, filters, scope, archived, caller_id=current_user.id,
                                             unit_nodes=membership_nodes(auth.tree, filters),
                                             assigned_nodes=membership_nodes(auth.tree, filters, live_only=True,
                                                                             named=partial(AccessControlService.node_named, auth)))
     result = await session.exec(query)
     users = result.all()
 
-    _logger.info(f"User {current_user.username} listed {len(users)} users (scope={sorted(scope) if scope is not None else 'all'})")
+    _logger.info(f"User {current_user.username} listed {len(users)} users "
+                 f"(scope={'all' if scope.everyone else 'home nodes covered'})")
 
     return await users_to_response(session, auth.tree, users)
 
@@ -370,8 +373,10 @@ async def get_user(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))]
 ) -> UserResponse:
-    """Get user by ID - visible to the user itself and to callers with user.view in effect at the user's home post
-    (at the root for a user without one); an archived user also needs user.archive there"""
+    """Get user by ID - visible to the user itself and to callers with user.view covering the user by their home
+    node: in effect at the home post, held at the home group or above it (a grant below the home group does not
+    cover its staff), at the root for a user without a home; an archived user also needs user.archive covering
+    them"""
     user = await _get_user_or_404(session, user_id)
 
     # Visibility before the state: an outsider gets the same 403 for an archived and a live user

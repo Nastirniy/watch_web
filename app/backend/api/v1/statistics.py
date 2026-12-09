@@ -1,7 +1,8 @@
 """Dashboard statistics.
 
 Figures over the posts where statistics.view is in effect (every post when it is held at the root): posts in the
-scope, users whose home post is in the scope, observations and media of those posts.
+scope, users statistics.view covers by their home node (a home post in the scope, a home group with it held at the
+group or above it), observations and media of those posts.
 """
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Optional
@@ -31,6 +32,7 @@ from app.backend.enums.general import Permissions
 from app.backend.enums.routes import StatisticsRoutes
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
+from app.backend.filters.user_filter import home_in
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.post import Post
@@ -66,7 +68,9 @@ async def get_statistics(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.STATISTICS_VIEW]))]
 ) -> StatisticsResponse:
-    """Application statistics over the posts where statistics.view is in effect (post_ids; null: every post)"""
+    """Application statistics over the posts where statistics.view is in effect (post_ids; null: every post). The
+    user figures count the users statistics.view covers by their home node: a home post among those posts, a home
+    group with statistics.view held at the group or above it, users without a home only with it at the root."""
     now = datetime.now(timezone.utc)
     date_to = date_to or now
     try:
@@ -83,7 +87,9 @@ async def get_statistics(
     in_posts = (col(Post.id).in_(post_ids),) if post_ids is not None else ()
     # An archived post is neither active nor online: post counts cover live posts only
     live_posts = (*in_posts, not_archived(Post))
-    in_user_posts = (col(User.post_id).in_(post_ids),) if post_ids is not None else ()
+    # Users by home node: where statistics.view covers them (a home post, a home group, none only at the root)
+    users_covered = home_in(auth.user_scope(Permissions.STATISTICS_VIEW))
+    in_user_posts = (users_covered,) if users_covered is not None else ()
     in_observation_posts = (col(Observation.post_id).in_(post_ids),) if post_ids is not None else ()
 
     posts = PostStatistics(

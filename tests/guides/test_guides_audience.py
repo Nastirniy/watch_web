@@ -160,6 +160,23 @@ def test_the_rule_is_symmetric_on_one_path():
         assert guide_visible(_auth(None, _grant(anchor, "observation.view")), audience) is expected, (anchor, audience)
 
 
+def _homed_at_group(group: Node, *grants: Grant) -> AuthContext:
+    user = User(id=1, username="staff", username_alias="Staff", user_type=UserType.VIEWER.value,
+                home_group_id=group.id)
+    return AuthContext(user=user, grants=tuple(grants), tree=TREE)
+
+
+def test_a_home_group_is_an_anchor_like_a_home_post():
+    """Staff of a corps or a brigade without any tree grant: the guides on one path with the home group"""
+    at_b1 = _homed_at_group(B1)
+    assert [node for node in EVERY_NODE if guide_visible(at_b1, node)] == [C, B1, P1, P1B]
+    assert related_keys(at_b1) == frozenset(node.key for node in (C, B1, P1, P1B))
+    at_c = _homed_at_group(C)
+    assert [node for node in EVERY_NODE if guide_visible(at_c, node)] == [C, B1, B2, P1, P1B, P2, PA]
+    assert related_keys(at_c) == frozenset(node.key for node in (C, B1, B2, P1, P1B, P2, PA))
+    assert not guide_visible(_homed_at_group(B2), B1) and not guide_visible(_homed_at_group(B2), P1)
+
+
 # ===================================================================================================== routes
 
 @pytest.fixture
@@ -276,6 +293,30 @@ async def test_a_guide_for_b1_is_seen_along_its_path(client, db, headers, storag
     assert not await _sees(client, headers, await _administrator_at(db, Node.group(w.b2.id), "admin_b2"), guide,
                            file_id), "the sibling brigade's administrator"
     assert await _sees(client, headers, w.admin, guide, file_id), "a manager"
+
+
+async def test_staff_homed_at_a_group_see_the_guides_of_its_path(client, db, headers, storage):
+    w = await _world(db)
+    for_b1 = await _guide(client, headers, w.admin, {"kind": "group", "id": w.b1.id}, title="B1")
+    for_corps = await _guide(client, headers, w.admin, {"kind": "group", "id": w.corps.id}, title="Corps")
+    for_p2 = await _guide(client, headers, w.admin, {"kind": "post", "id": w.p2.id}, title="P2")
+    file_id = await _with_file(client, headers, w.admin, for_b1)
+
+    async def staff(group: ScopeGroup, name: str) -> User:
+        user = User(username=name, username_alias="Staff", user_type=UserType.VIEWER.value, home_group_id=group.id)
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+        return user
+
+    corps_staff, b1_staff, b2_staff = (await staff(w.corps, "staff_c"), await staff(w.b1, "staff_b1"),
+                                       await staff(w.b2, "staff_b2"))
+    assert await _sees(client, headers, corps_staff, for_b1, file_id), "the corps holds B1"
+    assert await _sees(client, headers, b1_staff, for_b1, file_id)
+    assert not await _sees(client, headers, b2_staff, for_b1, file_id), "the sibling brigade"
+    assert sorted(await _listed(client, headers, corps_staff)) == sorted([for_b1["id"], for_corps["id"], for_p2["id"]])
+    assert sorted(await _listed(client, headers, b1_staff)) == sorted([for_b1["id"], for_corps["id"]])
+    assert sorted(await _listed(client, headers, b2_staff)) == sorted([for_corps["id"], for_p2["id"]])
 
 
 async def test_a_guide_without_an_audience_is_seen_by_all(client, db, headers, storage):

@@ -4,7 +4,7 @@ from loguru import logger
 from pydantic import BaseModel
 
 from app.backend.auth.access_errors import access_denied
-from app.backend.auth.context import AuthContext, permission_name
+from app.backend.auth.context import AuthContext, UserScope, permission_name
 from app.backend.auth.require import Require
 from app.backend.auth.scope import Node
 from app.backend.enums.errors import AccessErrorCode
@@ -45,6 +45,7 @@ class AccessControlService:
     - check_user_permission: what belongs to a user beyond the record (certificates): the permission covering the
       user the same way, for the user themselves too
     - archived_scope: include_deleted needs X.archive held anywhere; archived rows only where it is in effect
+      (archived_user_scope for users: where user.archive covers them by their home node)
     - ownership: the owner, or X.manage_any in effect at the post of the row
     Grants on an archived post stop applying, grants inherited from a group or the root keep applying; writes to the
     data of an archived post answer 409 post_archived (api/shared/helpers/post_helper.py). There is no administrator
@@ -269,6 +270,17 @@ class AccessControlService:
             return frozenset()
         AccessControlService.check_include_deleted(auth, params, permission)
         return auth.posts_with(permission)
+
+    @staticmethod
+    def archived_user_scope(auth: AuthContext, params: BaseModel) -> UserScope:
+        """archived_scope for users: include_deleted needs user.archive held anywhere (check_include_deleted);
+        archived users are then shown only where user.archive covers them by their home node
+        (AuthContext.user_scope: held at the root, every archived user). Without include_deleted no archived user is
+        shown anywhere (an empty scope)."""
+        if not getattr(params, "include_deleted", False):
+            return UserScope()
+        AccessControlService.check_include_deleted(auth, params, Permissions.USER_ARCHIVE)
+        return auth.user_scope(Permissions.USER_ARCHIVE)
 
     @staticmethod
     def archived_group_scope(auth: AuthContext, params: BaseModel, permission: Permissions) -> Optional[FrozenSet[int]]:

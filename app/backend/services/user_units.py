@@ -9,7 +9,7 @@ from typing import Dict, Optional, Sequence
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import Node, ScopeTree
+from app.backend.auth.scope import Node, ScopeTree, home_node
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
@@ -47,8 +47,10 @@ class UserUnits:
 
 
 def _home_of(user: User) -> Optional[Node]:
-    """The node the user belongs to: the home post (a home group joins here)"""
-    return Node.post(user.post_id) if user.post_id is not None else None
+    """The node the user belongs to (auth/scope.home_node: the home post or the home group); None without a home,
+    the one place that does not call that the root: a record shows no home then"""
+    node = home_node(user.post_id, user.home_group_id)
+    return None if node.kind == "root" else node
 
 
 def _units_of(tree: ScopeTree, node: Node) -> Dict[str, int]:

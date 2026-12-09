@@ -13,7 +13,7 @@ from app.backend.api.v1.models.response.certificates import (
     certificate_to_response,
 )
 from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.context import AuthContext
+from app.backend.auth.context import AuthContext, UserScope
 from app.backend.auth.require import require
 from app.backend.config import settings
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
@@ -25,11 +25,11 @@ from app.backend.filters.certificate_filter import CertificateFilterService
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.pki.authority import load_ca_certificate, sha256_fingerprint
 from app.backend.services.crl_publisher import crl_status
-from app.backend.services.units import post_filter_of
+from app.backend.services.units import membership_nodes
 
 router = APIRouter(prefix=CertificateRoutes.BASE.value, tags=[CertificateRoutes.tag()])
 
-# The rights the list reads its rows by (the home posts where both are in effect); its scope filters follow them
+# The rights the list reads its rows by (the users both cover, by home node); its scope filters follow them
 _LIST_RIGHTS = (Permissions.CERTIFICATE_VIEW, Permissions.USER_VIEW)
 
 
@@ -42,16 +42,18 @@ async def list_certificates(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CERTIFICATE_VIEW]))],
 ) -> List[CertificateResponse]:
-    """The certificates of non-archived users whose home post is where both certificate.view and user.view are in
-    effect (users without a home post: with both at the root), revoked and expired ones included. post_ids,
-    corps_ids and brigade_ids narrow the list by the home post now; ids outside these rights are dropped, and a field
-    with none inside answers 403 filter_outside_scope."""
+    """The certificates of non-archived users both certificate.view and user.view cover by their home node: a home
+    post where both are in effect, a home group (a corps, a brigade, a plain group) with both held at the group or
+    above it, users without a home with both at the root; revoked and expired ones included. post_ids, corps_ids and
+    brigade_ids narrow the list by the home node now (the home post there; for a unit also a home group that is the
+    unit or lies below it); ids outside these rights are dropped, and a field with none inside answers 403
+    filter_outside_scope."""
     filters = AccessControlService.narrow_scope_filters(auth, filters, posts=_LIST_RIGHTS, records=_LIST_RIGHTS)
-    scope = AccessControlService.scope_for_all(auth, *_LIST_RIGHTS)
-    for asked in (frozenset(filters.post_ids) if filters.post_ids else None, post_filter_of(auth.tree, filters)):
-        if asked is not None:
-            scope = asked if scope is None else scope & asked
-    query = CertificateFilterService.apply_filters(select(UserCertificate), filters, home_post_ids=scope)
+    scope = auth.user_scope(Permissions.CERTIFICATE_VIEW).narrowed(auth.user_scope(Permissions.USER_VIEW))
+    asked = membership_nodes(auth.tree, filters)
+    if asked is not None:
+        scope = scope.narrowed(UserScope(posts=asked.posts, groups=asked.groups))
+    query = CertificateFilterService.apply_filters(select(UserCertificate), filters, home_scope=scope)
     return [certificate_to_response(row) for row in (await session.exec(query)).all()]
 
 

@@ -128,6 +128,58 @@ def test_placeholder_without_its_post(conn):
     assert conn.execute(sa.select(users.c.post_id).where(users.c.id == 3)).scalar() is None
 
 
+def _add_group(conn, group_id: int, schema=None):
+    conn.execute(sa.insert(t("scope_groups", schema)).values(
+        id=group_id, name=f"G{group_id}", parent_key=0, kind="corps", is_deleted=False, created_at=EARLIER,
+        updated_at=EARLIER))
+
+
+def _add_staff(conn, user_id: int, group_id: int):
+    """A user of the outgoing data homed at a group"""
+    conn.execute(sa.insert(t("users")).values(
+        id=user_id, username=f"u{user_id}", username_alias=f"U{user_id}", is_active=True, user_type="viewer",
+        is_deleted=False, home_group_id=group_id, created_at=EARLIER, updated_at=EARLIER))
+
+
+def test_placeholder_without_its_home_group(conn):
+    """A user created after the backup, homed at a group created after the backup, with a certificate: the
+    placeholder has no home (the foreign key would refuse the insert and stop the restore); a home group the backup
+    has is kept"""
+    _add_group(conn, 9)
+    _add_group(conn, 4)
+    _add_group(conn, 4, "incoming")
+    add_user(conn, 1, "incoming")
+    _add_staff(conn, 3, 9)
+    _add_staff(conn, 5, 4)
+    add_cert(conn, 41, 3, "fp41")
+    add_cert(conn, 42, 5, "fp42")
+    result = carry_over(conn, None, "incoming", NOW)
+    assert result.users_added == ((3, "u3"), (5, "u5"))
+    users = t("users", "incoming")
+    rows = conn.execute(sa.select(users.c.id, users.c.home_group_id, users.c.post_id, users.c.is_deleted)
+                        .where(users.c.id.in_([3, 5])).order_by(users.c.id)).all()
+    assert rows == [(3, None, None, True), (5, 4, None, True)]
+
+
+def test_placeholder_into_a_backup_from_before_the_home_group(conn):
+    """A backup taken before migration 039 restored after it: its users table has no home_group_id, and the
+    placeholder of a group-homed user is inserted without the column"""
+    conn.exec_driver_sql("DROP TABLE incoming.users")
+    conn.exec_driver_sql(
+        "CREATE TABLE incoming.users (id INTEGER PRIMARY KEY, username VARCHAR(255) NOT NULL, "
+        "username_alias VARCHAR(255) NOT NULL, is_active BOOLEAN NOT NULL, post_id INTEGER, "
+        "user_type VARCHAR(32) NOT NULL, is_deleted BOOLEAN NOT NULL, created_at DATETIME, updated_at DATETIME)")
+    _add_group(conn, 9)
+    _add_group(conn, 9, "incoming")
+    _add_staff(conn, 3, 9)
+    add_cert(conn, 41, 3, "fp41")
+    result = carry_over(conn, None, "incoming", NOW)
+    assert result.users_added == ((3, "u3"),)
+    assert conn.exec_driver_sql("SELECT id, username, post_id, is_deleted FROM incoming.users").all() == [
+        (3, "u3", None, 1)]
+    assert cert(conn, "fp41")["revoked_at"] is not None
+
+
 def test_placeholder_username_clash(conn):
     add_user(conn, 5)
     conn.execute(sa.insert(t("users", "incoming")).values(

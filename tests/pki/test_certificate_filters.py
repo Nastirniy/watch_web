@@ -13,6 +13,7 @@ from sqlalchemy.dialects import mysql
 
 from app.backend.api.v1 import V1
 from app.backend.auth.certificates import hash_data, serial_forms, serial_hashes
+from app.backend.auth.context import UserScope
 from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.general import Permissions as P
 from app.backend.enums.general import UserType
@@ -229,20 +230,21 @@ def _sql(query) -> str:
 
 
 def test_the_filter_service_applies_post_ids_itself():
-    """Defense in depth: post_ids narrow the query even without the home posts the route resolves"""
+    """Defense in depth: post_ids narrow the query even without the home scope the route resolves"""
     query = CertificateFilterService.apply_filters(select(UserCertificate), CertificateCriteria(post_ids=[7, 8]))
     assert "users.post_id IN (7, 8)" in _sql(query)
 
 
 @pytest.mark.parametrize("field", ["corps_ids", "brigade_ids"])
 def test_the_filter_service_refuses_units_without_home_posts(field):
-    """corps_ids / brigade_ids need the scope tree: the route resolves them into home_post_ids; without them the
-    service refuses rather than ignore the filter (a list wider than asked)"""
+    """corps_ids / brigade_ids need the scope tree: the route resolves them into home_scope (home posts and home
+    groups); without it the service refuses rather than ignore the filter (a list wider than asked)"""
     with pytest.raises(ValueError):
         CertificateFilterService.apply_filters(select(UserCertificate), CertificateCriteria(**{field: [3]}))
-    query = CertificateFilterService.apply_filters(select(UserCertificate), CertificateCriteria(**{field: [3]}),
-                                                   home_post_ids=[9])
-    assert "users.post_id IN (9)" in _sql(query)
+    query = CertificateFilterService.apply_filters(
+        select(UserCertificate), CertificateCriteria(**{field: [3]}),
+        home_scope=UserScope(posts=frozenset({9}), groups=frozenset({3})))
+    assert "users.post_id IN (9)" in _sql(query) and "users.home_group_id IN (3)" in _sql(query)
 
 
 @pytest.mark.parametrize("value,forms", [

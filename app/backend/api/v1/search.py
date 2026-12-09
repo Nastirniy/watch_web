@@ -159,25 +159,26 @@ async def search_users(
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.USER_VIEW]))],
     session: SessionDep
 ) -> SearchResponse[UserResponse]:
-    # Scope of GET /users: user.view at the home post, the caller always, archived users where user.archive applies
-    archived = AccessControlService.archived_scope(auth, params, Permissions.USER_ARCHIVE)
+    # Scope of GET /users: user.view covering the home node, the caller always, archived users where user.archive
+    # covers them
+    archived = AccessControlService.archived_user_scope(auth, params)
     # Scope filters outside user.view are dropped (403 filter_outside_scope when a field has none inside); post_ids is a
     # membership filter, not the scope. The audit row records the request as asked
     narrowed = AccessControlService.narrow_scope_filters(auth, params, posts=[Permissions.USER_VIEW],
                                                          records=[Permissions.USER_VIEW])
-    access_post_ids = AccessControlService.scope_for(auth, Permissions.USER_VIEW)
+    scope = auth.user_scope(Permissions.USER_VIEW)
     query = select(User)
     units = membership_nodes(auth.tree, narrowed)
     # The assigned side only at nodes the assignment answers name for this caller (as_seen_by)
     assigned = membership_nodes(auth.tree, narrowed, live_only=True, named=partial(AccessControlService.node_named, auth))
-    query = UserFilterService.apply_filters(query, narrowed, access_post_ids, archived_post_ids=archived,
+    query = UserFilterService.apply_filters(query, narrowed, scope, archived,
                                             caller_id=auth.user.id, unit_nodes=units, assigned_nodes=assigned)
     result = await session.exec(query)
     items = result.all()
 
     count_query = select(func.count()).select_from(User)
     count_query = UserFilterService.apply_filters_for_count(
-        count_query, narrowed, access_post_ids, archived_post_ids=archived, caller_id=auth.user.id, unit_nodes=units,
+        count_query, narrowed, scope, archived, caller_id=auth.user.id, unit_nodes=units,
         assigned_nodes=assigned,
     )
     total = (await session.exec(count_query)).one()
