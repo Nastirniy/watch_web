@@ -9,13 +9,14 @@ from tests.paths import PROJECT_ROOT
 
 DOCKERIGNORE = PROJECT_ROOT / ".dockerignore"
 KEY_MATERIAL = re.compile(r"\.(key|p12|pfx|pem)$", re.IGNORECASE)
-ENV_FILES = {".env", "signer.env"}
+ENV_FILE = re.compile(r"\.env($|\.)", re.IGNORECASE)     # .env, x.env, .env.bak, x.env.bak
 SKIPPED_DIRS = {".git", "venv", "node_modules", "__pycache__"}
 
 
 def _rules() -> List[Tuple[bool, re.Pattern[str]]]:
     """(excludes, regex) per .dockerignore line, in order, the Docker way: `**` any number of folders, `*` and `?`
-    within one name, a leading `!` re-includes, a match of a folder excludes everything in it"""
+    within one name, `[...]` a character class, a leading `!` re-includes, a match of a folder excludes everything in
+    it (escapes and `!` lines are refused by test_dockerignore_uses_only_what_the_matcher_reads)"""
     rules = []
     for raw in DOCKERIGNORE.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
@@ -34,6 +35,9 @@ def _rules() -> List[Tuple[bool, re.Pattern[str]]]:
                 regex, index = regex + "[^/]*", index + 1
             elif pattern[index] == "?":
                 regex, index = regex + "[^/]", index + 1
+            elif pattern[index] == "[" and "]" in pattern[index + 1:]:
+                close = pattern.index("]", index + 1)
+                regex, index = regex + "[" + pattern[index + 1:close].replace("\\", "\\\\") + "]", close + 1
             else:
                 regex, index = regex + re.escape(pattern[index]), index + 1
         rules.append((excludes, re.compile(regex)))
@@ -53,8 +57,11 @@ def _excluded(relative: str, rules: List[Tuple[bool, re.Pattern[str]]]) -> bool:
 def test_key_material_and_env_files_are_excluded_wherever_they_lie():
     rules = _rules()
     for relative in ("certificates/admin.key", "certificates/user.p12", "app/server.pem", "app/sub/dir/ca.KEY",
-                     "deploy/pki/client.pfx", "docs/superpowers/live-test/x.p12", "a.key", ".env", "signer.env",
-                     "deploy/.env", "app/signer.env"):
+                     "app/z.Key", "app/w.Pem", "app/v.pEm", "app/client.Pfx", "deploy/pki/client.pfx",
+                     "docs/superpowers/live-test/x.p12", "a.key", ".env", "signer.env", "deploy/.env", "app/signer.env",
+                     ".env.bak", ".env.tmp", "deploy/.env.local", "app/.ENV", "app/prod.env", "signer.env.bak",
+                     "app/logs/api.log", "docs/superpowers/live-test/rsh.py", ".claude/settings.local.json",
+                     "gencert.sh"):
         assert _excluded(relative, rules), f".dockerignore lets {relative} into the image"
 
 
@@ -65,7 +72,7 @@ def test_no_file_of_this_checkout_with_key_material_reaches_the_build_context():
     for folder, dirs, files in os.walk(PROJECT_ROOT):
         dirs[:] = [name for name in dirs if name not in SKIPPED_DIRS]
         for name in files:
-            if KEY_MATERIAL.search(name) or name in ENV_FILES:
+            if KEY_MATERIAL.search(name) or ENV_FILE.search(name):
                 relative = os.path.relpath(os.path.join(folder, name), PROJECT_ROOT).replace(os.sep, "/")
                 if not _excluded(relative, rules):
                     leaking.append(relative)
@@ -76,6 +83,14 @@ def test_the_matcher_keeps_what_the_image_needs():
     rules = _rules()
     for relative in ("app/backend/main.py", "app/config.toml", "requirements.txt", "alembic.ini"):
         assert not _excluded(relative, rules), relative
+
+
+def test_dockerignore_uses_only_what_the_matcher_reads():
+    """No `!` re-include and no backslash escape: the matcher above does not read them the way Docker does, and an
+    exclude list without them cannot be undone by a later line"""
+    for line in DOCKERIGNORE.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            assert not line.strip().startswith("!") and "\\" not in line, line
 
 
 def test_dockerignore_has_no_junk_lines():

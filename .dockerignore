@@ -19,17 +19,23 @@ app/*.pem
 .env
 signer.env
 *.md
-# Key material and certificates anywhere in the tree (tests/infra/test_build_context.py)
-**/*.key
-**/*.KEY
-**/*.p12
-**/*.P12
-**/*.pfx
-**/*.PFX
-**/*.pem
-**/*.PEM
-**/.env
-**/signer.env
+# Key material and env files anywhere in the tree, any letter case (tests/infra/test_build_context.py)
+**/*.[kK][eE][yY]
+**/*.[pP]12
+**/*.[pP][fF][xX]
+**/*.[pP][eE][mM]
+**/.[eE][nN][vV]
+**/.[eE][nN][vV].*
+**/*.[eE][nN][vV]
+**/*.[eE][nN][vV].*
+# Local tooling and notes: never needed by the image
+docs/
+.claude/
+.remember/
+.superpowers/
+**/.*_cache/
+/*.sh
+**/logs/
 # Local release archives and repository backups of the development machine
 backups/
 release/
