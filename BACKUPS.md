@@ -76,8 +76,10 @@ The newest backup is never deleted, whatever its age. Retention runs after every
    BACKUP_GID=<getent group watch-web-backup | cut -d: -f3>
    ```
 
-4. Rebuild and restart the api: `docker compose build api && docker compose up -d api`. The image now has the
-   client, and the api mounts `BACKUP_DIR` read-only. The api refuses to start if the directory cannot be read.
+4. Use a release image that has the client (any release of this repository does) and restart the api so it mounts
+   `BACKUP_DIR` read-only: compose builds nothing, so a new image comes from `deploy/release.sh build` and
+   `deploy/release.sh deploy <tag>` (RELEASE.md); with the release already running, `docker compose up -d api` is
+   enough. The api refuses to start if the directory cannot be read.
 5. First backup and check:
 
    ```bash

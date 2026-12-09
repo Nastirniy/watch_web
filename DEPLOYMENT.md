@@ -389,7 +389,7 @@ user: roles, home post and access rows become role assignments (a role at the ro
    Then the derived roles: where a role's permissions land on different nodes, the conversion creates
    `<role>_system` (the part at the root), `<role>_posts` (home post and write rows) or `<role>_view` (the `*.view`
    part, for read-only rows), with the part (system, posts, view; in Ukrainian) added to the display name.
-5. Deploy as usual (`docker compose build api && docker compose up -d api media-worker`): the start applies 021 -
+5. Deploy as usual (`deploy/release.sh build`, then `deploy/release.sh deploy <tag>`, RELEASE.md; compose builds nothing): the start applies 021 -
    023 and seeding creates the built-in role of every type. Every converted user gets an audit row (`action`
    `migrate`, `resource_type` `user`) with the record the report showed; the upgrade of a database that is converted
    already prints `already converted` and changes nothing.
