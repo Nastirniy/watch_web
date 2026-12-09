@@ -116,6 +116,18 @@ nginx is the control point for user certificates. `ssl_verify_client on` makes e
 
 The containers connect to `MYSETTINGS_DATABASE__HOST=127.0.0.1` over the host network, so MySQL only needs to listen on TCP `127.0.0.1:3306` (the default) and the application user needs `'radio_user'@'127.0.0.1'` or `'radio_user'@'localhost'` grants over TCP. A socket-only MySQL (`skip-networking`) does not work from a container.
 
+Two server settings to decide before production (the application does not set either):
+
+- `innodb_buffer_pool_size`. The test server of the load tests ran MariaDB with the default 128 MB and 349,000
+  observations; it served those tests, but that is a test figure, not a production recommendation, and no other size
+  has been measured with this application. Set it from the host's memory and the size of the database (the data and
+  indexes that are read often should fit), leaving room for the api workers, the media worker, imgproxy, ffmpeg and
+  nginx when they share the host; then watch the hit rate of the pool and resize it.
+- `max_connections` (default 151) against the application's pools: every api worker and the media worker open up to
+  `MYSETTINGS_DATABASE__POOL_SIZE + MYSETTINGS_DATABASE__MAX_OVERFLOW` connections (10 + 10 by default), the event
+  hub up to two more (1 + 1) per api worker. With `MYSETTINGS_SERVER__WORKERS` api workers the total must stay under
+  `max_connections`; the pool settings are the way to lower it.
+
 ## Database backups
 
 `docker-compose.backup.yml` adds the `db-backup` tool service (`mariadb-dump` in the `watch-web` image, run by `deploy/systemd/watch-web-db-backup.timer`) and mounts `BACKUP_DIR` read-only into the api; `docker-compose.backup-copy.yml` adds an off-host copy on a mounted share. Setup, the restore runbook and what a rollback does not bring back: `BACKUPS.md`. The database user needs `ALL` on `` `radio\_monitoring\_%`.* `` (staging and kept schemas) and `PROCESS`.
@@ -597,7 +609,7 @@ directory that holds `docker-compose.yml`):
   log after the first runs (`tail /var/log/watch-web-sweep.log`). A skipped file is a permission problem: the API user
   (`MEDIA_UID`) must be able to delete files nginx wrote there (see "Host nginx": the simplest arrangement is
   `MEDIA_UID` = the nginx worker user; `PKI_DIR/issued/` then stays out of its reach, PKI.md section 3).
-- The api container must be running; the command uses the same settings (`.env`) as the API.
+- The api container must be running; the command runs in it, so it has the same settings (`MYSETTINGS_*` from `.env` through compose) as the API.
 
 ## Storyboards (seek previews)
 
@@ -751,4 +763,4 @@ docker compose exec media-worker python -m app.backend.cli.media_tools storyboar
 
 ## Without Docker
 
-The same image contents run from a venv: `python -m uvicorn app.main:fastapi_app --host 127.0.0.1 --port 8000 --workers 4 --proxy-headers --timeout-graceful-shutdown 25` for the API (with `uvloop` installed, as requirements.txt does on Linux: without it, asyncio leaves `TCP_NODELAY` off in `--workers` mode and every response waits about 40 ms for a delayed ACK), `deploy/systemd/watch-web-media-worker.service` for the worker, and imgproxy as a Podman or Docker container (it is distributed as an image only). Settings come from `.env`; `MYSETTINGS_STORAGE__UPLOAD_PATH` must equal `MEDIA_ROOT`. The scheduled cleanup runs from the venv instead of the container: `15 * * * * watch-web cd /srv/watch_web && venv/bin/python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1` (as the user the API runs as, from the project root so `.env` is read).
+The same image contents run from a venv: `python -m uvicorn app.main:fastapi_app --host 127.0.0.1 --port 8000 --workers 4 --proxy-headers --timeout-graceful-shutdown 25` for the API (with `uvloop` installed, as requirements.txt does on Linux: without it, asyncio leaves `TCP_NODELAY` off in `--workers` mode and every response waits about 40 ms for a delayed ACK), `deploy/systemd/watch-web-media-worker.service` for the worker, and imgproxy as a Podman or Docker container (it is distributed as an image only). The application never reads the `.env` file: `app/backend/config.py` reads `config.toml` and the `MYSETTINGS_*` variables of the process environment. Compose is what reads `.env` (it fills the `${...}` values of the compose files and passes the file to the services as `env_file`); outside Docker, export the file into the environment of the process (for example `set -a; . ./.env; set +a`) and set what compose derives, such as `MYSETTINGS_STORAGE__UPLOAD_PATH` (it must equal `MEDIA_ROOT`) and `MYSETTINGS_SECURITY__JWT_KEYS_DIR`. The scheduled cleanup runs from the venv instead of the container: `15 * * * * watch-web cd /srv/watch_web && venv/bin/python -m app.backend.cli.media_tools sweep-nginx-temp >> /var/log/watch-web-sweep.log 2>&1` (as the user the API runs as, from the project root so `config.toml` is found, with the `MYSETTINGS_*` variables exported).
