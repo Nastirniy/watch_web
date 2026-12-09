@@ -23,6 +23,9 @@ class User(SQLModel, table=True):
     # hot path, or two requests of one user collide on it (migration 026)
     # Home post: membership only (which delegated administrators manage the user), grants nothing by itself
     post_id: Optional[int] = Field(default=None, foreign_key="posts.id")
+    # Home group (a corps, a brigade or a plain group) instead of a home post; at most one of post_id /
+    # home_group_id (enforced by the API, no DB CHECK). The home node is read through auth/scope.home_node only
+    home_group_id: Optional[int] = Field(default=None, foreign_key="scope_groups.id", index=True)
     # UserType: the pages of the web client and the ceiling of the roles the user may hold; no DB CHECK, a new type
     # is a new enum value
     user_type: str = Field(max_length=32)

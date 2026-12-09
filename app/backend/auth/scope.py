@@ -85,6 +85,18 @@ class Node:
 ROOT = Node.root()
 
 
+def home_node(post_id: Optional[int], home_group_id: Optional[int]) -> Node:
+    """The home node of a user, the one definition (users.post_id, users.home_group_id): the home post, else the home
+    group, else the root for a user without a home. Bad data with both set: the post wins. Every reader of a user's
+    home goes through it (services/audit/subjects.home_scope for a User row), so the audit scope, the event audience
+    and AuthContext.covers_user cannot disagree."""
+    if post_id is not None:
+        return Node.post(post_id)
+    if home_group_id is not None:
+        return Node.group(home_group_id)
+    return ROOT
+
+
 @dataclass(frozen=True)
 class Grant:
     """Permissions a user holds at one node through one role (a role assignment, or its transitional equivalent)"""

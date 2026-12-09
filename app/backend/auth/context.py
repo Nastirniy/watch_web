@@ -21,7 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
 from app.backend.auth.integrity import effective_permissions
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
+from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree, home_node
 from app.backend.enums.general import Permissions
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission
@@ -35,6 +35,30 @@ from app.backend.utils.columns import not_archived, select_columns
 def permission_name(permission: Union[Permissions, str]) -> str:
     """The name of a permission given as a Permissions member or a plain string (the one helper of auth/)"""
     return permission.value if isinstance(permission, Permissions) else str(permission)
+
+
+@dataclass(frozen=True)
+class UserScope:
+    """The users a permission covers, by home node (AuthContext.user_scope): users whose home post is in posts or
+    whose home group is in groups. None means every post / every group; both None: every user, users without a home
+    included (the permission is held at the root, the only place that covers them). The SQL form is
+    filters/user_filter.home_in."""
+    posts: Optional[FrozenSet[int]] = frozenset()
+    groups: Optional[FrozenSet[int]] = frozenset()
+
+    @property
+    def everyone(self) -> bool:
+        return self.posts is None and self.groups is None
+
+    def narrowed(self, other: "UserScope") -> "UserScope":
+        """The users both scopes cover (None: no limit on that side)"""
+        return UserScope(posts=_both(self.posts, other.posts), groups=_both(self.groups, other.groups))
+
+
+def _both(one: Optional[FrozenSet[int]], other: Optional[FrozenSet[int]]) -> Optional[FrozenSet[int]]:
+    if one is None:
+        return other
+    return one if other is None else one & other
 
 
 @dataclass(frozen=True)
@@ -164,14 +188,26 @@ class AuthContext:
         return frozenset(group_id for group_id in self.tree.group_parent if self.covers(permission, Node.group(group_id)))
 
     def covers_user(self, permission: Union[Permissions, str], user: User) -> bool:
-        """The permission is in effect at the user's home post, or at the root for a user without one"""
-        return self.covers_home(permission, user.post_id)
+        """The permission covers the user, by their home node (covers_home with the ids of the row)"""
+        return self.covers_home(permission, user.post_id, user.home_group_id)
 
-    def covers_home(self, permission: Union[Permissions, str], post_id: Optional[int]) -> bool:
-        """The permission is in effect at a home post, or at the root for no home (None): covers_user by the post id"""
-        if post_id is None:
-            return self.has_at_root(permission)
-        return self.has_at_post(permission, post_id)
+    def covers_home(self, permission: Union[Permissions, str], post_id: Optional[int],
+                    home_group_id: Optional[int]) -> bool:
+        """The one definition of "the permission covers a user", by the ids of their home (auth/scope.home_node): a
+        home post: in effect at the post (has_at_post); a home group: held at the group or above it, at a node not
+        archived (covers: a grant below the home group covers nothing); no home: held at the root. The list form is
+        user_scope."""
+        home = home_node(post_id, home_group_id)
+        if home.kind == "post":
+            return self.has_at_post(permission, home.entity_id)
+        if home.kind == "group":
+            return self.covers(permission, home)
+        return self.has_at_root(permission)
+
+    def user_scope(self, permission: Union[Permissions, str]) -> UserScope:
+        """The users the permission covers, for a list (covers_home of every user at once): the home posts where it
+        is in effect and the home groups it covers; held at the root both are None, every user"""
+        return UserScope(posts=self.posts_with(permission), groups=self.groups_with(permission))
 
 
 def _tree_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Select[Any]:

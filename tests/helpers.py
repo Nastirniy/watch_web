@@ -213,11 +213,14 @@ async def assign(db: AsyncSession, user: User, role: Role, node: Node):
     return assignment
 
 
-def _new_user(n: int, username: Optional[str], post_id: Optional[int], user_type: str) -> User:
+def _new_user(n: int, username: Optional[str], post_id: Optional[int], user_type: str,
+              home_group_id: Optional[int] = None) -> User:
+    assert post_id is None or home_group_id is None, "a user has one home: a post or a group"
     return User(
         username=username or f"user_{n}",
         username_alias=f"User {n}",
         post_id=post_id,
+        home_group_id=home_group_id,
         user_type=user_type,
     )
 
@@ -230,6 +233,7 @@ async def make_user(
         role: Optional[Role] = None,
         username: Optional[str] = None,
         user_type: Optional[UserType] = None,
+        home_group_id: Optional[int] = None,
 ) -> User:
     """A user shaped like the old access model, written the way migrations 023 and 030 convert it: one role (perms,
     which may name ADMIN_TRUE and ACCESS_ALL, or an existing role), the home post post_id and access rows
@@ -238,9 +242,13 @@ async def make_user(
     database) at the planned nodes, and the inferred user type unless user_type is given. Then the frozen v3
     conversion (plan_v3) runs on what was written: roles get their kind, a role mixing both levels gives its system
     permissions to <role>_system, root assignments of system roles become system assignments, the v2 type its v3
-    name. A user who would hold nothing gets no assignment."""
+    name. A user who would hold nothing gets no assignment.
+
+    home_group_id: the user's home is that scope group instead of a post (users.home_group_id). The frozen planners
+    know no home group and must not change: they see such a user as one without a home post, so perms of a
+    group-homed user are assigned at the root (assign() places roles at a group)."""
     n = _next()
-    user = _new_user(n, username, post_id, UserType.VIEWER.value)
+    user = _new_user(n, username, post_id, UserType.VIEWER.value, home_group_id)
     db.add(user)
     await db.flush()
     if role is None:
@@ -356,10 +364,10 @@ async def builtin_role(db: AsyncSession, key: BuiltinRole) -> Role:
     return (await db.exec(select(Role).where(col(Role.builtin_key) == key.value))).one()
 
 
-async def make_admin(db: AsyncSession, post_id: Optional[int] = None) -> User:
+async def make_admin(db: AsyncSession, post_id: Optional[int] = None, home_group_id: Optional[int] = None) -> User:
     """A user of type system_administrator holding its base roles: administrator at the root (every tree
     permission) and the system role system_administrator (every system permission)"""
-    user = _new_user(_next(), None, post_id, UserType.SYSTEM_ADMINISTRATOR.value)
+    user = _new_user(_next(), None, post_id, UserType.SYSTEM_ADMINISTRATOR.value, home_group_id)
     db.add(user)
     await db.flush()
     _EXPLICIT_TYPES.add(user.id)

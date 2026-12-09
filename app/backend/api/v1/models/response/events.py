@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Annotated, Any, Dict, Literal, Optional, Union
 
 from pydantic import ConfigDict, Field, RootModel
 
-from app.backend.auth.scope import Node
 from app.backend.enums.events import (
     MOVE_STATUSES,
     Dictionary,
@@ -23,6 +22,7 @@ from app.backend.enums.events import (
     StreamCloseReason,
     StreamMessageType,
 )
+from app.backend.services.events.rights import parse_scope_key
 from app.backend.utils.validators import AbsentModel, ResponseDatetime, ResponseModel
 
 if TYPE_CHECKING:
@@ -254,7 +254,7 @@ ANYWHERE_KEY = "*"       # services/events/publish.py HELD_ANYWHERE, EVERY_STREA
 
 
 def _scope(scope_key: str) -> Dict[str, Any]:
-    node = Node.parse(scope_key)
+    node, _covering = parse_scope_key(scope_key)        # cg:<id> names its group, as g:<id> does
     return {"kind": node.kind} if node.id is None else {"kind": node.kind, "id": node.id}
 
 

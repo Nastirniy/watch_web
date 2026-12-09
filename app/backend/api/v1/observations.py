@@ -85,7 +85,7 @@ from app.backend.services.units import (
     unit_ids_of_kind,
     unit_labels,
 )
-from app.backend.utils.columns import mapped_attribute, not_archived
+from app.backend.utils.columns import mapped_attribute, not_archived, select_columns
 from app.backend.utils.db_errors import is_write_conflict
 from app.backend.utils.logging_config import request_id_context
 from app.backend.utils.row_locks import lock_first, start_write
@@ -546,8 +546,8 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
     """The names the report's filter rows may print, one read per kind, archived posts, signal types and tags
     marked: every post of post_ids (each was checked against the caller's scope); a signal type of signal_type_ids
     where signal_type.view is held anywhere or the type is in the rows; a tag of tag_ids where tag.view is held
-    anywhere or the tag is on a row; a user of user_ids / disappeared_by_ids who is the caller, whose home user.view
-    covers (covers_home), or who is the author or disappeared_by of a row. Any other id stays #id."""
+    anywhere or the tag is on a row; a user of user_ids / disappeared_by_ids who is the caller, whose home node
+    user.view covers (covers_home: a home post, a home group or none), or who is the author or disappeared_by of a row. Any other id stays #id."""
     observations = {band.observation_id: band.observation for band in frequencies}.values()
     names: Dict[str, Dict[int, str]] = {}
     if params.post_ids:
@@ -572,11 +572,13 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
     if asked_users:
         users_in_rows: Set[Optional[int]] = {observation.user_id for observation in observations}
         users_in_rows |= {observation.disappeared_by for observation in observations}
-        user_rows = await session.exec(select(User.id, User.username, User.username_alias, User.post_id)
-                                       .where(col(User.id).in_(sorted(asked_users))))
+        user_rows = await session.exec(
+            select_columns(User.id, User.username, User.username_alias, User.post_id, User.home_group_id)
+            .where(col(User.id).in_(sorted(asked_users))))
         names["users"] = {
-            user_id: alias or username for user_id, username, alias, home in user_rows.all()
-            if user_id == auth.user.id or user_id in users_in_rows or auth.covers_home(Permissions.USER_VIEW, home)
+            user_id: alias or username for user_id, username, alias, post_id, home_group_id in user_rows.all()
+            if user_id == auth.user.id or user_id in users_in_rows
+            or auth.covers_home(Permissions.USER_VIEW, post_id, home_group_id)
         }
     return names
 

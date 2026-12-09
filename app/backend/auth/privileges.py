@@ -17,10 +17,11 @@ Nobody becomes able to do more than they could by changing access:
   cannot be placed or removed outside the caller's reach. A removal (removable_permissions) counts only what the
   assignment could put in effect for some type: a name the catalog does not know, a permission of the other level
   or a role of the other kind than its table never acts, so it never blocks the removal of a dead assignment.
-- check_target_user: a change to a user (fields, home post, sessions, archive state, assignments, certificates) needs
+- check_target_user: a change to a user (fields, home node, sessions, archive state, assignments, certificates) needs
   the user record visible to the caller first (check_user_view: user.view covering the user, the same 403
   user_self_only as GET /users/{id}, so a write tells nothing a read would not), then the route's user.* permission
-  covering the user (their home post, the root for a user without one) and, for another user, that the caller could
+  covering the user (AuthContext.covers_user: their home post, their home group or above it, the root for a user
+  without a home) and, for another user, that the caller could
   grant every assignment the user has: each role's permissions that some user type could put in effect
   (every_assignment: not through the target's boundary, which a type change widens; names unknown to the catalog,
   of the other level or of a role of the other kind are left out, as no type puts them in effect), covered at its

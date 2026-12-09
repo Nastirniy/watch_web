@@ -39,9 +39,11 @@ class AccessControlService:
       and the audit log. With placement recorded a unit is also within when the caller's history records it
       (recorded_units, read by the route: api/shared/helpers/scope_filter_helper.py, the only part of the rule that
       reads the database)
-    - check_user_view: one user record (the caller, or user.view covering the user's home post)
+    - check_user_view: one user record (the caller, or user.view covering the user by their home node:
+      AuthContext.covers_user, the one definition: in effect at the home post, held at the home group or above it,
+      at the root for a user without a home)
     - check_user_permission: what belongs to a user beyond the record (certificates): the permission covering the
-      user's home post, for the user themselves too
+      user the same way, for the user themselves too
     - archived_scope: include_deleted needs X.archive held anywhere; archived rows only where it is in effect
     - ownership: the owner, or X.manage_any in effect at the post of the row
     Grants on an archived post stop applying, grants inherited from a group or the root keep applying; writes to the
@@ -239,7 +241,8 @@ class AccessControlService:
     @staticmethod
     def check_user_view(auth: AuthContext, target: User) -> None:
         """A user record (and what belongs to it: sessions, assignments) is visible to the user itself and to
-        callers with user.view in effect at the user's home post (at the root for a user without one), otherwise 403
+        callers with user.view covering the user by their home node (AuthContext.covers_user: in effect at the home
+        post, held at the home group or above it, at the root for a user without a home), otherwise 403
         user_self_only"""
         if target.id == auth.user.id or auth.covers_user(Permissions.USER_VIEW, target):
             return
@@ -248,8 +251,8 @@ class AccessControlService:
 
     @staticmethod
     def check_user_permission(auth: AuthContext, permission: Union[Permissions, str], target: User) -> None:
-        """The permission is in effect at the user's home post (at the root for a user without one), otherwise 403
-        permission_denied: what belongs to a user record beyond the record itself (the user's certificates follow
+        """The permission covers the user by their home node (AuthContext.covers_user: the home post, the home group
+        or above it, the root for a user without a home), otherwise 403 permission_denied: what belongs to a user record beyond the record itself (the user's certificates follow
         certificate.view), the user themselves included"""
         if auth.covers_user(permission, target):
             return

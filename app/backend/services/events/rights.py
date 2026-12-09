@@ -7,6 +7,10 @@ on a request; the walk at delivery is AuthContext's own:
     p:<id>   the nodes in effect at the post (has_at_post): the root, every group above it not archived, the post
              itself when it is not archived
     g:<id>   the nodes not archived on one path with the group (on_path)
+    cg:<id>  "covers group": the group and the groups above it not archived, and the root (covers), never a node below
+             it. The place of what belongs to a user homed at the group (user.changed, session.changed,
+             certificate.changed): exactly the callers AuthContext.covers_user lets read that user. A key form of its
+             own, never a node key: an older reader refuses it instead of misreading it as g:<id>
     root     the root only (has_at_root): system grants count there
     *        with a permission: a grant of it at any node not archived (has_anywhere, the require(all=[X]) of a route:
              roles and dictionaries); without one: every connected user (the user guides). publish.py HELD_ANYWHERE,
@@ -32,7 +36,27 @@ from typing import Dict, FrozenSet, Hashable, Iterator, Optional, Set, Tuple
 from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
 
 ANYWHERE_KEY = "*"       # services/events/publish.py: never a node key
+COVERS_PREFIX = "cg:"    # services/events/publish.py Covering: the group and above, never a node key
 Reach = Tuple[FrozenSet[int], FrozenSet[int]]       # the posts and the groups below a group, archived ones included
+
+
+def covers_key(group_id: int) -> str:
+    """The scope key of the covering audience of a group: cg:<id>"""
+    return COVERS_PREFIX + str(Node.group(group_id).entity_id)
+
+
+def parse_scope_key(scope_key: str) -> Tuple[Node, bool]:
+    """(node, covering) of the scope key of an event at a place of the tree: root, g:<id>, p:<id> (covering False) or
+    cg:<id> (the group, covering True). The one parser of outbox_events.scope_key next to "*" (rights, the renderers).
+    ValueError for anything else, a key that is not canonical included."""
+    if scope_key.startswith(COVERS_PREFIX):
+        group_key = "g:" + scope_key[len(COVERS_PREFIX):]
+        try:
+            node = Node.parse(group_key)
+        except ValueError:
+            raise ValueError(f"not a scope key: {scope_key!r}") from None
+        return node, True
+    return Node.parse(scope_key), False
 
 
 class RightsIndex:
@@ -78,7 +102,9 @@ class RightsIndex:
                         del self.anywhere[permission]
 
     def _nodes(self, scope_key: str) -> Tuple[Node, ...]:
-        node = Node.parse(scope_key)
+        node, covering = parse_scope_key(scope_key)
+        if covering:
+            return tuple(above for above in self.tree.ancestors(node) if not self.tree.is_archived(above))
         if node.kind == "post":
             return self.tree.nodes_in_effect_at_post(node.entity_id)
         if node.kind == "group":

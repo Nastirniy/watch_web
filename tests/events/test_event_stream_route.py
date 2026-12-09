@@ -216,6 +216,7 @@ def _value(body: bytes) -> dict:
     _row(type="certificate.changed", payload='{"subject_user_id":5,"certificate_id":9}', scope_key="root",
          permission="certificate.view", user_id=5),
     _row(type="session.changed", payload='{"subject_user_id":5}', scope_key="p:7", permission="user.view", user_id=5),
+    _row(type="user.changed", payload='{"subject_user_id":5}', scope_key="cg:3", permission="user.view", user_id=5),
     _row(type="role.changed", payload='{"role_id":3}', scope_key="*", permission="role.view"),
     _row(type="dictionary.changed", payload='{"dictionary":"guides"}', scope_key="*", permission=None),
     _row(type="observation.changed", payload='{"observation_id":4,"observation_change":"created"}', scope_key="p:7",
@@ -231,6 +232,8 @@ def test_every_rendered_event_validates(row):
     assert ("scope" in value) == (row.scope_key not in (None, "*")), "absent, never null; no place for a star"
     if row.scope_key == "root":
         assert value["scope"] == {"kind": "root"}
+    if row.scope_key == "cg:3":           # a user homed at a group: the place is the group, as for g:3
+        assert value["scope"] == {"kind": "group", "id": 3}
 
 
 def test_every_stream_message_validates():

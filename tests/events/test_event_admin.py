@@ -32,6 +32,7 @@ from app.backend.models.outbox_event import OutboxEvent
 from app.backend.models.role import Permission
 from app.backend.services.events import EVERY_STREAM, HELD_ANYWHERE, publish
 from app.backend.services.events.hub import EventHub
+from app.backend.services.events.rights import RightsIndex
 from tests.events.helpers import TextRenderer, an_hour_ahead, queued_messages
 from tests.helpers import (
     assign,
@@ -222,6 +223,48 @@ async def test_events_off_publish_nothing_but_the_writes_still_work(client, db, 
     tag = await client.post(V1.path(TagRoutes.CREATE), headers=headers(admin), json={"name": "quiet"})
     assert tag.status_code in (200, 201), tag.text
     assert await _rows(db) == []
+
+
+async def test_events_of_a_user_homed_at_a_group_go_to_the_group_and_above(client, db, headers, events_on):
+    """cg:<id>, never g:<id>: a group scope would reach the holders below the home group, who do not see the user"""
+    corps = await make_group(db, kind="corps")
+    post = await make_post(db, group_id=corps.id)
+    admin = await make_admin(db)
+    target = await make_user(db, home_group_id=corps.id)
+    h = headers(admin)
+    renamed = await client.patch(V1.path(UserRoutes.USER_BY_ID, user_id=target.id), headers=h,
+                                 data={"username_alias": "Renamed"})
+    assert renamed.status_code == 200, renamed.text
+    session_row = await AuthService.create_session(db, target)                 # the service the login route calls
+    ended = await client.post(V1.path(UserRoutes.USER_SESSION_END, user_id=target.id, session_id=session_row.id),
+                              headers=h)
+    assert ended.status_code == 200, ended.text
+    uploaded = await client.post(V1.path(UserRoutes.USER_CERTIFICATE_UPLOAD, user_id=target.id), headers=h,
+                                 files={"file": ("cert.pem", _pem("cn-staff", 0x7B7B), "application/x-pem-file")},
+                                 data={"label": "Laptop"})
+    assert uploaded.status_code in (200, 201), uploaded.text
+    home = f"cg:{corps.id}"
+    rows = await _rows(db)
+    assert [(row.type, row.scope_key, row.permission, row.user_id) for row in rows] == [
+        ("user.changed", home, "user.view", target.id),
+        ("session.changed", home, "user.view", target.id),
+        ("session.changed", home, "user.view", target.id),
+        ("certificate.changed", home, "certificate.view", target.id),
+    ]
+
+    # delivery: the holder at the corps receives them, the holder at a post below it nothing
+    above = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    below = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    administrator = await builtin_role(db, BuiltinRole.ADMINISTRATOR)
+    await assign(db, above, administrator, Node.group(corps.id))
+    await assign(db, below, administrator, Node.post(post.id))
+    index = RightsIndex((await load_auth_context(db, above)).tree)
+    for user in (above, below):
+        index.set_user(user.id, (await load_auth_context(db, user)).grants)
+    for row in rows:
+        assert set(index.holders(row.scope_key, row.permission)) == {above.id}
+        assert index.allows(above.id, row.scope_key, row.permission)
+        assert not index.allows(below.id, row.scope_key, row.permission)
 
 
 # ---------------------------------------------------------------- session.changed

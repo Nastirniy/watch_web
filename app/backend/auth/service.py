@@ -236,7 +236,7 @@ class AuthService:
             session,
             AuditEvent.USER_LOGIN,
             params={"username": locked.username},
-            scope=home_node(locked.post_id),
+            scope=home_node(locked.post_id, locked.home_group_id),
             resource_id=user.id,
             user_id=user.id,
             session_id=session_id,
@@ -244,7 +244,7 @@ class AuthService:
             user_agent=user_agent,
             request_url=request_url,
         )
-        publish_session_changed(session, user.id, home_node(locked.post_id))
+        publish_session_changed(session, user.id, home_node(locked.post_id, locked.home_group_id))
 
         await session.commit()
         return user_session
@@ -663,11 +663,11 @@ class AuthService:
                 session,
                 AuditEvent.SESSION_END,
                 params={"username": account.username, "cause": cause.value, "session_count": count},
-                scope=home_node(account.post_id),
+                scope=home_node(account.post_id, account.home_group_id),
                 resource_id=user_id,
                 user_id=user_id,
             )
-            publish_session_changed(session, user_id, home_node(account.post_id))
+            publish_session_changed(session, user_id, home_node(account.post_id, account.home_group_id))
             _logger.info(f"Revoked {count} live sessions for user_id={user_id}, cause={cause.value}")
         await session.commit()
         return count

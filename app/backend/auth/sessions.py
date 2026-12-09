@@ -86,7 +86,7 @@ async def begin_session_write(session: AsyncSession, user_id: int) -> None:
 
 async def begin_account_session_write(session: AsyncSession, user_id: int) -> Optional[Row]:
     """begin_session_write for a write that depends on the account flags (the end of an inactive user's sessions, a
-    login storing its session): the same shared lock, returning (id, is_active, is_deleted, username, post_id) as
+    login storing its session): the same shared lock, returning (id, is_active, is_deleted, username, post_id, home_group_id) as
     committed, or None when there is no such user. The flags cannot change before the commit: a change of them
     locks the row FOR UPDATE.
 
@@ -97,7 +97,7 @@ async def begin_account_session_write(session: AsyncSession, user_id: int) -> Op
     refreshes) would meet session rows the other changed after that view: error 1020. The session's copy of the user
     is left as it is (no populate_existing on an entity)."""
     return await lock_first(
-        session, select_columns(User.id, User.is_active, User.is_deleted, User.username, User.post_id)
+        session, select_columns(User.id, User.is_active, User.is_deleted, User.username, User.post_id, User.home_group_id)
         .where(col(User.id) == user_id), shared=True)
 
 

@@ -13,6 +13,8 @@ Who receives it (the columns scope_key, permission, user_id of migration 037, un
 
     scope=<Node>, permission         the holders of the permission in effect at the node (AuthContext: has_at_post at
                                      a post, on_path at a group, has_at_root at the root)
+    scope=Covering(group), permission  the holders of the permission at the group or above it (AuthContext.covers),
+                                     never below: what belongs to a user homed at the group (user_audience)
     scope=HELD_ANYWHERE, permission  the holders of the permission at some node in effect (require(all=[X]) without
                                      at_root: AuthContext.has_anywhere): global objects, roles and dictionaries
     scope=EVERY_STREAM               every authenticated stream (reading needs only a login: the user guides)
@@ -20,6 +22,9 @@ Who receives it (the columns scope_key, permission, user_id of migration 037, un
 
 HELD_ANYWHERE and EVERY_STREAM are stored as scope_key "*" (with and without a permission): "*" is never a node key
 (Node.parse refuses it), so the node modes stay exact and no column changed. The renderer leaves scope out for it.
+Covering is stored as "cg:<id>" (migration 039, a contract: code before it refuses the key), never "g:<id>": a group
+scope reaches the holders below the group too (on_path), who do not see a user homed at it. The renderer names the
+group for it.
 """
 import json
 from typing import Any, Dict, Iterable, Literal, Optional, Union, get_args, get_origin
@@ -31,6 +36,7 @@ from app.backend.config import settings
 from app.backend.enums.events import PAYLOAD_LIMIT, Dictionary, EventType, MediaChange, ObservationChange
 from app.backend.enums.general import Permissions
 from app.backend.models.outbox_event import OutboxEvent
+from app.backend.services.events.rights import covers_key
 
 ANYWHERE_KEY = "*"       # scope_key of HELD_ANYWHERE and EVERY_STREAM: never a node key
 
@@ -45,6 +51,29 @@ class Audience:
 
     def __repr__(self) -> str:
         return self.name
+
+
+class Covering:
+    """The audience of what belongs to a user homed at a group: the holders of the permission at the group or above
+    it, not below (AuthContext.covers, the rule of covers_user). Stored as scope_key cg:<id>."""
+    __slots__ = ("group_id",)
+
+    def __init__(self, group_id: int):
+        self.group_id = Node.group(group_id).entity_id
+
+    @property
+    def key(self) -> str:
+        return covers_key(self.group_id)
+
+    def __repr__(self) -> str:
+        return f"Covering({self.group_id})"
+
+
+def user_audience(home: Node) -> Union[Node, Covering]:
+    """Where the events about a user go, from their home node (services/audit/subjects.home_scope): the node itself
+    for a home post (in effect at the post) and for the root (no home), Covering for a home group. The holders it
+    reaches are those AuthContext.covers_user answers for."""
+    return Covering(home.entity_id) if home.kind == "group" else home
 
 
 HELD_ANYWHERE = Audience("HELD_ANYWHERE", needs_permission=True)
@@ -83,12 +112,12 @@ def _published(session: AsyncSession, event: EventType) -> None:
     wraps it to check that each audited write of the administration publishes its event (AUDIT_EVENT_TYPES)."""
 
 
-def publish(session: AsyncSession, event: EventType, *, scope: Union[Node, Audience, None] = None,
+def publish(session: AsyncSession, event: EventType, *, scope: Union[Node, Covering, Audience, None] = None,
             permission: Optional[Permissions] = None, user_id: Optional[int] = None,
             conflate_key: Optional[str] = None, **params: Any) -> None:
     """Add the event to the transaction of the change. Delivered to the holders of permission at scope (the rules of
     a request: AuthContext; the module docstring has the modes), and to user_id whatever their rights. At least one of
-    scope / user_id; a node and HELD_ANYWHERE need a permission, EVERY_STREAM takes none."""
+    scope / user_id; a node, Covering and HELD_ANYWHERE need a permission, EVERY_STREAM takes none."""
     if not isinstance(event, EventType):
         raise TypeError(f"publish needs an EventType, not {event!r}")
     _check(event, params)
@@ -97,8 +126,8 @@ def publish(session: AsyncSession, event: EventType, *, scope: Union[Node, Audie
     if isinstance(scope, Audience):
         if scope.needs_permission != (permission is not None):
             raise TypeError(f"{event.value}: {scope!r} {'needs a' if scope.needs_permission else 'takes no'} permission")
-    elif scope is not None and not isinstance(scope, Node):
-        raise TypeError(f"{event.value}: a scope is a Node, HELD_ANYWHERE or EVERY_STREAM, not {scope!r}")
+    elif scope is not None and not isinstance(scope, (Node, Covering)):
+        raise TypeError(f"{event.value}: a scope is a Node, Covering, HELD_ANYWHERE or EVERY_STREAM, not {scope!r}")
     elif (scope is None) != (permission is None):
         raise TypeError(f"{event.value}: a scope needs a permission, and a permission a scope")
     if permission is not None and not isinstance(permission, Permissions):
@@ -130,28 +159,30 @@ def publish_scope_changed(session: AsyncSession, nodes: Iterable[Node]) -> None:
 # ---------------------------------------------------------------- the administration: one event per operation
 
 def publish_user_changed(session: AsyncSession, user_id: int, *homes: Node) -> None:
-    """user.changed: to user.view in effect at the user's home node (AccessControlService.check_user_view: the home
-    post, the root without one) and to the user. A move of the home passes the new and the old one: the second
-    reaches those who just lost sight of the user (the user only on the first). Conflated per user."""
+    """user.changed: to user.view covering the user by their home node (AccessControlService.check_user_view: in
+    effect at the home post, at the home group or above it, at the root without a home; user_audience) and to the
+    user. A move of the home passes the new and the old one: the second reaches those who just lost sight of the user
+    (the user only on the first). Conflated per user."""
     seen: set[str] = set()
     for home in homes:
         if home.key not in seen:
-            publish(session, EventType.USER_CHANGED, scope=home, permission=Permissions.USER_VIEW,
+            publish(session, EventType.USER_CHANGED, scope=user_audience(home), permission=Permissions.USER_VIEW,
                     user_id=None if seen else user_id, conflate_key=f"user:{user_id}", subject_user_id=user_id)
             seen.add(home.key)
 
 
 def publish_certificate_changed(session: AsyncSession, user_id: int, home: Node, certificate_id: int) -> None:
-    """certificate.changed: to certificate.view in effect at the user's home node and to the user; ids only"""
-    publish(session, EventType.CERTIFICATE_CHANGED, scope=home, permission=Permissions.CERTIFICATE_VIEW,
+    """certificate.changed: to certificate.view covering the user by their home node (user_audience) and to the user;
+    ids only"""
+    publish(session, EventType.CERTIFICATE_CHANGED, scope=user_audience(home), permission=Permissions.CERTIFICATE_VIEW,
             user_id=user_id, conflate_key=f"certificate:{certificate_id}", subject_user_id=user_id,
             certificate_id=certificate_id)
 
 
 def publish_session_changed(session: AsyncSession, user_id: int, home: Node) -> None:
-    """session.changed: to user.view in effect at the user's home node and to the user (their devices). Conflated per
-    user: a burst of logins waits in a stream's queue as one event"""
-    publish(session, EventType.SESSION_CHANGED, scope=home, permission=Permissions.USER_VIEW, user_id=user_id,
+    """session.changed: to user.view covering the user by their home node (user_audience) and to the user (their
+    devices). Conflated per user: a burst of logins waits in a stream's queue as one event"""
+    publish(session, EventType.SESSION_CHANGED, scope=user_audience(home), permission=Permissions.USER_VIEW, user_id=user_id,
             conflate_key=f"session:{user_id}", subject_user_id=user_id)
 
 

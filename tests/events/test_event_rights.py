@@ -334,3 +334,74 @@ def test_a_reach_that_did_not_change_keeps_its_object_across_trees():
                              archived_posts=frozenset()))
     (_, moved), = index.fingerprint(5)[1]
     assert moved != first and 8 in moved[0], "p:8 moved from g:3 into g:2, inside g:1"
+
+
+# ---------------------------------------------------------------- cg:<id>: what belongs to a user homed at a group
+
+COVERS_CASES = [
+    # grant node, event scope, delivered? (AuthContext.covers: the group and above, never below)
+    ("root", "cg:1", True),
+    ("g:1", "cg:1", True),
+    ("g:2", "cg:1", False),                # a holder at a brigade below a corps-homed user receives nothing
+    ("p:7", "cg:1", False),
+    ("p:9", "cg:1", False),
+    ("g:3", "cg:1", False),
+    ("root", "cg:2", True),
+    ("g:1", "cg:2", True),                 # above the home group
+    ("g:2", "cg:2", True),
+    ("p:7", "cg:2", False),
+    ("g:3", "cg:2", False),
+    ("root", "cg:99", True),               # a group the tree does not know yet: under the root
+    ("g:1", "cg:99", False),
+]
+
+
+def covers_both(scope_tree: ScopeTree, grants, scope_key: str, permission: str = P.USER_VIEW.value):
+    auth = AuthContext(user=User(id=5, username="u", username_alias="U"), grants=tuple(grants), tree=scope_tree)
+    index = RightsIndex(scope_tree)
+    index.set_user(5, tuple(grants))
+    group_id = int(scope_key.partition(":")[2])
+    expected = auth.covers(permission, Node.group(group_id))
+    assert auth.covers_home(permission, None, group_id) is expected, "covers_user of a group home is covers"
+    holders = 5 in set(index.holders(scope_key, permission))
+    assert index.allows(5, scope_key, permission) is holders, "a replay filters as a delivery does"
+    return expected, holders
+
+
+@pytest.mark.parametrize("grant_key, scope_key, delivered", COVERS_CASES)
+def test_a_covering_scope_reaches_the_group_and_above_only(grant_key, scope_key, delivered):
+    expected, actual = covers_both(tree(), [grant(grant_key, P.USER_VIEW.value)], scope_key)
+    assert expected == delivered, "the table itself is wrong"
+    assert actual == expected
+    # another permission at the same node receives nothing
+    assert covers_both(tree(), [grant(grant_key, P.USER_UPDATE.value)], scope_key) == (False, False)
+
+
+@pytest.mark.parametrize("archived_groups, grant_key, scope_key", [
+    ((2,), "g:2", "cg:2"),                 # a grant at an archived group counts nowhere
+    ((2,), "g:1", "cg:2"),                 # the user homed at an archived group stays covered from above
+    ((1,), "g:1", "cg:2"),
+    ((1,), "g:1", "cg:1"),
+    ((1, 2), "root", "cg:2"),
+])
+def test_a_covering_scope_leaves_archived_nodes_out(archived_groups, grant_key, scope_key):
+    expected, actual = covers_both(tree(archived_groups), [grant(grant_key, P.USER_VIEW.value)], scope_key)
+    assert actual == expected
+
+
+def test_the_group_scope_is_unchanged_next_to_the_covering_one():
+    """g:<id> still reaches the holders below the group (on_path); cg:<id> never does"""
+    index = RightsIndex(tree())
+    index.set_user(5, (grant("g:2", P.USER_VIEW.value),))
+    assert set(index.holders("g:1", P.USER_VIEW.value)) == {5}
+    assert set(index.holders("cg:1", P.USER_VIEW.value)) == set()
+
+
+@pytest.mark.parametrize("scope_key", ["cg:", "cg:0", "cg:01", "cg:x", "cg:-1", "cp:7", "cg:1:2", "c:1", "x:1", "g:"])
+def test_an_unknown_scope_key_form_fails(scope_key):
+    index = RightsIndex(tree())
+    index.set_user(5, (grant("root", P.USER_VIEW.value),))
+    with pytest.raises(ValueError):
+        list(index.holders(scope_key, P.USER_VIEW.value))
+    with pytest.raises(ValueError):
+        index.allows(5, scope_key, P.USER_VIEW.value)
