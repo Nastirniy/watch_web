@@ -12,7 +12,7 @@ class UserTypeBaseRole(SecureBaseModel):
     name: str
     display_name: str
     kind: RoleKind = Field(description="tree: given at the home node (or the root); system: a system assignment")
-    at_root: bool = Field(description="A tree base role given at the root whatever the home post")
+    at_root: bool = Field(description="A tree base role given at the root whatever the home node")
 
 
 class UserTypeResponse(SecureBaseModel):

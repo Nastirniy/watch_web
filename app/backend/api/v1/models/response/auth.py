@@ -5,8 +5,7 @@ from pydantic import Field
 
 from app.backend.api.v1.models.response.assignments import AssignmentResponse, SystemAssignmentResponse
 from app.backend.api.v1.models.response.certificates import SessionCertificate
-from app.backend.api.v1.models.response.posts import UnitRefResponse
-from app.backend.api.v1.models.response.users import HomeRefResponse, PostRefResponse, units_fields
+from app.backend.api.v1.models.response.users import HOME_GROUP_ID, UserUnitFields, units_fields
 from app.backend.auth.assignments import AssignmentView
 from app.backend.auth.context import AuthContext
 from app.backend.auth.presence import online_threshold_seconds
@@ -25,6 +24,7 @@ class AuthorizationInfo(PlainTextModel):
     the buttons of a post by root_permissions plus the entry of the post in post_permissions. No route authorizes by
     the type: every route checks its own permissions."""
     post_id: Optional[int] = Field(description="Home post of the user (membership: who manages them); null for none")
+    home_group_id: Optional[int] = Field(default=None, description=HOME_GROUP_ID)
     user_type: UserType = Field(description="The type of the user (GET /user-types): which pages the web client shows")
     permissions: List[str] = Field(description="Permissions held at some node of the scope tree (the menu)")
     assignments: List[AssignmentResponse] = Field(
@@ -61,7 +61,8 @@ class LogoutResponse(ResponseModel):
     message: str
 
 
-class UserInfoResponse(AuthorizationInfo):
+class UserInfoFields(AuthorizationInfo):
+    """The members of UserInfoResponse before its unit fields (a base, never an answer of its own)"""
     id: int
     username: str
     username_alias: Optional[str] = None
@@ -72,10 +73,10 @@ class UserInfoResponse(AuthorizationInfo):
     certificate: Optional[SessionCertificate] = Field(
         default=None, description="The client certificate the current session was opened with (warn before it "
                                   "expires); null for a session bound to none (development login)")
-    home: Optional[HomeRefResponse] = Field(default=None, description="The node the user belongs to now; null without a home")
-    post: Optional[PostRefResponse] = Field(default=None, description="The home post of the user (post_id with its name and code); null without one")
-    brigade: Optional[UnitRefResponse] = Field(default=None, description="Brigade the home sits in now; null: outside any brigade")
-    corps: Optional[UnitRefResponse] = Field(default=None, description="Corps the home sits in now (directly or through a brigade); null: outside any corps")
+
+
+class UserInfoResponse(UserUnitFields, UserInfoFields):
+    """GET /auth/me: the caller's record, authorization data, home node and units"""
 
 
 class SessionInfoResponse(ResponseModel):
@@ -146,6 +147,7 @@ def _authorization_fields(auth: AuthContext, assignments: Iterable[AssignmentVie
                           system_assignments: Iterable) -> dict:
     return {
         "post_id": auth.user.post_id,
+        "home_group_id": auth.user.home_group_id,
         "user_type": auth.user.user_type,
         "permissions": sorted(auth.permissions),
         "assignments": [AssignmentResponse.model_validate(view, from_attributes=True) for view in assignments],

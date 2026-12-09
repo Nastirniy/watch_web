@@ -1,20 +1,46 @@
 """A user's home node may be a scope group (users.home_group_id): one definition of "covers a user" for a home post,
 a home group and no home, in AuthContext and in every route that reads it."""
+import dataclasses
+
 import pytest
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
+from app.backend.api.v1.models.response.auth import UserInfoResponse
+from app.backend.api.v1.models.response.users import UserResponse, UserUnitFields
 from app.backend.auth.context import AuthContext, UserScope
 from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree, home_node
+from app.backend.config import settings
+from app.backend.enums.audit import AuditEvent
+from app.backend.enums.general import BuiltinRole, UserType
 from app.backend.enums.general import Permissions as P
-from app.backend.enums.general import UserType
 from app.backend.enums.routes import AuthRoutes, CertificateRoutes, SearchRoutes, StatisticsRoutes, UserRoutes
 from app.backend.filters.user_filter import home_in
+from app.backend.models.audit import AuditLog
+from app.backend.models.outbox_event import OutboxEvent
+from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.user import User
 from app.backend.services.audit import home_scope
-from tests.helpers import assign, make_admin, make_certificate_row, make_group, make_role, make_user
+from app.backend.services.user_units import UserUnits
+from app.main import fastapi_app
+from tests.helpers import (
+    assign,
+    builtin_role,
+    make_admin,
+    make_certificate_bytes,
+    make_certificate_row,
+    make_group,
+    make_role,
+    make_user,
+)
 from tests.users.helpers import make_node_administrator, make_unit_tree
 
 USERS = V1.path(UserRoutes.ROOT)
+
+
+@pytest.fixture
+def events_on(monkeypatch):
+    monkeypatch.setattr(settings.events, "enabled", True)
 
 
 def _user(user_id: int) -> str:
@@ -323,3 +349,189 @@ def test_home_in_is_the_sql_form_of_user_scope():
     assert "users.post_id IS NULL" in both, "bad data with both homes: the post wins, as in home_node"
     assert "home_group_id" not in sql(UserScope(posts=frozenset({7}), groups=frozenset()))
     assert "IN (7" not in sql(UserScope(posts=frozenset(), groups=frozenset({2})))
+
+
+# ---------------------------------------------------------------- create / update with home_group_id
+
+def _create_form(username: str, user_type: str = "operator", **home: int) -> dict:
+    return {"username": username, "username_alias": "Staff", "user_type": user_type,
+            **{name: str(value) for name, value in home.items()}}
+
+
+async def _assignments(db, user_id: int) -> list:
+    rows = await db.exec(select(RoleAssignment.role_id, RoleAssignment.scope_key)
+                         .where(col(RoleAssignment.user_id) == user_id).order_by(col(RoleAssignment.id)))
+    return [tuple(row) for row in rows.all()]
+
+
+async def test_create_user_homed_at_a_brigade_gets_its_base_role_there(client, db, headers):
+    corps, brigade, _plain, _posts = await make_unit_tree(db)
+    caller = await make_node_administrator(db, Node.group(corps.id))
+    r = await client.post(USERS, headers=headers(caller), data=_create_form("brigade_staff", home_group_id=brigade.id))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["home_group_id"], body["post_id"]) == (brigade.id, None)
+    assert body["home"] == {"kind": "group", "id": brigade.id, "name": brigade.name, "group_kind": "brigade"}
+    assert body["brigade"] == {"id": brigade.id, "name": brigade.name}
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    assert await _assignments(db, body["id"]) == [(operator.id, f"g:{brigade.id}")]
+    # the audit row sits at the home group
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.resource_id) == body["id"],
+                                                col(AuditLog.event) == AuditEvent.USER_CREATE.code))).one()
+    assert (row.scope_key, row.scope_group_id, row.scope_post_id) == (f"g:{brigade.id}", brigade.id, None)
+    # /auth/me of the new user names the same home
+    created = (await db.exec(select(User).where(col(User.id) == body["id"]))).one()
+    me = (await client.get(V1.path(AuthRoutes.ME), headers=headers(created))).json()
+    assert (me["home_group_id"], me["post_id"], me["home"]["id"]) == (brigade.id, None, brigade.id)
+
+
+async def test_create_at_a_group_needs_user_create_covering_it(client, db, headers):
+    corps, brigade, _plain, _posts = await make_unit_tree(db)
+    at_brigade = await make_node_administrator(db, Node.group(brigade.id))
+    # the corps is above the caller's grant: the same 403 for a live, an archived and an unknown group
+    for group_id in (corps.id, 10**6):
+        r = await client.post(USERS, headers=headers(at_brigade), data=_create_form("nope", home_group_id=group_id))
+        assert r.status_code == 403, r.text
+        assert (r.json()["code"], r.json()["action"]) == ("permission_required_for_action", "create_user")
+    ok = await client.post(USERS, headers=headers(at_brigade), data=_create_form("own_staff", home_group_id=brigade.id))
+    assert ok.status_code == 200, ok.text
+
+
+async def test_create_with_a_certificate_at_a_group_checks_the_certificate_rights_there(client, db, headers):
+    corps, _brigade, _plain, _posts = await make_unit_tree(db)
+    caller = await make_node_administrator(db, Node.group(corps.id))
+    r = await client.post(
+        USERS, headers=headers(caller), data=_create_form("corps_staff", home_group_id=corps.id),
+        files={"certificate": ("cert.pem", make_certificate_bytes("cn-corps-staff"), "application/x-pem-file")})
+    assert r.status_code == 200, r.text         # certificate.view / certificate.create at the corps, not at the root
+    assert r.json()["home_group_id"] == corps.id
+
+
+@pytest.mark.parametrize("method", ["post", "patch"])
+async def test_both_homes_are_422(client, db, headers, method):
+    corps, _brigade, _plain, (p1, *_) = await make_unit_tree(db)
+    admin = await make_admin(db)
+    target = await make_user(db)
+    if method == "post":
+        r = await client.post(USERS, headers=headers(admin),
+                              data=_create_form("both", post_id=p1.id, home_group_id=corps.id))
+    else:
+        r = await client.patch(_user(target.id), headers=headers(admin),
+                               data={"post_id": str(p1.id), "home_group_id": str(corps.id)})
+    assert r.status_code == 422, r.text
+    (error,) = r.json()["errors"]
+    assert error["code"] == "home_node_conflict"
+    assert "home_group_id" in (error.get("pointer") or error.get("parameter") or "")
+
+
+async def test_an_archived_or_unknown_home_group_is_refused(client, db, headers):
+    corps, brigade, _plain, _posts = await make_unit_tree(db)
+    admin = await make_admin(db)
+    target = await make_user(db, home_group_id=brigade.id)
+    brigade.is_deleted = True
+    db.add(brigade)
+    await db.commit()
+    h = headers(admin)
+    created = await client.post(USERS, headers=h, data=_create_form("late", home_group_id=brigade.id))
+    assert created.status_code == 409, created.text
+    assert (created.json()["code"], created.json()["group_id"]) == ("scope_group_archived", brigade.id)
+    other = await make_user(db)
+    moved = await client.patch(_user(other.id), headers=h, data={"home_group_id": str(brigade.id)})
+    assert moved.status_code == 409 and moved.json()["code"] == "scope_group_archived", moved.text
+    # the current home sent again is no move: accepted though the group is archived now
+    same = await client.patch(_user(target.id), headers=h, data={"home_group_id": str(brigade.id),
+                                                                 "username_alias": "Still here"})
+    assert same.status_code == 200, same.text
+    assert same.json()["home_group_id"] == brigade.id
+    for response in (await client.post(USERS, headers=h, data=_create_form("nowhere", home_group_id=10**6)),
+                     await client.patch(_user(other.id), headers=h, data={"home_group_id": str(10**6)})):
+        assert response.status_code == 404, response.text
+        assert response.json()["code"] == "scope_group_not_found"
+    await db.refresh(other)
+    assert (other.post_id, other.home_group_id) == (None, None)
+
+
+async def test_move_from_post_to_group_needs_user_update_at_both(client, db, headers, events_on):
+    corps, brigade, _plain, (p1, *_) = await make_unit_tree(db)
+    target = await make_user(db, post_id=p1.id, user_type=UserType.OPERATOR)
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    await assign(db, target, operator, Node.post(p1.id))
+    at_post = await make_node_administrator(db, Node.post(p1.id))
+    refused = await client.patch(_user(target.id), headers=headers(at_post), data={"home_group_id": str(brigade.id)})
+    assert refused.status_code == 403, refused.text
+    assert (refused.json()["code"], refused.json()["action"]) == ("permission_required_for_action", "move_user")
+    # the same 403 for an unknown group outside the caller's reach
+    unknown = await client.patch(_user(target.id), headers=headers(at_post), data={"home_group_id": str(10**6)})
+    assert unknown.status_code == 403 and unknown.json()["code"] == "permission_required_for_action", unknown.text
+
+    at_corps = await make_node_administrator(db, Node.group(corps.id))
+    moved = await client.patch(_user(target.id), headers=headers(at_corps), data={"home_group_id": str(brigade.id)})
+    assert moved.status_code == 200, moved.text
+    assert (moved.json()["post_id"], moved.json()["home_group_id"]) == (None, brigade.id)
+    assert moved.json()["post"] is None and moved.json()["home"]["kind"] == "group"
+    # a home move changes no assignment (the base role stays where it was)
+    assert await _assignments(db, target.id) == [(operator.id, f"p:{p1.id}")]
+    # one user.changed at the new home (the group and above) and one at the old home (the post)
+    events = [(row.type, row.scope_key, row.user_id) for row in (await db.exec(
+        select(OutboxEvent).order_by(col(OutboxEvent.id)))).all()]
+    assert events == [("user.changed", f"cg:{brigade.id}", target.id), ("user.changed", f"p:{p1.id}", None)]
+
+    # and back to a post: the home group is cleared
+    back = await client.patch(_user(target.id), headers=headers(at_corps), data={"post_id": str(p1.id)})
+    assert back.status_code == 200, back.text
+    assert (back.json()["post_id"], back.json()["home_group_id"]) == (p1.id, None)
+    # between groups: user.update must cover the new one too
+    await client.patch(_user(target.id), headers=headers(at_corps), data={"home_group_id": str(brigade.id)})
+    at_brigade = await make_node_administrator(db, Node.group(brigade.id))
+    up = await client.patch(_user(target.id), headers=headers(at_brigade), data={"home_group_id": str(corps.id)})
+    assert up.status_code == 403 and up.json()["action"] == "move_user", up.text
+    up = await client.patch(_user(target.id), headers=headers(at_corps), data={"home_group_id": str(corps.id)})
+    assert up.status_code == 200 and up.json()["home_group_id"] == corps.id, up.text
+    # the brigade's administrator no longer sees the user
+    assert (await client.get(_user(target.id), headers=headers(at_brigade))).status_code == 403
+
+
+async def test_type_change_puts_the_new_base_role_at_the_home_group(client, db, headers):
+    corps, brigade, _plain, _posts = await make_unit_tree(db)
+    caller = await make_node_administrator(db, Node.group(corps.id))
+    created = await client.post(USERS, headers=headers(caller), data=_create_form("typed", home_group_id=brigade.id))
+    assert created.status_code == 200, created.text
+    user_id = created.json()["id"]
+    changed = await client.patch(_user(user_id), headers=headers(caller), data={"user_type": "analyst"})
+    assert changed.status_code == 200, changed.text
+    analyst = await builtin_role(db, BuiltinRole.ANALYST)
+    assert await _assignments(db, user_id) == [(analyst.id, f"g:{brigade.id}")]
+    # the bar of a new user's default assignment is the home group: a caller below it cannot change the type
+    below = await make_node_administrator(db, Node.group(brigade.id))
+    staff = await make_user(db, home_group_id=corps.id)
+    refused = await client.patch(_user(staff.id), headers=headers(below), data={"user_type": "analyst"})
+    assert refused.status_code == 403, refused.text
+
+
+async def test_changes_to_corps_staff_follow_the_home_group(client, db, headers):
+    """check_target_user reads the home group: the corps administrator manages the staff, the brigade's does not"""
+    corps, brigade, _plain, _posts = await make_unit_tree(db)
+    staff = await make_user(db, home_group_id=corps.id)
+    at_corps = await make_node_administrator(db, Node.group(corps.id))
+    at_brigade = await make_node_administrator(db, Node.group(brigade.id))
+    for caller, status in ((at_brigade, 403), (at_corps, 200)):
+        renamed = await client.patch(_user(staff.id), headers=headers(caller), data={"username_alias": "Renamed"})
+        assert renamed.status_code == status, renamed.text
+        archived = await client.post(V1.path(UserRoutes.USER_ARCHIVE, user_id=staff.id), headers=headers(caller))
+        assert archived.status_code == status, archived.text
+        restored = await client.post(V1.path(UserRoutes.USER_RESTORE, user_id=staff.id), headers=headers(caller))
+        assert restored.status_code == status, restored.text
+        sessions = await client.get(V1.path(UserRoutes.USER_SESSIONS, user_id=staff.id), headers=headers(caller))
+        assert sessions.status_code == status, sessions.text
+
+
+def test_the_unit_fields_of_a_user_record_are_declared_once():
+    """UserUnits (the service), UserUnitFields (the mixin) and both user records name the same four members, last"""
+    names = tuple(field.name for field in dataclasses.fields(UserUnits))
+    assert names == tuple(UserUnitFields.model_fields) == ("home", "post", "brigade", "corps")
+    for record in (UserResponse, UserInfoResponse):
+        assert tuple(record.model_fields)[-len(names):] == names
+        assert "home_group_id" in record.model_fields
+    schemas = V1.openapi(fastapi_app)["components"]["schemas"]
+    assert {"UserResponse", "UserInfoResponse"} <= set(schemas)
+    assert not {"UserUnitFields", "UserRecordFields", "UserInfoFields"} & set(schemas)

@@ -486,7 +486,7 @@
           "AUTHENTICATION"
         ],
         "summary": "Get Current User Info",
-        "description": "The current user and what the web client builds its interface from: user_type (pages), permissions (menu),\nassignments, root_permissions and post_permissions (buttons at a post: root_permissions plus its entry), and\nhome, post, brigade and corps (the home post and its units, null without them), and\ncertificate: the client certificate of this session (id, label, not_after, state; null for a session bound to\nnone, the development login), so the web client can warn before it expires",
+        "description": "The current user and what the web client builds its interface from: user_type (pages), permissions (menu),\nassignments, root_permissions and post_permissions (buttons at a post: root_permissions plus its entry), and\nhome_group_id, home, post, brigade and corps (the home node, a post or a group, and its units; null without them), and\ncertificate: the client certificate of this session (id, label, not_after, state; null for a session bound to\nnone, the development login), so the web client can warn before it expires",
         "operationId": "get_current_user_info",
         "responses": {
           "200": {
@@ -1494,7 +1494,7 @@
           "USERS"
         ],
         "summary": "Create User",
-        "description": "Create a new user, optionally with a certificate file the user logs in with\n\nWith certificate (PEM or DER) the user gets a certificate row (source uploaded) with its plain values (CN,\nserial, validity), the hashes the login matches and certificate_label as its readable name (default: the CN cut to\n64 characters). The same certificate registered already, for any user, answers 400 certificate_taken; an expired\none is accepted. Without a certificate the user exists but cannot log in until one is issued or uploaded. A\ncertificate needs what POST /users/{user_id}/certificates/upload needs: certificate.view and certificate.create in\neffect at the new user's home node (the home post, the root without one), else 403\npermission_required_for_action (missing names the first one lacking) and nothing is written.\n\nThe form fields are described by UserCreateForm. The user gets the base roles of user_type (GET /user-types): the\ntree base role at the home post (post_id), or at the root without a home post or for a type whose base role\nacts at the root (system_administrator), and the system base roles. The caller needs user.create covering that\nnode (403 permission_required_for_action) and every permission of each base role where it acts (403\ngrant_exceeds_own_permissions). These checks answer first: a post_id\noutside the caller's scope gets the same 403 whether the post exists, is archived or not. An unknown post answers\n404 post_not_found and an archived post 409 post_archived (it cannot be the home post).",
+        "description": "Create a new user, optionally with a certificate file the user logs in with\n\nWith certificate (PEM or DER) the user gets a certificate row (source uploaded) with its plain values (CN,\nserial, validity), the hashes the login matches and certificate_label as its readable name (default: the CN cut to\n64 characters). The same certificate registered already, for any user, answers 400 certificate_taken; an expired\none is accepted. Without a certificate the user exists but cannot log in until one is issued or uploaded. A\ncertificate needs what POST /users/{user_id}/certificates/upload needs: certificate.view and certificate.create in\neffect at the new user's home node (the home post, the home group, the root without a home), else 403\npermission_required_for_action (missing names the first one lacking) and nothing is written.\n\nThe form fields are described by UserCreateForm. The home node is post_id (a home post) or home_group_id (a\nscope group of any kind: the staff of a corps, a brigade or a plain group), never both (422 home_node_conflict\non home_group_id), or none. The user gets the base roles of user_type (GET /user-types): the tree base role at\nthe home node, or at the root without a home or for a type whose base role acts at the root\n(system_administrator), and the system base roles. The caller needs user.create covering that node (403\npermission_required_for_action; for a group: held at the group or above it) and every permission of each base\nrole where it acts (403 grant_exceeds_own_permissions). These checks answer first: a post_id or home_group_id\noutside the caller's scope gets the same 403 whether the post or group exists, is archived or not. An unknown\npost answers 404 post_not_found and an archived post 409 post_archived (it cannot be the home post); an unknown\ngroup 404 scope_group_not_found and an archived group 409 scope_group_archived.",
         "operationId": "create_user",
         "security": [
           {
@@ -1675,21 +1675,49 @@
             }
           },
           "404": {
-            "description": "`post_not_found`: Post not found",
+            "description": "`post_not_found`: Post not found; `scope_group_not_found`: Scope group not found",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostNotFoundProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScopeGroupNotFoundProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "post_not_found": "#/components/schemas/PostNotFoundProblem",
+                      "scope_group_not_found": "#/components/schemas/ScopeGroupNotFoundProblem"
+                    }
+                  }
                 }
               }
             }
           },
           "409": {
-            "description": "`post_archived`: Post is archived",
+            "description": "`post_archived`: Post is archived; `scope_group_archived`: Scope group is archived",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostArchivedProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostArchivedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScopeGroupArchivedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "post_archived": "#/components/schemas/PostArchivedProblem",
+                      "scope_group_archived": "#/components/schemas/ScopeGroupArchivedProblem"
+                    }
+                  }
                 }
               }
             }
@@ -1858,7 +1886,7 @@
           "USERS"
         ],
         "summary": "Update User",
-        "description": "Update user fields - all fields are optional\n\nSupports updating:\n- username: Unique username (3-50 characters)\n- username_alias: User's display name (1-255 characters)\n- post_id: Home post (membership: who manages the user; it grants nothing by itself). Moving the user needs\n  user.update covering the new post too (403 permission_required_for_action, the same for an unknown or\n  archived post outside the caller's scope); inside it an unknown post answers 404 post_not_found and an\n  archived one 409 post_archived (sending the current home post again changes nothing and is accepted)\n- is_active: User's active status (boolean)\n- user_type: Another type (GET /user-types). Every assignment of the old type's built-in role gets the new type's\n  built-in role at the same node (at the root when the new one holds system permissions, as for a new user; an\n  assignment of the new role the user already has at that node is kept and the old one merged into it). The\n  caller needs user.update and every permission of the new built-in role at each of these nodes and at the node\n  a new user of the type would get it (the home post; the root without one or for a system role), also when\n  nothing is replaced (403 grant_exceeds_own_permissions); every other assignment, those of archived roles\n  included, must fit the ceiling of the new type (409 user_type_ceiling_exceeded with the assignments and their\n  excess_permissions; a node the caller cannot see is hidden, as in GET /{user_id}/assignments). A concurrent\n  assignment of the new built-in role at the same node answers 409\n  assignment_exists. The user's sessions end (revoke_cause user_type_changed), so the web never shows the pages\n  of the old type. The same type again changes nothing.\n\nOnly provided fields will be updated. Archived users answer 404 until restored (POST /{user_id}/restore).\nCertificates are not changed here: a new one is issued or uploaded and the old one revoked (a certificate form\nfield is ignored).\nThe fields are form fields: any other body (JSON included) answers 415 instead of being ignored.\n\nChanging a user needs the user visible to the caller (user.view covering them, as GET /users/{user_id}: 403\nuser_self_only), user.update covering them (their home post, the root for a user without one) and, for\nanother user, that the caller could grant every assignment they have, each with all of its role's permissions\nwhatever the user's type puts in effect (403 target_user_more_privileged); this\nanswers before the archived state of the user. A deactivation or a type change that takes the last effective\nadministrator away answers 409 last_admin_required, and a caller who is one cannot stop being one (409\ncannot_remove_own_admin). An effective administrator is an active, not archived user holding the built-in\nsystem_administrator system role and administrator at the root, whose user type puts both in effect and, where\nlogin requires a client certificate (every environment but development), with an active certificate.",
+        "description": "Update user fields - all fields are optional\n\nSupports updating:\n- username: Unique username (3-50 characters)\n- username_alias: User's display name (1-255 characters)\n- post_id: Home post (membership: who manages the user; it grants nothing by itself). Moving the user needs\n  user.update covering the new post too (403 permission_required_for_action, the same for an unknown or\n  archived post outside the caller's scope); inside it an unknown post answers 404 post_not_found and an\n  archived one 409 post_archived (sending the current home post again changes nothing and is accepted). A\n  home group the user had is cleared\n- home_group_id: Home group instead of a home post (a scope group of any kind: the staff of a corps, a brigade\n  or a plain group); never together with post_id (422 home_node_conflict on home_group_id). The same rules:\n  a move needs user.update covering the new group too, held at the group or above it (403\n  permission_required_for_action, the same for an unknown or archived group outside the caller's scope);\n  inside it an unknown group answers 404 scope_group_not_found and an archived one 409 scope_group_archived\n  (the current home group sent again is accepted). The home post the user had is cleared. A group with a\n  waiting move (GET /moves/{id}) can become a home. A home cannot be removed here\n- a home move, to a post or a group, changes no assignment: the base role stays at the node it was given at\n- is_active: User's active status (boolean)\n- user_type: Another type (GET /user-types). Every assignment of the old type's built-in role gets the new type's\n  built-in role at the same node (at the root when the new one holds system permissions, as for a new user; an\n  assignment of the new role the user already has at that node is kept and the old one merged into it). The\n  caller needs user.update and every permission of the new built-in role at each of these nodes and at the node\n  a new user of the type would get it (the home post or group; the root without a home or for a system role), also when\n  nothing is replaced (403 grant_exceeds_own_permissions); every other assignment, those of archived roles\n  included, must fit the ceiling of the new type (409 user_type_ceiling_exceeded with the assignments and their\n  excess_permissions; a node the caller cannot see is hidden, as in GET /{user_id}/assignments). A concurrent\n  assignment of the new built-in role at the same node answers 409\n  assignment_exists. The user's sessions end (revoke_cause user_type_changed), so the web never shows the pages\n  of the old type. The same type again changes nothing.\n\nOnly provided fields will be updated. Archived users answer 404 until restored (POST /{user_id}/restore).\nCertificates are not changed here: a new one is issued or uploaded and the old one revoked (a certificate form\nfield is ignored).\nThe fields are form fields: any other body (JSON included) answers 415 instead of being ignored.\n\nChanging a user needs the user visible to the caller (user.view covering them, as GET /users/{user_id}: 403\nuser_self_only), user.update covering them (in effect at their home post, held at their home group or above\nit, at the root for a user without a home) and, for\nanother user, that the caller could grant every assignment they have, each with all of its role's permissions\nwhatever the user's type puts in effect (403 target_user_more_privileged); this\nanswers before the archived state of the user. A deactivation or a type change that takes the last effective\nadministrator away answers 409 last_admin_required, and a caller who is one cannot stop being one (409\ncannot_remove_own_admin). An effective administrator is an active, not archived user holding the built-in\nsystem_administrator system role and administrator at the root, whose user type puts both in effect and, where\nlogin requires a client certificate (every environment but development), with an active certificate.",
         "operationId": "update_user",
         "security": [
           {
@@ -2033,13 +2061,16 @@
             }
           },
           "404": {
-            "description": "`post_not_found`: Post not found; `user_not_found`: User not found",
+            "description": "`post_not_found`: Post not found; `scope_group_not_found`: Scope group not found; `user_not_found`: User not found",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/PostNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScopeGroupNotFoundProblem"
                     },
                     {
                       "$ref": "#/components/schemas/UserNotFoundProblem"
@@ -2049,6 +2080,7 @@
                     "propertyName": "code",
                     "mapping": {
                       "post_not_found": "#/components/schemas/PostNotFoundProblem",
+                      "scope_group_not_found": "#/components/schemas/ScopeGroupNotFoundProblem",
                       "user_not_found": "#/components/schemas/UserNotFoundProblem"
                     }
                   }
@@ -2057,7 +2089,7 @@
             }
           },
           "409": {
-            "description": "`assignment_exists`: The user already holds this role at this scope; `cannot_remove_own_admin`: You cannot remove administrator access from yourself; `last_admin_required`: This change would leave no effective administrator; `post_archived`: Post is archived; `user_type_ceiling_exceeded`: Assignments of the user exceed the ceiling of the new type",
+            "description": "`assignment_exists`: The user already holds this role at this scope; `cannot_remove_own_admin`: You cannot remove administrator access from yourself; `last_admin_required`: This change would leave no effective administrator; `post_archived`: Post is archived; `scope_group_archived`: Scope group is archived; `user_type_ceiling_exceeded`: Assignments of the user exceed the ceiling of the new type",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2075,6 +2107,9 @@
                       "$ref": "#/components/schemas/PostArchivedProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/ScopeGroupArchivedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/UserTypeCeilingExceededProblem"
                     }
                   ],
@@ -2085,6 +2120,7 @@
                       "cannot_remove_own_admin": "#/components/schemas/CannotRemoveOwnAdminProblem",
                       "last_admin_required": "#/components/schemas/LastAdminRequiredProblem",
                       "post_archived": "#/components/schemas/PostArchivedProblem",
+                      "scope_group_archived": "#/components/schemas/ScopeGroupArchivedProblem",
                       "user_type_ceiling_exceeded": "#/components/schemas/UserTypeCeilingExceededProblem"
                     }
                   }
@@ -43490,6 +43526,7 @@
           "permissions_unknown",
           "scope_id_required",
           "scope_id_not_allowed",
+          "home_node_conflict",
           "certificate_cn_invalid",
           "certificate_serial_invalid",
           "certificate_fingerprint_invalid",
@@ -44779,7 +44816,7 @@
           "group_kind"
         ],
         "title": "HomeRefResponse",
-        "description": "The node a user belongs to: a post today (a scope group joins later)"
+        "description": "The node a user belongs to: the home post or the home group (a corps, a brigade, a plain group)"
       },
       "IdempotencyKeyReusedProblem": {
         "properties": {
@@ -45815,6 +45852,18 @@
             "title": "Post Id",
             "description": "Home post of the user (membership: who manages them); null for none"
           },
+          "home_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Group Id",
+            "description": "Home group of the user instead of a home post (a corps, a brigade or a plain group whose staff they are); null for none. At most one of post_id / home_group_id is set"
+          },
           "user_type": {
             "$ref": "#/components/schemas/UserType",
             "description": "The type of the user (GET /user-types): which pages the web client shows"
@@ -45910,6 +45959,7 @@
         "type": "object",
         "required": [
           "post_id",
+          "home_group_id",
           "user_type",
           "permissions",
           "assignments",
@@ -62157,6 +62207,75 @@
         "title": "ScopeGroupArchiveAuditParams",
         "description": "Params of scope_group.archive (Scope group archived)"
       },
+      "ScopeGroupArchivedProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Scope group is archived",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "Scope group {group_id} is archived: it cannot become a home"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "scope_group_archived",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "group_id"
+        ],
+        "title": "ScopeGroupArchivedProblem",
+        "description": "Scope group is archived (HTTP 409). Problem type scope_group_archived.",
+        "examples": [
+          {
+            "code": "scope_group_archived",
+            "detail": "Scope group <group_id> is archived: it cannot become a home",
+            "group_id": "<group_id>",
+            "instance": "/api/v1/...",
+            "status": 409,
+            "title": "Scope group is archived",
+            "type": "https://example.org/problems/scope_group_archived"
+          }
+        ]
+      },
       "ScopeGroupCreate": {
         "properties": {
           "name": {
@@ -74341,9 +74460,22 @@
             "title": "Post Id",
             "description": "Home post: who manages the user; null for none"
           },
+          "home_group_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Group Id",
+            "description": "Home group instead of a home post: a scope group of any kind (a corps, a brigade, a plain group) whose staff the user is; never together with post_id (422 home_node_conflict)"
+          },
           "user_type": {
             "$ref": "#/components/schemas/UserType",
-            "description": "The type of the user (GET /user-types): its base role is assigned at the home post, at the root without one or when the base role holds system permissions"
+            "description": "The type of the user (GET /user-types): its base role is assigned at the home node (the home post or the home group), at the root without one or when the base role holds system permissions"
           },
           "certificate": {
             "anyOf": [
@@ -75748,6 +75880,18 @@
             "title": "Post Id",
             "description": "Home post of the user (membership: who manages them); null for none"
           },
+          "home_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Group Id",
+            "description": "Home group of the user instead of a home post (a corps, a brigade or a plain group whose staff they are); null for none. At most one of post_id / home_group_id is set"
+          },
           "user_type": {
             "$ref": "#/components/schemas/UserType",
             "description": "The type of the user (GET /user-types): which pages the web client shows"
@@ -75886,7 +76030,7 @@
                 "type": "null"
               }
             ],
-            "description": "The node the user belongs to now; null without a home"
+            "description": "The node the user belongs to now (the home post or the home group); null without a home"
           },
           "post": {
             "anyOf": [
@@ -75908,7 +76052,7 @@
                 "type": "null"
               }
             ],
-            "description": "Brigade the home sits in now; null: outside any brigade"
+            "description": "Brigade the home sits in now (the home group itself when it is a brigade); null: outside any brigade"
           },
           "corps": {
             "anyOf": [
@@ -75919,12 +76063,13 @@
                 "type": "null"
               }
             ],
-            "description": "Corps the home sits in now (directly or through a brigade); null: outside any corps"
+            "description": "Corps the home sits in now (the home group itself when it is a corps, else directly or through a brigade); null: outside any corps"
           }
         },
         "type": "object",
         "required": [
           "post_id",
+          "home_group_id",
           "user_type",
           "permissions",
           "assignments",
@@ -75946,7 +76091,8 @@
           "brigade",
           "corps"
         ],
-        "title": "UserInfoResponse"
+        "title": "UserInfoResponse",
+        "description": "GET /auth/me: the caller's record, authorization data, home node and units"
       },
       "UserLoginAuditEntry": {
         "properties": {
@@ -76354,6 +76500,18 @@
             ],
             "title": "Post Id"
           },
+          "home_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Group Id",
+            "description": "Home group of the user instead of a home post (a corps, a brigade or a plain group whose staff they are); null for none. At most one of post_id / home_group_id is set"
+          },
           "user_type": {
             "$ref": "#/components/schemas/UserType",
             "description": "The type of the user (GET /user-types): the pages of the web client"
@@ -76422,7 +76580,7 @@
                 "type": "null"
               }
             ],
-            "description": "The node the user belongs to now; null without a home"
+            "description": "The node the user belongs to now (the home post or the home group); null without a home"
           },
           "post": {
             "anyOf": [
@@ -76444,7 +76602,7 @@
                 "type": "null"
               }
             ],
-            "description": "Brigade the home sits in now; null: outside any brigade"
+            "description": "Brigade the home sits in now (the home group itself when it is a brigade); null: outside any brigade"
           },
           "corps": {
             "anyOf": [
@@ -76455,7 +76613,7 @@
                 "type": "null"
               }
             ],
-            "description": "Corps the home sits in now (directly or through a brigade); null: outside any corps"
+            "description": "Corps the home sits in now (the home group itself when it is a corps, else directly or through a brigade); null: outside any corps"
           }
         },
         "additionalProperties": false,
@@ -76465,6 +76623,7 @@
           "username",
           "username_alias",
           "post_id",
+          "home_group_id",
           "user_type",
           "is_active",
           "created_at",
@@ -76478,7 +76637,8 @@
           "brigade",
           "corps"
         ],
-        "title": "UserResponse"
+        "title": "UserResponse",
+        "description": "A user record with its home node and units"
       },
       "UserRestoreAuditEntry": {
         "properties": {
@@ -76933,7 +77093,7 @@
           "at_root": {
             "type": "boolean",
             "title": "At Root",
-            "description": "A tree base role given at the root whatever the home post"
+            "description": "A tree base role given at the root whatever the home node"
           }
         },
         "additionalProperties": false,
@@ -77317,7 +77477,21 @@
                 "type": "null"
               }
             ],
-            "title": "Post Id"
+            "title": "Post Id",
+            "description": "The new home post; the home group is cleared"
+          },
+          "home_group_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Group Id",
+            "description": "The new home group (a scope group of any kind); the home post is cleared. Never together with post_id (422 home_node_conflict)"
           },
           "is_active": {
             "anyOf": [

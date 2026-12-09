@@ -356,6 +356,9 @@ class ErrorCode(ProblemType):
     # ---------------------------------------------------------------- scope groups
     SCOPE_GROUP_NOT_FOUND = ("scope_group_not_found", problem(404, "Scope group not found"))
     SCOPE_GROUP_NOT_ARCHIVED = ("scope_group_not_archived", problem(409, "Scope group is not archived"))
+    # An archived group (a corps, a brigade, a plain group) cannot become the home node of a user
+    SCOPE_GROUP_ARCHIVED = ("scope_group_archived", problem(
+        409, "Scope group is archived", "Scope group {group_id} is archived: it cannot become a home", group_id=int))
     SCOPE_GROUP_NOT_EMPTY = ("scope_group_not_empty", problem(
         409, "Scope group is not empty", "Scope group has active groups or posts: move or archive them first"))
     SCOPE_GROUP_CYCLE = ("scope_group_cycle", problem(
@@ -601,6 +604,7 @@ class FieldErrorCode(FieldCode):
     PERMISSIONS_UNKNOWN = ("permissions_unknown", field("Unknown permissions: {permissions}", permissions=List[str]))
     SCOPE_ID_REQUIRED = ("scope_id_required", field("A group or post scope needs the id of the group or post"))
     SCOPE_ID_NOT_ALLOWED = ("scope_id_not_allowed", field("The root scope has no id"))
+    HOME_NODE_CONFLICT = ("home_node_conflict", field("Give post_id or home_group_id, not both"))
     CERTIFICATE_CN_INVALID = ("certificate_cn_invalid", field("Invalid certificate CN format"))
     CERTIFICATE_SERIAL_INVALID = ("certificate_serial_invalid", field("Invalid certificate serial format"))
     CERTIFICATE_FINGERPRINT_INVALID = ("certificate_fingerprint_invalid", field("Invalid certificate fingerprint format"))

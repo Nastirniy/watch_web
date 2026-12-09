@@ -31,7 +31,7 @@ against the boundary of the new type:
                archived roles included, that the old one left out: covered by the caller at its node) 403
                grant_exceeds_own_permissions
             -> check_assign_at(user.update and the new tree base role's permissions, at the node of the default
-               assignment of a new user (the home post; the root without one or for an at_root base role), also when
+               assignment of a new user (the home node; the root without one or for an at_root base role), also when
                nothing is replaced, and at each target node; each added system base role at the root) 403
             -> the replacements written (the unique index answers a concurrent assignment of the new base role at
                the same node: the route maps it to 409 assignment_exists)
@@ -78,7 +78,7 @@ from app.backend.auth.privileges import (
     removable_permissions,
     role_permission_names,
 )
-from app.backend.auth.scope import ROOT, Grant, Node, NodeKind
+from app.backend.auth.scope import ROOT, Grant, Node, NodeKind, home_node
 from app.backend.auth.user_types import USER_TYPES, excess_permissions
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
@@ -369,7 +369,7 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
     # The same base role at the same node: nothing to replace
     plan = [(row, node) for row, node in plan if not (row.role_id == new_base.id and row.scope_key == node.key)]
     # The bar of a new user's default assignment, whether or not anything is replaced (R29)
-    default_node = ROOT if target.post_id is None or to_root else Node.post(target.post_id)
+    default_node = ROOT if to_root else home_node(target.post_id, target.home_group_id)
     for node in (default_node, *(node for _, node in plan)):
         check_assign_at(auth, new_permissions, node)
 

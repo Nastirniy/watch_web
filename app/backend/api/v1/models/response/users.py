@@ -1,3 +1,4 @@
+from dataclasses import fields as dataclass_fields
 from typing import List, Literal, Optional, Sequence
 
 from pydantic import Field
@@ -19,18 +20,33 @@ class PostRefResponse(PlainTextModel):
 
 
 class HomeRefResponse(PlainTextModel):
-    """The node a user belongs to: a post today (a scope group joins later)"""
+    """The node a user belongs to: the home post or the home group (a corps, a brigade, a plain group)"""
     kind: Literal["post", "group"]
     id: int
     name: str
     group_kind: Optional[ScopeGroupKind] = Field(default=None, description="Kind of the group when kind is group; null for a post")
 
 
-class UserResponse(SecureBaseModel):
+HOME_GROUP_ID = "Home group of the user instead of a home post (a corps, a brigade or a plain group whose staff they are); null for none. At most one of post_id / home_group_id is set"
+
+
+class UserUnitFields(PlainTextModel):
+    """Mixin of every user record (UserResponse, UserInfoResponse): the home node and the units around it, named as
+    they are now (services/user_units.UserUnits, filled by units_fields). Listed first among the bases, so its
+    members follow the record's own in the schema."""
+    home: Optional[HomeRefResponse] = Field(default=None, description="The node the user belongs to now (the home post or the home group); null without a home")
+    post: Optional[PostRefResponse] = Field(default=None, description="The home post of the user (post_id with its name and code); null without one")
+    brigade: Optional[UnitRefResponse] = Field(default=None, description="Brigade the home sits in now (the home group itself when it is a brigade); null: outside any brigade")
+    corps: Optional[UnitRefResponse] = Field(default=None, description="Corps the home sits in now (the home group itself when it is a corps, else directly or through a brigade); null: outside any corps")
+
+
+class UserRecordFields(SecureBaseModel):
+    """The members of UserResponse before its unit fields (a base, never an answer of its own)"""
     id: int
     username: str
     username_alias: str
     post_id: Optional[int]
+    home_group_id: Optional[int] = Field(default=None, description=HOME_GROUP_ID)
     user_type: UserType = Field(description="The type of the user (GET /user-types): the pages of the web client")
     is_active: bool
     created_at: ResponseDatetime
@@ -39,10 +55,10 @@ class UserResponse(SecureBaseModel):
     is_online: bool = False
     last_activity_at: Optional[ResponseDatetime] = None
     is_deleted: bool = False
-    home: Optional[HomeRefResponse] = Field(default=None, description="The node the user belongs to now; null without a home")
-    post: Optional[PostRefResponse] = Field(default=None, description="The home post of the user (post_id with its name and code); null without one")
-    brigade: Optional[UnitRefResponse] = Field(default=None, description="Brigade the home sits in now; null: outside any brigade")
-    corps: Optional[UnitRefResponse] = Field(default=None, description="Corps the home sits in now (directly or through a brigade); null: outside any corps")
+
+
+class UserResponse(UserUnitFields, UserRecordFields):
+    """A user record with its home node and units"""
 
 
 class UserPublicResponse(SecureBaseModel):
@@ -55,11 +71,12 @@ class UserPublicResponse(SecureBaseModel):
     is_deleted: bool = False
 
 
-_UNIT_FIELDS = ("home", "post", "brigade", "corps")
+# The members of UserUnits, which are the members of UserUnitFields (tests/users/test_user_home_group.py)
+_UNIT_FIELDS = tuple(field.name for field in dataclass_fields(UserUnits))
 
 
 def units_fields(units: UserUnits) -> dict:
-    """The home, post, brigade and corps fields of a user answer"""
+    """The home, post, brigade and corps fields of a user answer (the members of UserUnitFields)"""
     return {
         "home": HomeRefResponse.model_validate(units.home, from_attributes=True) if units.home else None,
         "post": PostRefResponse.model_validate(units.post, from_attributes=True) if units.post else None,

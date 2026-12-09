@@ -7,6 +7,36 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## Users by unit (phase B): a corps, a brigade or a group as the home node
 
+### Added
+
+- A user's home node may be a scope group of any kind (the staff of a corps, a brigade or a plain group) instead of
+  a post: form field `home_group_id` on `POST /users/` and `PATCH /users/{id}`, never together with `post_id` (422,
+  field error `home_node_conflict` on `home_group_id`). Setting one home clears the other; a home cannot be removed.
+  `home_group_id` is on every user record (`GET /users/`, `/users/{id}`, `/search/users`, the create and update
+  answers) and on `GET /auth/me`; `home` is then `{kind: "group", ...}`, `post` null, and `brigade` / `corps` name
+  the home group itself when it is one.
+- `POST /users/` with `home_group_id`: the tree base role of the type is assigned at the group; `user.create` (and
+  `certificate.view` / `certificate.create` with a certificate file) must cover the group, held at it or above it
+  (403 `permission_required_for_action`, the same for an unknown or archived group outside the caller's scope);
+  inside it an unknown group answers 404 `scope_group_not_found`, an archived one 409 `scope_group_archived` (new
+  code, param `group_id`).
+- `PATCH /users/{id}` with `home_group_id`: a move needs `user.update` covering the user and the new group (403
+  `permission_required_for_action`, action `move_user`), then 404 `scope_group_not_found` / 409
+  `scope_group_archived`; the current home group sent again is accepted. A home move, to a post or a group, changes
+  no assignment. A group with a waiting move can become a home. A type change puts the bar of the new base role at
+  the home group, as at a home post.
+- Events: `user.changed`, `session.changed` and `certificate.changed` of a user homed at a group go to the holders of
+  the permission at the group and above it, never below it (outbox scope key `cg:<id>`; the stream message shows
+  `scope: {kind: "group", id}`). A home move publishes `user.changed` at the new and at the old home.
+
+### Database
+
+- Migration `039_user_home_group` (`CONTRACT = True`, minimum code head `039_user_home_group`): nullable
+  `users.home_group_id` with the foreign key `fk_users_home_group_id` to `scope_groups.id` and the index
+  `ix_users_home_group_id`. Code older than this revision would treat users homed at a group as users without a
+  home and cannot read the `cg:` event keys, so the schema check refuses it (RELEASE.md). The downgrade removes
+  `cg:` rows of `outbox_events`, the column, and the minimum.
+
 ### Changed
 
 - "Covers a user" has one definition for every route that reads a user's home (`AuthContext.covers_user`): a home

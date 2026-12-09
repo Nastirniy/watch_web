@@ -39,7 +39,7 @@ from app.backend.auth.privileges import (
     role_permission_names,
 )
 from app.backend.auth.require import require
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.scope import ROOT, Node, home_node
 from app.backend.auth.service import AuthService
 from app.backend.auth.system_assignments import (
     create_system_assignment,
@@ -66,6 +66,7 @@ from app.backend.filters.user_filter import UserFilterService
 from app.backend.models.post import Post
 from app.backend.models.role import Role
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
+from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.session_liveness import live_clause
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User, UserSession
@@ -106,16 +107,16 @@ FORM_CONTENT_TYPES = (ContentType.MULTIPART_FORM_DATA.value, ContentType.FORM_UR
 
 
 async def _base_assignments(
-        session: AsyncSession, auth: AuthContext, user_type: UserType, post_id: Optional[int],
+        session: AsyncSession, auth: AuthContext, user_type: UserType, home: Node,
 ) -> List[Tuple[Role, Optional[Node]]]:
     """The first assignments of a new user, the base roles of the type (auth/user_types.py): the tree base role at
-    the home post (at the root without one or for an at_root base role), each system base role without a node
-    (None). The caller needs user.create covering the node of the tree base role (403
-    permission_required_for_action) and every permission of each base role where it acts, the root for a system
-    role (403 grant_exceeds_own_permissions)."""
+    the home node (auth/scope.home_node: the home post, the home group, the root without a home; the root too for
+    an at_root base role), each system base role without a node (None). The caller needs user.create covering the
+    node of the tree base role (403 permission_required_for_action) and every permission of each base role where it
+    acts, the root for a system role (403 grant_exceeds_own_permissions)."""
     spec = USER_TYPES[user_type]
     tree = spec.tree_base
-    node = ROOT if post_id is None or tree.at_root else Node.post(post_id)
+    node = ROOT if tree.at_root else home
     AccessControlService.check_covers(auth, Permissions.USER_CREATE, node, "create_user")
     base: List[Tuple[Role, Optional[Node]]] = []
     for item in (tree, *spec.system_bases):
@@ -123,6 +124,16 @@ async def _base_assignments(
         check_grant_at(auth, await role_permission_names(session, [role.id]), node if item is tree else ROOT)
         base.append((role, node if item is tree else None))
     return base
+
+
+async def _home_group(session: AsyncSession, group_id: int, refuse_archived: bool) -> None:
+    """The group asked for as a home node exists (404 scope_group_not_found) and, where it becomes the home
+    (refuse_archived), is not archived (409 scope_group_archived). After the scope checks of the caller."""
+    archived = (await session.exec(select(ScopeGroup.is_deleted).where(col(ScopeGroup.id) == group_id))).first()
+    if archived is None:
+        raise ApiError(ErrorCode.SCOPE_GROUP_NOT_FOUND)
+    if archived and refuse_archived:
+        raise ApiError(ErrorCode.SCOPE_GROUP_ARCHIVED, group_id=group_id)
 
 
 def _username_taken(username: str, exclude_user_id: Optional[int] = None) -> SelectOfScalar[User]:
@@ -185,7 +196,8 @@ async def list_users(
     responses=problems(
         ErrorCode.CERTIFICATE_FILE_EMPTY, ErrorCode.CERTIFICATE_INVALID, ErrorCode.CERTIFICATE_TAKEN,
         ErrorCode.USERNAME_OR_CERTIFICATE_TAKEN, ErrorCode.USERNAME_TAKEN, ErrorCode.POST_NOT_FOUND,
-        ErrorCode.POST_ARCHIVED, ErrorCode.CERTIFICATE_FILE_TOO_LARGE, ErrorCode.DATA_TOO_LONG,
+        ErrorCode.POST_ARCHIVED, ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.SCOPE_GROUP_ARCHIVED,
+        ErrorCode.CERTIFICATE_FILE_TOO_LARGE, ErrorCode.DATA_TOO_LONG,
         AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED,
     ),
 )
@@ -203,25 +215,29 @@ async def create_user(
     64 characters). The same certificate registered already, for any user, answers 400 certificate_taken; an expired
     one is accepted. Without a certificate the user exists but cannot log in until one is issued or uploaded. A
     certificate needs what POST /users/{user_id}/certificates/upload needs: certificate.view and certificate.create in
-    effect at the new user's home node (the home post, the root without one), else 403
+    effect at the new user's home node (the home post, the home group, the root without a home), else 403
     permission_required_for_action (missing names the first one lacking) and nothing is written.
 
-    The form fields are described by UserCreateForm. The user gets the base roles of user_type (GET /user-types): the
-    tree base role at the home post (post_id), or at the root without a home post or for a type whose base role
-    acts at the root (system_administrator), and the system base roles. The caller needs user.create covering that
-    node (403 permission_required_for_action) and every permission of each base role where it acts (403
-    grant_exceeds_own_permissions). These checks answer first: a post_id
-    outside the caller's scope gets the same 403 whether the post exists, is archived or not. An unknown post answers
-    404 post_not_found and an archived post 409 post_archived (it cannot be the home post).
+    The form fields are described by UserCreateForm. The home node is post_id (a home post) or home_group_id (a
+    scope group of any kind: the staff of a corps, a brigade or a plain group), never both (422 home_node_conflict
+    on home_group_id), or none. The user gets the base roles of user_type (GET /user-types): the tree base role at
+    the home node, or at the root without a home or for a type whose base role acts at the root
+    (system_administrator), and the system base roles. The caller needs user.create covering that node (403
+    permission_required_for_action; for a group: held at the group or above it) and every permission of each base
+    role where it acts (403 grant_exceeds_own_permissions). These checks answer first: a post_id or home_group_id
+    outside the caller's scope gets the same 403 whether the post or group exists, is archived or not. An unknown
+    post answers 404 post_not_found and an archived post 409 post_archived (it cannot be the home post); an unknown
+    group 404 scope_group_not_found and an archived group 409 scope_group_archived.
     """
     current_user = auth.user
     certificate = user_data.certificate
 
-    # Scope before the post: an outsider gets the same 403 for an unknown, an archived and a live post outside it
-    base_roles = await _base_assignments(session, auth, user_data.user_type, user_data.post_id)
+    # Scope before the node: an outsider gets the same 403 for an unknown, an archived and a live post or group
+    # outside it
+    home = home_node(user_data.post_id, user_data.home_group_id)
+    base_roles = await _base_assignments(session, auth, user_data.user_type, home)
     if certificate is not None:
         # A login certificate is registered for the new user: the rule of the certificate upload
-        home = ROOT if user_data.post_id is None else Node.post(user_data.post_id)
         for permission in (Permissions.CERTIFICATE_VIEW, Permissions.CERTIFICATE_CREATE):
             AccessControlService.check_covers(auth, permission, home, "register_certificate")
     if user_data.post_id is not None:
@@ -229,6 +245,8 @@ async def create_user(
         if not post:
             raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=user_data.post_id)
         refuse_archived_post(post)
+    elif user_data.home_group_id is not None:
+        await _home_group(session, user_data.home_group_id, refuse_archived=True)
 
     # Check if user already exists
     result = await session.exec(_username_taken(user_data.username))
@@ -248,6 +266,7 @@ async def create_user(
         username=user_data.username,
         username_alias=user_data.username_alias,
         post_id=user_data.post_id,
+        home_group_id=user_data.home_group_id,
         user_type=user_data.user_type.value,
     )
     session.add(user)
@@ -321,14 +340,27 @@ async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int
     return user
 
 
-async def _lock_user_and_roles(session: AsyncSession, user_id: int) -> User:
-    """The locks of a type change, in one order, before any plain read: the administrators' lock, the user row (its id
+async def _lock_home_group(session: AsyncSession, group_id: Optional[int]) -> None:
+    """The group a request names as the new home of a user, locked shared after the administrators' lock and before
+    the user: locking the User entity takes the snapshot on MariaDB (presence subqueries), and a concurrent archive
+    of the group must be seen whole, before or after (409 scope_group_archived or the home set first), never a 1020.
+    The id comes from the client and may not exist, as the role id of _lock_role_then_user: the stated exception to
+    "never lock a row that may not exist". A user's home move is no tree move: it takes no move locks and a group
+    with a waiting move is not busy for it."""
+    if group_id is not None:
+        await lock_row(session, select(ScopeGroup.id).where(col(ScopeGroup.id) == group_id), shared=True)
+
+
+async def _lock_user_and_roles(session: AsyncSession, user_id: int, home_group_id: Optional[int] = None) -> User:
+    """The locks of a type change, in one order, before any plain read: the administrators' lock, the group that
+    becomes the user's home (home_group_id of the request, _lock_home_group), the user row (its id
     only), the user's assignments and their roles (shared), then the user entity. Locking the User entity reads the
     presence subqueries, a plain read that takes the snapshot on MariaDB: a permission added to one of the roles
     meanwhile (the role edit locks the role row first and reads the types of its holders) is seen whole, before or
     after, and one of the two answers 409, never both succeed. The assignments of the user stay as read: every
     writer of them locks the user first. An archived user takes no role locks (the route answers 404)."""
     await lock_administrators(session)
+    await _lock_home_group(session, home_group_id)
     found = await lock_row(session, select(User.id, User.is_deleted).where(col(User.id) == user_id))
     if found is not None and not found[1]:
         role_ids = {
@@ -344,16 +376,19 @@ async def _lock_user_and_roles(session: AsyncSession, user_id: int) -> User:
     return user
 
 
-async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[str] = None) -> User:
+async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[str] = None,
+                           home_group_id: Optional[int] = None) -> User:
     """The user, archived or not (each route decides what an archived user means after its scope check).
 
     lock (utils/row_locks.py) for writes: "user" locks the row as the first statement of the write, so changes of one
     user, its assignments included, run one after another and each sees the one before (a user keeps at least one
     assignment); "administrators" first locks the built-in admin role (lock_administrators) for writes that may take
-    it from someone, then the user."""
+    it from someone, then the group that becomes the user's home (home_group_id of the request, only with this lock:
+    _lock_home_group), then the user."""
     query = select(User).where(col(User.id) == user_id)
     if lock == "administrators":
         await lock_administrators(session)
+        await _lock_home_group(session, home_group_id)
         user = await lock_row(session, query)
     elif lock == "user":
         user = await lock_first(session, query)
@@ -393,7 +428,7 @@ async def get_user(
     UserRoutes.USER_BY_ID.value,
     responses=problems(
         ErrorCode.CANNOT_DEACTIVATE_SELF, ErrorCode.USERNAME_TAKEN, ErrorCode.POST_NOT_FOUND, ErrorCode.POST_ARCHIVED,
-        ErrorCode.USER_NOT_FOUND, ErrorCode.FORM_CONTENT_TYPE_REQUIRED, ErrorCode.LAST_ADMIN_REQUIRED,
+        ErrorCode.SCOPE_GROUP_NOT_FOUND, ErrorCode.SCOPE_GROUP_ARCHIVED, ErrorCode.USER_NOT_FOUND, ErrorCode.FORM_CONTENT_TYPE_REQUIRED, ErrorCode.LAST_ADMIN_REQUIRED,
         ErrorCode.CANNOT_REMOVE_OWN_ADMIN, ErrorCode.USER_TYPE_CEILING_EXCEEDED, ErrorCode.ASSIGNMENT_EXISTS,
         AccessErrorCode.USER_SELF_ONLY, AccessErrorCode.TARGET_USER_MORE_PRIVILEGED,
         AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, *GUARDED,
@@ -415,13 +450,22 @@ async def update_user(
     - post_id: Home post (membership: who manages the user; it grants nothing by itself). Moving the user needs
       user.update covering the new post too (403 permission_required_for_action, the same for an unknown or
       archived post outside the caller's scope); inside it an unknown post answers 404 post_not_found and an
-      archived one 409 post_archived (sending the current home post again changes nothing and is accepted)
+      archived one 409 post_archived (sending the current home post again changes nothing and is accepted). A
+      home group the user had is cleared
+    - home_group_id: Home group instead of a home post (a scope group of any kind: the staff of a corps, a brigade
+      or a plain group); never together with post_id (422 home_node_conflict on home_group_id). The same rules:
+      a move needs user.update covering the new group too, held at the group or above it (403
+      permission_required_for_action, the same for an unknown or archived group outside the caller's scope);
+      inside it an unknown group answers 404 scope_group_not_found and an archived one 409 scope_group_archived
+      (the current home group sent again is accepted). The home post the user had is cleared. A group with a
+      waiting move (GET /moves/{id}) can become a home. A home cannot be removed here
+    - a home move, to a post or a group, changes no assignment: the base role stays at the node it was given at
     - is_active: User's active status (boolean)
     - user_type: Another type (GET /user-types). Every assignment of the old type's built-in role gets the new type's
       built-in role at the same node (at the root when the new one holds system permissions, as for a new user; an
       assignment of the new role the user already has at that node is kept and the old one merged into it). The
       caller needs user.update and every permission of the new built-in role at each of these nodes and at the node
-      a new user of the type would get it (the home post; the root without one or for a system role), also when
+      a new user of the type would get it (the home post or group; the root without a home or for a system role), also when
       nothing is replaced (403 grant_exceeds_own_permissions); every other assignment, those of archived roles
       included, must fit the ceiling of the new type (409 user_type_ceiling_exceeded with the assignments and their
       excess_permissions; a node the caller cannot see is hidden, as in GET /{user_id}/assignments). A concurrent
@@ -435,7 +479,8 @@ async def update_user(
     The fields are form fields: any other body (JSON included) answers 415 instead of being ignored.
 
     Changing a user needs the user visible to the caller (user.view covering them, as GET /users/{user_id}: 403
-    user_self_only), user.update covering them (their home post, the root for a user without one) and, for
+    user_self_only), user.update covering them (in effect at their home post, held at their home group or above
+    it, at the root for a user without a home) and, for
     another user, that the caller could grant every assignment they have, each with all of its role's permissions
     whatever the user's type puts in effect (403 target_user_more_privileged); this
     answers before the archived state of the user. A deactivation or a type change that takes the last effective
@@ -455,9 +500,9 @@ async def update_user(
         )
 
     if update_data.user_type is not None:
-        user = await _lock_user_and_roles(session, user_id)
+        user = await _lock_user_and_roles(session, user_id, update_data.home_group_id)
     else:
-        user = await _get_user_or_404(session, user_id, lock="administrators")
+        user = await _get_user_or_404(session, user_id, lock="administrators", home_group_id=update_data.home_group_id)
     # Scope before the state: an outsider gets the same 403 for an archived and a live user
     target_grants = await check_target_user(session, auth, user, Permissions.USER_UPDATE)
     if user.is_deleted:
@@ -487,6 +532,18 @@ async def update_user(
         if moving:
             refuse_archived_post(post)
         user.post_id = update_data.post_id
+        user.home_group_id = None       # one home node
+
+    if update_data.home_group_id is not None:
+        # The request model refuses both homes at once. The same checks as for a post; the group row is locked
+        # (shared) since _lock_home_group, so what is read here stays until the commit
+        new_home = Node.group(update_data.home_group_id)
+        moving = old_home != new_home
+        if moving:
+            AccessControlService.check_covers(auth, Permissions.USER_UPDATE, new_home, "move_user")
+        await _home_group(session, update_data.home_group_id, refuse_archived=moving)
+        user.home_group_id = update_data.home_group_id
+        user.post_id = None             # one home node
 
     if update_data.username_alias is not None:
         user.username_alias = update_data.username_alias

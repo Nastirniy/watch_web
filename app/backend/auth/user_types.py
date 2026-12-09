@@ -1,7 +1,7 @@
 """The user types: the catalog of positions, with the base roles and the boundary of every type.
 
 Every user has exactly one type. A new user gets the base roles of the type: a tree role at the home node (the home
-post, the root without one, or always the root for at_root) and the system roles. The boundary is the most a user of
+post, the home group, the root without a home, or always the root for at_root) and the system roles. The boundary is the most a user of
 the type can ever have in effect, whatever the roles say: the tree boundary for tree grants, the system boundary for
 system grants (AWS permissions boundary style: auth/integrity.py applies it at every request; the API also refuses an
 assignment outside it). The base roles always fit the boundary.
