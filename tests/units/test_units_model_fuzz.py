@@ -54,7 +54,7 @@ from app.backend.models.user import UserSession
 from app.backend.services.files.formats import invalidate_registry_cache, seed_media_formats
 from app.backend.utils.containment import contained
 from app.main import fastapi_app
-from tests.conftest import _TestSession
+from tests.conftest import IssuedSessions, _TestSession
 from tests.helpers import (
     FormClient,
     assign,
@@ -112,7 +112,7 @@ async def fresh_env():
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     async with engine.begin() as conn:
         await conn.run_sync(metadata.create_all)
-    issued = []
+    issued = IssuedSessions()
     maker = async_sessionmaker(engine, class_=_TestSession, expire_on_commit=False, info={"issued_sessions": issued})
 
     def headers(user) -> dict:

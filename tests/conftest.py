@@ -128,7 +128,7 @@ class _TestSession(AsyncSession):
         return self
 
 
-class _IssuedSessions(list):
+class IssuedSessions(list):
     """UserSession rows headers() created and no database session has stored yet, and the lock of storing them"""
 
     def __init__(self) -> None:
@@ -138,7 +138,7 @@ class _IssuedSessions(list):
 
 @pytest.fixture
 def issued_sessions() -> list:
-    return _IssuedSessions()
+    return IssuedSessions()
 
 
 @pytest_asyncio.fixture
