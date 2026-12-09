@@ -153,7 +153,7 @@ A release is the image plus the deployment files of the same commit (compose fil
    the CRL refresh).
 4. On the server:
    ```
-   cd /path/to/watch_web
+   cd /opt/watch_web
    tar -xzf /path/to/watch-web-<tag>-files.tar.gz        # updates the tracked files; .env, signer.env and
                                                          # deploy/release-history.log are not in it
    deploy/release.sh load /path/to/watch-web-<tag>.tgz

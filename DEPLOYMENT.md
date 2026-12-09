@@ -4,11 +4,14 @@
 
 Docker runs the application only. Everything stateful stays outside the containers.
 
-Install layout (every operator document and example uses it): the project directory, with the release files,
-`docker-compose*.yml`, `.env` and `deploy/`, is `/opt/watch_web`; the systemd units in `deploy/systemd/` run in it
-(`WorkingDirectory=/opt/watch_web`). Data lives outside it, under `/srv/watch_web/<part>`: `pki` (`PKI_DIR`), `jwt`
-(`JWT_KEYS_DIR`, the token keyring), `backups` (`BACKUP_DIR`), and the media and upload directories. Never put the
-keyring, `PKI_DIR` or the backup directory inside the project directory.
+Install layout: the project directory, with the release files, `docker-compose*.yml`, `.env` and `deploy/`, is
+`/opt/watch_web`; the systemd units in `deploy/systemd/` run in it (`WorkingDirectory=/opt/watch_web`). The
+application's own data directories live outside it, under `/srv/watch_web/<part>`: `pki` (`PKI_DIR`), `jwt`
+(`JWT_KEYS_DIR`, the token keyring) and `backups` (`BACKUP_DIR`). Never put the keyring, `PKI_DIR` or the backup
+directory inside the project directory. The media directory (`MEDIA_ROOT`) and nginx's upload temp directory
+(`NGINX_UPLOAD_TEMP`) are the operator's choice (the media directory is often a mounted network share); the examples
+use `/var/www/radio_monitoring/uploads` and `/var/www/nginx_uploads`, the paths written in `nginx-app.conf` and
+`.env.example`.
 
 ```
                      +----------------------- host --------------------------+

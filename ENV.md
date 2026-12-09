@@ -22,7 +22,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 
 | Variable | Default | Why it must change |
 |----------|---------|-------------------|
-| `MYSETTINGS_STORAGE__UPLOAD_PATH` | `uploads` (relative to CWD) | Must be an absolute path on the server, e.g. `/srv/watch_web/uploads` |
+| `MYSETTINGS_STORAGE__UPLOAD_PATH` | `uploads` (relative to CWD) | Must be an absolute path on the server, e.g. `/var/www/radio_monitoring/uploads` (the value of `MEDIA_ROOT`) |
 | `MYSETTINGS_DATABASE__HOST` | `localhost` | Set to your database host |
 | `MYSETTINGS_DATABASE__USER` | `dbuser` | Set to your database user |
 | `MYSETTINGS_DATABASE__NAME` | `radio_monitoring` | Set to your database name |
@@ -390,8 +390,8 @@ MYSETTINGS_STORAGE__IMGPROXY__SALT=${IMGPROXY_SALT}
 MYSETTINGS_STORAGE__IMGPROXY__PUBLIC_BASE_URL=https://yourdomain.com
 
 # media directory, nginx upload directory and the account that owns them (the containers run as MEDIA_UID:MEDIA_GID)
-MEDIA_ROOT=/srv/watch_web/uploads
-NGINX_UPLOAD_TEMP=/srv/watch_web/nginx_uploads
+MEDIA_ROOT=/var/www/radio_monitoring/uploads
+NGINX_UPLOAD_TEMP=/var/www/nginx_uploads
 MEDIA_UID=<id -u of the media account>
 MEDIA_GID=<its group id>
 
