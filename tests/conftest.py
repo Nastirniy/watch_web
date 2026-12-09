@@ -3,6 +3,7 @@
 The application lifespan (migrations + seed against MySQL) never runs under
 httpx ASGITransport, so tests need no external database.
 """
+import asyncio
 import os
 import secrets
 from dataclasses import dataclass
@@ -112,21 +113,32 @@ async def engine(request, tmp_path):
 class _TestSession(AsyncSession):
     """Database session of the tests: on entering, it first stores the login sessions headers() issued since the
     last one, so a token minted in the test names a stored session by the time a request reads it (the request's
-    database session comes from session_maker as well)"""
+    database session comes from session_maker as well). Under the list's lock: a request entering while another one
+    stores the rows waits for that commit, or it would find the list empty and read the table before the rows are
+    in it (two requests sent at once, separate_connections: 401 session_expired)"""
 
     async def __aenter__(self):
         issued = self.info.get("issued_sessions")
-        if issued:
-            self.add_all(issued)
-            issued.clear()
-            await self.commit()
+        if issued is not None:
+            async with issued.lock:
+                if issued:
+                    self.add_all(issued)
+                    issued.clear()
+                    await self.commit()
         return self
+
+
+class _IssuedSessions(list):
+    """UserSession rows headers() created and no database session has stored yet, and the lock of storing them"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lock = asyncio.Lock()
 
 
 @pytest.fixture
 def issued_sessions() -> list:
-    """UserSession rows headers() created and no database session has stored yet"""
-    return []
+    return _IssuedSessions()
 
 
 @pytest_asyncio.fixture
