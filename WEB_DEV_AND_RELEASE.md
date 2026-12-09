@@ -41,8 +41,12 @@ gunzip -c watch-web-<tag>.tgz | docker load     # prints: Loaded image: watch-we
 Or build it from the checkout:
 
 ```
-docker build -t watch-web:<tag> .               # or -t watch-web:e2e and leave WATCH_WEB_TAG out below
+deploy/release.sh build                        # a clean checkout: builds watch-web:<YYYY.MM.DD>-<sha7> (RELEASE.md)
+docker build -t watch-web:e2e .                 # or by hand; then leave WATCH_WEB_TAG out below
 ```
+
+An image built by hand without `--build-arg WATCH_WEB_VERSION=<tag>` reports the version `dev` in `/health`, whatever
+its tag; only `deploy/release.sh build` and the release archive carry the tag as the version.
 
 `docker image ls watch-web` lists what you have.
 
@@ -54,7 +58,7 @@ From the backend folder. Bash / Git Bash / macOS:
 export WATCH_WEB_TAG=<tag>
 docker compose -f tests/docker/compose.test.yml up -d
 docker compose -f tests/docker/compose.test.yml ps          # wait until api and imgproxy show "healthy"
-curl -s http://127.0.0.1:18089/health                        # "version": "<tag>", "status": "healthy"
+curl -s http://127.0.0.1:18089/health                        # "version": "<tag>" ("dev" for a hand build), "status": "healthy"
 ```
 
 Windows PowerShell: `$env:WATCH_WEB_TAG = "<tag>"` instead of `export`, the rest is the same.
@@ -150,9 +154,11 @@ fix is `down -v` (a fresh database) and `up -d` with the older tag.
 ## Part 2. Publishing to production
 
 The backend operator follows RELEASE.md; the web team delivers the client build. Backend first, then the web
-client: within API version v1 the backend only adds (new routes, new optional fields, new codes, `deprecated` on
-old routes), so the web client in production keeps working on the new backend for the minutes between the two
-steps.
+client. While there is no production data, a release may also change v1 in a breaking way (a renamed field, code or
+route; CHANGELOG.md says so), so check the CHANGELOG of the tag first. Once production runs, the plan is that within
+API version v1 the backend only adds (new routes, new optional fields, new codes, `deprecated` on old routes), so the
+web client in production keeps working on the new backend for the minutes between the two steps; a breaking change
+then needs a new version next to v1.
 
 ### Before (web team and backend team together)
 
