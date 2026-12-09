@@ -52291,7 +52291,7 @@
           "observation_id": {
             "type": "integer",
             "title": "Observation Id",
-            "description": "Read GET /observations/{observation_id} where the observation is on screen; a list that does not show this id treats it as new (a created may have been conflated into a later change)"
+            "description": "Read GET /observations/list-all?id={observation_id} (an array of zero or one) where the observation is on screen; a list that does not show this id treats it as new (a created may have been conflated into a later change)"
           },
           "observation_change": {
             "$ref": "#/components/schemas/ObservationChange",

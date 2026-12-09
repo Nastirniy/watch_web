@@ -82,9 +82,10 @@ class DictionaryChangedData(ResponseModel):
 
 
 class ObservationChangedData(ResponseModel):
-    observation_id: int = Field(description="Read GET /observations/{observation_id} where the observation is on "
-                                            "screen; a list that does not show this id treats it as new (a created "
-                                            "may have been conflated into a later change)")
+    observation_id: int = Field(description="Read GET /observations/list-all?id={observation_id} (an array of zero "
+                                            "or one) where the observation is on screen; a list that does not show "
+                                            "this id treats it as new (a created may have been conflated into a "
+                                            "later change)")
     observation_change: ObservationChange = Field(description="created, updated (any field, its tags, a band, a "
                                                               "disappearance), archived or restored")
 

@@ -174,7 +174,7 @@ def publish_dictionary_changed(session: AsyncSession, dictionary: Dictionary) ->
 
 def publish_observation_changed(session: AsyncSession, observation_id: int, post_id: int,
                                 change: ObservationChange) -> None:
-    """observation.changed: to observation.view in effect at the observation's post (as GET /observations/{id}
+    """observation.changed: to observation.view in effect at the observation's post (as GET /observations/list-all
     decides), conflated per observation. A band change and a disappearance are updated; an archive of the post or of a
     unit above it sends none per observation (its scope.changed tells the tree)."""
     publish(session, EventType.OBSERVATION_CHANGED, scope=Node.post(post_id), permission=Permissions.OBSERVATION_VIEW,
