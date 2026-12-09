@@ -21,9 +21,10 @@ FREQUENCY_QUANTUM = Decimal("0.001")
 #: Request header of POST /observations/create (services/idempotency.py, API.md "Creating an observation")
 IDEMPOTENCY_KEY = "Idempotency-Key"
 IDEMPOTENCY_KEY_DESCRIPTION = (
-    "Optional: 16 to 64 letters, digits, - and _ (a UUID fits), one per submit of a form and the same on every retry "
-    "of it. A repeat with the same request answers the observation the first one created (Idempotency-Replayed: "
-    "true); with another request 422 idempotency_key_reused. A key answers for 24 hours")
+    "Optional: 16 to 64 letters, digits, - and _ (a UUID fits). It belongs to the form's content: the same key on "
+    "every send of unchanged fields, a new one after a changed field or a 200. A repeat with the same request answers "
+    "the observation the first one created (Idempotency-Replayed: true); with another request 422 "
+    "idempotency_key_reused. A key answers for at least 24 hours")
 COMMENT_DESCRIPTION = ("Comment, multi-line plain text up to 1000 characters: line breaks and tabs kept, other control "
                        "characters (text_control_character) and script patterns (text_script_pattern) refused")
 

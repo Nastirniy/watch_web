@@ -797,16 +797,19 @@ dropped connection, a 5xx from the infrastructure) can be sent again without sto
   makes a new key), or an answer 200 arrives and the form is cleared for a new draft. Never use one key for two
   different observations.
 - **A repeat answers the first result.** The same key with the same request (the members the body sets, read as the
-  API reads them: their order, repeated tag ids and the time zone of `observed_at` do not count; a number written
-  another way, `433.9` against `433.900`, does: send the retry byte for byte as the first) answers 200 with the
-  observation the first request created, as it is now (`is_deleted` shows if it was archived since; a post archived
-  since does not change the answer), with the response header `Idempotency-Replayed: true`. Nothing is written
+  API reads them: their order, repeated tag ids and the time zone of `observed_at` do not count; a value sent as a
+  string in another form, `"433.9"` against `"433.900"`, does: send the retry byte for byte as the first) answers 200
+  with the observation the first request created, as it is now (`is_deleted` shows if it was archived since), with
+  the response header `Idempotency-Replayed: true`. Nothing is written
   again: no second observation, audit row or `observation.changed`. A body without `observed_at` replays too, with
   the time of the first request.
 - **An observation archived since is still answered (200, `is_deleted: true`), never 404** (owner decision
   2026-12-09). The form is cleared only on a 200; a 404 would keep the fields, the user would press "Send" again and
-  the observation an administrator archived would come back as a new one. The repeat shows only what the user sent,
-  as it was when archived (an archived observation cannot be edited).
+  the observation an administrator archived would come back as a new one. The repeat shows the observation as it was
+  stored when archived (an archived observation cannot be edited), which the user could read before.
+- **A post archived since** replays only for a user whose rights reach the post from a group above it. A grant at
+  the archived post itself no longer applies (the usual operator, whose base role sits at the home post): the repeat
+  answers 403 like any create there. No duplicate can follow: a new key answers 403 too.
 - **Another request with the key** answers 422 `idempotency_key_reused`. With the rule above it does not happen (a
   changed field drops the key): it is a fault of the client, not a message for the user; make a new key and send
   again.
@@ -815,7 +818,7 @@ dropped connection, a 5xx from the infrastructure) can be sent again without sto
 - **The access checks run first.** A repeat by a user who lost `observation.view` or `observation.create` at the
   post answers 403 like any create. A key belongs to its user: another user's same key is another key.
 - **Two sends at once** (a double click): one observation; one answer carries `Idempotency-Replayed: true`.
-- A key answers for 24 hours. Without the header the route behaves as it always did. After a database restore keys
+- A key answers for at least 24 hours (the media worker removes older ones in its sweep). Without the header the route behaves as it always did. After a database restore keys
   younger than the backup are gone, so a retry across a restore may create once more (BACKUPS.md).
 
 What the form does with each answer:

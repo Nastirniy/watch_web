@@ -12179,7 +12179,7 @@
           "OBSERVATIONS"
         ],
         "summary": "Create Observation",
-        "description": "Create new observation.\nNeeds observation.view and observation.create in effect at the post. An archived post: 409 post_archived.\nNote: Field validation is handled by Pydantic model validators.\n\nWith Idempotency-Key (API.md \"Creating an observation\") a lost answer is safe to retry: the same key and request\nagain answers the stored observation as it is now (also archived since, or in a post archived since) with\nIdempotency-Replayed: true, after the same access checks; nothing is written again (no audit row, no event).",
+        "description": "Create new observation.\nNeeds observation.view and observation.create in effect at the post. An archived post: 409 post_archived.\nNote: Field validation is handled by Pydantic model validators.\n\nWith Idempotency-Key (API.md \"Creating an observation\") a lost answer is safe to retry: the same key and request\nagain answers the stored observation as it is now (also when archived since) with Idempotency-Replayed: true,\nafter the same access checks; nothing is written again (no audit row, no event). A post archived since replays\nonly for a caller whose rights reach it from above (a grant at the archived post itself no longer applies: 403).",
         "operationId": "create_observation",
         "security": [
           {
@@ -12200,10 +12200,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional: 16 to 64 letters, digits, - and _ (a UUID fits), one per submit of a form and the same on every retry of it. A repeat with the same request answers the observation the first one created (Idempotency-Replayed: true); with another request 422 idempotency_key_reused. A key answers for 24 hours",
+              "description": "Optional: 16 to 64 letters, digits, - and _ (a UUID fits). It belongs to the form's content: the same key on every send of unchanged fields, a new one after a changed field or a 200. A repeat with the same request answers the observation the first one created (Idempotency-Replayed: true); with another request 422 idempotency_key_reused. A key answers for at least 24 hours",
               "title": "Idempotency-Key"
             },
-            "description": "Optional: 16 to 64 letters, digits, - and _ (a UUID fits), one per submit of a form and the same on every retry of it. A repeat with the same request answers the observation the first one created (Idempotency-Replayed: true); with another request 422 idempotency_key_reused. A key answers for 24 hours"
+            "description": "Optional: 16 to 64 letters, digits, - and _ (a UUID fits). It belongs to the form's content: the same key on every send of unchanged fields, a new one after a changed field or a 200. A repeat with the same request answers the observation the first one created (Idempotency-Replayed: true); with another request 422 idempotency_key_reused. A key answers for at least 24 hours"
           }
         ],
         "requestBody": {

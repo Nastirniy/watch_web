@@ -267,6 +267,23 @@ async def test_a_repeat_after_the_post_was_archived_still_replays(client, db, he
 
 
 @pytest.mark.asyncio
+async def test_a_repeat_after_the_post_was_archived_is_refused_to_a_grant_at_the_post(client, db, headers):
+    """The usual operator: rights granted at the post itself stop applying when it is archived, so the repeat answers
+    403 like any create there (API.md); a new key does too, so no duplicate can follow"""
+    post, signal_type_id, user = await _setup(db)
+    body = observation_payload(post.id, signal_type_id)
+    assert (await client.post(CREATE, json=body, headers=_with_key(headers(user)))).status_code == 200
+    row = (await db.exec(select(Post).where(col(Post.id) == post.id))).one()
+    row.is_deleted = True
+    db.add(row)
+    await db.commit()
+    again = await client.post(CREATE, json=body, headers=_with_key(headers(user)))
+    assert again.status_code == 403, again.text
+    fresh = await client.post(CREATE, json=body, headers=_with_key(headers(user), "b" * 32))
+    assert fresh.status_code == 403, fresh.text
+
+
+@pytest.mark.asyncio
 async def test_a_repeat_after_the_observation_was_archived_replays_it_archived(client, db, headers, session_maker,
                                                                              events_on):
     """Owner decision 2026-12-09 (variant A): the web clears the form only on a 200, so a repeat of a create archived

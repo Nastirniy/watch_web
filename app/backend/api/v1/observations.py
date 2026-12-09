@@ -206,8 +206,9 @@ async def create_observation(
     Note: Field validation is handled by Pydantic model validators.
 
     With Idempotency-Key (API.md "Creating an observation") a lost answer is safe to retry: the same key and request
-    again answers the stored observation as it is now (also archived since, or in a post archived since) with
-    Idempotency-Replayed: true, after the same access checks; nothing is written again (no audit row, no event).
+    again answers the stored observation as it is now (also when archived since) with Idempotency-Replayed: true,
+    after the same access checks; nothing is written again (no audit row, no event). A post archived since replays
+    only for a caller whose rights reach it from above (a grant at the archived post itself no longer applies: 403).
     """
     current_user = auth.user
     if idempotency_key is not None and not idempotency.valid_key(idempotency_key):

@@ -24,7 +24,8 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   press of "Send" with unchanged fields (kept with the draft), a new one after a changed field or a 200. A repeat of a
   create archived since answers 200 with `is_deleted: true`, never 404 (a 404 would keep the form and the next send
   would bring the archived observation back). API.md "Creating an observation" has the table of what the form does
-  with each answer; web kit `createObservation()` returns `archivedSince`. No server or contract change.
+  with each answer; web kit `createObservation()` returns `archivedSince`. A post archived since replays only for
+  rights reaching it from above (a grant at the post itself answers 403). Contract: descriptions only.
 
 ## Observations: media ids follow media.view
 
