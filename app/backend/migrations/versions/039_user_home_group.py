@@ -68,13 +68,15 @@ def upgrade() -> None:
         _log(f"adding column {USERS}.{COLUMN}")
         with op.batch_alter_table(USERS) as batch:
             batch.add_column(sa.Column(COLUMN, sa.Integer(), nullable=True))
+    # The index before the foreign key: MySQL / MariaDB give a foreign key without an index on its column an
+    # implicit one named after the constraint, and the model's index would then be a second one
+    if INDEX not in _indexes():
+        _log(f"creating index {INDEX}")
+        op.create_index(INDEX, USERS, [COLUMN])
     if not _foreign_keys():
         _log(f"creating foreign key {FK_NAME}")
         with op.batch_alter_table(USERS) as batch:
             batch.create_foreign_key(FK_NAME, GROUPS, [COLUMN], ["id"])
-    if INDEX not in _indexes():
-        _log(f"creating index {INDEX}")
-        op.create_index(INDEX, USERS, [COLUMN])
     # A contract by a stored value: code before this revision cannot read the scope key cg:<id> of outbox_events
     set_min_code_head(op, "039_user_home_group")
 

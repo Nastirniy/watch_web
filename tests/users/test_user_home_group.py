@@ -14,12 +14,20 @@ from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import BuiltinRole, UserType
 from app.backend.enums.general import Permissions as P
-from app.backend.enums.routes import AuthRoutes, CertificateRoutes, SearchRoutes, StatisticsRoutes, UserRoutes
+from app.backend.enums.routes import (
+    AuditRoutes,
+    AuthRoutes,
+    CertificateRoutes,
+    SearchRoutes,
+    StatisticsRoutes,
+    UserRoutes,
+)
 from app.backend.filters.user_filter import home_in
 from app.backend.models.audit import AuditLog
 from app.backend.models.outbox_event import OutboxEvent
 from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.user import User
+from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.audit import home_scope
 from app.backend.services.user_units import UserUnits
 from app.main import fastapi_app
@@ -535,3 +543,103 @@ def test_the_unit_fields_of_a_user_record_are_declared_once():
     schemas = V1.openapi(fastapi_app)["components"]["schemas"]
     assert {"UserResponse", "UserInfoResponse"} <= set(schemas)
     assert not {"UserUnitFields", "UserRecordFields", "UserInfoFields"} & set(schemas)
+
+
+# ---------------------------------------------------------------- holders below a group home (audit M5)
+
+async def test_audit_rows_of_corps_staff_are_read_at_the_corps_not_below(client, db, headers):
+    """audit.view_scope reads the rows of the groups where it is held or that lie below such a group: the rows of a
+    user homed at the corps sit at the corps and are not shown to a holder at its brigade or post"""
+    corps, brigade, _plain, (p1, *_) = await make_unit_tree(db)
+    staff = await make_user(db, home_group_id=corps.id)
+    admin = await make_admin(db)
+    renamed = await client.patch(_user(staff.id), headers=headers(admin), data={"username_alias": "Chief"})
+    assert renamed.status_code == 200, renamed.text
+    row = (await db.exec(select(AuditLog).where(col(AuditLog.resource_id) == staff.id,
+                                                col(AuditLog.event) == AuditEvent.USER_UPDATE.code))).one()
+    assert row.scope_key == f"g:{corps.id}"
+    entries = V1.path(AuditRoutes.ROOT)
+    for node, seen in ((Node.group(corps.id), True), (Node.group(brigade.id), False), (Node.post(p1.id), False)):
+        reader = await make_node_administrator(db, node)       # audit.view_scope there, not audit.view
+        listed = await client.get(entries, params={"page_size": 200}, headers=headers(reader))
+        assert listed.status_code == 200, listed.text
+        assert (row.id in {entry["id"] for entry in listed.json()}) is seen, node.key
+        one = await client.get(V1.path(AuditRoutes.ENTRY_BY_ID, audit_id=row.id), headers=headers(reader))
+        assert one.status_code == (200 if seen else 403), one.text
+        assert seen or one.json()["code"] == "audit_entry_access_denied"
+
+
+async def test_certificates_and_sessions_of_corps_staff_are_refused_below_the_corps(client, db, headers):
+    """A holder of every tree permission at the brigade does not cover the staff of the corps: upload, revoke and
+    ending sessions answer as for any user outside their rights; the holder at the corps does all three"""
+    corps, brigade, _plain, _posts = await make_unit_tree(db)
+    staff = await make_user(db, home_group_id=corps.id)
+    certificate = await make_certificate_row(db, staff)
+    at_brigade = await make_node_administrator(db, Node.group(brigade.id))
+    at_corps = await make_node_administrator(db, Node.group(corps.id))
+    upload = V1.path(UserRoutes.USER_CERTIFICATE_UPLOAD, user_id=staff.id)
+    revoke = V1.path(UserRoutes.USER_CERTIFICATE_REVOKE, user_id=staff.id, certificate_id=certificate.id)
+    listed = V1.path(UserRoutes.USER_CERTIFICATES, user_id=staff.id)
+    end_all = V1.path(UserRoutes.USER_SESSIONS_END, user_id=staff.id)
+    end_one = V1.path(UserRoutes.USER_SESSION_END, user_id=staff.id, session_id=10**6)
+
+    def file(name: str) -> dict:
+        return {"file": ("cert.pem", make_certificate_bytes(name), "application/x-pem-file")}
+
+    h = headers(at_brigade)
+    refused = [
+        await client.get(listed, headers=h),
+        await client.post(upload, headers=h, files=file("cn-refused"), data={"label": "Laptop"}),
+        await client.post(revoke, headers=h, json={"reason": "key_compromise"}),
+        await client.post(end_all, headers=h),
+        await client.post(end_one, headers=h),
+    ]
+    for response in refused:
+        assert response.status_code == 403, (response.request.url, response.text)
+    await db.refresh(certificate)
+    assert certificate.revoked_at is None
+    assert (await db.exec(select(UserCertificate).where(col(UserCertificate.user_id) == staff.id))).all() == [certificate]
+
+    h = headers(at_corps)
+    assert (await client.get(listed, headers=h)).status_code == 200
+    uploaded = await client.post(upload, headers=h, files=file("cn-accepted"), data={"label": "Laptop"})
+    assert uploaded.status_code in (200, 201), uploaded.text
+    revoked = await client.post(revoke, headers=h, json={"reason": "key_compromise"})
+    assert revoked.status_code == 200, revoked.text
+    assert (await client.post(end_all, headers=h)).status_code == 200
+    assert (await client.post(end_one, headers=h)).status_code == 404      # covered: the unknown session is told
+
+
+async def test_assigned_membership_of_a_user_homed_at_a_group(client, db, headers):
+    """membership=assigned finds a group-homed user by an assignment below the home, only for callers who cover the
+    user by the home and only at nodes the caller may name (the rule of as_seen_by)"""
+    corps, brigade, plain, (p1, _p2, _p0, p3, _p4) = await make_unit_tree(db)
+    staff = await make_user(db, home_group_id=corps.id, user_type=UserType.OPERATOR)
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    await assign(db, staff, operator, Node.post(p1.id))        # inside the brigade, below the home
+    await assign(db, staff, operator, Node.post(p3.id))        # in the sector, outside the corps
+
+    # the holder at the corps covers the user: the home is the corps, the assignment is in the brigade
+    at_corps = headers(await make_node_administrator(db, Node.group(corps.id)))
+    for filters in ({"post_ids": [p1.id]}, {"brigade_ids": [brigade.id]}, {"group_ids": [brigade.id]}):
+        assert staff.id in await _listed(client, at_corps, membership="assigned", **filters), filters
+        assert staff.id in await _listed(client, at_corps, **filters), filters                    # any
+        assert staff.id not in await _listed(client, at_corps, membership="home", **filters), filters
+    assert staff.id in await _listed(client, at_corps, corps_ids=[corps.id], membership="home")
+    assert staff.id in await _listed(client, at_corps, corps_ids=[corps.id], membership="assigned")
+
+    # the holder at the brigade sees the assignment's node but does not cover the user: never listed
+    at_brigade = headers(await make_node_administrator(db, Node.group(brigade.id)))
+    for membership in ("assigned", "any", "home"):
+        assert staff.id not in await _listed(client, at_brigade, brigade_ids=[brigade.id], membership=membership)
+        assert staff.id not in await _listed(client, at_brigade, post_ids=[p1.id], membership=membership)
+
+    # a caller who covers the user (user.view at the root) but may name posts only inside the corps (post.view
+    # there): the assignment at the sector's post is not located, the one at the brigade's post is
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await assign(db, caller, await make_role(db, [P.USER_VIEW]), ROOT)
+    await assign(db, caller, await make_role(db, [P.POST_VIEW]), Node.group(corps.id))
+    h = headers(caller)
+    assert staff.id in await _listed(client, h, post_ids=[p1.id], membership="assigned")
+    assert staff.id not in await _listed(client, h, post_ids=[p3.id], membership="assigned")
+    assert staff.id not in await _listed(client, h, group_ids=[plain.id], membership="home")
