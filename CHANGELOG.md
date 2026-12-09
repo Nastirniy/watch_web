@@ -5,6 +5,19 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Documents: corrections (2026-12-09)
+
+### Changed
+
+- Only text: the description of the OpenAPI document (`info.description`, "Typed client") names
+  `--default-non-nullable false` in the openapi-typescript command, and the description of `observation_id` of the
+  `observation.changed` data names `GET /observations/list-all?id=<id>` (there is no `GET /observations/{id}`).
+- `db_backup restore` prints `N waiting move(s) cancelled, N event row(s) removed` in its carry-over summary (also for
+  `undo-restore`).
+- README, ENV.md (minimal `.env`), DEPLOYMENT.md, BACKUPS.md ("Known limits"), RELEASE.md, PKI.md, WEB_TOOLING.md,
+  WEB_DEV_AND_RELEASE.md, the web kit `client.ts` (relative URLs, same origin): corrected against the code;
+  `tests/infra/test_env_example.py` keeps every `${VAR:?...}` of the compose files in `.env.example`.
+
 ## Observations: Idempotency-Key on create
 
 ### Added

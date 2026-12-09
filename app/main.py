@@ -71,7 +71,7 @@ Each problem type is a component schema `<Code>Problem` (`PostNotFoundProblem`);
 Item codes are `components.schemas.FieldErrorCode` plus pydantic's codes (`missing`, `string_too_short`, ...).
 
 ## Typed client
-`npx openapi-typescript <origin>{V1.path(DocsRoutes.OPENAPI_JSON)} -o src/api/schema.ts` generates the types of v1;
+`npx openapi-typescript <origin>{V1.path(DocsRoutes.OPENAPI_JSON)} --default-non-nullable false -o src/api/schema.ts` generates the types of v1;
 operation ids are the endpoint names (`update_post`).
 """
 
