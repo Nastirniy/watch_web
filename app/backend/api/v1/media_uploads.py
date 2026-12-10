@@ -232,8 +232,10 @@ async def create_upload_session(
     version: Annotated[PublishedVersion, Depends(request_version)],
 ) -> UploadSessionResponse:
     """Open a resumable upload. Format, declared Content-Type and size are checked here, before any byte is sent.
-    An unknown or archived observation: 404 observation_not_found; an observation of an archived post: 409
-    post_archived; a move waiting above the post: 409 move_pending with move_id and Retry-After (it says clearly that
+    In the order of the observation routes: an unknown observation 404 observation_not_found; media.view, then
+    media.create not in effect at its post 403 (post_access_denied, post_write_denied, no_post_assigned), archived
+    or not; an observation of an archived post 409 post_archived; an archived observation 404
+    observation_not_found. A move waiting above the post: 409 move_pending with move_id and Retry-After (it says clearly that
     a move is waiting; try again after it). Archiving the observation, its post or a unit with its posts later cancels
     the session (status aborted, see UPLOADS.md)."""
     # The write begins with the post and the observation (shared): an archive waits for it or is seen
@@ -432,10 +434,10 @@ async def complete_upload_session(
     then the same storage path as the other uploads. Calling it again on a completed session returns the same
     media file (200). 409 when bytes are missing (resend from Upload-Offset) or while another complete stores the
     file; 422 on hash mismatch (session aborted); 415 / 413 as for other uploads (session aborted). An archive of the
-    observation, its post or a unit with its posts cancels the session: 410 upload_session_closed (aborted). An
-    archived observation: 404 observation_not_found; the post archived: 409 post_archived (the session stays open
-    when nothing cancelled it). When the archive comes while the file is being stored, the store refuses it (404
-    observation_not_found or 409 post_archived) and the session ends aborted. A waiting move does not stop a complete,
+    observation, its post or a unit with its posts cancels the session: 410 upload_session_closed (aborted). The
+    post archived: 409 post_archived; then an archived observation: 404 observation_not_found (the session stays
+    open when nothing cancelled it). When the archive comes while the file is being stored, the store refuses it
+    (409 post_archived or 404 observation_not_found) and the session ends aborted. A waiting move does not stop a complete,
     and a complete that ends the last upload holding it, stored or refused, runs the move. After a move, forced or
     not, media.view and media.create are asked at the post's new place (403 when the uploader lost them; the bytes
     cannot be saved by the client).
@@ -449,10 +451,10 @@ async def complete_upload_session(
         return await _completed_result(session, row)
     if row.status not in (uploads.STATUS_OPEN, uploads.STATUS_COMPLETING):
         raise _closed(row)
-    # A completed session above answers its file again (no write); nothing new goes into an archived observation or
-    # post
-    await _refuse_archived_observation(session, row, observation_archived)
+    # A completed session above answers its file again (no write); nothing new goes into an archived post or
+    # observation (the post first, the order of the create and of the observation writes)
     await ensure_post_not_archived(session, row.post_id)
+    await _refuse_archived_observation(session, row, observation_archived)
     if int(row.received_bytes) != int(row.expected_size):
         raise _incomplete(row)
 

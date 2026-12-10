@@ -175,6 +175,8 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
                 raise ApiError(ErrorCode.POST_ARCHIVED, post_id=post_id)
         if locked is None or locked.is_deleted:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
+        if locked.post_id != post_id:
+            raise RuntimeError("unreachable: an observation never changes post")
         observation = locked
     if await _move_ended_above(session, observation.post_id):
         return await load_observation_for_upload(session, await committed(session, auth), observation_id, lock_parents)

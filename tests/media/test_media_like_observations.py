@@ -546,6 +546,7 @@ async def test_the_media_list_of_a_foreign_observation_is_the_same_403_archived_
 
     body = _is(await _listed(client, headers, caller, observation.id), 403, "post_access_denied")
     assert (body["post_id"], body["missing"]) == (post_a.id, ["media.view"]), body
+    assert body["resource_type"] == "observation media" and set(body) == ACCESS_MEMBERS | {"post_id", "resource_type"}
     _is(await _listed(client, headers, caller, UNKNOWN_ID), 404, "observation_not_found")
 
 

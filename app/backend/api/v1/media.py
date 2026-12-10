@@ -411,8 +411,10 @@ async def upload_complete_file(
 ) -> UploadResultResponse:
     """
     Multipart upload. The body is spooled to a temp file in 1 MB chunks and hashed
-    while streaming; it is never held in memory. Users can only upload for observations of their post; an archived
-    post: 409 post_archived; a move waiting above the post: 409 move_pending with Retry-After.
+    while streaming; it is never held in memory. In the order of the observation routes: an unknown observation 404
+    observation_not_found; media.view, then media.create not in effect at its post 403 (post_access_denied,
+    post_write_denied, no_post_assigned), archived or not; an archived post 409 post_archived; an archived
+    observation 404 observation_not_found. A move waiting above the post: 409 move_pending with Retry-After.
     """
     post_id = (await load_observation_for_upload(session, auth, observation_id)).post_id
 
@@ -483,8 +485,9 @@ async def nginx_upload_file(
     """
     Upload via nginx offloading (client_body_in_file_only): nginx writes the raw body to a temp
     file and forwards its path in X-File-Name; the original filename comes in X-Original-Filename (its UTF-8 bytes,
-    or ASCII). A move waiting
-    above the post: 409 move_pending with Retry-After.
+    or ASCII). The observation is answered as on POST /upload: unknown 404 observation_not_found, then the 403 of
+    media.view and media.create at its post, then 409 post_archived, then the archived observation 404. A move
+    waiting above the post: 409 move_pending with Retry-After.
     """
     if not settings.storage.enable_nginx:
         raise ApiError(ErrorCode.NGINX_UPLOAD_DISABLED)

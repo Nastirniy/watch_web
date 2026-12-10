@@ -24110,7 +24110,7 @@
           "MEDIA"
         ],
         "summary": "Upload Complete File",
-        "description": "Multipart upload. The body is spooled to a temp file in 1 MB chunks and hashed\nwhile streaming; it is never held in memory. Users can only upload for observations of their post; an archived\npost: 409 post_archived; a move waiting above the post: 409 move_pending with Retry-After.",
+        "description": "Multipart upload. The body is spooled to a temp file in 1 MB chunks and hashed\nwhile streaming; it is never held in memory. In the order of the observation routes: an unknown observation 404\nobservation_not_found; media.view, then media.create not in effect at its post 403 (post_access_denied,\npost_write_denied, no_post_assigned), archived or not; an archived post 409 post_archived; an archived\nobservation 404 observation_not_found. A move waiting above the post: 409 move_pending with Retry-After.",
         "operationId": "upload_complete_file",
         "requestBody": {
           "content": {
@@ -24385,7 +24385,7 @@
           "MEDIA"
         ],
         "summary": "Nginx Upload File",
-        "description": "Upload via nginx offloading (client_body_in_file_only): nginx writes the raw body to a temp\nfile and forwards its path in X-File-Name; the original filename comes in X-Original-Filename (its UTF-8 bytes,\nor ASCII). A move waiting\nabove the post: 409 move_pending with Retry-After.",
+        "description": "Upload via nginx offloading (client_body_in_file_only): nginx writes the raw body to a temp\nfile and forwards its path in X-File-Name; the original filename comes in X-Original-Filename (its UTF-8 bytes,\nor ASCII). The observation is answered as on POST /upload: unknown 404 observation_not_found, then the 403 of\nmedia.view and media.create at its post, then 409 post_archived, then the archived observation 404. A move\nwaiting above the post: 409 move_pending with Retry-After.",
         "operationId": "nginx_upload_file",
         "security": [
           {
@@ -25951,7 +25951,7 @@
           "MEDIA"
         ],
         "summary": "Create Upload Session",
-        "description": "Open a resumable upload. Format, declared Content-Type and size are checked here, before any byte is sent.\nAn unknown or archived observation: 404 observation_not_found; an observation of an archived post: 409\npost_archived; a move waiting above the post: 409 move_pending with move_id and Retry-After (it says clearly that\na move is waiting; try again after it). Archiving the observation, its post or a unit with its posts later cancels\nthe session (status aborted, see UPLOADS.md).",
+        "description": "Open a resumable upload. Format, declared Content-Type and size are checked here, before any byte is sent.\nIn the order of the observation routes: an unknown observation 404 observation_not_found; media.view, then\nmedia.create not in effect at its post 403 (post_access_denied, post_write_denied, no_post_assigned), archived\nor not; an observation of an archived post 409 post_archived; an archived observation 404\nobservation_not_found. A move waiting above the post: 409 move_pending with move_id and Retry-After (it says clearly that\na move is waiting; try again after it). Archiving the observation, its post or a unit with its posts later cancels\nthe session (status aborted, see UPLOADS.md).",
         "operationId": "create_upload_session",
         "security": [
           {
@@ -26728,7 +26728,7 @@
           "MEDIA"
         ],
         "summary": "Complete Upload Session",
-        "description": "Turn a fully received session into a media file: size, optional sha256, format and content checks,\nthen the same storage path as the other uploads. Calling it again on a completed session returns the same\nmedia file (200). 409 when bytes are missing (resend from Upload-Offset) or while another complete stores the\nfile; 422 on hash mismatch (session aborted); 415 / 413 as for other uploads (session aborted). An archive of the\nobservation, its post or a unit with its posts cancels the session: 410 upload_session_closed (aborted). An\narchived observation: 404 observation_not_found; the post archived: 409 post_archived (the session stays open\nwhen nothing cancelled it). When the archive comes while the file is being stored, the store refuses it (404\nobservation_not_found or 409 post_archived) and the session ends aborted. A waiting move does not stop a complete,\nand a complete that ends the last upload holding it, stored or refused, runs the move. After a move, forced or\nnot, media.view and media.create are asked at the post's new place (403 when the uploader lost them; the bytes\ncannot be saved by the client).",
+        "description": "Turn a fully received session into a media file: size, optional sha256, format and content checks,\nthen the same storage path as the other uploads. Calling it again on a completed session returns the same\nmedia file (200). 409 when bytes are missing (resend from Upload-Offset) or while another complete stores the\nfile; 422 on hash mismatch (session aborted); 415 / 413 as for other uploads (session aborted). An archive of the\nobservation, its post or a unit with its posts cancels the session: 410 upload_session_closed (aborted). The\npost archived: 409 post_archived; then an archived observation: 404 observation_not_found (the session stays\nopen when nothing cancelled it). When the archive comes while the file is being stored, the store refuses it\n(409 post_archived or 404 observation_not_found) and the session ends aborted. A waiting move does not stop a complete,\nand a complete that ends the last upload holding it, stored or refused, runs the move. After a move, forced or\nnot, media.view and media.create are asked at the post's new place (403 when the uploader lost them; the bytes\ncannot be saved by the client).",
         "operationId": "complete_upload_session",
         "security": [
           {

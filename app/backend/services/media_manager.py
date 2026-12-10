@@ -179,7 +179,7 @@ class MediaManager:
         observation, both shared and by their columns only (the Post entity's presence subqueries would take the
         snapshot), as the observation create does (posts before observations). An archive of the observation, of
         its post or of a unit with its posts waits for the insert, or the insert sees it archived: CodedError
-        observation_not_found, post_archived (nothing lands in an archived observation, owner decision
+        post_archived, then observation_not_found (nothing lands in an archived observation, owner decision
         2026-10-29). The insert never meets a parent row changed after the snapshot (MariaDB error 1020).
         refuse_waiting_move: CodedError move_pending while a move waits above the post, read under the post lock (a
         move locks the post: services/moves.py)."""
@@ -191,11 +191,15 @@ class MediaManager:
         post = await lock_first(session, select(Post.id, Post.is_deleted).where(col(Post.id) == post_id), shared=True)
         observation = await lock(session, select(Observation.id, Observation.is_deleted)
                                  .where(col(Observation.id) == observation_id), shared=True)
+        # The state in the order of the early refusal (load_observation_for_upload): no observation, the archived
+        # post, the archived observation
         post_archived, observation_archived = _archived(post), _archived(observation)
-        if observation_archived is None or observation_archived:
+        if observation_archived is None:
             raise CodedError(ErrorCode.OBSERVATION_NOT_FOUND)
         if post_archived:
             raise CodedError(ErrorCode.POST_ARCHIVED, post_id=post_id)
+        if observation_archived:
+            raise CodedError(ErrorCode.OBSERVATION_NOT_FOUND)
         if refuse_waiting_move:
             move_id = await waiting_at_post(session, post_id)
             if move_id is not None:

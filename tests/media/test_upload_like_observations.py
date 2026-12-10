@@ -7,9 +7,12 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
+from app.backend.enums.errors import ErrorCode
 from app.backend.enums.routes import MediaRoutes
+from app.backend.errors.coded import CodedError
 from app.backend.models.media import MediaFile
 from app.backend.models.upload_session import UploadSession
+from app.backend.services.media_manager import MediaManager
 from tests.helpers import give, make_dictionary, make_group, make_observation, make_post, make_user
 from tests.media_helpers import CREATE, make_create_body, make_nginx_temp_file, make_png, post_nginx_upload
 
@@ -133,3 +136,70 @@ async def test_the_owner_uploads(client, db, headers, storage, temp_dir, route):
     _, owner, observation = await _scene(db)
     answer = await _upload(route, client, headers, owner, observation.id, temp_dir)
     assert answer.status_code in (200, 201), answer.text
+
+
+@pytest.mark.parametrize("route", ROUTES)
+async def test_permissions_in_effect_at_no_post_are_no_post_assigned(client, db, headers, storage, temp_dir, route):
+    """Held at a group without posts: check_post's answer, as on the observation routes; an unknown id stays 404"""
+    _, _, observation = await _scene(db)
+    caller = await make_user(db)
+    await give(db, caller, HELD, Node.group((await make_group(db)).id))
+
+    body = _is(await _upload(route, client, headers, caller, observation.id, temp_dir), 403, "no_post_assigned")
+    assert body["missing"] == ["media.view"], body
+    _is(await _upload(route, client, headers, caller, UNKNOWN_ID, temp_dir), 404, "observation_not_found")
+    await _nothing_written(db)
+
+
+async def _archived_under_a_group(db):
+    """An observation and its post both archived, rows written directly (no archive route ran: nothing cancelled),
+    and a caller whose grant at the group above still applies"""
+    group = await make_group(db)
+    post, _, observation = await _scene(db, group)
+    caller = await make_user(db)
+    await give(db, caller, HELD, Node.group(group.id))
+    return post, observation, caller
+
+
+async def test_complete_answers_the_archived_post_before_the_archived_observation(client, db, headers, storage):
+    """A session whose observation and post were both archived without its cancel: 409 post_archived, as the create
+    and the observation writes (it answered 404 observation_not_found)"""
+    post, observation, caller = await _archived_under_a_group(db)
+    data = make_png()
+    upload_id = (await client.post(CREATE, json=make_create_body(observation.id, data), headers=headers(caller))).json()["id"]
+    sent = await client.patch(V1.path(MediaRoutes.UPLOAD_SESSION, upload_id=upload_id), content=data,
+                              headers={"Content-Type": "application/offset+octet-stream", "Upload-Offset": "0",
+                                       **headers(caller)})
+    assert sent.status_code == 204, sent.text
+    await _archive(db, observation)
+    await _archive(db, post)
+
+    complete = V1.path(MediaRoutes.UPLOAD_SESSION_COMPLETE, upload_id=upload_id)
+    body = _is(await client.post(complete, headers=headers(caller)), 409, "post_archived")
+    assert body["post_id"] == post.id, body
+    assert (await db.exec(select(MediaFile))).all() == []
+    assert [row.status for row in (await db.exec(select(UploadSession))).all()] == ["open"]
+
+
+async def test_the_store_transaction_answers_the_archived_post_before_the_archived_observation(db):
+    """The checks of the insert itself, on the locked rows (MediaManager._lock_parents), in the order of the early
+    refusal: no observation, the archived post, the archived observation"""
+    post, observation, _ = await _archived_under_a_group(db)
+    observation_id = observation.id
+
+    with pytest.raises(CodedError) as unknown:
+        await MediaManager._lock_parents(db, UNKNOWN_ID)
+    assert unknown.value.code is ErrorCode.OBSERVATION_NOT_FOUND
+    await db.rollback()
+
+    await _archive(db, observation)
+    with pytest.raises(CodedError) as archived:
+        await MediaManager._lock_parents(db, observation_id)
+    assert archived.value.code is ErrorCode.OBSERVATION_NOT_FOUND
+    await db.rollback()
+
+    await _archive(db, post)
+    with pytest.raises(CodedError) as both:
+        await MediaManager._lock_parents(db, observation_id)
+    assert both.value.code is ErrorCode.POST_ARCHIVED and both.value.params == {"post_id": post.id}
+    await db.rollback()

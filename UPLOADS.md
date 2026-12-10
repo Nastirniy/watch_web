@@ -132,7 +132,7 @@ post or unit archive. The next chunk and `complete` of such a session answer 410
 (`session_status` `aborted`), and so does a chunk that was streaming when the archive came: it stores nothing more.
 A restore of the observation or the post does not reopen the
 session: open a new one. A `complete` that is storing the file when the archive comes is not cancelled, but stores
-nothing: it answers 404 `observation_not_found` (or 409 `post_archived`) and the session ends `aborted` with that
+nothing: it answers 409 `post_archived` (or 404 `observation_not_found`) and the session ends `aborted` with that
 `error`. The one-shot uploads follow the same rule: a file whose observation or post is archived while it is being
 stored is refused with the same codes. Opening a session for an archived observation answers 404
 `observation_not_found`.

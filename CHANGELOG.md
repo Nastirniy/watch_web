@@ -213,6 +213,9 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   archived post answered that 404, now 409 `post_archived`, as the observation writes). The state is still decided
   on the locked rows (post, then observation, shared) and again in the store transaction: nothing lands in an
   archived parent (raced on MariaDB 11.8, `tests/docker/upload_archive.py`). No code joined or left an operation.
+  `POST /media/uploads/{upload_id}/complete` and the store transaction of every upload use the same order for the
+  state: with the post and the observation both archived they answer 409 `post_archived` (was 404
+  `observation_not_found`); only the order of the two checks changed, on the same locked rows.
 - Old data without an observation has no post: its node is the root. Every route of it needs `media.view` at the
   root, 403 `permission_required_for_action` (`permission` `media.view`, new `action` value `view_media`; the reads
   answered 404 `media_observation_not_found` to anyone, `/archive` and `/restore` acted for the uploader). With it the reads answer
