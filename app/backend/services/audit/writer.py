@@ -72,8 +72,11 @@ def check_event_params(event: AuditEvent, params: Dict[str, Any]) -> None:
 
 def stored_params(event: AuditEvent, params: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """The params of an event as the column takes them: exactly the declared ones (TypeError otherwise), Optional
-    ones passed as None left out, snapshotted. The one rule for every write of AuditLog.params: the row of
-    create_audit_log, and the purge row moved on by its later batches (services/audit/retention.py)"""
+    ones passed as None left out, snapshotted. The rule of the rows this application writes: the row of
+    create_audit_log, and the purge row moved on by its later batches (services/audit/retention.py). The restore
+    tool is outside it: RestoreBackend.audit (services/backups/restore.py) inserts its row raw into a schema that
+    may be older, with params built by restore_params / undo_restore_params from the catalog's names
+    (tests/backups keep them in step with the event)."""
     if params is not None:
         params = present_params(event, params)
     check_event_params(event, params or {})

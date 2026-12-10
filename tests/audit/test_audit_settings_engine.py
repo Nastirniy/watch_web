@@ -302,3 +302,25 @@ async def test_a_cancelled_follower_leaves_the_read_and_the_others(db, monkeypat
     await asyncio.sleep(0)
     reads.release.set()
     assert await leader == READS_OFF and await followers[1] == READS_OFF and reads.calls == 1
+
+
+async def test_a_read_that_never_returns_is_given_up(db, monkeypatch):
+    """A read behind a metadata lock or on a silent network: after the read timeout the writers go on, with the
+    last value or, without one, every category on; the next read starts after the pause"""
+    monkeypatch.setattr(audit_settings._logger, "error", lambda message: None)
+    monkeypatch.setattr(audit_settings, "SETTINGS_READ_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(audit_settings, "SETTINGS_RETRY_SECONDS", 0.2)
+    reads = _Reads(answer=READS_OFF)
+    reads.release.clear()                   # never released: the read hangs
+    monkeypatch.setattr(audit_settings, "fetch_audit_settings", reads)
+    # without a value: the first writer and the ones waiting with it get the defaults, none of them an error
+    results = await asyncio.wait_for(asyncio.gather(*[load_audit_settings(db) for _ in range(5)]), timeout=5)
+    assert results == [EVERYTHING_ON] * 5 and reads.calls == 1
+    assert await load_audit_settings(db) == EVERYTHING_ON and reads.calls == 1, "within the pause: no new read"
+    # the pause over (a real wait: a patched clock would stop the timers of the event loop too)
+    await asyncio.sleep(0.25)
+    assert await asyncio.wait_for(load_audit_settings(db), timeout=5) == EVERYTHING_ON and reads.calls == 2
+    # with a value: it stays
+    store_audit_settings(READS_OFF)
+    invalidate_audit_settings_cache()
+    assert await asyncio.wait_for(load_audit_settings(db), timeout=5) == READS_OFF and reads.calls == 3

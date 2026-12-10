@@ -11,8 +11,8 @@ utils/row_locks.py) and never takes a connection of the request pool (a writer h
 exhausts the pool when many do it at once): it has an engine of its own, one connection per process
 (database.get_audit_settings_engine). One read runs at a time, in a task of its own: with a value at hand the others
 keep it, without one (the first write of a process that was not primed) they wait for that one read. A read that fails keeps the last
-value (every category on when there is none) for SETTINGS_RETRY_SECONDS and is logged once: reading the settings
-never fails a write.
+value (every category on when there is none) for SETTINGS_RETRY_SECONDS and is logged once, and a read is given up
+after SETTINGS_READ_TIMEOUT_SECONDS: reading the settings never fails a write and never holds one for long.
 
 The routes read and change the rows themselves (read_audit_settings, change_audit_settings). No FastAPI.
 """
@@ -38,6 +38,10 @@ from app.backend.utils.row_locks import lock_all, start_write
 _logger = get_logger("audit")
 SETTINGS_CACHE_TTL_SECONDS = 15.0
 SETTINGS_RETRY_SECONDS = 5.0
+# How long one read may take, connection included. The driver has no read timeout of its own: a read waiting behind
+# a metadata lock (DDL on audit_settings) or on a network that answers nothing would never return, and a process
+# without a value would keep every switchable audit write waiting, its locks held
+SETTINGS_READ_TIMEOUT_SECONDS = 5.0
 _CATEGORIES = {category.value: category for category in AuditCategory}
 
 
@@ -115,7 +119,7 @@ async def fetch_audit_settings(session: Optional[AsyncSession]) -> AuditSettings
 
 
 # What is taken as a failed read: no connection in time (the pool of one, the server), a lost or refused connection, a
-# statement the server gave up on. The driver reports more than that under the same classes (pymysql answers
+# statement the server gave up on, a read longer than SETTINGS_READ_TIMEOUT_SECONDS (asyncio.TimeoutError). The driver reports more than that under the same classes (pymysql answers
 # OperationalError for an unknown column too, 1054): those fail open as well, every category written, logged once.
 # Anything else reaches the caller.
 READ_FAILURES = (OperationalError, InterfaceError, PoolTimeout, OSError, asyncio.TimeoutError)
@@ -159,7 +163,7 @@ async def _refresh(session: Optional[AsyncSession]) -> AuditSettings:
     global _value, _expires, _failing
     generation = _generation
     try:
-        loaded = await fetch_audit_settings(session)
+        loaded = await asyncio.wait_for(fetch_audit_settings(session), timeout=SETTINGS_READ_TIMEOUT_SECONDS)
     except READ_FAILURES as exc:
         if not _failing:
             _failing = True
