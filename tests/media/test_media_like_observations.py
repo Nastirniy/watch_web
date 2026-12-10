@@ -440,3 +440,120 @@ async def test_archive_and_restore_of_media_without_an_observation_need_media_ar
     assert archived.status_code == 200, archived.text
     restored = await client.post(V1.path(MediaRoutes.MEDIA_RESTORE, media_id=media.id), headers=headers(caller))
     assert restored.status_code == 200, restored.text
+
+
+# ------------------------------------------------------- the order after media.view: ownership, the post, the state
+
+async def _colleague_scene(db, observation_perms=()):
+    """An uploader's observation at a post, and a colleague there with HELD but without media.manage_any"""
+    post, uploader, observation = await _own_scene(db, HELD)
+    colleague = await make_user(db, post_id=post.id)
+    await give(db, colleague, [*HELD, *observation_perms], Node.post(post.id))
+    return post, uploader, colleague, observation
+
+
+@pytest.mark.parametrize("route", [MediaRoutes.MEDIA_ARCHIVE, MediaRoutes.MEDIA_RESTORE])
+@pytest.mark.parametrize("state", ["live", "archived", "observation_archived", "observation_archived_seen"])
+async def test_ownership_comes_before_the_state(client, db, headers, route, state):
+    """Someone else's file: 403 media_not_owner whatever the row and its observation look like, where the uploader
+    gets 404 media_not_found, 409 media_not_archived or 404 media_observation_not_found"""
+    seen = ["observation.view", "observation.archive"] if state == "observation_archived_seen" else []
+    _, uploader, colleague, observation = await _colleague_scene(db, seen)
+    media = await make_media(db, observation, uploader, is_deleted=state == "archived")
+    if state.startswith("observation_archived"):
+        await _archive(db, observation)
+
+    refused = await client.post(V1.path(route, media_id=media.id), headers=headers(colleague))
+    body = _is(refused, 403, "media_not_owner")
+    assert body["missing"] == ["media.manage_any"], body
+
+
+@pytest.mark.parametrize("route", [MediaRoutes.MEDIA_ARCHIVE, MediaRoutes.MEDIA_RESTORE])
+@pytest.mark.parametrize("state", ["live", "archived", "observation_archived"])
+async def test_an_observation_no_longer_active_comes_before_the_state(client, db, headers, route, state):
+    """The uploader's own file of a disappeared observation: 403 observation_not_active before any 404 or 409"""
+    _, uploader, observation = await _own_scene(db, HELD)
+    media = await make_media(db, observation, uploader, is_deleted=state == "archived")
+    observation.status = "disappeared"
+    observation.is_deleted = state == "observation_archived"
+    db.add(observation)
+    await db.commit()
+
+    refused = await client.post(V1.path(route, media_id=media.id), headers=headers(uploader))
+    body = _is(refused, 403, "observation_not_active")
+    assert body["observation_status"] == "disappeared", body
+
+
+@pytest.mark.parametrize("route", [MediaRoutes.MEDIA_ARCHIVE, MediaRoutes.MEDIA_RESTORE,
+                                   MediaRoutes.MEDIA_THUMBNAIL_REGENERATE])
+@pytest.mark.parametrize("state", ["live", "archived", "observation_archived"])
+async def test_an_archived_post_comes_before_the_state(client, db, headers, storage, route, state):
+    """409 post_archived for a caller whose grant (at the group above) still applies, where a live post answers
+    404 media_not_found (archive of an archived media), 409 media_not_archived (restore of a live one) or 404
+    media_observation_not_found"""
+    group = await make_group(db)
+    post = await make_post(db, group_id=group.id)
+    ids = await make_dictionary(db)
+    caller = await make_user(db)
+    await give(db, caller, [*HELD, "observation.view", "observation.archive"], Node.group(group.id))
+    observation = await make_observation(db, caller, post, ids["signal_type_id"])
+    media = await make_media(db, observation, caller, media_type="video", is_deleted=state == "archived")
+    if state == "observation_archived":
+        await _archive(db, observation)
+    await _archive(db, post)
+
+    refused = await client.post(V1.path(route, media_id=media.id), headers=headers(caller))
+    body = _is(refused, 409, "post_archived")
+    assert body["post_id"] == post.id, body
+
+
+async def test_regenerate_of_an_archived_media_without_an_observation_needs_media_archive_at_the_root(
+        client, db, headers, storage):
+    """The node of old data without an observation is the root: media.view and media.update there are not enough
+    for an archived row"""
+    _, owner, observation = await _own_scene(db, HELD)
+    media = await make_media(db, observation, owner, media_type="video", is_deleted=True, poster_status="ready")
+    await _without_observation(db, media)
+    caller = await make_user(db)
+    await give(db, caller, ["media.view", "media.update"], ROOT)
+    url = V1.path(MediaRoutes.MEDIA_THUMBNAIL_REGENERATE, media_id=media.id)
+
+    _is(await client.post(url, headers=headers(caller)), 404, "media_not_found")
+    await db.refresh(media)
+    assert media.poster_status == "ready"
+
+    await give(db, caller, ["media.archive"], ROOT)
+    queued = await client.post(url, headers=headers(caller))
+    assert queued.status_code == 200, queued.text
+    await db.refresh(media)
+    assert media.poster_status == "pending"
+
+
+# ------------------------------------------------------------------ the media of an observation, by its id
+
+async def _listed(client, headers, caller, observation_id):
+    return await client.post(V1.path(MediaRoutes.LIST_ALL_ATTACHED_MEDIA), json={"observation_id": observation_id},
+                             headers=headers(caller))
+
+
+@pytest.mark.parametrize("archived", [False, True])
+async def test_the_media_list_of_a_foreign_observation_is_the_same_403_archived_or_not(client, db, headers, archived):
+    """Reproduced: an outsider got 404 observation_not_found for an archived observation and 403 for a live one"""
+    post_a, _, owner, observation, caller = await _foreign_scene(db)
+    await make_media(db, observation, owner)
+    if archived:
+        await _archive(db, observation)
+
+    body = _is(await _listed(client, headers, caller, observation.id), 403, "post_access_denied")
+    assert (body["post_id"], body["missing"]) == (post_a.id, ["media.view"]), body
+    _is(await _listed(client, headers, caller, UNKNOWN_ID), 404, "observation_not_found")
+
+
+async def test_the_media_list_of_an_own_observation(client, db, headers):
+    _, caller, observation = await _own_scene(db, HELD)
+    media = await make_media(db, observation, caller)
+
+    shown = await _listed(client, headers, caller, observation.id)
+    assert shown.status_code == 200 and [item["id"] for item in shown.json()] == [media.id], shown.text
+    await _archive(db, observation)
+    _is(await _listed(client, headers, caller, observation.id), 404, "observation_not_found")

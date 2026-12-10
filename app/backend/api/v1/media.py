@@ -549,13 +549,17 @@ async def list_media_for_observation(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ) -> List[MediaFileInfo]:
-    """List all media files for a specific observation. Users can only list media from their post."""
+    """List all media files for a specific observation. In the order of the observation routes: an unknown
+    observation is 404 observation_not_found; media.view not in effect at its post is 403 post_access_denied,
+    archived or not; an archived observation is 404 observation_not_found after that."""
     observation = (await session.exec(
-        select(Observation).where(col(Observation.id) == request.observation_id, not_archived(Observation))
+        select(Observation).where(col(Observation.id) == request.observation_id)
     )).first()
     if not observation:
         raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
     AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, observation.post_id, "observation media")
+    if observation.is_deleted:
+        raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
 
     media_query = select(MediaFile).options(selectinload(mapped_attribute(MediaFile.user))).where(
         col(MediaFile.observation_id) == request.observation_id,

@@ -24692,7 +24692,7 @@
           "MEDIA"
         ],
         "summary": "List Media For Observation",
-        "description": "List all media files for a specific observation. Users can only list media from their post.",
+        "description": "List all media files for a specific observation. In the order of the observation routes: an unknown\nobservation is 404 observation_not_found; media.view not in effect at its post is 403 post_access_denied,\narchived or not; an archived observation is 404 observation_not_found after that.",
         "operationId": "list_media_for_observation",
         "requestBody": {
           "content": {

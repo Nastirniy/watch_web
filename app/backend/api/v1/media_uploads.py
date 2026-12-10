@@ -104,19 +104,22 @@ def _to_response(row: UploadSession, version: PublishedVersion) -> UploadSession
 
 
 async def _owned_session(session: AsyncSession, auth: AuthContext, upload_id: str, lock: bool = False) -> UploadSession:
-    """The session, visible to its creator or to media.manage_any in effect at its post, while media.view and
-    media.create are still in effect there; lock=True for the routes that change it (uploads.get_session_row)"""
+    """The session, for its creator or media.manage_any in effect at its post, while media.view and media.create
+    are still in effect there. The order of the observation routes: existence (404 upload_session_not_found), the
+    scope (media.view, then media.create at the post of the session: the 403 of check_post), then ownership (403
+    upload_session_not_owner); the state of the session is the caller's, after these. lock=True for the routes that
+    change it (uploads.get_session_row)"""
     row = await uploads.get_session_row(session, upload_id, lock=lock)
     if row is None:
         raise ApiError(ErrorCode.UPLOAD_SESSION_NOT_FOUND)
+    AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, row.post_id, "media")
+    AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, row.post_id, "media")
     if row.user_id != auth.user.id and not auth.has_at_post(Permissions.MEDIA_MANAGE_ANY, row.post_id):
         raise access_denied(
             AccessErrorCode.UPLOAD_SESSION_NOT_OWNER,
             required=Require.of(all=[Permissions.MEDIA_MANAGE_ANY]),
             missing=[Permissions.MEDIA_MANAGE_ANY.value],
         )
-    AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, row.post_id, "media")
-    AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, row.post_id, "media")
     return row
 
 

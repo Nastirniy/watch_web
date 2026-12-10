@@ -8,6 +8,7 @@ from sqlmodel import col, select
 from starlette.requests import ClientDisconnect
 
 from app.backend.api.v1 import V1
+from app.backend.auth.scope import Node
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.routes import MediaRoutes
@@ -16,7 +17,7 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.services.media import uploads
 from app.backend.services.media.manager import get_media_manager
-from tests.helpers import make_admin, make_dictionary, make_observation, make_post, make_user
+from tests.helpers import give, make_admin, make_dictionary, make_observation, make_post, make_user
 from tests.media_helpers import CHUNK, COMPLETE, CREATE, SESSION, make_create_body, make_png
 
 ABORT = V1.path(MediaRoutes.UPLOAD_SESSION_ABORT)
@@ -653,3 +654,44 @@ async def test_resumable_completion_audit_row_names_the_session(client, db, head
     assert row.scope_key == f"p:{observation.post_id}"
     assert row.params["via"] == "resumable" and row.params["upload_id"] == upload_id
     assert row.params["observation_id"] == observation.id
+
+
+@pytest.mark.fit_types
+@pytest.mark.asyncio
+@pytest.mark.parametrize("call", ["get", "head", "chunk", "complete", "abort"])
+async def test_the_scope_is_checked_before_the_ownership_of_a_session(client, db, headers, storage, call):
+    """The order of the observation routes: unknown 404, media.view then media.create at the post of the session
+    (403 of check_post), then 403 upload_session_not_owner. Reproduced: a caller of another post got
+    upload_session_not_owner"""
+    post, user, observation = await _scene(db)
+    data = make_png()
+    upload_id = (await client.post(CREATE, json=make_create_body(observation.id, data), headers=headers(user))).json()["id"]
+
+    async def ask(caller, session_id=upload_id):
+        url, sent = SESSION.format(upload_id=session_id), headers(caller)
+        if call == "get":
+            return await client.get(url, headers=sent)
+        if call == "head":
+            return await client.head(url, headers=sent)
+        if call == "chunk":
+            return await client.patch(url, content=data, headers={**CHUNK, "Upload-Offset": "0", **sent})
+        return await client.post((COMPLETE if call == "complete" else ABORT).format(upload_id=session_id), headers=sent)
+
+    def refused(response, code):
+        assert response.status_code == 403, response.text
+        if call != "head":
+            assert response.json()["code"] == code, response.text
+
+    other_post = await make_post(db)
+    outsider = await make_user(db, perms=["media.view", "media.create", "media.manage_any"], post_id=other_post.id)
+    refused(await ask(outsider), "post_access_denied")
+    viewer = await make_user(db, perms=["media.view"], post_id=post.id)
+    await give(db, viewer, ["media.create"], Node.post(other_post.id))
+    refused(await ask(viewer), "post_write_denied")
+    colleague = await make_user(db, perms=["media.view", "media.create"], post_id=post.id)
+    refused(await ask(colleague), "upload_session_not_owner")
+    assert (await ask(outsider, "0" * 32)).status_code == 404
+
+    row = await uploads.get_session_row(db, upload_id)
+    await db.refresh(row)
+    assert (row.status, row.received_bytes) == ("open", 0)

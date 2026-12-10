@@ -196,8 +196,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   (`observation.view` and `observation.archive` in effect at the post) and 404 `media_not_found` for everyone else
   at the post (an archived observation is not there for them on the observation routes either); `/archive` and
   `/restore` of old data without an observation need `media.archive` at the root (403
-  `permission_required_for_action`, `archive_media`; archive checked it nowhere, so an uploader could archive what
-  they could not restore).
+  `permission_required_for_action`, `archive_media`; before 2026-12-09 neither route checked `media.archive`
+  anywhere for such a media, the uploader's ownership was enough).
+- `POST /media/list-all-attached` follows the same order: an unknown observation 404 `observation_not_found`, then
+  `media.view` at its post (403 `post_access_denied`, archived or not), then the archived observation 404
+  `observation_not_found` (an outsider got that 404 for an archived observation and the 403 for a live one).
+- Upload sessions (`GET` / `HEAD` / `PATCH /media/uploads/{upload_id}`, `/complete`, `/abort`): `media.view` and
+  `media.create` at the post of the session are checked before ownership, as the observation writes do. A caller
+  outside the post who is not the creator gets 403 `post_access_denied` / `post_write_denied` / `no_post_assigned`
+  (was 403 `upload_session_not_owner`); `upload_session_not_owner` stays for a caller with both in effect there.
+  No code joined or left an operation.
 - Old data without an observation has no post: its node is the root. Every route of it needs `media.view` at the
   root, 403 `permission_required_for_action` (`permission` `media.view`, new `action` value `view_media`; the reads
   answered 404 `media_observation_not_found` to anyone, `/archive` and `/restore` acted for the uploader). With it the reads answer

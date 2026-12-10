@@ -431,9 +431,20 @@ does (owner decision 2026-12-10), in this order:
 The 403 `permission_denied` of a caller who holds the route's permissions nowhere comes before any lookup and is the
 same for every id. An id carries no information: a 404 says only that there is nothing to show for it (unknown or
 archived; never present it as "deleted"), a 403 that the media is outside the caller's access, exactly as for an
-observation of that post (`post_access_denied` names the post in `post_id`). `/media/list-all-attached`, the upload
-routes and the upload sessions take an observation or a session, not a media id, and answer by the same rule (404
-`observation_not_found` / `upload_session_not_found`, then 403).
+observation of that post (`post_access_denied` names the post in `post_id`).
+
+The media routes that take an observation or an upload session follow the same order:
+
+- `POST /media/list-all-attached`: an unknown observation 404 `observation_not_found`; `media.view` not in effect
+  at its post 403 `post_access_denied` (`resource_type` `observation media`) or `no_post_assigned`, archived or
+  not; then an archived observation 404 `observation_not_found`.
+- Upload sessions (`/media/uploads/{upload_id}`, `/complete`, `/abort`): an unknown session 404
+  `upload_session_not_found`; `media.view`, then `media.create` at the post of the session (403
+  `post_access_denied` / `post_write_denied` / `no_post_assigned`); then ownership (403 `upload_session_not_owner`
+  without `media.manage_any` there); then the state of the session (409, 410, an archived observation 404).
+- `POST /media/upload`, `/nginx-upload` and `POST /media/uploads` are the one place where the state comes first:
+  an archived observation is 404 `observation_not_found` like an unknown one, before the 403 (nothing can be
+  uploaded to it whoever asks; UPLOADS.md).
 
 ### Scope picker and assignments
 

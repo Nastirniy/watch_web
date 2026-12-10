@@ -49,7 +49,7 @@ async def load_media_in_scope(session: AsyncSession, auth: AuthContext, media_id
       is the root and it needs media.view there, 403 permission_required_for_action (view_media), the answer its
       media.update and media.archive already give;
     - the state (an archived media, an archived observation) is the caller's to check, after every 403 of the route:
-      live_media for the reads, observation_of_media and the route's own rule for the writes.
+      get_viewable_media for the reads, observation_of_media and the route's own rule for the writes.
 
     lock=True locks the media row as the first statement of the write (utils/row_locks.py); with_user loads the
     uploader for the response model."""
