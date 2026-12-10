@@ -62,6 +62,7 @@ from app.backend.models.post import Post
 from app.backend.models.role import Role
 from app.backend.models.user import User
 from app.backend.services.audit import create_audit_log
+from app.backend.services.audit.settings import event_is_written
 from app.backend.services.units import (
     MediaShown,
     asked_unit_ids,
@@ -84,7 +85,10 @@ async def log_search(
 ) -> None:
     """Log search to audit; like every audit entry, a failure to write it fails the request. The results are read:
     the read transaction the request opened ends first, so the audit INSERT runs in a fresh write transaction
-    and not at the end of the read view of the search, as old as the request (1020 on MariaDB)"""
+    and not at the end of the read view of the search, as old as the request (1020 on MariaDB). With the event's
+    category switched off there is no row: the request stays a read (no write transaction, no commit)"""
+    if not await event_is_written(session, event):
+        return
     await start_write(session)
     await create_audit_log(
         session=session,

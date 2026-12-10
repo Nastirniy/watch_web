@@ -9,6 +9,7 @@ from app.backend.enums.audit import SERVED_ONLY, AuditEvent
 from app.backend.errors.coded import is_optional
 from app.backend.models.audit import AuditLog
 from app.backend.models.role_assignment import scope_columns
+from app.backend.services.audit.settings import event_is_written
 from app.backend.utils.logging_config import request_id_context
 from app.backend.utils.text import fit_column
 
@@ -97,7 +98,9 @@ async def create_audit_log(
     scope: the node the event happened at (None: system-wide). The request id comes from the request's context.
     workspace is accepted and ignored until its column exists (part 5).
 
-    Returns the row (already added to the session); the switches of phase B make it None for a category that is off.
+    Returns the row (already added to the session), or None when the category of the event is switched off
+    (services/audit/settings.py: never for the category audit or an event of ALWAYS_WRITTEN). A caller must not need
+    the row, and never makes what it publishes depend on it: an event of the stream is published whatever the switch.
     """
     if not isinstance(event, AuditEvent):
         raise TypeError(f"create_audit_log needs an AuditEvent, not {event!r}")
@@ -106,6 +109,8 @@ async def create_audit_log(
     if params is not None:
         params = present_params(event, params)
     check_event_params(event, params or {})
+    if not await event_is_written(session, event):
+        return None
     resource_type, action = resource_and_action(event)
     audit = AuditLog(
         event=event.code,

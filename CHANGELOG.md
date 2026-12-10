@@ -21,6 +21,10 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `session.certificate_mismatch`, `role_assignment.*`, `system_role_assignment.*`, `role.delete`,
   `role.permission_remove`, `role.update`, `user.update`), and `switchable` is now false for those events too (it
   was the category's switch).
+- A category that is switched off writes no audit row: the request answers as before, its changes are committed
+  and its real-time events are published (they never depend on a switch). The category `audit` and the
+  `always_written` events are written whatever the switches say; a search with `reads` off stays a read (no write
+  transaction).
 - Setting `audit.min_purge_age_days` (`MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS`, default 180): the youngest rows a
   purge may remove, the same for every category.
 
