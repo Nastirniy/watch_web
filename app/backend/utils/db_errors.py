@@ -38,3 +38,11 @@ def is_write_conflict(exc: BaseException) -> bool:
     """The database refused a write because another transaction changed a row (MariaDB 1020 snapshot isolation, 1213
     deadlock): the same write in a new transaction may succeed. Any other error, a lost connection included, is not."""
     return isinstance(exc, OperationalError) and _mysql_errno(exc) in (MARIADB_RECORD_CHANGED, MYSQL_DEADLOCK)
+
+
+def is_deadlock(exc: BaseException) -> bool:
+    """InnoDB chose this transaction as the victim of a deadlock (1213) and rolled the whole transaction back: an
+    expected outcome of concurrent writes, nothing of the transaction is stored. Not 1020: a snapshot conflict is a
+    write that did not lock first (utils/row_locks.lock_first), a defect to fix. The number decides, not the class
+    (pymysql raises it as OperationalError, older drivers as InternalError)."""
+    return isinstance(exc, DBAPIError) and _mysql_errno(exc) == MYSQL_DEADLOCK

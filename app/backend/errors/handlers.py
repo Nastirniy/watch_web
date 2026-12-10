@@ -23,6 +23,7 @@ from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode, ProblemType
 from app.backend.errors.problems import PROBLEM_JSON, ApiError, about_blank_body, field_item, problem_body
 from app.backend.request_id import current_request_id
+from app.backend.utils.db_errors import MYSQL_DEADLOCK, is_deadlock
 from app.backend.utils.logging_config import get_api_logger
 
 _logger = get_api_logger()
@@ -92,13 +93,20 @@ async def http_error_handler(request: Request, exc: Exception) -> Response:
 
 # Retry-After of database_busy: the pool frees connections in milliseconds once the burst is over
 DATABASE_BUSY_RETRY_AFTER_SECONDS = 5
+# Retry-After of database_conflict: the deadlock ended with the rollback, the other transaction is committing
+DATABASE_CONFLICT_RETRY_AFTER_SECONDS = 1
 
 
 class UnhandledErrorMiddleware:
     """500 internal_error for any exception the routes and the other middleware let through, logged once with
     the error_id the body carries. One failure is not internal: no free connection of the request pool within
     database.pool_timeout_seconds (sqlalchemy.exc.TimeoutError, an overload) is 503 database_busy with Retry-After
-    and one warning line, never a traceback.
+    and one warning line, never a traceback. Nor is a deadlock (1213, utils/db_errors.is_deadlock): InnoDB rolled the
+    transaction back, an expected outcome of concurrent writes, answered 503 database_conflict with Retry-After and one
+    warning line with the request id. The request is not run again here: its body may be consumed, and what it did
+    outside the transaction (files, a signed certificate, earlier commits) would be done twice; a route that can
+    repeat its write does it itself (POST /observations/create). A snapshot conflict (1020) stays a 500: it is a
+    write that did not lock first, to be found in the log and fixed.
 
     Not app.add_exception_handler(Exception): Starlette calls that handler from ServerErrorMiddleware and then
     re-raises, so the server logged every error a second time, without the error_id. This middleware answers and
@@ -133,6 +141,13 @@ class UnhandledErrorMiddleware:
                 return
             # The request id (X-Request-ID, nginx's $request_id behind nginx): one id for the user to quote
             error_id = current_request_id() or uuid.uuid4().hex
+            if is_deadlock(exc):
+                # the number only: the driver's message and str(exc) carry the SQL and its parameters
+                _logger.warning(f"Database conflict {error_id} on {request.method} {request.url.path}: deadlock "
+                                f"(database error {MYSQL_DEADLOCK}), the transaction was rolled back")
+                await problem_response(request, ErrorCode.DATABASE_CONFLICT, {},
+                                       {"Retry-After": str(DATABASE_CONFLICT_RETRY_AFTER_SECONDS)})(scope, receive, send)
+                return
             _logger.opt(exception=exc).error(f"Unhandled error {error_id} on {request.method} {request.url.path}: {exc!r}")
             await problem_response(request, ErrorCode.INTERNAL_ERROR, {"error_id": error_id})(scope, receive, send)
 

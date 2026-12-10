@@ -36,13 +36,16 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy; `service_not_ready`: Service not ready",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict; `service_not_ready`: Service not ready",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     },
                     {
                       "$ref": "#/components/schemas/ServiceNotReadyProblem"
@@ -52,6 +55,7 @@
                     "propertyName": "code",
                     "mapping": {
                       "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem",
                       "service_not_ready": "#/components/schemas/ServiceNotReadyProblem"
                     }
                   }
@@ -112,11 +116,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -191,11 +209,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -303,11 +335,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -399,11 +445,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -510,11 +570,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -611,11 +685,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -722,11 +810,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -823,11 +925,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -1396,11 +1512,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -1533,11 +1663,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -1782,11 +1926,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -1937,11 +2095,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -2187,11 +2359,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -2357,11 +2543,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -2548,11 +2748,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -2695,11 +2909,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -2856,11 +3084,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -3035,11 +3277,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -3190,11 +3446,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -3398,11 +3668,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -3599,11 +3883,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -3754,11 +4052,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -3954,11 +4266,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -4173,11 +4499,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -4336,7 +4676,7 @@
             }
           },
           "503": {
-            "description": "`certificate_authority_not_configured`: Certificate authority not configured; `certificate_authority_unavailable`: Certificate authority unavailable; `database_busy`: Database busy",
+            "description": "`certificate_authority_not_configured`: Certificate authority not configured; `certificate_authority_unavailable`: Certificate authority unavailable; `database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4349,6 +4689,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     }
                   ],
                   "discriminator": {
@@ -4356,7 +4699,8 @@
                     "mapping": {
                       "certificate_authority_not_configured": "#/components/schemas/CertificateAuthorityNotConfiguredProblem",
                       "certificate_authority_unavailable": "#/components/schemas/CertificateAuthorityUnavailableProblem",
-                      "database_busy": "#/components/schemas/DatabaseBusyProblem"
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
                     }
                   }
                 }
@@ -4515,11 +4859,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -4714,11 +5072,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -4893,7 +5265,7 @@
             }
           },
           "503": {
-            "description": "`certificate_authority_not_configured`: Certificate authority not configured; `database_busy`: Database busy",
+            "description": "`certificate_authority_not_configured`: Certificate authority not configured; `database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4903,13 +5275,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
                       "certificate_authority_not_configured": "#/components/schemas/CertificateAuthorityNotConfiguredProblem",
-                      "database_busy": "#/components/schemas/DatabaseBusyProblem"
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
                     }
                   }
                 }
@@ -5133,11 +5509,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -5596,11 +5986,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -5716,7 +6120,7 @@
             }
           },
           "503": {
-            "description": "`certificate_authority_not_configured`: Certificate authority not configured; `database_busy`: Database busy",
+            "description": "`certificate_authority_not_configured`: Certificate authority not configured; `database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5726,13 +6130,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
                       "certificate_authority_not_configured": "#/components/schemas/CertificateAuthorityNotConfiguredProblem",
-                      "database_busy": "#/components/schemas/DatabaseBusyProblem"
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
                     }
                   }
                 }
@@ -6124,11 +6532,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -6257,11 +6679,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -6425,11 +6861,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -6553,11 +7003,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -6694,11 +7158,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -6892,11 +7370,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -7057,11 +7549,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -7214,11 +7720,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -7381,11 +7901,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -7552,11 +8086,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -7699,11 +8247,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -7900,11 +8462,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -8234,11 +8810,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -8363,11 +8953,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -8513,11 +9117,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -8652,11 +9270,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -8808,11 +9440,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -8950,11 +9596,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -9133,11 +9793,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -9562,11 +10236,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -9691,11 +10379,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -9851,11 +10553,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -9990,11 +10706,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -10160,11 +10890,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -10302,11 +11046,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -10619,11 +11377,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -10748,11 +11520,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -10898,11 +11684,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -11037,11 +11837,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -11193,11 +12007,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -11325,11 +12153,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -12115,11 +12957,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -12282,11 +13138,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -12498,11 +13368,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -12704,11 +13588,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -12860,11 +13758,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -13002,11 +13914,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -13161,11 +14087,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -13343,11 +14283,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -13543,11 +14497,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -13705,11 +14673,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -13892,11 +14874,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -14083,11 +15079,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -14292,11 +15302,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -14966,11 +15990,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -15103,11 +16141,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -15259,11 +16311,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -15417,11 +16483,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -15745,11 +16825,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -15937,11 +17031,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -16091,11 +17199,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -16476,11 +17598,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -16613,11 +17749,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -16775,11 +17925,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -16917,11 +18081,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -17058,11 +18236,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -17287,11 +18479,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -17444,11 +18650,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -17737,11 +18957,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -17870,11 +19104,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -18017,11 +19265,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -18158,11 +19420,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -18327,11 +19603,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -18484,11 +19774,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -18761,11 +20065,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -19391,11 +20709,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -19633,11 +20965,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -19935,11 +21281,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -20072,11 +21432,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -20243,11 +21617,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -20384,11 +21772,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -20617,11 +22019,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -20764,11 +22180,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -21408,11 +22838,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -21650,11 +23094,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -21808,11 +23266,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -22501,11 +23973,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -22625,11 +24111,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -22736,11 +24236,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -22857,11 +24371,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -22984,11 +24512,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -23195,11 +24737,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -23468,11 +25024,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -23676,11 +25246,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -23876,11 +25460,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -24084,13 +25682,16 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy; `media_uploads_busy`: Too many concurrent uploads, try again later",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict; `media_uploads_busy`: Too many concurrent uploads, try again later",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     },
                     {
                       "$ref": "#/components/schemas/MediaUploadsBusyProblem"
@@ -24100,6 +25701,7 @@
                     "propertyName": "code",
                     "mapping": {
                       "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem",
                       "media_uploads_busy": "#/components/schemas/MediaUploadsBusyProblem"
                     }
                   }
@@ -24378,13 +25980,16 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy; `media_uploads_busy`: Too many concurrent uploads, try again later",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict; `media_uploads_busy`: Too many concurrent uploads, try again later",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     },
                     {
                       "$ref": "#/components/schemas/MediaUploadsBusyProblem"
@@ -24394,6 +25999,7 @@
                     "propertyName": "code",
                     "mapping": {
                       "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem",
                       "media_uploads_busy": "#/components/schemas/MediaUploadsBusyProblem"
                     }
                   }
@@ -24656,11 +26262,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -24860,13 +26480,16 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy; `thumbnail_renderer_unavailable`: Thumbnail renderer unavailable",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict; `thumbnail_renderer_unavailable`: Thumbnail renderer unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     },
                     {
                       "$ref": "#/components/schemas/ThumbnailRendererUnavailableProblem"
@@ -24876,6 +26499,7 @@
                     "propertyName": "code",
                     "mapping": {
                       "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem",
                       "thumbnail_renderer_unavailable": "#/components/schemas/ThumbnailRendererUnavailableProblem"
                     }
                   }
@@ -25098,11 +26722,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -25305,11 +26943,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -25506,11 +27158,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -25727,11 +27393,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -25885,11 +27565,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -26138,11 +27832,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -26338,11 +28046,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -26638,13 +28360,16 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy; `media_uploads_busy`: Too many concurrent uploads, try again later",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict; `media_uploads_busy`: Too many concurrent uploads, try again later",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     },
                     {
                       "$ref": "#/components/schemas/MediaUploadsBusyProblem"
@@ -26654,6 +28379,7 @@
                     "propertyName": "code",
                     "mapping": {
                       "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem",
                       "media_uploads_busy": "#/components/schemas/MediaUploadsBusyProblem"
                     }
                   }
@@ -26964,11 +28690,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -27329,11 +29069,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -27459,11 +29213,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -27618,11 +29386,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -27758,11 +29540,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -27930,11 +29726,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -28062,11 +29872,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -28872,11 +30696,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -29464,11 +31302,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -30074,11 +31926,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -30487,11 +32353,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -30780,11 +32660,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -31210,11 +33104,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -31504,11 +33412,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -32202,11 +34124,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -32521,11 +34457,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -32686,11 +34636,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -32820,11 +34784,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -32921,11 +34899,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -33032,7 +35024,7 @@
             }
           },
           "503": {
-            "description": "`backup_directory_unavailable`: Backup directory unavailable; `backups_not_configured`: Backups not configured; `database_busy`: Database busy",
+            "description": "`backup_directory_unavailable`: Backup directory unavailable; `backups_not_configured`: Backups not configured; `database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33045,6 +35037,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     }
                   ],
                   "discriminator": {
@@ -33052,7 +35047,8 @@
                     "mapping": {
                       "backup_directory_unavailable": "#/components/schemas/BackupDirectoryUnavailableProblem",
                       "backups_not_configured": "#/components/schemas/BackupsNotConfiguredProblem",
-                      "database_busy": "#/components/schemas/DatabaseBusyProblem"
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
                     }
                   }
                 }
@@ -34016,11 +36012,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -34140,11 +36150,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -34694,11 +36718,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -34818,11 +36856,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -34937,11 +36989,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -35470,11 +37536,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -35703,11 +37783,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -35822,11 +37916,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -35980,11 +38088,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -36120,11 +38242,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -36270,11 +38406,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -36402,11 +38552,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -36568,11 +38732,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -36842,11 +39020,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -37055,11 +39247,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -37210,11 +39416,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -37366,11 +39586,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -37488,11 +39722,25 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
                 }
               }
             }
@@ -37637,13 +39885,16 @@
             }
           },
           "503": {
-            "description": "`database_busy`: Database busy; `event_stream_capacity`: Event stream unavailable",
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict; `event_stream_capacity`: Event stream unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
                     },
                     {
                       "$ref": "#/components/schemas/EventStreamCapacityProblem"
@@ -37653,6 +39904,7 @@
                     "propertyName": "code",
                     "mapping": {
                       "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem",
                       "event_stream_capacity": "#/components/schemas/EventStreamCapacityProblem"
                     }
                   }
@@ -43889,6 +46141,69 @@
             "status": 503,
             "title": "Database busy",
             "type": "https://example.org/problems/database_busy"
+          }
+        ]
+      },
+      "DatabaseConflictProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Database write conflict",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 503,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "The change met another change made at the same moment and was not stored; try again after Retry-After"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "database_conflict",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "DatabaseConflictProblem",
+        "description": "Database write conflict (HTTP 503). Problem type database_conflict.",
+        "examples": [
+          {
+            "code": "database_conflict",
+            "detail": "The change met another change made at the same moment and was not stored; try again after Retry-After",
+            "instance": "/api/v1/...",
+            "status": 503,
+            "title": "Database write conflict",
+            "type": "https://example.org/problems/database_conflict"
           }
         ]
       },

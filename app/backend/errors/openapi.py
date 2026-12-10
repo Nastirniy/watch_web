@@ -16,7 +16,21 @@ tests/api/test_openapi.py checks the document; tests/conftest.py checks that eve
 the app answer is declared on its operation.
 """
 from functools import lru_cache
-from typing import Annotated, Any, Callable, Dict, List, Literal, Optional, Set, Type, Union, get_args, get_origin
+from typing import (
+    Annotated,
+    Any,
+    Callable,
+    Dict,
+    List,
+    Literal,
+    Optional,
+    Set,
+    Tuple,
+    Type,
+    Union,
+    get_args,
+    get_origin,
+)
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
@@ -149,8 +163,12 @@ AUTHENTICATED = (AuthErrorCode.CREDENTIALS_REQUIRED, AuthErrorCode.INVALID_TOKEN
 GUARDED = (AccessErrorCode.PERMISSION_DENIED,)
 
 # FastAPI merges responses per status by replacement (app, version router, route): a route that declares
-# its own 500, 503 or 422 keeps the generic member of that status
-_KEPT_IN_STATUS = {500: ErrorCode.INTERNAL_ERROR, 503: ErrorCode.DATABASE_BUSY, 422: ErrorCode.VALIDATION_ERROR}
+# its own 500, 503 or 422 keeps the generic members of that status
+_KEPT_IN_STATUS: Dict[int, Tuple[ProblemType, ...]] = {
+    500: (ErrorCode.INTERNAL_ERROR,),
+    503: (ErrorCode.DATABASE_BUSY, ErrorCode.DATABASE_CONFLICT),
+    422: (ErrorCode.VALIDATION_ERROR,),
+}
 
 
 def problems(*codes: ProblemType) -> Responses:
@@ -166,7 +184,7 @@ def problems(*codes: ProblemType) -> Responses:
         by_status.setdefault(code.status, set()).add(code)
     for status, kept in _KEPT_IN_STATUS.items():
         if status in by_status:
-            by_status[status].add(kept)
+            by_status[status].update(kept)
     responses: Responses = {}
     for status in sorted(by_status):
         group = sorted(by_status[status], key=lambda c: c.value)

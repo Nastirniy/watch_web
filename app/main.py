@@ -156,8 +156,9 @@ fastapi_app = FastAPI(
     openapi_url=None,
     docs_url=None,
     redoc_url=None,
-    # Any route may fail unexpectedly: 500 internal_error is documented once for all of them
-    responses=problems(ErrorCode.INTERNAL_ERROR, ErrorCode.DATABASE_BUSY),
+    # Any route may fail unexpectedly: 500 internal_error is documented once for all of them, as are the two 503
+    # of the database (no free connection, a deadlock)
+    responses=problems(ErrorCode.INTERNAL_ERROR, ErrorCode.DATABASE_BUSY, ErrorCode.DATABASE_CONFLICT),
     # operationId = the endpoint function name (update_post), what client generators name their functions after;
     # tests/api/test_openapi.py keeps them unique within a version
     generate_unique_id_function=lambda route: route.name,

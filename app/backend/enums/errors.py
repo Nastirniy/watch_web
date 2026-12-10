@@ -248,6 +248,11 @@ class ErrorCode(ProblemType):
     # Retry-After; the client backs off and repeats, nothing was done
     DATABASE_BUSY = ("database_busy", problem(
         503, "Database busy", "The server has no free database connection now; try again after Retry-After"))
+    # A deadlock (MariaDB / MySQL 1213): InnoDB rolled the request's transaction back, an expected outcome of
+    # concurrent writes and no defect: any route, with Retry-After; the client repeats the request
+    DATABASE_CONFLICT = ("database_conflict", problem(
+        503, "Database write conflict",
+        "The change met another change made at the same moment and was not stored; try again after Retry-After"))
     DATA_TOO_LONG = ("data_too_long", problem(422, "Data too long for one or more fields"))
     FORM_CONTENT_TYPE_REQUIRED = ("form_content_type_required", problem(
         415, "Form fields required",

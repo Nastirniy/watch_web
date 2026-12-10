@@ -5,6 +5,18 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Deadlocks: 503 database_conflict
+
+### Added
+
+- Problem type `database_conflict` (503, `Retry-After: 1`), declared on every operation next to `database_busy`:
+  the database stopped the request's change as the victim of a deadlock (MariaDB error 1213) and rolled its
+  transaction back. Nothing of it is stored; the client repeats the request after `Retry-After` (API.md "Concurrent
+  change"). Before, such a request answered 500 `internal_error` with a traceback in the log; now one warning line
+  with the request id. The server does not repeat the request (`POST /observations/create` keeps its one retry).
+  A snapshot conflict (error 1020) stays 500 `internal_error`: it marks a write that did not lock first. The web
+  translates the new code.
+
 ## Audit log (phase B): switches, retention, export
 
 ### Added
