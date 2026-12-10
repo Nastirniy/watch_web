@@ -41,8 +41,10 @@ from app.backend.models.user_certificate import UserCertificate
 from app.backend.models.user_guide import UserGuideFile
 from app.backend.services.backups.id_counters import (
     QUARANTINE_DIR,
+    DiskIds,
     IdCounters,
     IdRaise,
+    blocks,
     disk_ids,
     needed_raises,
 )
@@ -86,6 +88,9 @@ class ReconcileReport:
     # counters that would hand out an id a file or folder on disk carries (id_counters.py); None: not checked (the
     # database has no such counters: sqlite)
     id_raises: Optional[tuple[IdRaise, ...]] = None
+    unreadable_folders: tuple[str, ...] = ()     # could not be listed while the ids were read (logged)
+    # why --apply must not run (id_counters.blocks: a top folder unreadable, a raise too large): nothing is moved
+    blocked: tuple[str, ...] = ()
 
 
 def _stamp(now: datetime) -> str:
@@ -293,17 +298,20 @@ async def raise_id_counters(counters: IdCounters, raises: Sequence[IdRaise]) -> 
 
 
 async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Optional[Path],
-                         now: datetime, counters: Optional[IdCounters] = None) -> ReconcileReport:
-    # The ids on disk before anything else is read, and of everything there, young files included: an id is taken
-    # whether or not its file is old enough to move
-    id_raises = None if counters is None else needed_raises(
-        await asyncio.to_thread(disk_ids, upload_path, store_dir), await counters.next_ids())
+                         now: datetime, counters: Optional[IdCounters] = None,
+                         allow_large_id_jump: bool = False) -> ReconcileReport:
     # Files first, rows after: a row is committed before its file or poster lands, so every file listed here has
     # its row in the snapshot read below (an upload during the walk is never taken for an orphan). A guide file
     # lands before its row commits: the age of its folder (renamed into place right before the commit) guards it
     files = list(_media_files(upload_path, now))
     guide_files = _guide_files(upload_path, now)
     derived = _derived(upload_path, now)
+    # The ids on disk, of everything there, young files included (an id is taken whether or not its file is old
+    # enough to move); still files first: the counters are the first read of the database
+    id_raises, found = None, DiskIds()
+    if counters is not None:
+        found = await asyncio.to_thread(disk_ids, upload_path, store_dir)
+        id_raises = needed_raises(found.highest, await counters.next_ids())
     rows = await _rows(session)
     guide_rows = await _guide_rows(session)
     referenced = {rel for rel in (_relative(file_path, upload_path) for _, file_path, _ in rows) if rel}
@@ -323,7 +331,9 @@ async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Op
                            returned_originals=tuple(returned), missing_originals=tuple(missing),
                            orphan_packages=packages,
                            orphan_guide_files=_guide_orphans(guide_files, guide_rows, guide_named),
-                           missing_guide_files=tuple(missing_guides), id_raises=id_raises)
+                           missing_guide_files=tuple(missing_guides), id_raises=id_raises,
+                           unreadable_folders=tuple(found.unreadable),
+                           blocked=blocks(found, id_raises or (), allow_large_id_jump))
 
 
 def _make_parents(path: Path, mode: Optional[int]) -> None:
@@ -415,4 +425,5 @@ def apply_reconcile(report: ReconcileReport, upload_path: Path, store_dir: Optio
     return ReconcileReport(orphan_files=tuple(moved), stale_derived=tuple(deleted), returned_originals=tuple(returned),
                            missing_originals=report.missing_originals, orphan_packages=tuple(packages),
                            failed=tuple(failed), orphan_guide_files=tuple(guides),
-                           missing_guide_files=report.missing_guide_files, id_raises=report.id_raises)
+                           missing_guide_files=report.missing_guide_files, id_raises=report.id_raises,
+                           unreadable_folders=report.unreadable_folders)

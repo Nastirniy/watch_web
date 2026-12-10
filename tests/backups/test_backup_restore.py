@@ -1,6 +1,8 @@
 """Backups: restore, undo and deep verify (spec section 4). The database steps run against a fake backend that
 records them; the SQL of the swap is checked as text; the real backend runs live on MariaDB (BACKUPS.md)."""
 import gzip
+import shutil
+from collections import namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -327,8 +329,6 @@ def test_second_carry_over_runs_right_before_the_swap(cfg):
 
 def test_no_space_in_the_datadir_refused(tmp_path, monkeypatch):
     """S1: the staging schema needs about the size of the database in the MariaDB datadir"""
-    import shutil
-    from collections import namedtuple
     datadir = tmp_path / "mysql"
     datadir.mkdir()
     cfg = BackupConfig(dir=str(tmp_path / "backups"), datadir=str(datadir), min_free_mb=0)
@@ -344,15 +344,13 @@ def test_no_space_in_the_datadir_refused(tmp_path, monkeypatch):
     restore_backup(cfg, DB, "latest", backend=FakeBackend(), now=lambda: NOW)
 
 
-@pytest.mark.parametrize("counted, body, enough", [
-    (5000, b"-- dump\n", 6000),          # the SQL text as counted at the dump
-    (None, bytes(range(256)) * 40, None),  # an older manifest: the compressed file, a floor
+@pytest.mark.parametrize("counted, body", [
+    (5000, b"-- dump\n"),                # the SQL text as counted at the dump
+    (None, bytes(range(256)) * 40),      # an older manifest: the compressed file, a floor
 ])
-def test_an_empty_live_database_needs_room_for_the_dump(tmp_path, monkeypatch, counted, body, enough):
+def test_an_empty_live_database_needs_room_for_the_dump(tmp_path, monkeypatch, counted, body):
     """A disaster recovery: the live schema holds nothing, so its size says nothing about the copy. The requirement
     is the larger of the live schema and the dump"""
-    import shutil
-    from collections import namedtuple
     datadir = tmp_path / "mysql"
     datadir.mkdir()
     cfg = BackupConfig(dir=str(tmp_path / "backups"), datadir=str(datadir), min_free_mb=0)

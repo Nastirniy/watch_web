@@ -22,7 +22,13 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `_guides/<guide>/<file>/`, `issued/<user>/<certificate>/`, and what it moved aside) and with `--apply` raises
   the counters of `media_files`, `observations`, `user_guides`, `user_guide_files`, `users` and
   `user_certificates` past them, before it moves anything; the dry run lists them. BACKUPS.md orders the steps so
-  it runs before the api starts (`migrate`, then the reconcile in a one-off api container, then `up -d`).
+  it runs before the api starts (`migrate`, then the reconcile in a one-off api container, then `up -d`). It
+  refuses with exit 3 and moves nothing when the media directory or the PKI store cannot be read, when a counter
+  would go up by more than 1 000 000 (`--allow-large-id-jump` overrides) or when the database does not raise a
+  counter within 5 s.
+- The media worker's stop no longer waits for running poster jobs (a job is several ffmpeg runs, minutes at
+  worst): their ffmpeg is stopped and the jobs go back to the queue with the attempt not counted, as storyboards
+  do. A stop takes about 30 s at most whatever `poster.timeout_seconds` is.
 - The space check of `restore` and `verify --deep` takes the larger of the live database and the dump (an empty
   live database said that no room was needed). A new backup's manifest carries `uncompressed_bytes` (the SQL text;
   optional, older manifests stay valid and count with the size of the compressed file).
@@ -42,6 +48,9 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `database_conflict` since it started (a number only, not part of `status`). Each one is a warning line with the
   request id, the statement's template (never its values) and the place in the code: a deadlock that comes back
   between the same routes is a lock order to fix.
+- A deadlock in the last step of an upload (metadata, poster hold, audit row; the file and its row are stored
+  before it) no longer answers an error: the step runs once more, and if it deadlocks again the upload answers the
+  stored file (an ERROR line; no audit row, the poster after the hold runs out).
 - A deadlock of the CRL publication after a committed revoke no longer fails the answer: the revoke answers 200 and
   the CRL stays stale until the next publication, as after a signer or file failure.
 

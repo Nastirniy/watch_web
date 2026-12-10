@@ -17,8 +17,10 @@ metadata names are left alone, and nothing is deleted but derived posters and st
 Id counters (services/backups/id_counters.py): where a file or folder on disk carries an id the database would hand
 out again (after a restore into an empty database, which has no replaced data to read the counters from), --apply
 raises the counter of that table past it, first, before anything is moved. Run it before the service opens to users
-(BACKUPS.md, "Restore into an empty database").
-Exit code 1: something could not be moved (logged).
+(BACKUPS.md, "Restore into an empty database"). A raise of more than 1 000 000 ids needs --allow-large-id-jump (a
+counter cannot be lowered again: look at the file that carries the id first).
+Exit code 1: something could not be moved (logged). Exit code 3: refused, nothing was changed or moved (the media
+directory or the PKI store cannot be read, a raise is too large, or the database did not raise a counter).
 """
 import argparse
 import asyncio
@@ -32,13 +34,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
-from app.backend.services.backups.id_counters import IdCounters, counters_of
+from app.backend.services.backups.id_counters import IdCounterRefused, IdCounters, counters_of
 from app.backend.services.backups.reconcile import (
     ReconcileReport,
     apply_reconcile,
     plan_reconcile,
     raise_id_counters,
 )
+
+REFUSED = 3
 
 SECTIONS = (
     ("orphan_files", "media file without a row", "moved to _orphaned"),
@@ -57,6 +61,10 @@ def _print_counters(report: ReconcileReport, applied: bool) -> None:
     for item in report.id_raises:
         print(f"  {item.table}: next id {item.next_id}, highest id on disk {item.highest_on_disk}: "
               f"{'raised' if applied else 'to raise'} to {item.raised_to}")
+    if report.unreadable_folders:
+        print(f"{len(report.unreadable_folders)} folder(s) could not be listed: the ids of their files are not known")
+        for folder in report.unreadable_folders:
+            print(f"  {folder}")
 
 
 def _print(report: ReconcileReport, applied: bool) -> None:
@@ -75,15 +83,28 @@ def _print(report: ReconcileReport, applied: bool) -> None:
 
 
 async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_dir: Optional[Path],
-              now: datetime, counters: Optional[IdCounters] = None) -> int:
-    report = await plan_reconcile(session, upload_path, store_dir, now, counters)
+              now: datetime, counters: Optional[IdCounters] = None, allow_large_id_jump: bool = False) -> int:
+    report = await plan_reconcile(session, upload_path, store_dir, now, counters, allow_large_id_jump)
     if not apply:
         _print(report, applied=False)
+        for line in report.blocked:
+            print(f"--apply WOULD BE REFUSED: {line}")
         print("dry run: nothing changed; run again with --apply")
         return 0
+    if report.blocked:
+        _print_counters(report, applied=False)
+        for line in report.blocked:
+            print(f"REFUSED: {line}")
+        print("nothing was changed or moved")
+        return REFUSED
     if counters is not None and report.id_raises:
         # First, and a failure stops here with nothing moved: a new row must never get the id of files on disk
-        await raise_id_counters(counters, report.id_raises)
+        try:
+            await raise_id_counters(counters, report.id_raises)
+        except IdCounterRefused as exc:
+            print(f"REFUSED: {exc}")
+            print("nothing was moved; counters raised before this one stay raised (run again)")
+            return REFUSED
     done = await asyncio.to_thread(apply_reconcile, report, upload_path, store_dir, now)
     _print(done, applied=True)
     # The event's params are part of the API contract: user guide files count as files (orphan_files) and as
@@ -97,14 +118,15 @@ async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_di
     return 1 if done.failed else 0
 
 
-async def _main(apply: bool) -> int:
+async def _main(apply: bool, allow_large_id_jump: bool = False) -> int:
     from app.backend.database import close_db, get_session_maker
     session_maker = await get_session_maker()
     try:
         async with session_maker() as session:
             store = Path(settings.pki.store_dir) if settings.pki.store_dir else None
             return await run(session, apply=apply, upload_path=Path(settings.storage.upload_path), store_dir=store,
-                             now=datetime.now(timezone.utc), counters=counters_of(session))
+                             now=datetime.now(timezone.utc), counters=counters_of(session),
+                             allow_large_id_jump=allow_large_id_jump)
     finally:
         await close_db()
 
@@ -112,8 +134,10 @@ async def _main(apply: bool) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="restore_reconcile", description=__doc__.split("\n\n")[0])
     parser.add_argument("--apply", action="store_true", help="move and delete (default: dry run)")
+    parser.add_argument("--allow-large-id-jump", action="store_true",
+                        help="raise an id counter by more than 1 000 000 (a counter cannot be lowered again)")
     args = parser.parse_args(argv)
-    return asyncio.run(_main(args.apply))
+    return asyncio.run(_main(args.apply, args.allow_large_id_jump))
 
 
 if __name__ == "__main__":

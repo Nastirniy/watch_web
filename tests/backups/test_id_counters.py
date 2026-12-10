@@ -5,11 +5,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from loguru import logger
 from sqlmodel import select
 
 from app.backend.cli.restore_reconcile import run
 from app.backend.models.audit import AuditLog
-from app.backend.services.backups.id_counters import IdRaise, counters_of, disk_ids, needed_raises
+from app.backend.services.backups import id_counters
+from app.backend.services.backups.id_counters import (
+    MAX_ID,
+    MAX_ID_JUMP,
+    DiskIds,
+    IdCounterRefused,
+    IdRaise,
+    blocks,
+    counters_of,
+    disk_ids,
+    needed_raises,
+)
 from app.backend.services.backups.reconcile import plan_reconcile
 
 NOW = datetime(2026, 12, 11, 12, 0, 0, tzinfo=timezone.utc)
@@ -35,6 +47,14 @@ def store(tmp_path) -> Path:
     return put(tmp_path / "issued", folder=True)
 
 
+@pytest.fixture
+def lines():
+    captured = []
+    sink = logger.add(lambda message: captured.append(message.record["message"]), level="WARNING", format="{message}")
+    yield captured
+    logger.remove(sink)
+
+
 class FakeCounters:
     def __init__(self, next_ids, fail_on=None):
         self.ids, self.fail_on, self.raised = dict(next_ids), fail_on, []
@@ -44,7 +64,7 @@ class FakeCounters:
 
     async def raise_to(self, table, next_id):
         if table == self.fail_on:
-            raise RuntimeError("refused")
+            raise IdCounterRefused(table, "the database refused the ALTER TABLE (error 1205)")
         assert next_id > self.ids[table], "a counter is only ever raised"
         self.ids[table] = next_id
         self.raised.append((table, next_id))
@@ -60,10 +80,10 @@ def test_ids_are_read_from_the_names_the_application_writes(media, store):
     put(media / "_guides/9", folder=True)
     put(store / "44" / "310" / "user.p12")
     put(store / "45", folder=True)
-    assert disk_ids(media, store) == {
+    assert disk_ids(media, store).highest == {
         "media_files": 6002, "observations": 1204, "user_guides": 9, "user_guide_files": 31, "users": 45,
         "user_certificates": 310}
-    assert disk_ids(media, None) == {
+    assert disk_ids(media, None).highest == {
         "media_files": 6002, "observations": 1204, "user_guides": 9, "user_guide_files": 31}
 
 
@@ -72,7 +92,7 @@ def test_what_the_tool_moved_aside_counts_too(media, store):
     put(media / "_orphaned/20261210T100000Z/2026/12/09/obs_300" / f"777_{HEX}.jpg")
     put(media / "_orphaned/20261210T100000Z/_guides/12/40/manual.pdf")
     put(store / ".quarantine/20261210T100000Z/8/99/user.p12")
-    assert disk_ids(media, store) == {"media_files": 777, "observations": 300, "user_guides": 12,
+    assert disk_ids(media, store).highest == {"media_files": 777, "observations": 300, "user_guides": 12,
                                       "user_guide_files": 40, "users": 8, "user_certificates": 99}
 
 
@@ -97,11 +117,64 @@ def test_a_name_that_only_looks_like_an_id_is_never_taken_for_one(media, store):
     put(store / "3" / "4.bak" / "user.p12")
     put(store / "0" / "1" / "user.p12")
     put(store / "12.txt")
-    assert disk_ids(media, store) == {"observations": 17, "user_guides": 7, "users": 3}
+    found = disk_ids(media, store)
+    assert found.highest == {"observations": 17, "user_guides": 7, "users": 3}
+    assert found.unreadable == [] and found.blocking == []
 
 
-def test_empty_or_missing_directories_have_no_ids(tmp_path, media):
-    assert disk_ids(media, None) == {} and disk_ids(tmp_path / "nowhere", tmp_path / "nothing") == {}
+def test_an_empty_media_directory_has_no_ids(media, store):
+    assert disk_ids(media, store) == DiskIds()
+
+
+def test_a_missing_media_directory_or_store_is_not_an_empty_one(tmp_path, media, store):
+    """A share that is not mounted must not read as "no ids on disk": the run is stopped"""
+    found = disk_ids(tmp_path / "nowhere", store)
+    assert found.blocking == [str(tmp_path / "nowhere")] and found.highest == {}
+    found = disk_ids(media, tmp_path / "nothing")
+    assert found.blocking == found.unreadable == [str(tmp_path / "nothing")]
+
+
+def _unlistable(monkeypatch, *folders: Path) -> None:
+    real = os.scandir
+
+    def scandir(path):
+        if Path(path) in folders:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(id_counters.os, "scandir", scandir)
+
+
+def test_a_folder_that_cannot_be_listed_is_named_and_a_top_one_stops_the_run(media, store, monkeypatch, lines):
+    put(media / "2026/12/09/obs_017" / f"91_{HEX}.jpg")
+    put(media / "2026/12/10/obs_018" / f"95_{HEX}.jpg")
+    put(media / "_guides/7/31/manual.pdf")
+    _unlistable(monkeypatch, media / "2026/12/10/obs_018", media / "_guides")
+    found = disk_ids(media, store)
+    assert found.highest == {"media_files": 91, "observations": 18}, "what could be read is read"
+    assert found.unreadable == [str(media / "2026/12/10/obs_018"), str(media / "_guides")]
+    assert found.blocking == [str(media / "_guides")], "a day's folder further down only warns"
+    warnings = [line for line in lines if "could not be listed (PermissionError)" in line]
+    assert len(warnings) == 2, "one WARNING per folder"
+    assert blocks(found, (), False) == (
+        f"{media / '_guides'} cannot be read: the ids of its files are not known (is the directory mounted?)",)
+
+
+def test_a_raise_too_large_is_blocked_unless_allowed():
+    """A counter cannot be lowered again, and one planted file name would spend the ids of a table"""
+    small = IdRaise("users", 44, 3)
+    edge = IdRaise("observations", MAX_ID_JUMP + 9, 10)             # exactly MAX_ID_JUMP ids
+    large = IdRaise("media_files", 2_000_000_000, 12)
+    last = IdRaise("user_guides", MAX_ID - 1, 5)                    # would be raised to MAX_ID
+    assert blocks(DiskIds(), (small, edge), False) == ()
+    (line,) = blocks(DiskIds(), (small, large), False)
+    assert line.startswith("media_files: raising the counter from 12 to 2000000001 gives up 1999999989 ids")
+    assert "--allow-large-id-jump" in line
+    assert blocks(DiskIds(), (small, large), True) == ()
+    for allowed in (False, True):
+        (line,) = blocks(DiskIds(), (last,), allowed)
+        assert line.startswith(f"user_guides: an id on disk ({MAX_ID - 1}) leaves no id above it")
+    assert blocks(DiskIds(), (IdRaise("user_guides", MAX_ID - 2, MAX_ID - 5),), False) == ()
 
 
 def test_only_a_counter_at_or_below_an_id_on_disk_is_raised():
@@ -140,14 +213,73 @@ async def test_apply_raises_the_counters_before_it_moves_anything(db, media, sto
     assert again.raised == [], "a second run finds the counters above the ids on disk"
 
 
-async def test_a_counter_that_cannot_be_raised_stops_the_run_with_nothing_moved(db, media, store):
+def _old_orphan(media: Path) -> Path:
     orphan = put(media / "2026/12/09/obs_017" / f"91_{HEX}.jpg")
     os.utime(orphan, (NOW.timestamp() - 3600,) * 2)
+    return orphan
+
+
+async def test_a_counter_the_database_does_not_raise_stops_the_run_with_nothing_moved(db, media, store, capsys):
+    """The ALTER TABLE waits a few seconds for the table and is refused (a running api holds it): exit 3, a clear
+    line, nothing moved while a new row could still get the id of a file on disk"""
+    orphan = _old_orphan(media)
     counters = FakeCounters({"media_files": 12}, fail_on="media_files")
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters) == 3
+    out = capsys.readouterr().out
+    assert "REFUSED: the id counter of media_files was not raised: the database refused the ALTER TABLE" in out
+    assert "nothing was moved" in out
+    assert orphan.exists() and (await db.exec(select(AuditLog))).all() == []
+
+
+async def test_any_other_failure_of_a_raise_stops_the_run_too(db, media, store):
+    orphan = _old_orphan(media)
+
+    class Broken(FakeCounters):
+        async def raise_to(self, table, next_id):
+            raise RuntimeError("bug")
+
     with pytest.raises(RuntimeError):
-        await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters)
-    assert orphan.exists(), "nothing is moved while a new row could still get the id of a file on disk"
-    assert (await db.exec(select(AuditLog))).all() == []
+        await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=Broken({"media_files": 12}))
+    assert orphan.exists()
+
+
+async def test_an_unmounted_directory_refuses_the_apply(db, tmp_path, media, store, capsys):
+    orphan = _old_orphan(media)
+    counters = FakeCounters({"media_files": 12})
+    gone = tmp_path / "not-mounted"
+    assert await run(db, apply=False, upload_path=media, store_dir=gone, now=NOW, counters=counters) == 0
+    out = capsys.readouterr().out
+    assert f"--apply WOULD BE REFUSED: {gone} cannot be read" in out
+    assert f"1 folder(s) could not be listed: the ids of their files are not known\n  {gone}\n" in out
+    assert await run(db, apply=True, upload_path=media, store_dir=gone, now=NOW, counters=counters) == 3
+    out = capsys.readouterr().out
+    assert f"REFUSED: {gone} cannot be read" in out and "nothing was changed or moved" in out
+    assert counters.raised == [] and orphan.exists() and (await db.exec(select(AuditLog))).all() == []
+
+
+async def test_a_large_jump_refuses_the_apply_until_it_is_allowed(db, media, store, capsys):
+    orphan = _old_orphan(media)
+    put(media / "_derived/posters/2000000/2000000000.jpg")              # a planted or a real name: the operator looks
+    counters = FakeCounters({"media_files": 12})
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters) == 3
+    out = capsys.readouterr().out
+    assert "REFUSED: media_files: raising the counter from 12 to 2000000001" in out
+    assert counters.raised == [] and orphan.exists()
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters,
+                     allow_large_id_jump=True) == 0
+    assert counters.raised == [("media_files", 2000000001)] and not orphan.exists()
+
+
+async def test_a_folder_further_down_that_cannot_be_listed_is_shown_and_the_run_goes_on(db, media, store, capsys,
+                                                                                        monkeypatch):
+    put(media / "_derived/posters/005/5230.jpg")
+    put(media / "_derived/storyboards/005/5231", folder=True)
+    _unlistable(monkeypatch, media / "_derived/posters/005")
+    counters = FakeCounters({"media_files": 12})
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters) == 0
+    out = capsys.readouterr().out
+    assert f"1 folder(s) could not be listed: the ids of their files are not known\n  {media / '_derived/posters/005'}\n" in out
+    assert counters.raised == [("media_files", 5232)]
 
 
 async def test_without_counters_the_report_says_they_were_not_checked(db, media, capsys):
