@@ -57,7 +57,7 @@ BUILTIN_ROLES: Dict[BuiltinRole, BuiltinRoleSpec] = {spec.key: spec for spec in 
     BuiltinRoleSpec(BuiltinRole.SYSTEM_ADMINISTRATOR, RoleKind.SYSTEM, "Системний адміністратор",
                     "Ролі, довідники, формати, аудит, моніторинг, бекапи, експорт сертифікатів", EVERY_SYSTEM),
     BuiltinRoleSpec(BuiltinRole.AUDITOR, RoleKind.SYSTEM, "Аудитор",
-                    "Перегляд журналу аудиту", _names(P.AUDIT_VIEW)),
+                    "Перегляд і експорт журналу аудиту", _names(P.AUDIT_VIEW, P.AUDIT_EXPORT)),
     BuiltinRoleSpec(BuiltinRole.DICTIONARY_EDITOR, RoleKind.SYSTEM, "Редактор довідників",
                     "Створює та змінює категорії, типи сигналів і мітки", DICTIONARY_EDIT),
     BuiltinRoleSpec(BuiltinRole.TAG_EDITOR, RoleKind.SYSTEM, "Редактор міток",

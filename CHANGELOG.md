@@ -25,6 +25,13 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   and its real-time events are published (they never depend on a switch). The category `audit` and the
   `always_written` events are written whatever the switches say; a search with `reads` off stays a read (no write
   transaction).
+- `GET /audit-logs/export`: the entries matching the filters of the list as one streamed file, `format=jsonl`
+  (`application/x-ndjson`, each line an entry of the list) or `csv` (a header line, JSON columns as JSON texts,
+  formula leads defused), `Cache-Control: no-store`. It needs `audit.export` (new system permission, held by the
+  built-in `auditor` and `system_administrator` roles) or `export.create`: `audit.export` with `audit.view`
+  gives every entry, otherwise the entries where `audit.view_scope` and `export.create` are both in effect,
+  without device fields. One `audit.export` row per export (new event, category `audit`; params `export_format`,
+  `row_count`, `coverage`). The built-in role `auditor` now holds `audit.view` and `audit.export` (seeding adds it).
 - Audit retention: audit rows are removed only by the `audit-purge` tool service (`docker-compose.audit.yml`,
   `python -m app.backend.cli.audit {retention,purge,list,verify}`, a user of its own, `AUDIT_UID` / `AUDIT_GID`) and
   its daily timer (`deploy/systemd/watch-web-audit-retention.{service,timer}`), by category and age, never below

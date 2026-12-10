@@ -75,6 +75,8 @@ class ContentType(str, Enum):
     TEXT_MARKDOWN = "text/markdown"                # RFC 7763: charset is a required parameter when served
     TEXT_PLAIN = "text/plain"
     TEXT_CSV = "text/csv"                          # RFC 4180
+    # Not registered: the de facto name of newline-delimited JSON (one JSON value per line, always UTF-8)
+    NDJSON = "application/x-ndjson"
     APPLICATION_RTF = "application/rtf"
     TEXT_RTF = "text/rtf"                          # registered too: what libmagic reports for RTF
 

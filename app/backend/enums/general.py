@@ -36,6 +36,7 @@ class Permissions(Enum):
     AUDIT_VIEW = "audit.view"
     AUDIT_VIEW_SCOPE = "audit.view_scope"  # tree level: the audit log of the node and below, without device fields
     AUDIT_MANAGE = "audit.manage"  # system: the category switches and the retention of the audit log
+    AUDIT_EXPORT = "audit.export"  # system: the whole audit log as a file (with audit.view)
     EXPORT_CREATE = "export.create"
 
     # Category permissions

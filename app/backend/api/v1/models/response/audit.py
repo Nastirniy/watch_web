@@ -5,7 +5,10 @@ so openapi-typescript narrows params by event. Rows the catalog cannot describe 
 that do not fit the event: rows written before the catalog) are served as legacy.unknown, with the stored code in
 params.stored_event (when it is not legacy.unknown itself) and the stored details object in params.details. Values are
 served as stored: these models never strip or unescape strings."""
+import csv
 import dataclasses
+import io
+import json
 from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
 
@@ -16,6 +19,7 @@ from pydantic import (
     create_model,
 )
 
+from app.backend.api.shared.openapi_docs import header
 from app.backend.api.v1.models.query.audit import AuditEventCode
 from app.backend.auth.scope import NodeKind
 from app.backend.enums.audit import ALWAYS_WRITTEN, SWITCHABLE, AuditCategory, AuditEvent, audit_event, is_switchable
@@ -208,3 +212,52 @@ def audit_entry_to_response(entry: AuditEntry) -> AuditEntryBase:
 
 def audit_entries_to_response(entries: List[AuditEntry]) -> List[AuditEntryBase]:
     return [audit_entry_to_response(entry) for entry in entries]
+
+
+# ------------------------------------------------------------------ the export file
+
+# The columns of the CSV export: the members of an entry, actor and scope flattened, the JSON members as JSON texts
+AUDIT_CSV_COLUMNS = ("id", "created_at", "event", "category", "resource_type", "resource_id", "success", "actor_id",
+                     "actor_username", "scope_kind", "scope_id", "scope_name", "request_id", "ip_address",
+                     "user_agent", "session_id", "request_url", "params", "old_values", "new_values")
+_JSON_COLUMNS = ("params", "old_values", "new_values")
+# A cell that begins with one of these is run as a formula by a spreadsheet (OWASP, CSV injection): such a text gets
+# a leading apostrophe. Values of the log come from requests (user agents, names): never trust them in a sheet
+_FORMULA_LEADS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def audit_export_jsonl(entries: List[AuditEntry]) -> bytes:
+    """The entries as JSON lines: each line is the entry as GET /audit-logs/ answers it"""
+    return b"".join(audit_entry_to_response(entry).model_dump_json().encode("utf-8") + b"\n" for entry in entries)
+
+
+def _csv_cell(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))     # begins with { or [: no formula
+    text = str(value)
+    return "'" + text if isinstance(value, str) and text.startswith(_FORMULA_LEADS) else text
+
+
+def audit_export_csv(entries: List[AuditEntry], *, header: bool = False) -> bytes:
+    """The entries as CSV lines (RFC 4180: CRLF, quotes doubled, UTF-8), after the header line when asked"""
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    if header:
+        writer.writerow(AUDIT_CSV_COLUMNS)
+    for entry in entries:
+        served = audit_entry_to_response(entry).model_dump(mode="json")
+        actor, scope = served.pop("actor") or {}, served.pop("scope") or {}
+        served.update(actor_id=actor.get("id"), actor_username=actor.get("username"), scope_kind=scope.get("kind"),
+                      scope_id=scope.get("id"), scope_name=scope.get("name"))
+        writer.writerow([_csv_cell(served.get(column)) for column in AUDIT_CSV_COLUMNS])
+    return buffer.getvalue().encode("utf-8")
+
+
+AUDIT_EXPORT_HEADERS = {
+    "Content-Disposition": header("attachment; the file name carries the time of the export"),
+    "Cache-Control": header("no-store: the log is never cached"),
+}

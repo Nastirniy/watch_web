@@ -132,8 +132,10 @@ class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
     SORTABLE_FIELDS = ["id"]
 
     @classmethod
-    def apply_filters(cls, query: QueryT, params: AuditCriteria, visibility: AuditVisibility,
-                      tree: ScopeTree) -> QueryT:
+    def conditions(cls, query: QueryT, params: AuditCriteria, visibility: AuditVisibility,
+                   tree: ScopeTree) -> QueryT:
+        """The rows the caller may see that match the criteria: every WHERE of the list, no order and no page (the
+        list adds them in apply_filters; the export reads the same rows in chunks, services/audit/export.py)"""
         params = cls.criteria(params)
         query = query.where(visible_clause(visibility))
         if params.events:
@@ -160,7 +162,18 @@ class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
                 query = query.where(_at_or_below(tree, units) if units else false())
         if params.before_id is not None:
             query = query.where(col(AuditLog.id) < params.before_id)
-        order = col(AuditLog.id).desc() if params.sort_order in _DESCENDING else col(AuditLog.id).asc()
+        return query
+
+    @classmethod
+    def newest_first(cls, params: AuditCriteria) -> bool:
+        return params.sort_order in _DESCENDING
+
+    @classmethod
+    def apply_filters(cls, query: QueryT, params: AuditCriteria, visibility: AuditVisibility,
+                      tree: ScopeTree) -> QueryT:
+        params = cls.criteria(params)
+        query = cls.conditions(query, params, visibility, tree)
+        order = col(AuditLog.id).desc() if cls.newest_first(params) else col(AuditLog.id).asc()
         return cls._apply_pagination(query.order_by(order), params)
 
 
@@ -249,7 +262,8 @@ def _message(details: Optional[Dict[str, Any]]) -> Optional[str]:
     return message if isinstance(message, str) else None
 
 
-async def _entries(session: AsyncSession, rows: List[AuditLog], visibility: AuditVisibility) -> List[AuditEntry]:
+async def entries_of(session: AsyncSession, rows: List[AuditLog], visibility: AuditVisibility) -> List[AuditEntry]:
+    """The rows as the reader sees them (two more reads: the actors' usernames and the names of the scope nodes)"""
     nodes = {row.id: _node(row) for row in rows}
     usernames = await _usernames(session, (row.user_id for row in rows if row.user_id is not None))
     names = await _node_names(session, (node for node in nodes.values() if node is not None))
@@ -280,7 +294,7 @@ async def list_entries(session: AsyncSession, criteria: AuditCriteria, visibilit
     group_ids / corps_ids / brigade_ids), newest first by default. Three queries."""
     query = AuditFilterService.apply_filters(select(AuditLog), criteria, visibility, tree)
     rows = list((await session.exec(query)).all())
-    return await _entries(session, rows, visibility)
+    return await entries_of(session, rows, visibility)
 
 
 async def entry_exists(session: AsyncSession, audit_id: int) -> bool:
@@ -294,5 +308,5 @@ async def get_entry(session: AsyncSession, audit_id: int, visibility: AuditVisib
         select(AuditLog).where(col(AuditLog.id) == audit_id, visible_clause(visibility)))).first()
     if row is None:
         return None
-    (entry,) = await _entries(session, [row], visibility)
+    (entry,) = await entries_of(session, [row], visibility)
     return entry

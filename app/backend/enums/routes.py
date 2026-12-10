@@ -363,12 +363,13 @@ class DatabaseRoutes(str, Enum):
 
 
 class AuditRoutes(str, Enum):
-    """The audit log: reading, the category settings. Rows are removed only by the audit-purge tool service
+    """The audit log: reading, the export, the category settings. Rows are removed only by the audit-purge tool service
     (cli/audit.py), never by a route."""
     BASE = "/audit-logs"
     ROOT = "/"  # collection: list, newest first
     EVENTS = "/events"  # the event catalog; registered before /{audit_id}
     SETTINGS = "/settings"  # the switch and the retention of every category; registered before /{audit_id}
+    EXPORT = "/export"  # the entries as a file (JSON lines or CSV); registered before /{audit_id}
     ENTRY_BY_ID = "/{audit_id}"
 
     @staticmethod

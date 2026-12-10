@@ -76,7 +76,7 @@ async def test_create_auditor_for_analyst_refused_by_boundary(client, db, header
     await assign(db, analyst, await builtin_role(db, BuiltinRole.ANALYST), ROOT)
     body = problem(await client.post(system_url(analyst.id), json={"role_id": (await builtin_role(db, BuiltinRole.AUDITOR)).id},
                                      headers=headers(admin)), 409, "role_exceeds_user_type")
-    assert body["user_type"] == "analyst" and body["excess_permissions"] == ["audit.view"]
+    assert body["user_type"] == "analyst" and body["excess_permissions"] == ["audit.export", "audit.view"]
 
 
 async def test_create_needs_the_permissions_held(client, db, headers):

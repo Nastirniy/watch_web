@@ -39,7 +39,7 @@ def test_dictionary_editor_has_no_archive():
     assert editor == {"category.create", "category.update", "signal_type.create", "signal_type.update",
                       "tag.create", "tag.update"}
     assert BUILTIN_ROLES[BuiltinRole.TAG_EDITOR].permissions == {"tag.create", "tag.update"}
-    assert BUILTIN_ROLES[BuiltinRole.AUDITOR].permissions == {"audit.view"}
+    assert BUILTIN_ROLES[BuiltinRole.AUDITOR].permissions == {"audit.view", "audit.export"}
 
 
 def test_base_roles_fit_boundary():

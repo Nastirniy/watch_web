@@ -50,6 +50,12 @@ class AuditCategory(str, Enum):
     AUDIT = "audit"                    # the audit log's own management; database restore / undo-restore
 
 
+class AuditExportFormat(str, Enum):
+    """The file formats of GET /audit-logs/export"""
+    JSONL = "jsonl"     # one JSON object per line: the entry models of the list
+    CSV = "csv"         # RFC 4180, a header line, JSON columns as JSON texts
+
+
 # Categories that may be switched off; the audit category never (its rows are the record of the log itself)
 SWITCHABLE: FrozenSet[AuditCategory] = frozenset(AuditCategory) - {AuditCategory.AUDIT}
 
@@ -278,6 +284,11 @@ class AuditEvent(Enum):
     AUDIT_PURGE = ("audit.purge", event(
         _AU, "Audit rows purged", category_name=str, older_than_days=int, cutoff=str, row_count=int, min_id=int,
         max_id=int, archive_name=str, archive_sha256=str, via=str))
+    # The log leaving the system as a file (GET /audit-logs/export): row_count rows in export_format; coverage "all"
+    # (audit.view and audit.export: every row) or "limited" (the nodes where audit.view_scope and export.create are
+    # both in effect; the row's scope is the lowest node holding them). new_values.filters: the filters as narrowed
+    AUDIT_EXPORT = ("audit.export", event(
+        _AU, "Audit log exported", export_format=str, row_count=int, coverage=str))
 
 
 # Written whatever the switch of their category (owner, 2026-12-08 and 2026-12-10); whole events, never a condition on

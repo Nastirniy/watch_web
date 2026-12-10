@@ -1125,6 +1125,7 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
 | `GET /api/v1/audit-logs/` | `audit.view` or `audit.view_scope` | Entries newest first; the next page with `before_id` = the id of the last entry |
 | `GET /api/v1/audit-logs/{audit_id}` | `audit.view` or `audit.view_scope` | One entry; 404 `audit_entry_not_found`, 403 `audit_entry_access_denied` (outside the caller's scope) |
 | `GET /api/v1/audit-logs/events` | `audit.view` or `audit.view_scope` | The event catalog: `code`, `category`, `switchable`, `always_written`, English `title` |
+| `GET /api/v1/audit-logs/export` | `audit.export` or `export.create` | The entries matching the list's filters as one file (JSON lines or CSV) |
 | `GET /api/v1/audit-logs/settings` | `audit.view` | The switch and the retention of every category |
 | `PATCH /api/v1/audit-logs/settings` | `audit.view` and `audit.manage` | Change them; answers every category |
 
@@ -1177,6 +1178,25 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   per server process for `cache_seconds` (15): after a change another process may write by the old settings for up
   to that long, so the page should say "takes effect within 15 seconds", and it refetches on open (no event of the
   stream announces a change). The real-time events are published whatever the switches say.
+- Export. `GET /audit-logs/export` takes the filters of the list (the same names and meaning, the scope filters
+  under "Filters outside your rights") plus `sort_order` and `format`, and no paging: every matching entry in one
+  streamed file, `Content-Disposition: attachment`, `Cache-Control: no-store`. `format=jsonl` (the default,
+  `application/x-ndjson`): one JSON object per line, each exactly an entry of the list, so the types of the list
+  read it. `format=csv` (`text/csv`, RFC 4180, UTF-8, a header line): `id`, `created_at`, `event`, `category`,
+  `resource_type`, `resource_id`, `success`, `actor_id`, `actor_username`, `scope_kind`, `scope_id`, `scope_name`,
+  `request_id`, `ip_address`, `user_agent`, `session_id`, `request_url`, then `params`, `old_values` and
+  `new_values` as JSON texts; a text that a spreadsheet would run as a formula (it begins with `=`, `+`, `-`, `@`,
+  a tab or a carriage return) gets a leading apostrophe. The route needs an export right, `audit.export` (system;
+  the built-in `auditor` and `system_administrator` roles hold it) or `export.create` (tree), and nobody exports an
+  entry they may not read: `audit.export` with `audit.view` gives every entry with the device fields; otherwise
+  the file holds the entries of the posts and groups where `audit.view_scope` and `export.create` are both in
+  effect, the device fields empty, system entries never. Rights that meet nowhere give an empty file (200), as a
+  list gives no rows; show the button where `GET /auth/route-access` allows the route and the user reads the log.
+  Every export writes one `audit.export` entry (category `audit`: `params.export_format`, `row_count`,
+  `coverage` `all` or `limited`; `new_values.filters` are the filters as narrowed) before the first byte; the file
+  holds exactly the entries counted then, so an entry written meanwhile, the export's own included, is in the next
+  export. The entry of a `limited` export lies at the lowest node holding what the caller may export. Fetch the
+  file with the access token like any other request (a plain link cannot send it) and save the stream.
 - Purges. No route removes an entry. The server's retention tool removes the entries of a category older than its
   `retention_days` (or, run by hand, older than a number of days), after writing them to an archive file on the
   server, and records each removal as one `audit.purge` entry (category `audit`, never removed itself):

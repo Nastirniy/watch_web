@@ -1,11 +1,12 @@
-"""AuditFilterParams - the filters of the audit log list (services/audit/query.py AuditCriteria, the same names).
-AuditEventCode (every code of the catalog) lives here; the response models of v1 import it."""
+"""AuditFilterParams - the filters of the audit log list (services/audit/query.py AuditCriteria, the same names);
+AuditExportParams - the same filters for the export. Both take them from AuditFilterFields: a filter is declared
+once. AuditEventCode (every code of the catalog) lives here; the response models of v1 import it."""
 from typing import TYPE_CHECKING, Annotated, List, Literal, Optional
 
-from pydantic import Field, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from app.backend.api.v1.models.query.base import BaseFilterParams
-from app.backend.enums.audit import AuditCategory, AuditEvent
+from app.backend.enums.audit import AuditCategory, AuditEvent, AuditExportFormat
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.enums.general import SortOrder
 from app.backend.errors.coded import invalid
@@ -28,11 +29,11 @@ _GROUP_RIGHTS = (" A group is within the rights of audit.view_scope when it lies
                  "you may read.")
 
 
-class AuditFilterParams(BaseFilterParams):
-    """Filters of GET /audit-logs/ (several given: all must hold)"""
+class AuditFilterFields(BaseModel):
+    """What the audit log is filtered by, in the list and in the export (several given: all must hold)"""
 
-    sort_by: Optional[AuditSortField] = Field(default=None, description="Field to sort by (id)")
-    sort_order: SortOrder = Field(default=SortOrder.DESCENDING, description="Sort order; newest first by default")
+    # A misspelt filter answers 422 instead of widening the result unnoticed
+    model_config = ConfigDict(extra="forbid")
 
     events: Optional[List[AuditEventCode]] = Field(
         default=None, description="Any of these events: ?events=user.login&events=session.logout. Matches the stored "
@@ -65,6 +66,13 @@ class AuditFilterParams(BaseFilterParams):
     brigade_ids: Optional[List[int]] = Field(
         default=None, description="Events in any of these brigades (their posts included); an id of another kind gives "
                                   "nothing." + _GROUP_RIGHTS + _SCOPED)
+
+
+class AuditFilterParams(AuditFilterFields, BaseFilterParams):
+    """Filters of GET /audit-logs/ (several given: all must hold)"""
+
+    sort_by: Optional[AuditSortField] = Field(default=None, description="Field to sort by (id)")
+    sort_order: SortOrder = Field(default=SortOrder.DESCENDING, description="Sort order; newest first by default")
     before_id: Optional[int] = Field(default=None, ge=1, description="Only entries with a smaller id: the id of the "
                                                                      "last entry of the previous page. It pages by "
                                                                      "itself: only with page 1 and a descending "
@@ -78,3 +86,18 @@ class AuditFilterParams(BaseFilterParams):
         if value is not None and (info.data.get("page", 1) != 1 or info.data.get("sort_order") not in _NEWEST_FIRST):
             raise invalid(FieldErrorCode.BEFORE_ID_NEEDS_FIRST_PAGE_NEWEST_FIRST)
         return value
+
+
+class AuditExportParams(AuditFilterFields):
+    """Filters of GET /audit-logs/export: the filters of the list (the same names, the same meaning), every matching
+    entry in one file. No paging: the file is streamed"""
+
+    sort_order: SortOrder = Field(default=SortOrder.DESCENDING, description="Order by id; newest first by default")
+    format: AuditExportFormat = Field(
+        default=AuditExportFormat.JSONL,
+        description="jsonl: one JSON object per line, the entries as GET /audit-logs/ answers them; csv: RFC 4180 "
+                    "with a header line, the params and the old / new values as JSON texts")
+
+    def list_params(self) -> AuditFilterParams:
+        """The same filters as the list takes them (the one conversion into the criteria of the service)"""
+        return AuditFilterParams.model_validate(self.model_dump(exclude={"format"}, exclude_unset=True))

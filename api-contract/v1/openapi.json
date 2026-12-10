@@ -33306,7 +33306,8 @@
                       "database.restore",
                       "database.undo_restore",
                       "audit.settings_update",
-                      "audit.purge"
+                      "audit.purge",
+                      "audit.export"
                     ],
                     "type": "string"
                   }
@@ -33893,6 +33894,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/AuditPurgeAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/AuditExportAuditEntry"
                       }
                     ],
                     "discriminator": {
@@ -33991,7 +33995,8 @@
                         "database.restore": "#/components/schemas/DatabaseRestoreAuditEntry",
                         "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry",
                         "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry",
-                        "audit.purge": "#/components/schemas/AuditPurgeAuditEntry"
+                        "audit.purge": "#/components/schemas/AuditPurgeAuditEntry",
+                        "audit.export": "#/components/schemas/AuditExportAuditEntry"
                       }
                     }
                   },
@@ -34214,6 +34219,569 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/audit-logs/export": {
+      "get": {
+        "tags": [
+          "AUDIT"
+        ],
+        "summary": "Export Audit Entries",
+        "description": "The audit entries matching the filters of GET /audit-logs/ as one file, streamed: format jsonl (one entry per\nline, the models of the list) or csv (a header line; params, old_values and new_values as JSON texts; a text a\nspreadsheet would run as a formula gets a leading apostrophe). No paging: every matching entry, newest first\n(sort_order).\n\nNeeds an export right: audit.export (system) or export.create (tree). Nobody exports an entry they may not\nread: audit.export with audit.view gives every entry, the device fields included; otherwise the entries of the\nposts and groups where audit.view_scope and export.create are both in effect, the device fields empty, system\nentries never. Rights that meet nowhere (audit.export without audit.view, export.create without audit.view_scope\nover the same nodes, audit.view with export.create only) give an empty file, as a list gives no rows. The scope\nfilters follow the list's rule with the rights of the export (403 filter_outside_scope when a field has none\ninside).\n\nEvery export writes one audit.export entry (category audit, never switched off: format, row count, coverage, the\nfilters as narrowed) before the first byte; the file holds exactly the entries counted then (one written\nmeanwhile, the export's own included, is in the next export). Cache-Control: no-store.",
+        "operationId": "export_audit_entries",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "events",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "user.login",
+                      "auth.certificate_login",
+                      "session.logout",
+                      "session.certificate_mismatch",
+                      "session.end",
+                      "user.create",
+                      "user.update",
+                      "user.archive",
+                      "user.restore",
+                      "role_assignment.create",
+                      "role_assignment.delete",
+                      "system_role_assignment.create",
+                      "system_role_assignment.delete",
+                      "user_certificate.issue",
+                      "user_certificate.upload",
+                      "user_certificate.export",
+                      "user_certificate.revoke",
+                      "role.create",
+                      "role.update",
+                      "role.archive",
+                      "role.restore",
+                      "role.clone",
+                      "role.delete",
+                      "role.permission_add",
+                      "role.permission_remove",
+                      "post.create",
+                      "post.update",
+                      "post.archive",
+                      "post.restore",
+                      "scope_group.create",
+                      "scope_group.update",
+                      "scope_group.archive",
+                      "scope_group.restore",
+                      "observation_units.fill_history",
+                      "move.requested",
+                      "move.completed",
+                      "move.cancelled",
+                      "move.failed",
+                      "observation.create",
+                      "observation.update",
+                      "observation.disappear",
+                      "observation.archive",
+                      "observation.restore",
+                      "observation_frequency.create",
+                      "observation_frequency.update",
+                      "observation_frequency.archive",
+                      "observation_frequency.restore",
+                      "media.create",
+                      "media.archive",
+                      "media.restore",
+                      "media.share",
+                      "upload_session.create",
+                      "upload_session.abort",
+                      "category.create",
+                      "category.update",
+                      "category.archive",
+                      "category.restore",
+                      "tag.create",
+                      "tag.update",
+                      "tag.archive",
+                      "tag.restore",
+                      "signal_type.create",
+                      "signal_type.update",
+                      "signal_type.archive",
+                      "signal_type.restore",
+                      "media_format.create",
+                      "media_format.update",
+                      "media_format.archive",
+                      "media_format.restore",
+                      "user_guide.create",
+                      "user_guide.update",
+                      "user_guide.archive",
+                      "user_guide.restore",
+                      "user_guide_file.upload",
+                      "user_guide_file.archive",
+                      "user_guide_file.restore",
+                      "search.observations",
+                      "search.users",
+                      "search.posts",
+                      "search.roles",
+                      "search.categories",
+                      "search.signal_types",
+                      "search.tags",
+                      "search.media",
+                      "search.media_formats",
+                      "observation_report.export",
+                      "media_posters.reconcile",
+                      "database.reconcile",
+                      "legacy.unknown",
+                      "legacy.migrate",
+                      "database.restore",
+                      "database.undo_restore",
+                      "audit.settings_update",
+                      "audit.purge",
+                      "audit.export"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any of these events: ?events=user.login&events=session.logout. Matches the stored event; a row served as legacy.unknown carries it in params.stored_event. legacy.unknown also matches rows without an event or with a code the catalog no longer has",
+              "title": "Events"
+            },
+            "description": "Any of these events: ?events=user.login&events=session.logout. Matches the stored event; a row served as legacy.unknown carries it in params.stored_event. legacy.unknown also matches rows without an event or with a code the catalog no longer has"
+          },
+          {
+            "name": "categories",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditCategory"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any of these categories: ?categories=structure&categories=exports",
+              "title": "Categories"
+            },
+            "description": "Any of these categories: ?categories=structure&categories=exports"
+          },
+          {
+            "name": "user_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any of these users acted: ?user_ids=1&user_ids=2 (only narrows: an id gives nothing outside the rows you may read)",
+              "title": "User Ids"
+            },
+            "description": "Any of these users acted: ?user_ids=1&user_ids=2 (only narrows: an id gives nothing outside the rows you may read)"
+          },
+          {
+            "name": "resource_types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 50
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any of these resource types, each exact",
+              "title": "Resource Types"
+            },
+            "description": "Any of these resource types, each exact"
+          },
+          {
+            "name": "resource_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any of these resource ids (only narrows)",
+              "title": "Resource Ids"
+            },
+            "description": "Any of these resource ids (only narrows)"
+          },
+          {
+            "name": "success",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only successful (true) or refused (false) events",
+              "title": "Success"
+            },
+            "description": "Only successful (true) or refused (false) events"
+          },
+          {
+            "name": "created_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Written at or after",
+              "title": "Created From"
+            },
+            "description": "Written at or after"
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Written at or before",
+              "title": "Created To"
+            },
+            "description": "Written at or before"
+          },
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "X-Request-ID of the request",
+              "title": "Request Id"
+            },
+            "description": "X-Request-ID of the request"
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Login session (needs audit.view: matches nothing without it)",
+              "title": "Session Id"
+            },
+            "description": "Login session (needs audit.view: matches nothing without it)"
+          },
+          {
+            "name": "post_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Post Ids"
+            },
+            "description": "Events at any of these posts: ?post_ids=1&post_ids=2. A post where audit.view_scope is not in effect is outside the rights of audit.view_scope. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
+            "name": "group_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Group Ids"
+            },
+            "description": "Events at any of these scope groups (any kind) or anywhere below them (the tree as it is now). A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
+            "name": "corps_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Corps Ids"
+            },
+            "description": "Events in any of these corps (their brigades and posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
+            "name": "brigade_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Brigade Ids"
+            },
+            "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder",
+              "description": "Order by id; newest first by default",
+              "default": "descending"
+            },
+            "description": "Order by id; newest first by default"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditExportFormat",
+              "description": "jsonl: one JSON object per line, the entries as GET /audit-logs/ answers them; csv: RFC 4180 with a header line, the params and the old / new values as JSON texts",
+              "default": "jsonl"
+            },
+            "description": "jsonl: one JSON object per line, the entries as GET /audit-logs/ answers them; csv: RFC 4180 with a header line, the params and the old / new values as JSON texts"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries: JSON lines (each line an entry of GET /audit-logs/) or CSV",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; the file name carries the time of the export",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "no-store: the log is never cached",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "nosniff",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "description": "sandbox; default-src 'none' (the file opened as a page runs sandboxed)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FilterOutsideScopeProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/audit-logs/settings": {
@@ -34777,6 +35345,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/AuditPurgeAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuditExportAuditEntry"
                     }
                   ],
                   "discriminator": {
@@ -34875,7 +35446,8 @@
                       "database.restore": "#/components/schemas/DatabaseRestoreAuditEntry",
                       "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry",
                       "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry",
-                      "audit.purge": "#/components/schemas/AuditPurgeAuditEntry"
+                      "audit.purge": "#/components/schemas/AuditPurgeAuditEntry",
+                      "audit.export": "#/components/schemas/AuditExportAuditEntry"
                     }
                   },
                   "title": "Response Get Audit Entry"
@@ -37785,7 +38357,8 @@
                 "database.restore",
                 "database.undo_restore",
                 "audit.settings_update",
-                "audit.purge"
+                "audit.purge",
+                "audit.export"
               ]
             },
             "type": "array",
@@ -38130,7 +38703,8 @@
               "database.restore",
               "database.undo_restore",
               "audit.settings_update",
-              "audit.purge"
+              "audit.purge",
+              "audit.export"
             ],
             "title": "Code",
             "description": "Key of exactly this message in the localization package"
@@ -38165,6 +38739,212 @@
         ],
         "title": "AuditEventResponse",
         "description": "An event of the catalog (its params are typed in its <CamelCode>AuditParams schema)"
+      },
+      "AuditExportAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "audit.export",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AuditExportAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "AuditExportAuditEntry",
+        "description": "Audit log exported (event audit.export, category audit)"
+      },
+      "AuditExportAuditParams": {
+        "properties": {
+          "export_format": {
+            "type": "string",
+            "title": "Export Format"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "coverage": {
+            "type": "string",
+            "title": "Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "export_format",
+          "row_count",
+          "coverage"
+        ],
+        "title": "AuditExportAuditParams",
+        "description": "Params of audit.export (Audit log exported)"
+      },
+      "AuditExportFormat": {
+        "type": "string",
+        "enum": [
+          "jsonl",
+          "csv"
+        ],
+        "title": "AuditExportFormat",
+        "description": "The file formats of GET /audit-logs/export"
       },
       "AuditPurgeAuditEntry": {
         "properties": {
@@ -57469,6 +58249,7 @@
           "audit.view",
           "audit.view_scope",
           "audit.manage",
+          "audit.export",
           "export.create",
           "category.view",
           "category.create",
