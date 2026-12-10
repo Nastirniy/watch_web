@@ -28,6 +28,7 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.audit_settings import AuditSetting
 from app.backend.models.observation import Observation, Tag
 from app.backend.models.outbox_event import OutboxEvent
+from app.backend.models.role import Permission
 from app.backend.services.audit import create_audit_log
 from app.backend.services.audit.settings import invalidate_audit_settings_cache
 from tests.helpers import (
@@ -38,6 +39,7 @@ from tests.helpers import (
     make_media,
     make_observation,
     make_post,
+    make_role,
     make_user,
     nginx_headers,
     observation_payload,
@@ -221,6 +223,26 @@ async def test_a_grant_is_written_with_access_off(client, db, headers, session_m
                                 json={"role_id": role["id"], "scope": {"kind": "post", "id": post.id}})
     assert created.status_code == 201, created.text
     assert await _codes(session_maker) == ["audit.settings_update", "role_assignment.create"]
+
+
+async def test_a_permission_added_to_a_role_and_a_new_user_are_written_with_access_off(client, db, headers,
+                                                                                       session_maker):
+    """Owner, 2026-12-10: both widen what users may do (every holder of the role at once; the new user's base
+    roles), so they are written like the grants"""
+    admin = await make_admin(db)
+    h = headers(admin)
+    post = await make_post(db)
+    role = await make_role(db, [Permissions.POST_VIEW])
+    permission_id = (await db.exec(select(Permission.id).where(
+        col(Permission.name) == Permissions.OBSERVATION_VIEW.value))).one()
+    await _switch_off(client, h, "access")
+    added = await client.put(V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role.id, permission_id=permission_id),
+                             headers=h)
+    assert added.status_code == 200, added.text
+    created = await client.post(V1.path(UserRoutes.ROOT), headers=h, data={
+        "username": "switch_user", "username_alias": "Switch", "user_type": "operator", "post_id": str(post.id)})
+    assert created.status_code == 200, created.text
+    assert await _codes(session_maker) == ["audit.settings_update", "role.permission_add", "user.create"]
 
 
 # ---------------------------------------------------------------- events never depend on a switch

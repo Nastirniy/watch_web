@@ -1193,7 +1193,8 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   (`enabled: false`): its events are then not written, except the events the catalog marks `always_written`
   (the settings answer lists them per category in `always_written`; show them as "always recorded"): the alert for
   a token presented with another certificate, every role assignment and its removal, and the events whose entry is
-  the only record of rows removed for good (`role.delete`, `role.permission_remove`, `role.update`, `user.update`).
+  the only record of rows removed for good (`role.delete`, `role.permission_remove`, `role.update`, `user.update`),
+  and the two writes that widen rights like a grant (`role.permission_add`, `user.create`).
   For an event `switchable` is true only when a switch can silence it. The category `audit` (settings changes,
   purges, exports of the log, database restores) answers 422 `audit_category_not_switchable`. `retention_days`
   (null: keep) is how long the rows of a category stay: the server's daily retention run removes older ones after

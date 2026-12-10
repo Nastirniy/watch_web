@@ -302,6 +302,8 @@ class AuditEvent(Enum):
 #   permissions and assignments, copied into old_values), the assignment removals (grant events already),
 #   role.permission_remove and role.update (rows of role_permissions), user.update (a change of the user type removes
 #   the assignments it merges or drops; new_values holds their copies)
+# - the two writes that widen rights like a grant (owner, 2026-12-10): role.permission_add (every holder of the role
+#   gets the permission at once) and user.create (the new user's base roles)
 # The data-out events (observation_report.export, user_certificate.export, media.share), auth.certificate_login and
 # session.end follow their category. Always written is not never purged: the purge is by age (services/audit/retention.py).
 ALWAYS_WRITTEN: FrozenSet[AuditEvent] = frozenset({
@@ -310,6 +312,7 @@ ALWAYS_WRITTEN: FrozenSet[AuditEvent] = frozenset({
     AuditEvent.SYSTEM_ROLE_ASSIGNMENT_CREATE, AuditEvent.SYSTEM_ROLE_ASSIGNMENT_DELETE,
     AuditEvent.ROLE_DELETE, AuditEvent.ROLE_PERMISSION_REMOVE, AuditEvent.ROLE_UPDATE,
     AuditEvent.USER_UPDATE,
+    AuditEvent.ROLE_PERMISSION_ADD, AuditEvent.USER_CREATE,
 })
 
 
