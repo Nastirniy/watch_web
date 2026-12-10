@@ -157,7 +157,35 @@ async def test_a_stop_cancels_the_loop_while_it_waits(db, session_maker):
     assert task.done() and starter.task is None and script.calls == 1
 
 
-async def test_a_stop_while_a_start_runs_cancels_it(db, session_maker):
+async def test_a_stop_lets_a_start_in_flight_finish_and_stops_its_hub(db, session_maker):
+    """The stop comes while the retry loop builds a hub (database calls): the attempt finishes, never cancelled
+    half way, and the hub it built is stopped like any other (its engine disposed by hub.stop)"""
+    entered, calls, stopped, started = asyncio.Event(), [], [], []
+
+    class BuiltHub:
+        async def stop(self):
+            stopped.append(self)
+
+    async def make_hub():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("first")
+        entered.set()
+        await asyncio.sleep(0.2)        # the start's reads
+        return BuiltHub()
+
+    slept, sleep = recorder()
+    starter = _starter(make_hub, session_maker, sleep, started=started)
+    await starter.start()
+    await entered.wait()
+    await asyncio.wait_for(starter.stop(), timeout=5)
+    assert len(started) == 1 and stopped == started, "the hub was built whole and then stopped"
+    assert starter.task is None and starter.hub is None and len(calls) == 2, "no further attempt after the stop"
+
+
+async def test_a_stop_while_a_start_runs_cancels_it(db, session_maker, monkeypatch):
+    """A start that does not end (a database that hangs) is cancelled after the wait"""
+    monkeypatch.setattr(starter_module, "ATTEMPT_STOP_SECONDS", 0.05)
     entered, never = asyncio.Event(), asyncio.Event()
     calls = []
 

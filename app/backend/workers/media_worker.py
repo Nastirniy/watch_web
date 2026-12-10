@@ -62,7 +62,9 @@ EVENTS_CLEANUP_SECONDS = 60
 # A running job renews its lease every half lease, never more often than this
 LEASE_RENEW_MIN_SECONDS = 5
 # How long a stop waits for the round in flight of the heartbeat, sweep, moves and events loops to end by itself
-# (well inside the stop_grace_period of the service); a round still running then is cancelled
+# (a round still running then is cancelled). A stop waits for the running posters first (poster.timeout_seconds at
+# most, ffmpeg is killed then) and then for the loops: the two together stay below the stop_grace_period of the
+# media-worker service (90 s; ENV.md, tests/infra/test_deployment_images.py)
 LOOPS_STOP_SECONDS = 20
 
 # Signature of the poster extractor so tests can inject a fake:
@@ -299,24 +301,34 @@ class MediaWorker:
         self, media_id: int, kind: str, renew: Callable[..., Awaitable[bool]], lease_seconds: int, done: asyncio.Event
     ) -> None:
         """Renew the claim of a running job every half lease until the job says it is done or the lease is lost.
-        Ended through done, never by a cancel: a renewal in flight finishes (_end_lease)"""
+        Ended through done, never by a cancel: a renewal in flight finishes (_end_lease). A renewal the database
+        fails (a lost connection, a deadlock) does not end the renewing: the next one, half a lease later, tries
+        again while the claim still holds; the failures of one job are logged once"""
         interval = max(LEASE_RENEW_MIN_SECONDS, lease_seconds // 2)
+        failed_before = False
         while not done.is_set():
             try:
                 await asyncio.wait_for(done.wait(), timeout=interval)
+                continue
             except asyncio.TimeoutError:
+                pass
+            # Worker loop: one failed renewal must not leave a long job without its lease for the rest of its run
+            with contained(f"{kind} job media={media_id}: lease renewal failed, trying again every {interval} s",
+                           level="WARNING", log=not failed_before) as guard:
                 async with self.session_maker() as session:
                     if not await renew(session, media_id, self.name):
                         _logger.warning(f"{kind} job media={media_id}: could not renew lease")
                         return
+            failed_before = failed_before or guard.error is not None
 
     @staticmethod
     async def _end_lease(done: asyncio.Event, renew: "asyncio.Task[None]") -> None:
         """The job has ended: stop renewing its claim and wait for a renewal in flight (one UPDATE). Not a cancel: a
         task cancelled inside a database call loses its connection (SQLAlchemy invalidates it as after a disconnect).
-        A renewal that failed is the job's own failure no more: one warning line"""
+        The renewing contains its own failures (_keep_lease): what is left is a bug, one warning line, and the job's
+        outcome, recorded already, stands"""
         done.set()
-        with contained("lease renewal failed", level="WARNING"):   # worker loop: the job's outcome is recorded already
+        with contained("lease renewal task failed", level="WARNING"):   # worker loop: never fails the finished job
             await renew
 
     async def claim_and_run_once(self) -> bool:

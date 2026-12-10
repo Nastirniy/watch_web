@@ -281,4 +281,26 @@ async def test_a_poster_job_waits_for_its_lease_renewal_in_flight(worker, db, mo
     monkeypatch.setattr(jobs, "renew_lease", renew)
     worker.extractor = extract
     assert await asyncio.wait_for(worker.process(media), timeout=10) is True
-    assert finished == [True], "the job returned while its renewal was still in the database, or cancelled it"
+    assert finished and all(finished), "the job returned while its renewal was still in the database, or cancelled it"
+
+
+async def test_a_failed_lease_renewal_is_tried_again_and_logged_once(worker, monkeypatch, lines):
+    """A lost connection or a deadlock at one renewal: the job keeps its renewing (a long storyboard would lose its
+    claim otherwise), and the failures of one job are one line"""
+    monkeypatch.setattr(media_worker, "LEASE_RENEW_MIN_SECONDS", 0.01)
+    monkeypatch.setattr(settings.storage.poster, "lease_seconds", 0)
+    calls, done = [], asyncio.Event()
+
+    async def renew(*args, **kwargs) -> bool:
+        calls.append(1)
+        if len(calls) <= 2:
+            raise ConnectionError("lost")
+        done.set()
+        return True
+
+    monkeypatch.setattr(jobs, "renew_lease", renew)
+    await asyncio.wait_for(worker._renew_lease_loop(7, done), timeout=10)
+    assert len(calls) == 3, "two failures, then the renewal that worked"
+    failed = [record for record in lines if "lease renewal failed" in record["message"]]
+    assert [(record["level"].name, record["exception"] is None) for record in failed] == [("WARNING", True)]
+    assert "poster job media=7" in failed[0]["message"] and "ConnectionError" in failed[0]["message"]

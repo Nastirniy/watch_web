@@ -187,7 +187,7 @@ Run the worker as its own process: `python -m app.backend.workers.media_worker` 
 |----------|---------|-------------|
 | `MYSETTINGS_STORAGE__POSTER__MAX_ATTEMPTS` | `3` | Failures before a video is marked `failed` |
 | `MYSETTINGS_STORAGE__POSTER__LEASE_SECONDS` | `300` | Claim lease; a crashed worker's job becomes claimable again after this |
-| `MYSETTINGS_STORAGE__POSTER__TIMEOUT_SECONDS` | `60` | ffmpeg is killed after this |
+| `MYSETTINGS_STORAGE__POSTER__TIMEOUT_SECONDS` | `60` | ffmpeg is killed after this. A stop of the worker lets a running poster finish (at most this long), then waits up to 20 s for the round in flight of its heartbeat, sweep, moves and events loops: this value plus 20 must stay below `stop_grace_period` of the `media-worker` service (`90s` in `docker-compose.yml`), or Docker kills the worker before it gives back its claims. Raise both together |
 | `MYSETTINGS_STORAGE__POSTER__POLL_INTERVAL_SECONDS` | `1.0` | Queue poll interval while busy |
 | `MYSETTINGS_STORAGE__POSTER__IDLE_POLL_INTERVAL_SECONDS` | `5.0` | Queue poll interval when idle |
 | `MYSETTINGS_STORAGE__POSTER__FRAME_POSITION` | `0.1` | Fraction of the duration to seek to (0.0-1.0) |

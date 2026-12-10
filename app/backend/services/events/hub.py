@@ -60,6 +60,8 @@ from app.backend.services.media import jobs
 from app.backend.utils.containment import contained
 
 REPORT_SECONDS = 15
+# How long a stop waits for the round in flight of the hub's loops (short reads) before it cancels what still runs
+LOOPS_STOP_SECONDS = 3
 HEARTBEAT_KIND = "events"
 READ_BATCH = 1000
 # Rows whose receivers are read on the tree or the grants before the change as well (those who just lost the right)
@@ -147,6 +149,7 @@ class EventHub:
         self.stopping = False
         self.started = False
         self.tasks: List[asyncio.Task] = []
+        self._stop = asyncio.Event()      # ends the loops: each looks at it between its rounds
         # counts for /health (since this process started)
         self.slow_closed = 0
         self.reloads = 0
@@ -178,10 +181,19 @@ class EventHub:
         logger.info(f"Event hub started at position {head}")
 
     async def stop(self) -> None:
-        """Cancel the tasks, remove the report row, dispose the engine"""
+        """End the tasks, remove the report row, dispose the engine. The loops end by themselves at their next look
+        at _stop, so a round in flight finishes: a task cancelled inside a database call loses its connection
+        (SQLAlchemy invalidates it as after a disconnect). Only a round still running after LOOPS_STOP_SECONDS (a
+        database that hangs; the api's stop has 5 s between uvicorn's 25 s and Docker's 30 s) is cancelled, and
+        awaited too"""
         self.drain()
-        for task in self.tasks:
-            task.cancel()
+        self._stop.set()
+        if self.tasks:
+            _, late = await asyncio.wait(self.tasks, timeout=LOOPS_STOP_SECONDS)
+            for task in late:
+                logger.warning(f"Event hub: {task.get_name()} still runs {LOOPS_STOP_SECONDS} s after the stop; "
+                               f"cancelled")
+                task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
         if self.tasks:
             async with self.sessions() as session:
@@ -190,9 +202,15 @@ class EventHub:
         await self.engine.dispose()
 
     async def _loop(self, work: Callable, seconds: float, jitter: float = 0.0) -> None:
-        while True:
-            await asyncio.sleep(seconds * (1 + random.uniform(-jitter, jitter)) if jitter else seconds)
-            # A worker loop: log and go on, the next round tries again (a cancellation passes: the stop)
+        while not self._stop.is_set():
+            try:
+                await asyncio.wait_for(
+                    self._stop.wait(), timeout=seconds * (1 + random.uniform(-jitter, jitter)) if jitter else seconds)
+                return      # the stop
+            except asyncio.TimeoutError:
+                pass
+            # A worker loop: log and go on, the next round tries again (a cancellation passes: a stop that waited
+            # LOOPS_STOP_SECONDS for this round)
             with contained(f"Event hub: {getattr(work, '__name__', work)} failed"):
                 await work()
 

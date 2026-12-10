@@ -27,6 +27,8 @@ from app.backend.utils.containment import contained
 
 RETRY_FIRST_SECONDS = 5.0
 RETRY_MAX_SECONDS = 300.0
+# How long a stop waits for a start attempt (or a write of the down row) in flight before it cancels the retry loop
+ATTEMPT_STOP_SECONDS = 3.0
 DOWN_DETAILS = json.dumps({"down": 1}, separators=(",", ":"))
 
 
@@ -48,6 +50,8 @@ class HubStarter:
         self.task: Optional[asyncio.Task] = None
         self.failures = 0
         self._last_failure: Optional[type] = None
+        self._stopping = False
+        self._in_database = False      # the retry loop is inside a start attempt or a write of the down row
         self.name = hub_name()
         self.started_at = datetime.now(timezone.utc)
 
@@ -60,8 +64,15 @@ class HubStarter:
         return None
 
     async def stop(self) -> None:
-        """Cancel the retry loop (a start under way included), stop a hub that started, or remove the down row"""
+        """End the retry loop, stop a hub that started, or remove the down row. A loop that waits for its next
+        attempt is cancelled at once; one inside a start attempt or a write of the down row gets ATTEMPT_STOP_SECONDS
+        to finish (it ends by itself then: _stopping), because a task cancelled inside a database call loses its
+        connection, and a hub cancelled half way through its start is built for nothing. A hub that started
+        meanwhile is stopped below like any other; make_hub disposes the engine of one that did not"""
+        self._stopping = True
         if self.task is not None:
+            if self._in_database:
+                await asyncio.wait([self.task], timeout=ATTEMPT_STOP_SECONDS)
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
             self.task = None
@@ -74,7 +85,11 @@ class HubStarter:
     async def _attempt(self) -> bool:
         # A start loop: whatever the start failed with is logged (_failed) and retried; a cancellation passes
         with contained("Event hub start", log=False) as guard:
-            hub = await self.make_hub()
+            self._in_database = True
+            try:
+                hub = await self.make_hub()
+            finally:
+                self._in_database = False
         if guard.error is not None:
             self._failed(guard.error)
             return False
@@ -96,9 +111,9 @@ class HubStarter:
 
     async def _retry(self) -> None:
         delay = self.first_delay
-        while True:
+        while not self._stopping:
             await self._wait(delay)
-            if await self._attempt():
+            if self._stopping or await self._attempt():
                 return
             await self._report_down()
             delay = min(delay * 2, self.max_delay)
@@ -110,18 +125,27 @@ class HubStarter:
             step = min(self.report_seconds, remaining)
             await self.sleep(step)
             remaining -= step
+            if self._stopping:
+                return
             if remaining > 0:
                 await self._report_down()
 
     async def _report_down(self) -> None:
         """Best effort: the database may well be what keeps the hub from starting (a probe: logged at debug; whatever
         it fails with never stops the API start)"""
+        if self._stopping:
+            return
         with contained("Event hub starter: the down row was not written", level="DEBUG"):
-            maker = await self.sessions()
-            async with maker() as session:
-                await jobs.heartbeat(session, name=self.name, kind=HEARTBEAT_KIND, hostname=socket.gethostname()[:128],
-                                     pid=os.getpid(), started_at=self.started_at, jobs_done=0,
-                                     jobs_failed=self.failures, details=DOWN_DETAILS)
+            self._in_database = True
+            try:
+                maker = await self.sessions()
+                async with maker() as session:
+                    await jobs.heartbeat(session, name=self.name, kind=HEARTBEAT_KIND,
+                                         hostname=socket.gethostname()[:128], pid=os.getpid(),
+                                         started_at=self.started_at, jobs_done=0, jobs_failed=self.failures,
+                                         details=DOWN_DETAILS)
+            finally:
+                self._in_database = False
 
     async def _remove_down(self) -> None:
         # Best effort as the row (a probe: logged at debug): it ages out of /health in 60 s anyway
