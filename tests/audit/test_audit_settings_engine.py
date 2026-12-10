@@ -1,7 +1,7 @@
 """How the writers read the audit settings (part 6, audit of phase B): on an engine of their own, never a second
 connection of the request pool; one read at a time, without a value too; a value kept while it is read again and
 when a read fails. The request-level tests run the real read and the real chunk sessions of the export on the file
-database (own_settings_session, separate_connections)."""
+database (own_settings_engine, separate_connections)."""
 import asyncio
 
 import pytest
@@ -65,10 +65,9 @@ def _lost_connection() -> OperationalError:
 
 # ---------------------------------------------------------------- the engine
 
-@pytest.mark.own_settings_session
 @pytest.mark.separate_connections
 @pytest.mark.raw_audit_rows
-async def test_a_write_holding_the_only_connection_of_its_pool_reads_the_settings(engine):
+async def test_a_write_holding_the_only_connection_of_its_pool_reads_the_settings(engine, own_settings_engine):
     """The read takes no second connection of the request pool: with a pool of one, held by the write itself, the
     audit row is written (the read on the request pool waited for the pool timeout and failed the write)"""
     requests = create_async_engine(engine.url, poolclass=AsyncAdaptedQueuePool, pool_size=1, max_overflow=0, pool_timeout=2,
@@ -85,9 +84,8 @@ async def test_a_write_holding_the_only_connection_of_its_pool_reads_the_setting
         await requests.dispose()
 
 
-@pytest.mark.own_settings_session
 @pytest.mark.separate_connections
-async def test_the_settings_engine_has_one_connection_and_gives_it_back(db):
+async def test_the_settings_engine_has_one_connection_and_gives_it_back(db, own_settings_engine):
     db.add(AuditSetting(category="reads", enabled=False))
     await db.commit()
     assert not (await load_audit_settings(db)).enabled(AuditCategory.READS)
@@ -210,9 +208,9 @@ async def _codes(session_maker) -> list:
         return list((await fresh.exec(select(AuditLog.event).order_by(col(AuditLog.id)))).all())
 
 
-@pytest.mark.own_settings_session
 @pytest.mark.separate_connections
-async def test_a_write_request_reads_the_settings_on_their_engine(client, db, headers, session_maker):
+async def test_a_write_request_reads_the_settings_on_their_engine(client, db, headers, session_maker,
+                                                                  own_settings_engine):
     """A tag create with the category dictionaries on, then off: the request's write reads the stored settings on
     the settings engine while it holds its own connection and the write lock"""
     h = headers(await make_admin(db))
@@ -234,11 +232,10 @@ async def test_a_write_request_reads_the_settings_on_their_engine(client, db, he
     assert await _codes(session_maker) == ["tag.create", "audit.settings_update", "tag.create"]
 
 
-@pytest.mark.own_settings_session
 @pytest.mark.separate_connections
 @pytest.mark.raw_audit_rows
 async def test_an_export_request_reads_its_chunks_on_sessions_of_their_own(client, db, headers, session_maker,
-                                                                          monkeypatch):
+                                                                          monkeypatch, own_settings_engine):
     monkeypatch.setattr(audit_export, "EXPORT_CHUNK", 3)
     rows = [await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": f"T{index}"}, resource_id=index)
             for index in range(1, 11)]
@@ -248,3 +245,60 @@ async def test_an_export_request_reads_its_chunks_on_sessions_of_their_own(clien
     assert len(lines) == 10 and [f'"id":{row.id}' in line for row, line in zip(reversed(rows), lines, strict=True)] \
         == [True] * 10
     assert (await _codes(session_maker))[-1] == "audit.export"
+
+
+# ---------------------------------------------------------------- the second audit round
+
+async def test_a_process_that_never_read_them_pauses_after_a_failed_read_too(db, monkeypatch):
+    """No value yet and a database that does not answer: one read, then every category counts as on for the pause;
+    ten writes are not ten reads, each waiting for the connect timeout with its locks held"""
+    monkeypatch.setattr(audit_settings._logger, "error", lambda message: None)
+    reads = _Reads(failure=_lost_connection())
+    monkeypatch.setattr(audit_settings, "fetch_audit_settings", reads)
+    for _ in range(10):
+        assert await load_audit_settings(db) == EVERYTHING_ON
+    assert reads.calls == 1
+    assert await asyncio.gather(*[load_audit_settings(db) for _ in range(20)]) == [EVERYTHING_ON] * 20
+    assert reads.calls == 1
+    clock = audit_settings.time.monotonic()
+    monkeypatch.setattr(audit_settings.time, "monotonic", lambda: clock + audit_settings.SETTINGS_RETRY_SECONDS + 1)
+    assert await load_audit_settings(db) == EVERYTHING_ON and reads.calls == 2
+    # the database answers again: the stored settings replace the defaults
+    reads.failure, reads.answer = None, READS_OFF
+    monkeypatch.setattr(audit_settings.time, "monotonic", lambda: clock + 3 * audit_settings.SETTINGS_RETRY_SECONDS)
+    assert await load_audit_settings(db) == READS_OFF and reads.calls == 3
+
+
+async def test_a_cancelled_caller_does_not_cancel_the_read_of_the_others(db, monkeypatch):
+    """The caller that started the read goes away (its client disconnected): the read goes on and the writers
+    waiting for it get the settings, never a CancelledError nobody sent them"""
+    reads = _Reads(answer=READS_OFF)
+    reads.release.clear()
+    monkeypatch.setattr(audit_settings, "fetch_audit_settings", reads)
+    leader = asyncio.create_task(load_audit_settings(db))
+    await reads.started.wait()
+    followers = [asyncio.create_task(load_audit_settings(db)) for _ in range(3)]
+    await asyncio.sleep(0)
+    leader.cancel()
+    await asyncio.sleep(0)
+    assert leader.cancelled() or not leader.done()
+    reads.release.set()
+    assert await asyncio.gather(*followers) == [READS_OFF] * 3
+    with pytest.raises(asyncio.CancelledError):
+        await leader
+    assert not any(follower.cancelled() for follower in followers)
+    assert await load_audit_settings(db) == READS_OFF and reads.calls == 1
+
+
+async def test_a_cancelled_follower_leaves_the_read_and_the_others(db, monkeypatch):
+    reads = _Reads(answer=READS_OFF)
+    reads.release.clear()
+    monkeypatch.setattr(audit_settings, "fetch_audit_settings", reads)
+    leader = asyncio.create_task(load_audit_settings(db))
+    await reads.started.wait()
+    followers = [asyncio.create_task(load_audit_settings(db)) for _ in range(2)]
+    await asyncio.sleep(0)
+    followers[0].cancel()
+    await asyncio.sleep(0)
+    reads.release.set()
+    assert await leader == READS_OFF and await followers[1] == READS_OFF and reads.calls == 1

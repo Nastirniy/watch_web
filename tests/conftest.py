@@ -66,20 +66,14 @@ def _chosen_types_are_per_test(request):
 
 
 @pytest.fixture(autouse=True)
-def audit_settings_per_test(request, tmp_path):
+def audit_settings_per_test(request):
     """The audit settings cache is per process: every test starts and ends without one.
 
     The writers read the settings on an engine of their own (services/audit/settings.fetch_audit_settings,
     database.get_audit_settings_engine), which names the configured database, not the test's. So here the read runs
     in place, on the session given, without a flush of its pending rows (no session, the prime of the api start:
     every category on). The patch is this fixture's own, never the test's monkeypatch: a test that calls
-    monkeypatch.undo() must keep it.
-
-    pytest.mark.own_settings_session (with separate_connections: the file database) keeps the real read, on a
-    settings engine as production builds it, one connection and no overflow, on the test's file."""
-    from sqlalchemy.pool import AsyncAdaptedQueuePool
-
-    from app.backend import database
+    monkeypatch.undo() must keep it. A test that asks for the fixture own_settings_engine keeps the real read."""
     from app.backend.services.audit import settings as audit_settings
 
     async def in_place(session):
@@ -89,18 +83,32 @@ def audit_settings_per_test(request, tmp_path):
             return await audit_settings.read_audit_settings(session)
 
     with pytest.MonkeyPatch.context() as patch:
-        if request.node.get_closest_marker("own_settings_session") is None:
+        if "own_settings_engine" not in request.fixturenames:
             patch.setattr(audit_settings, "fetch_audit_settings", in_place)
-        else:
-            assert request.node.get_closest_marker("separate_connections") is not None, \
-                "own_settings_session needs the file database (separate_connections)"
-            patch.setattr(database, "audit_settings_engine", create_async_engine(
-                f"sqlite+aiosqlite:///{(tmp_path / SEPARATE_CONNECTIONS_DB).as_posix()}",
-                poolclass=AsyncAdaptedQueuePool, pool_size=1, max_overflow=0, pool_timeout=5,
-                connect_args={"check_same_thread": False, "timeout": 30}))
         audit_settings.reset_audit_settings_cache()
         yield
         audit_settings.reset_audit_settings_cache()
+
+
+@pytest_asyncio.fixture
+async def own_settings_engine(request, engine):
+    """The audit settings are read as in production: on a settings engine of their own, one connection and no
+    overflow, here on the test's file database (pytest.mark.separate_connections is required: the in-memory engine
+    has one connection for everything). Disposed when the test ends."""
+    from sqlalchemy.pool import AsyncAdaptedQueuePool
+
+    from app.backend import database
+
+    assert request.node.get_closest_marker("separate_connections") is not None, \
+        "own_settings_engine needs the file database (pytest.mark.separate_connections)"
+    own = create_async_engine(engine.url, poolclass=AsyncAdaptedQueuePool, pool_size=1, max_overflow=0,
+                              pool_timeout=5, connect_args={"check_same_thread": False, "timeout": 30})
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(database, "audit_settings_engine", own)
+        try:
+            yield own
+        finally:
+            await own.dispose()
 
 
 SEPARATE_CONNECTIONS_DB = "test.db"

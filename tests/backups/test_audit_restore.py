@@ -77,6 +77,36 @@ def test_a_purge_the_backup_already_has_is_not_applied_twice(conn):
     assert ids(conn) == [2, 9]
 
 
+def test_a_purge_the_backup_caught_half_way_is_taken_on(conn):
+    """The purge row is moved on batch by batch: a backup taken between two batches holds the row with the last id
+    of the first batch. The rows of the later batches are removed again and the row says so."""
+    for schema in (None, "incoming"):
+        add_row(conn, 9, schema, created_at=AFTER_CUTOFF)         # younger than the cutoff: stays
+    # the backup: batch 1 (ids 1 to 3) was gone when it was taken, batch 2 (4 to 6) still there, its row says 3
+    for row_id in (4, 5, 6):
+        add_row(conn, row_id, "incoming")
+    add_purge(conn, 50, "incoming", max_id=3, count=3)
+    # the live data: the purge finished (ids 1 to 6)
+    add_purge(conn, 50, None, max_id=6, count=6)
+    result = carry_over(conn, None, "incoming", NOW)
+    assert result.purges_reapplied == 1
+    assert ids(conn) == [9, 50]
+    table = t("audit_logs", "incoming")
+    stored = conn.execute(sa.select(table.c.params).where(table.c.id == 50)).scalar()
+    assert (stored["max_id"], stored["row_count"]) == (6, 6)
+    # the other way round (the live purge row is behind the backup's): nothing is undone, nothing removed
+    assert carry_over(conn, None, "incoming", NOW).purges_reapplied == 0
+
+
+def test_a_backup_ahead_of_the_live_purge_row_is_left_alone(conn):
+    for row_id in (4, 5):
+        add_row(conn, row_id, "incoming")
+    add_purge(conn, 50, "incoming", max_id=6, count=6)
+    add_purge(conn, 50, None, max_id=3, count=3)
+    assert carry_over(conn, None, "incoming", NOW).purges_reapplied == 0
+    assert ids(conn) == [4, 5, 50]
+
+
 def test_only_the_purges_after_the_backup_are_applied(conn):
     add_purge(conn, 9, sha256="aa" * 32, max_id=1, min_id=1, count=1)
     add_purge(conn, 12, sha256="bb" * 32, category="dictionaries", max_id=11, min_id=10, count=2)

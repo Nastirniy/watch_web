@@ -9,8 +9,8 @@ them stores the new value at once: store_audit_settings). The read never runs on
 inside a write that has not locked its rows yet would take the snapshot of the transaction: MariaDB 1020,
 utils/row_locks.py) and never takes a connection of the request pool (a writer holding one and waiting for a second
 exhausts the pool when many do it at once): it has an engine of its own, one connection per process
-(database.get_audit_settings_engine). One caller reads at a time: with a value at hand the others keep it, without
-one (the first write of a process that was not primed) they wait for that one read. A read that fails keeps the last
+(database.get_audit_settings_engine). One read runs at a time, in a task of its own: with a value at hand the others
+keep it, without one (the first write of a process that was not primed) they wait for that one read. A read that fails keeps the last
 value (every category on when there is none) for SETTINGS_RETRY_SECONDS and is logged once: reading the settings
 never fails a write.
 
@@ -114,8 +114,10 @@ async def fetch_audit_settings(session: Optional[AsyncSession]) -> AuditSettings
         return await read_audit_settings(own)
 
 
-# What a failed read may be: no connection in time (the pool of one, the server), a lost or refused connection, a
-# statement the server gave up on. Anything else is a bug and reaches the caller.
+# What is taken as a failed read: no connection in time (the pool of one, the server), a lost or refused connection, a
+# statement the server gave up on. The driver reports more than that under the same classes (pymysql answers
+# OperationalError for an unknown column too, 1054): those fail open as well, every category written, logged once.
+# Anything else reaches the caller.
 READ_FAILURES = (OperationalError, InterfaceError, PoolTimeout, OSError, asyncio.TimeoutError)
 _DEFAULTS = AuditSettings({})       # every category on, nothing removed
 
@@ -123,8 +125,9 @@ _value: Optional[AuditSettings] = None
 _expires = 0.0
 # Bumped by every store: a read that began before one must not replace it (it may predate the change)
 _generation = 0
-# The read in flight of this process, if any: callers without a value wait for it
-_pending: Optional["asyncio.Future[AuditSettings]"] = None
+# The read in flight of this process, if any, a task of its own: no caller owns it, so a caller that is cancelled
+# (a client that went away, a stopped job of the worker) never ends the read the others wait for
+_read: Optional["asyncio.Task[AuditSettings]"] = None
 _failing = False
 
 
@@ -144,13 +147,15 @@ def store_audit_settings(stored: AuditSettings) -> None:
 
 def reset_audit_settings_cache() -> None:
     """Forget everything, a read in flight included (tests: the cache is per process, a test is not)"""
-    global _value, _expires, _generation, _pending, _failing
+    global _value, _expires, _generation, _read, _failing
     _generation += 1
-    _value, _expires, _pending, _failing = None, 0.0, None, False
+    _value, _expires, _read, _failing = None, 0.0, None, False
 
 
 async def _refresh(session: Optional[AsyncSession]) -> AuditSettings:
-    """Read the settings and store them; a failed read keeps the last value for SETTINGS_RETRY_SECONDS"""
+    """Read the settings and store them. A failed read keeps the last value for SETTINGS_RETRY_SECONDS; without one
+    the defaults (every category on) are the value for that long, so the writers of a process that has never read
+    them do not each wait for a database that does not answer"""
     global _value, _expires, _failing
     generation = _generation
     try:
@@ -159,8 +164,11 @@ async def _refresh(session: Optional[AsyncSession]) -> AuditSettings:
         if not _failing:
             _failing = True
             _logger.error(f"Audit settings: the read failed ({type(exc).__name__}); the last value stays in use "
-                          f"and the read is retried every {SETTINGS_RETRY_SECONDS:.0f} s")
+                          f"(every category written when there is none) and the read is retried every "
+                          f"{SETTINGS_RETRY_SECONDS:.0f} s")
         if generation == _generation:
+            if _value is None:
+                _value = _DEFAULTS
             _expires = time.monotonic() + SETTINGS_RETRY_SECONDS
         return _DEFAULTS if _value is None else _value
     if _failing:
@@ -172,35 +180,34 @@ async def _refresh(session: Optional[AsyncSession]) -> AuditSettings:
     return loaded
 
 
+def _read_finished(task: "asyncio.Task[AuditSettings]") -> None:
+    global _read
+    if _read is task:
+        _read = None
+    if not task.cancelled():
+        task.exception()        # retrieved here: a read nobody waits for any more is no unretrieved exception
+
+
 async def load_audit_settings(session: Optional[AsyncSession]) -> AuditSettings:
-    """The settings a writer goes by: cached for SETTINGS_CACHE_TTL_SECONDS, read again by one caller at a time"""
-    global _pending
+    """The settings a writer goes by: cached for SETTINGS_CACHE_TTL_SECONDS, read again by one read at a time. The
+    caller that finds them expired starts the read and waits for it; meanwhile the others keep the value at hand,
+    or wait for that read when there is none. A caller cancelled while it waits leaves the read running."""
+    global _read
     if _value is not None and time.monotonic() < _expires:
         return _value
-    if _pending is not None:
-        # another caller of this process is reading: keep the value at hand, or wait for that one read
-        return _value if _value is not None else await asyncio.shield(_pending)
-    pending: "asyncio.Future[AuditSettings]" = asyncio.get_running_loop().create_future()
-    _pending = pending
-    try:
-        loaded = await _refresh(session)
-    except BaseException as exc:
-        if not pending.done():
-            pending.set_exception(exc)
-            pending.exception()         # retrieved: no waiter is no "exception was never retrieved"
-        raise
-    else:
-        if not pending.done():
-            pending.set_result(loaded)
-        return loaded
-    finally:
-        if _pending is pending:
-            _pending = None
+    read = _read
+    if read is None:
+        read = _read = asyncio.ensure_future(_refresh(session))
+        read.add_done_callback(_read_finished)
+    elif _value is not None:
+        return _value
+    return await asyncio.shield(read)
 
 
 async def prime_audit_settings() -> None:
-    """Read the settings before the first write of this process (the api start); a failed read is logged, never an
-    error of the start"""
+    """Read the settings before the first write of this process (the api start). A read that fails as READ_FAILURES
+    (the database does not answer) is logged and the start goes on with every category written; any other error
+    stops the start, as a bug anywhere in it does."""
     await load_audit_settings(None)
 
 

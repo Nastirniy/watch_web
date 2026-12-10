@@ -204,7 +204,8 @@ What `restore` does:
      of the live data the backup lacks (matched by the sha256 of its archive) is applied to the backup's rows (its
      category, older than its cutoff, ids up to its last id; never an `audit.purge` row; the last id is that of
      the rows the purge had removed, also when its run was killed half way: what it had not removed yet stays) and
-     comes along itself,
+     comes along itself; a purge the backup caught half way (its row is there with an earlier last id) is taken
+     on to where the live data has it, and its row with it,
      so the log still says what was removed and where the archive is. The summary and the restore's audit row
      count them (`reapplied_purge_count`). Audit rows written after the backup and never purged are lost with the
      rest of the newer data ("What a rollback does not bring back"). A backup from before migration 031 has no

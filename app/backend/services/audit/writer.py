@@ -70,6 +70,17 @@ def check_event_params(event: AuditEvent, params: Dict[str, Any]) -> None:
         raise TypeError(f"{event.code}: unknown params {sorted(unknown)}, missing {sorted(missing)}")
 
 
+def stored_params(event: AuditEvent, params: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The params of an event as the column takes them: exactly the declared ones (TypeError otherwise), Optional
+    ones passed as None left out, snapshotted. The one rule for every write of AuditLog.params: the row of
+    create_audit_log, and the purge row moved on by its later batches (services/audit/retention.py)"""
+    if params is not None:
+        params = present_params(event, params)
+    check_event_params(event, params or {})
+    stored: Optional[Dict[str, Any]] = serialize_for_audit(params)
+    return stored
+
+
 async def create_audit_log(
     session: AsyncSession,
     event: AuditEvent,
@@ -106,9 +117,7 @@ async def create_audit_log(
         raise TypeError(f"create_audit_log needs an AuditEvent, not {event!r}")
     if event in SERVED_ONLY:
         raise TypeError(f"{event.code} is served by the read API, never written")
-    if params is not None:
-        params = present_params(event, params)
-    check_event_params(event, params or {})
+    params_to_store = stored_params(event, params)
     if not await event_is_written(session, event):
         return None
     resource_type, action = resource_and_action(event)
@@ -120,7 +129,7 @@ async def create_audit_log(
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
-        params=serialize_for_audit(params),
+        params=params_to_store,
         old_values=serialize_for_audit(old_values),
         new_values=serialize_for_audit(new_values),
         ip_address=ip_address,

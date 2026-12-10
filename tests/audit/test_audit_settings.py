@@ -258,9 +258,8 @@ async def test_writers_cache_the_settings_and_the_changing_process_sees_its_chan
     assert (await load_audit_settings(db)).enabled(AuditCategory.READS)
 
 
-@pytest.mark.own_settings_session
 @pytest.mark.separate_connections
-async def test_the_settings_are_read_on_a_session_of_their_own(db, session_maker):
+async def test_the_settings_are_read_on_a_session_of_their_own(db, session_maker, own_settings_engine):
     """As in production: the caller's session is not touched (no statement, no flush of its pending rows)"""
     db.add(AuditSetting(category="reads", enabled=False))
     await db.commit()

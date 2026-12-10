@@ -40,7 +40,7 @@ from app.backend.errors.coded import CodedError
 from app.backend.models.audit import AuditLog
 from app.backend.services.audit.archive import ArchiveWriter
 from app.backend.services.audit.settings import read_audit_settings
-from app.backend.services.audit.writer import create_audit_log
+from app.backend.services.audit.writer import create_audit_log, stored_params
 from app.backend.utils.columns import select_columns, table_of
 
 TABLE = table_of(AuditLog)
@@ -173,7 +173,8 @@ async def _delete_batch(session: AsyncSession, ids: Sequence[int], record: Dict[
             raise RuntimeError("unreachable: audit.purge is of the category audit, which is never off")
         await session.commit()
         return row.id
-    await session.exec(update(TABLE).where(T.id == purge_row_id).values(params=record))
+    await session.exec(update(TABLE).where(T.id == purge_row_id).values(
+        params=stored_params(AuditEvent.AUDIT_PURGE, record)))
     await session.commit()
     return purge_row_id
 

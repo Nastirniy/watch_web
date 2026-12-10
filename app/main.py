@@ -135,7 +135,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
         _logger.info("Shutting down application...")
         await stop_event_hub(app)
-        await close_audit_settings_engine()
     except SchemaOutOfRange:
         raise  # its one line is logged already (bootstrap/startup.py); a traceback would only bury it
     except Exception as e:
@@ -143,6 +142,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         import traceback
         traceback.print_exc()
         raise
+    finally:
+        await close_audit_settings_engine()     # after a failed start too: the prime may have opened it
 
 
 fastapi_app = FastAPI(

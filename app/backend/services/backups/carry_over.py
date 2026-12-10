@@ -171,36 +171,58 @@ def _purge_cutoff(params: Mapping[str, Any]) -> Optional[datetime]:
     return _naive_utc(cutoff) if cutoff.tzinfo is not None else cutoff
 
 
+def _purge_max_id(params: Mapping[str, Any]) -> int:
+    try:
+        return int(params["max_id"])
+    except (KeyError, TypeError, ValueError):
+        return 0
+
+
 def _reapply_audit_purges(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[str]) -> int:
     """Purges made after the backup was taken (services/audit/retention.py), applied to the backup's rows: every
-    audit.purge row of the outgoing data the incoming data lacks (matched by the sha256 of its archive) removes the
-    rows it removed before (its category, older than its cutoff, ids up to its last id; never a purge row) and is
-    inserted itself, under its id or, when the backup holds another row there, a new one. The number of purges
-    applied. A backup from before the audit catalog (no event / category / params columns) is left as it is: no
-    purge can be applied to rows without a category."""
+    audit.purge row of the outgoing data removes the rows it removed before (its category, older than its cutoff,
+    ids up to its last id; never a purge row). Matched by the sha256 of its archive:
+    - the incoming data lacks it: the row is inserted too, under its id or, when the backup holds another row there,
+      a new one;
+    - the incoming data has it with a smaller last id (the backup was taken while the purge ran: the row is moved on
+      batch by batch): the batches removed since are removed again and the incoming row takes the outgoing params;
+    - the incoming data has it with the same or a later last id: nothing to do.
+    The number of purges applied. A backup from before the audit catalog (no event / category / params columns) is
+    left as it is: no purge can be applied to rows without a category."""
     out_audit, in_audit = reflect_table(conn, AUDIT_LOGS, outgoing), reflect_table(conn, AUDIT_LOGS, incoming)
     needed = ("id", "event", "category", "params", "created_at")
     if out_audit is None or in_audit is None or any(
             name not in table.c for name in needed for table in (out_audit, in_audit)):
         return 0
-    known = {params["archive_sha256"] for _, params in _purge_rows(conn, in_audit)}
+    known = {params["archive_sha256"]: (row["id"], _purge_max_id(params)) for row, params in _purge_rows(conn, in_audit)}
     applied = 0
     for row, params in _purge_rows(conn, out_audit):
         cutoff = _purge_cutoff(params)
-        if params["archive_sha256"] in known or cutoff is None:
+        if cutoff is None:
+            continue
+        sha256, max_id = params["archive_sha256"], int(params["max_id"])
+        have = known.get(sha256)
+        if have is not None and have[1] >= max_id:
             continue
         conn.execute(sa.delete(in_audit).where(
             in_audit.c.category == str(params["category_name"]), in_audit.c.created_at < cutoff,
-            in_audit.c.id <= int(params["max_id"]),
+            in_audit.c.id <= max_id,
             sa.or_(in_audit.c.event.is_(None), in_audit.c.event != PURGE_EVENT)))
+        if have is not None:
+            # the purge went on after the backup: its row says so again
+            conn.execute(sa.update(in_audit).where(in_audit.c.id == have[0]).values(
+                params=_for_column(in_audit.c.params, params)))
+            known[sha256] = (have[0], max_id)
+            applied += 1
+            continue
         values = known_columns(in_audit, row)
         if conn.execute(sa.select(in_audit.c.id).where(in_audit.c.id == row["id"])).first() is not None:
             del values["id"]
         for name in ("params", "old_values", "new_values", "details"):
             if name in values:
                 values[name] = _for_column(in_audit.c[name], _json_value(values[name]))
-        conn.execute(sa.insert(in_audit).values(**values))
-        known.add(params["archive_sha256"])
+        inserted = conn.execute(sa.insert(in_audit).values(**values))
+        known[sha256] = (values.get("id", inserted.inserted_primary_key[0]), max_id)
         applied += 1
     return applied
 

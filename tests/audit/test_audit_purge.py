@@ -469,3 +469,23 @@ async def test_cli_removes_nothing_on_a_schema_that_is_not_its_release(db, engin
     async with session_maker() as fresh:
         assert len((await fresh.exec(select(AuditLog.id))).all()) == 3
     assert await cli.run(["list"]) == 0 and "no archives" in capsys.readouterr().out
+
+
+async def test_the_purge_row_moved_on_by_a_batch_passes_the_rule_of_every_params_write(db, engine, tmp_path,
+                                                                                    monkeypatch):
+    """The later batches update the params of the purge row: through the writer's rule (declared params only), as
+    the row itself was written"""
+    from app.backend.services.audit import writer
+    with pytest.raises(TypeError, match="missing"):
+        writer.stored_params(AuditEvent.AUDIT_PURGE, {"row_count": 1})
+    seen = []
+    real = retention.stored_params
+
+    def checked(event, params):
+        seen.append((event, params["row_count"]))
+        return real(event, params)
+
+    monkeypatch.setattr(retention, "stored_params", checked)
+    await _old_rows(db, 7)
+    await purge(engine, _cfg(tmp_path, purge_batch_size=3), AuditCategory.READS, 365, now=NOW)
+    assert seen == [(AuditEvent.AUDIT_PURGE, 6), (AuditEvent.AUDIT_PURGE, 7)]
