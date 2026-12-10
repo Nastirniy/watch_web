@@ -26,6 +26,10 @@ isolation shows as a 500) and the user ends with exactly one home, the one the a
   H   a move against the archive of a role the user holds by hand at the old home                    20 pairs
   I   a move against an archive of the user's built-in base role (409 builtin_role_not_archivable)   20 pairs
   J   a move to a group against the same base role given by hand at that group (201 or 409)          20 pairs
+  K   a combined PATCH (user_type and a new home in one request) against                            3 x 20 pairs
+      K1  a role given by hand to the same user at the same moment (201)
+      K2  another combined PATCH of the same user, to another type and another home
+      K3  a permission added to a role the user holds by hand (PUT /roles/{id}/permissions/{id})
 The base role follows the home: after every pair the user holds the built-in tree role of their type exactly once,
 at the home node (one_home reads /assignments), whatever the order the two requests ran in.
 Exit 0 when nothing is wrong; the counts per scenario, method, resource, status and code are printed.
@@ -102,13 +106,16 @@ def one_home(scenario: str, pair: int, user_id: int, allowed: Set[Home]) -> None
     got = (body["post_id"], body["home_group_id"])
     if got not in allowed:
         problems.append((scenario, pair, "final home", got, sorted(allowed, key=str)))
-    # The base role of the type (operator and analyst: the built-in role of the same name) once, at the home
+    # The base role of the type (viewer, operator and analyst: the built-in role of the same name) once, at the
+    # home; a type whose base role acts at the root (system_administrator: administrator) once, at the root
     home = {"kind": "post", "id": got[0]} if got[0] is not None else {"kind": "group", "id": got[1]}
+    expected = ("administrator", {"kind": "root", "id": None}) if body["user_type"] == "system_administrator" \
+        else (body["user_type"], home)
     rows = ok(requests.get(API + V1.path(UserRoutes.USER_ASSIGNMENTS, user_id=user_id), headers=headers, timeout=10))
     builtin = [(row["role"]["name"], {"kind": row["scope"]["kind"], "id": row["scope"]["id"]})
                for row in rows if row["role"]["is_builtin"]]
-    if builtin != [(body["user_type"], home)]:
-        problems.append((scenario, pair, "base role", builtin, (body["user_type"], home)))
+    if builtin != [expected]:
+        problems.append((scenario, pair, "base role", builtin, expected))
 
 
 def main() -> int:
@@ -237,6 +244,54 @@ def main() -> int:
         note("J move vs the base role by hand", pair, [("users", moved)], {200})
         note("J move vs the base role by hand", pair, [("assignments", given)], {201, (409, "assignment_exists")})
         one_home("J move vs the base role by hand", pair, user_id, {(None, target)})
+
+    # K: the type and the home in one request (the type change runs first, the base role of the new type moves)
+    def hand_role(name: str) -> int:
+        return ok(requests.post(API + V1.path(RoleRoutes.ROOT), headers=headers,
+                                json={"name": f"{name}_{RUN}", "display_name": f"By hand {name}", "kind": "tree"}))["id"]
+
+    def final_type(scenario: str, pair: int, allowed: Set[str]) -> None:
+        got = ok(requests.get(user_url(user_id), headers=headers, timeout=10))["user_type"]
+        if got not in allowed:
+            problems.append((scenario, pair, "final type", got, sorted(allowed)))
+
+    types = ("analyst", "viewer", "operator")
+    homes = ({"home_group_id": g1}, {"post_id": home_post}, {"home_group_id": g2})
+    permissions = ok(requests.get(API + V1.path(RoleRoutes.ALL_PERMISSIONS), headers=headers, timeout=10))
+    (post_view,) = [row["id"] for row in permissions if row["name"] == "post.view"]
+    settle(user_type="operator", home_group_id=g2)
+
+    for pair in range(20):
+        new_type, new_home = types[pair % 3], homes[pair % 3]
+        body = {"role_id": hand_role(f"k1_{pair}"), "scope": {"kind": "group", "id": g1}}
+        both, given = together(move(user_type=new_type, **new_home),
+                               lambda session, body=body: session.post(assignments, json=body, timeout=30))
+        note("K1 type+home vs a role by hand", pair, [("users", both)], {200})
+        note("K1 type+home vs a role by hand", pair, [("assignments", given)], {201})
+        final_type("K1 type+home vs a role by hand", pair, {new_type})
+        one_home("K1 type+home vs a role by hand", pair, user_id,
+                 {(new_home.get("post_id"), new_home.get("home_group_id"))})
+
+    for pair in range(20):
+        first_type, first_home = types[pair % 3], homes[pair % 3]
+        second_type, second_home = types[(pair + 1) % 3], homes[(pair + 2) % 3]
+        first, second = together(move(user_type=first_type, **first_home), move(user_type=second_type, **second_home))
+        note("K2 two type+home", pair, [("users", first), ("users", second)], {200})
+        final_type("K2 two type+home", pair, {first_type, second_type})
+        one_home("K2 two type+home", pair, user_id,
+                 {(home.get("post_id"), home.get("home_group_id")) for home in (first_home, second_home)})
+
+    for pair in range(20):
+        new_type, new_home = types[pair % 3], homes[(pair + 1) % 3]
+        role = hand_role(f"k3_{pair}")
+        ok(requests.post(assignments, headers=headers, json={"role_id": role, "scope": {"kind": "group", "id": g1}}))
+        edit = API + V1.path(RoleRoutes.ROLE_PERMISSION_BY_ID, role_id=role, permission_id=post_view)
+        both, edited = together(move(user_type=new_type, **new_home),
+                                lambda session, url=edit: session.put(url, timeout=30))
+        note("K3 type+home vs a role edit", pair, [("users", both), ("roles", edited)], {200})
+        final_type("K3 type+home vs a role edit", pair, {new_type})
+        one_home("K3 type+home vs a role edit", pair, user_id,
+                 {(new_home.get("post_id"), new_home.get("home_group_id"))})
 
     for key in sorted(counts, key=str):
         print(counts[key], *key)
