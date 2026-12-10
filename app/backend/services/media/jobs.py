@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from sqlalchemy import and_, func, or_, update
+from sqlalchemy import and_, case, func, or_, update
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -298,6 +298,30 @@ async def fail_poster(
         await publish_processed(session, [media_id])     # back to pending: a page sees nothing new
     await session.commit()
     return new_status if result.rowcount == 1 else None
+
+
+async def release_poster(session: AsyncSession, media_id: int, worker: str) -> bool:
+    """Give one claimed job back without a failure (the worker stopped it): pending at once, the attempt not counted.
+
+    False when this worker no longer owns the job.
+    """
+    result = await session.exec(
+        update(MediaFile)
+        .execution_options(synchronize_session=False)
+        .where(
+            col(MediaFile.id) == media_id,
+            col(MediaFile.poster_worker) == worker,
+            col(MediaFile.poster_status) == PosterStatus.PROCESSING.value,
+        )
+        .values(
+            poster_status=PosterStatus.PENDING.value,
+            poster_locked_until=None,
+            poster_worker=None,
+            poster_attempts=case((col(MediaFile.poster_attempts) > 0, col(MediaFile.poster_attempts) - 1), else_=0),
+        )
+    )
+    await session.commit()
+    return result.rowcount == 1
 
 
 async def release_claims(session: AsyncSession, worker: str) -> int:

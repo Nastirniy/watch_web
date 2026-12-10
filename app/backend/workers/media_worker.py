@@ -41,7 +41,9 @@ from app.backend.models.storyboard import VideoStoryboard, storyboard_relative_d
 from app.backend.services import idempotency, move_queue, moves
 from app.backend.services.events import cleanup as events_cleanup
 from app.backend.services.media import jobs, storyboard_jobs, uploads
-from app.backend.services.media.posters import PosterError, make_poster, resolve_binary
+from app.backend.services.media.posters import POLL_SECONDS as TOOL_POLL_SECONDS
+from app.backend.services.media.posters import STOP_GRACE_SECONDS as TOOL_STOP_GRACE_SECONDS
+from app.backend.services.media.posters import PosterCancelled, PosterError, make_poster, resolve_binary
 from app.backend.services.media.probe import has_no_video_stream, metadata_for, resolve_tools
 from app.backend.services.media.storyboards import (
     StoryboardCancelled,
@@ -62,10 +64,16 @@ EVENTS_CLEANUP_SECONDS = 60
 # A running job renews its lease every half lease, never more often than this
 LEASE_RENEW_MIN_SECONDS = 5
 # How long a stop waits for the round in flight of the heartbeat, sweep, moves and events loops to end by itself
-# (a round still running then is cancelled). A stop waits for the running posters first (poster.timeout_seconds at
-# most, ffmpeg is killed then) and then for the loops: the two together stay below the stop_grace_period of the
-# media-worker service (90 s; ENV.md, tests/infra/test_deployment_images.py)
+# (a round still running then is cancelled)
 LOOPS_STOP_SECONDS = 20
+# What a stop waits for at most, in seconds. No job is waited for to its end: a stop sets the cancel events, the
+# ffmpeg or ffprobe of every running poster and storyboard is stopped within a poll interval (killed after the
+# grace when it ignores the request) and the job is given back, its attempt not counted. poster.timeout_seconds
+# is no part of it: it limits one ffmpeg run, and a poster job is a probe and up to four runs (about 230 s at the
+# defaults), far beyond what Docker gives a stop. Then the loops. The sum stays below the stop_grace_period of the
+# media-worker service (ENV.md, tests/infra/test_deployment_images.py)
+JOBS_STOP_SECONDS = TOOL_POLL_SECONDS + TOOL_STOP_GRACE_SECONDS + 5      # the tool, then the give-back UPDATE
+STOP_SECONDS = JOBS_STOP_SECONDS + LOOPS_STOP_SECONDS
 
 # Signature of the poster extractor so tests can inject a fake:
 # (source, target) -> None, raising PosterError on failure
@@ -100,7 +108,10 @@ class MediaWorker:
         self.hostname = socket.gethostname()
         self.pid = os.getpid()
         self.name = name or f"{WORKER_KIND}@{self.hostname}:{self.pid}"
-        self.extractor = extractor or self._default_extractor()
+        # Set on stop: the ffmpeg / ffprobe of every running poster job is stopped (PosterCancelled) and the job
+        # given back. One event for all posters: a stop is the only reason to cancel one
+        self._posters_cancel = threading.Event()
+        self.extractor = extractor or self._default_extractor(self._posters_cancel)
         self.storyboard_extractor = storyboard_extractor or self._default_storyboard_extractor()
         self.started_at = datetime.now(timezone.utc)
         self.jobs_done = 0
@@ -135,7 +146,7 @@ class MediaWorker:
         return extract
 
     @staticmethod
-    def _default_extractor() -> Extractor:
+    def _default_extractor(cancel: threading.Event) -> Extractor:
         cfg = settings.storage
         ffmpeg = MediaWorker._require_ffmpeg()
         ffprobe = resolve_binary(cfg.ffprobe_path)
@@ -144,15 +155,16 @@ class MediaWorker:
         _logger.info(f"ffmpeg: {ffmpeg}; ffprobe: {ffprobe or 'not available'}")
 
         def extract(source: Path, target: Path) -> None:
-            result = make_poster(source, target, cfg.poster, ffmpeg, ffprobe)
+            result = make_poster(source, target, cfg.poster, ffmpeg, ffprobe, cancel=cancel)
             _logger.debug(f"poster {target.name}: seek={result.seek_seconds:.1f}s duration={result.duration_seconds}")
 
         return extract
 
     def request_stop(self) -> None:
         if not self._stop.is_set():
-            _logger.info("stop requested; finishing running posters, stopping running storyboards")
+            _logger.info("stop requested; stopping running posters and storyboards (given back to the queue)")
             self._stop.set()
+        self._posters_cancel.set()
         self._cancel_storyboards()
 
     def _cancel_storyboards(self) -> None:
@@ -190,6 +202,10 @@ class MediaWorker:
                     return False
                 self.jobs_done += 1
                 _logger.info(f"poster ready media={media.id} -> {target.relative_to(self.storage_root).as_posix()}")
+            # A stop reached ffmpeg, which may fail just before the cancel: a run ended by a stop is never a failure
+            # of the file (as for storyboards)
+            if isinstance(guard.error, PosterCancelled) or (guard.error is not None and self._posters_cancel.is_set()):
+                return await self._give_back_poster(media.id)
             if guard.error is not None:
                 message = f"{type(guard.error).__name__}: {guard.error}"
                 async with self.session_maker() as session:
@@ -269,6 +285,13 @@ class MediaWorker:
             self._storyboard_cancels.discard(cancel)
             await self._end_lease(done, renew)
 
+    async def _give_back_poster(self, media_id: int) -> bool:
+        """Return a poster job stopped by a shutdown to the queue, the attempt not counted. Always False."""
+        async with self.session_maker() as session:
+            released = await jobs.release_poster(session, media_id, self.name)
+        _logger.info(f"poster job media={media_id} stopped by shutdown; {'back in the queue' if released else 'lease lost'}")
+        return False
+
     async def _give_back_storyboard(self, media_id: int) -> bool:
         """Return a storyboard stopped by a shutdown to the queue, the attempt not counted. Always False."""
         async with self.session_maker() as session:
@@ -283,7 +306,7 @@ class MediaWorker:
         job. A bug is not caught here: it fails the job (process)"""
         try:
             ffmpeg, ffprobe = resolve_tools()
-            return metadata_for(source, mime_type, ffmpeg, ffprobe)
+            return metadata_for(source, mime_type, ffmpeg, ffprobe, cancel=self._posters_cancel)
         except ValueError as exc:
             _logger.warning(f"probe failed for {source.name}: {exc}")
             return {}
@@ -516,9 +539,10 @@ class MediaWorker:
                 self._running.add(task)
                 task.add_done_callback(self._running.discard)
         finally:
-            # Posters finish; storyboards stop now (also when the loop ends without request_stop,
-            # and a storyboard that registers its cancel event later sees _stop at once)
+            # Posters and storyboards stop now (also when the loop ends without request_stop, and a storyboard
+            # that registers its cancel event later sees _stop at once): their tools are stopped, the jobs given back
             self._stop.set()
+            self._posters_cancel.set()
             self._cancel_storyboards()
             if self._running:
                 _logger.info(f"waiting for {len(self._running)} running job(s)")

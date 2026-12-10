@@ -779,7 +779,7 @@ async def test_a_completed_poster_enqueues_the_storyboard(db, session_maker, sto
     durations = {long_video.stored_filename: 120.0, short.stored_filename: 30.0}
     monkeypatch.setattr(
         media_worker, "metadata_for",
-        lambda source, mime_type, ffmpeg, ffprobe: {"duration_seconds": durations[source.name]},
+        lambda source, mime_type, ffmpeg, ffprobe, cancel=None: {"duration_seconds": durations[source.name]},
     )
     worker = MediaWorker(
         session_maker, tmp_path, name="media@test:1", concurrency=2,

@@ -89,14 +89,17 @@ def test_graceful_stop_values():
 
 
 def test_the_worker_stops_within_its_grace_period():
-    """A stop waits for a running poster (poster.timeout_seconds, ffmpeg is killed then) and then for the round in
-    flight of the worker's loops (LOOPS_STOP_SECONDS): together below the 90 s Docker gives the service (ENV.md)"""
-    from app.backend.config import PosterSettings
-    from app.backend.workers.media_worker import LOOPS_STOP_SECONDS
+    """A stop waits for no job to its end: the tool of every running poster and storyboard is stopped (a poll
+    interval, the grace when it ignores the request) and the job given back, then the round in flight of the
+    worker's loops ends (LOOPS_STOP_SECONDS). poster.timeout_seconds is no part of the bound: it limits one ffmpeg
+    run of a job that makes several. The sum, with a margin, stays below the 90 s Docker gives the service (ENV.md)"""
+    from app.backend.services.media import posters, storyboards
+    from app.backend.workers.media_worker import JOBS_STOP_SECONDS, LOOPS_STOP_SECONDS, STOP_SECONDS
     grace = int(services("docker-compose.yml")["media-worker"]["stop_grace_period"].rstrip("s"))
-    assert PosterSettings().timeout_seconds + LOOPS_STOP_SECONDS < grace
-    assert "MYSETTINGS_STORAGE__POSTER__TIMEOUT_SECONDS" not in str(services("docker-compose.yml")["media-worker"]), (
-        "a timeout set in compose needs its own check against the grace period")
+    for tools in (posters, storyboards):
+        assert tools.POLL_SECONDS + tools.STOP_GRACE_SECONDS < JOBS_STOP_SECONDS, tools.__name__
+    assert STOP_SECONDS == JOBS_STOP_SECONDS + LOOPS_STOP_SECONDS
+    assert STOP_SECONDS * 2 < grace, "half of the grace period is the margin (a slow database, a slow disk)"
 
 
 def test_e2e_stack_uses_a_tag_and_the_imgproxy_variable():

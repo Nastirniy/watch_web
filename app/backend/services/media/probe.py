@@ -136,12 +136,13 @@ def _stream_rotation(stream: dict) -> Any:
     return (stream.get("tags") or {}).get("rotate")
 
 
-def _probe_json(ffprobe: str, source: Path, timeout: float) -> ProbeResult:
+def _probe_json(ffprobe: str, source: Path, timeout: float,
+                cancel: Optional[threading.Event] = None) -> ProbeResult:
     proc = _run(
         [ffprobe, "-v", "error", "-show_entries",
          "format=duration:stream=codec_type,codec_name,profile,level,width,height:stream_side_data=rotation:stream_tags=rotate",
          "-of", "json", str(source)],
-        timeout,
+        timeout, cancel,
     )
     if proc.returncode != 0:
         raise PosterError(f"ffprobe failed: {proc.stderr.decode('utf-8', 'replace').strip()[-200:]}")
@@ -167,9 +168,10 @@ def _probe_json(ffprobe: str, source: Path, timeout: float) -> ProbeResult:
     return result
 
 
-def _probe_banner(ffmpeg: str, source: Path, timeout: float) -> ProbeResult:
+def _probe_banner(ffmpeg: str, source: Path, timeout: float,
+                  cancel: Optional[threading.Event] = None) -> ProbeResult:
     """Parse 'ffmpeg -i' output; no level information, used only without ffprobe"""
-    proc = _run([ffmpeg, "-hide_banner", "-nostdin", "-i", str(source)], timeout)
+    proc = _run([ffmpeg, "-hide_banner", "-nostdin", "-i", str(source)], timeout, cancel)
     text = proc.stderr.decode("utf-8", "replace")
     result = ProbeResult()
     match = _DURATION_RE.search(text)
@@ -193,21 +195,24 @@ def _probe_banner(ffmpeg: str, source: Path, timeout: float) -> ProbeResult:
     return result
 
 
-def probe_media(source: Path, ffmpeg: Optional[str], ffprobe: Optional[str], timeout: float = PROBE_TIMEOUT_SECONDS) -> ProbeResult:
-    """Header-only probe. Raises PosterError when neither tool can read the file."""
+def probe_media(source: Path, ffmpeg: Optional[str], ffprobe: Optional[str], timeout: float = PROBE_TIMEOUT_SECONDS,
+                cancel: Optional[threading.Event] = None) -> ProbeResult:
+    """Header-only probe. Raises PosterError when neither tool can read the file, PosterCancelled once cancel is
+    set (the media worker's stop)."""
     if not source.exists():
         raise PosterError(f"source file missing: {source}")
     if ffprobe:
-        return _probe_json(ffprobe, source, timeout)
+        return _probe_json(ffprobe, source, timeout, cancel)
     if ffmpeg:
-        return _probe_banner(ffmpeg, source, timeout)
+        return _probe_banner(ffmpeg, source, timeout, cancel)
     raise PosterError("neither ffprobe nor ffmpeg is available")
 
 
-def metadata_for(source: Path, mime_type: str, ffmpeg: Optional[str], ffprobe: Optional[str]) -> dict:
-    """Column values for a MediaFile row (empty when the probe fails)"""
+def metadata_for(source: Path, mime_type: str, ffmpeg: Optional[str], ffprobe: Optional[str],
+                 cancel: Optional[threading.Event] = None) -> dict:
+    """Column values for a MediaFile row (empty when the probe fails); PosterCancelled passes"""
     try:
-        result = probe_media(source, ffmpeg, ffprobe)
+        result = probe_media(source, ffmpeg, ffprobe, cancel=cancel)
     except PosterError:
         return {}
     values = {
