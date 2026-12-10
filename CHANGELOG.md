@@ -19,7 +19,8 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   error `audit_categories_duplicate`.
 - `GET /audit-logs/events`: every event has `always_written` (written whatever the switch of its category:
   `session.certificate_mismatch`, `role_assignment.*`, `system_role_assignment.*`, `role.delete`,
-  `role.permission_remove`, `role.update`, `user.update`).
+  `role.permission_remove`, `role.update`, `user.update`, and `role.permission_add` and `user.create`, which widen
+  rights like a grant).
 - Changed value of an existing field: `switchable` of `GET /audit-logs/events` is now false for the
   `always_written` events too (it was true for every event of a switchable category). A client that offered "this
   event stops when its category is off" by `switchable` keeps working; one that derived the category's switch from
