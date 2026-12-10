@@ -42,7 +42,7 @@ Everything that can be refused is refused here, before a single byte is sent:
 | 201 | Session open. Body: `id`, `received_bytes` (0), `expected_size`, `max_chunk_bytes`, `expires_at`, `urls`. Headers: `Upload-Offset: 0`, `Upload-Length`, `Location`. | Start sending chunks. |
 | 415 | Format not accepted: `media_type_unknown`, `media_extension_not_accepted` (`extension`), `media_content_type_not_accepted` or `media_content_type_extension_mismatch` (`content_type`, `expected_content_type`). `Accept-Post` header, `accepted_content_types` and `accepted_extensions` say what is. | Tell the user; do not retry. |
 | 413 | `media_file_too_large`: `expected_size` above the format's `max_file_size_bytes` (`max_file_size_bytes`, `content_type`). | Tell the user; do not retry. |
-| 404 / 403 | `observation_not_found`: the observation is missing or archived; or no write access to its post. | Tell the user; do not retry. |
+| 404 / 403 | 404 `observation_not_found`: no such observation. 403 (`post_access_denied`, `post_write_denied`, `no_post_assigned`): `media.view` or `media.create` is not in effect at its post, archived or not. 404 `observation_not_found` again, after the 403 and the 409 below: the observation is archived. | Tell the user; do not retry. |
 | 409 | `post_archived` (`post_id`): the post of the observation is archived, its data is read-only. | Tell the user; do not retry. |
 
 Store `id` locally (for example in `localStorage` keyed by file name and size) so the upload can continue after a page reload.

@@ -442,9 +442,10 @@ The media routes that take an observation or an upload session follow the same o
   `upload_session_not_found`; `media.view`, then `media.create` at the post of the session (403
   `post_access_denied` / `post_write_denied` / `no_post_assigned`); then ownership (403 `upload_session_not_owner`
   without `media.manage_any` there); then the state of the session (409, 410, an archived observation 404).
-- `POST /media/upload`, `/nginx-upload` and `POST /media/uploads` are the one place where the state comes first:
-  an archived observation is 404 `observation_not_found` like an unknown one, before the 403 (nothing can be
-  uploaded to it whoever asks; UPLOADS.md).
+- `POST /media/upload`, `/nginx-upload` and `POST /media/uploads`: an unknown observation 404
+  `observation_not_found`; `media.view`, then `media.create` at its post (403 `post_access_denied` /
+  `post_write_denied` / `no_post_assigned`), archived or not; then 409 `post_archived`; then an archived
+  observation 404 `observation_not_found` (UPLOADS.md).
 
 ### Scope picker and assignments
 

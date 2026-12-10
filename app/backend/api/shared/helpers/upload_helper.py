@@ -44,7 +44,6 @@ from app.backend.services.media import urls as thumb_urls
 from app.backend.services.media.probe import has_no_video_stream, metadata_for, resolve_tools
 from app.backend.services.media_manager import FileValidationConfig
 from app.backend.services.move_queue import waiting_at_post
-from app.backend.utils.columns import not_archived
 from app.backend.utils.logging_config import get_api_logger
 from app.backend.utils.row_locks import lock, lock_first, start_write
 
@@ -134,8 +133,9 @@ def _check_declared_content_type(registry: formats.FormatRegistry, spec: formats
 
 async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, observation_id: int,
                                      lock_parents: bool = False) -> Observation:
-    """The observation an upload goes to: 404 when missing or archived, 403 without media.view and media.create in
-    effect at its post, 409 post_archived when its post is archived, 409 move_pending while a move waits above it. A
+    """The observation an upload goes to, in the order of the observation routes: 404 when missing; 403 without
+    media.view and media.create in effect at its post, archived or not; 409 post_archived when its post is archived;
+    then 404 when it is archived; 409 move_pending while a move waits above it. A
     move that waits for nothing any more runs first (move_helper.run_due_move), and everything here is asked again at
     the post's new place, with the tree of that moment: the rights of the request were read before the move.
 
@@ -143,34 +143,39 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
     columns only: the Post entity's presence subqueries would take the snapshot) as the first statement of the
     write, then the observation (shared), as the observation create does (posts before observations). An archive of
     the observation, of the post or of a unit above it waits for the write, or the write sees it archived, and the
-    insert never meets a parent row changed after the snapshot (MariaDB error 1020). A move locks the post too: the
+    insert never meets a parent row changed after the snapshot (MariaDB error 1020). The scope is decided before the
+    locks (an observation never changes its post, and a refused caller locks nothing); the state, of the post and of
+    the observation, only on the locked rows. A move locks the post too: the
     waiting moves read after these locks decide, whichever came first (services/moves.py). Without lock_parents the
     check is an early refusal only: the store transaction of a one-shot upload asks again under its locks
     (MediaManager.store_file_from_path, refuse_waiting_move)."""
     if not lock_parents:
-        observation = (await session.exec(
-            select(Observation).where(col(Observation.id) == observation_id, not_archived(Observation))
-        )).first()
-        if not observation:
+        found = (await session.exec(select(Observation).where(col(Observation.id) == observation_id))).first()
+        if found is None:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
-        AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, observation.post_id, "media")
-        AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, observation.post_id, "media")
-        await ensure_post_not_archived(session, observation.post_id)
+        AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, found.post_id, "media")
+        AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, found.post_id, "media")
+        await ensure_post_not_archived(session, found.post_id)
+        if found.is_deleted:
+            raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
+        observation = found
     else:
         # An observation never changes its post: read in the request's read transaction, which lock_first ends
         post_id = (await session.exec(select(Observation.post_id).where(col(Observation.id) == observation_id))).first()
         if post_id is None:
             raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
+        AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, post_id, "media")
+        AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, post_id, "media")
         post = await lock_first(session, select(Post.id, Post.is_deleted).where(col(Post.id) == post_id), shared=True)
-        observation = await lock(session, select(Observation).where(col(Observation.id) == observation_id), shared=True)
-        if observation is None or observation.is_deleted:
-            raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
-        AccessControlService.check_post(auth, Permissions.MEDIA_VIEW, observation.post_id, "media")
-        AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, observation.post_id, "media")
+        locked = await lock(session, select(Observation).where(col(Observation.id) == observation_id), shared=True)
+        # The state, on the locked rows: nothing lands in an archived parent
         if post is not None:
             _, post_archived = post
             if post_archived:
                 raise ApiError(ErrorCode.POST_ARCHIVED, post_id=post_id)
+        if locked is None or locked.is_deleted:
+            raise ApiError(ErrorCode.OBSERVATION_NOT_FOUND)
+        observation = locked
     if await _move_ended_above(session, observation.post_id):
         return await load_observation_for_upload(session, await committed(session, auth), observation_id, lock_parents)
     return observation

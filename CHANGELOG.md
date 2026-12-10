@@ -206,6 +206,13 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   outside the post who is not the creator gets 403 `post_access_denied` / `post_write_denied` / `no_post_assigned`
   (was 403 `upload_session_not_owner`); `upload_session_not_owner` stays for a caller with both in effect there.
   No code joined or left an operation.
+- Uploads (`POST /media/upload`, `/media/nginx-upload`, `POST /media/uploads`): the same order. An unknown
+  observation 404 `observation_not_found`; `media.view`, then `media.create` at its post, archived or not (a caller
+  outside the post got 404 `observation_not_found` for an archived observation and the 403 for a live one); 409
+  `post_archived`; then the archived observation 404 `observation_not_found` (an archived observation of an
+  archived post answered that 404, now 409 `post_archived`, as the observation writes). The state is still decided
+  on the locked rows (post, then observation, shared) and again in the store transaction: nothing lands in an
+  archived parent (raced on MariaDB 11.8, `tests/docker/upload_archive.py`). No code joined or left an operation.
 - Old data without an observation has no post: its node is the root. Every route of it needs `media.view` at the
   root, 403 `permission_required_for_action` (`permission` `media.view`, new `action` value `view_media`; the reads
   answered 404 `media_observation_not_found` to anyone, `/archive` and `/restore` acted for the uploader). With it the reads answer
