@@ -9,7 +9,7 @@ from typing import Dict, List
 
 from tests.paths import PROJECT_ROOT
 
-HEAD = "039_user_home_group"
+HEAD = "040_audit_settings"
 
 
 def run_migrate(db_file: Path, cwd: Path = PROJECT_ROOT) -> subprocess.CompletedProcess:

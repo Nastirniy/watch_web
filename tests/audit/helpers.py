@@ -1,6 +1,10 @@
 """Helpers of the audit tests"""
+from app.backend.auth.scope import ROOT
+from app.backend.enums.general import BuiltinRole, UserType
 from app.backend.models.audit import AuditLog
 from app.backend.models.role_assignment import scope_columns
+from app.backend.models.user import User
+from tests.helpers import assign, builtin_role, make_user
 
 
 async def add_audit_row(db, event, params=None, scope=None, code=None, **columns) -> AuditLog:
@@ -16,3 +20,11 @@ async def add_audit_row(db, event, params=None, scope=None, code=None, **columns
     await db.commit()
     await db.refresh(row)
     return row
+
+
+async def make_auditor(db) -> User:
+    """A user holding only the built-in system role auditor (its type is system_administrator: the one type whose
+    boundary lets a system role of the audit log act)"""
+    user = await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR)
+    await assign(db, user, await builtin_role(db, BuiltinRole.AUDITOR), ROOT)
+    return user

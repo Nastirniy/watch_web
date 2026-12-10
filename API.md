@@ -1124,7 +1124,9 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
 |-----------|-------------|---------|
 | `GET /api/v1/audit-logs/` | `audit.view` or `audit.view_scope` | Entries newest first; the next page with `before_id` = the id of the last entry |
 | `GET /api/v1/audit-logs/{audit_id}` | `audit.view` or `audit.view_scope` | One entry; 404 `audit_entry_not_found`, 403 `audit_entry_access_denied` (outside the caller's scope) |
-| `GET /api/v1/audit-logs/events` | `audit.view` or `audit.view_scope` | The event catalog: `code`, `category`, `switchable`, English `title` |
+| `GET /api/v1/audit-logs/events` | `audit.view` or `audit.view_scope` | The event catalog: `code`, `category`, `switchable`, `always_written`, English `title` |
+| `GET /api/v1/audit-logs/settings` | `audit.view` | The switch and the retention of every category |
+| `PATCH /api/v1/audit-logs/settings` | `audit.view` and `audit.manage` | Change them; answers every category |
 
 - `event` is the key of exactly one message in the localisation package, like a problem `code`: the message takes
   the entry's `params` (typed per event in the OpenAPI document, `<CamelCode>AuditParams`; openapi-typescript
@@ -1160,6 +1162,21 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   kept ids. Search entries (`search.*`) keep the parameters as the caller sent them, dropped ids included (they are
   system-wide entries, read only with `audit.view`).
 
+- Settings (the administration page of the log). Every category but `audit` can be switched off
+  (`enabled: false`): its events are then not written, except the events the catalog marks `always_written`
+  (the settings answer lists them per category in `always_written`; show them as "always recorded"): the alert for
+  a token presented with another certificate, every role assignment and its removal, and the events whose entry is
+  the only record of rows removed for good (`role.delete`, `role.permission_remove`, `role.update`, `user.update`).
+  For an event `switchable` is true only when a switch can silence it. The category `audit` (settings changes,
+  purges, exports of the log, database restores) answers 422 `audit_category_not_switchable`. `retention_days`
+  (null: keep) is how long the rows of a category stay: the server's daily retention run removes older ones after
+  writing them to an archive file; never below `min_purge_age_days` (422 `audit_purge_too_recent` with
+  `category_name` and `min_days`: show the minimum next to the field). No route removes a row. `PATCH` changes only
+  the categories and members sent and answers all categories; a change is one `audit.settings_update` entry
+  (`params.category_names`, the values in `old_values` / `new_values` keyed by category). The settings are cached
+  per server process for `cache_seconds` (15): after a change another process may write by the old settings for up
+  to that long, so the page should say "takes effect within 15 seconds", and it refetches on open (no event of the
+  stream announces a change). The real-time events are published whatever the switches say.
 - Report exports (`observation_report.export`) are the category `exports`, switchable like every category but
   `audit`. The entry's scope is the lowest node holding the posts of the result, the requested `post_ids` and the
   requested `corps_ids` / `brigade_ids` that exist, all of them as kept by "Filters outside your rights" (with none

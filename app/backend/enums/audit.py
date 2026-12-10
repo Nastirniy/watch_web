@@ -24,11 +24,18 @@ that hold it into legacy.unknown. Their values (the web localises them; API.md, 
 - via: how the change was made when it was not a request of the web client: cli (user.create, user_certificate.issue
   from the command line); for media.create the upload transport: multipart, nginx_offload, resumable
 
+- via (audit.purge): how the purge was started: retention (the daily timer), cli (an operator command)
+- export_format (audit.export): AuditExportFormat: jsonl, csv
+- coverage (audit.export): all (every row, audit.view) or limited (the rows of the caller's nodes)
+
+Switches (table audit_settings, services/audit/settings.py): a category of SWITCHABLE that is switched off writes no
+row, except the events of ALWAYS_WRITTEN, which no switch silences. The category audit is never switched off.
+
 The events legacy.unknown and legacy.migrate are served only (SERVED_ONLY): create_audit_log refuses them, so the
 params stored_event and details of legacy.unknown are never written.
 """
 from enum import Enum
-from typing import Any, Dict, FrozenSet, NamedTuple, Optional, Self
+from typing import Any, Dict, FrozenSet, List, NamedTuple, Optional, Self
 
 
 class AuditCategory(str, Enum):
@@ -261,6 +268,34 @@ class AuditEvent(Enum):
         _AU, "Database restored from a backup", backup_id=str, backup_label=str, backup_revision=str, **_COUNTS))
     DATABASE_UNDO_RESTORE = ("database.undo_restore", event(
         _AU, "Database restore undone", source_schema=str, **_COUNTS))
+    # category_names: the categories whose switch or retention changed (old_values / new_values hold them in full)
+    AUDIT_SETTINGS_UPDATE = ("audit.settings_update", event(
+        _AU, "Audit settings changed", category_names=List[str]))
+
+
+# Written whatever the switch of their category (owner, 2026-12-08 and 2026-12-10); whole events, never a condition on
+# params. GET /audit-logs/events and the settings answer mark them, so the admin panel shows "cannot be switched off".
+# - session.certificate_mismatch: the alert security.certificate_mismatch is published with this row and its rate
+#   limit is a query on it (auth/service.py record_certificate_mismatch)
+# - the grant events: every role_assignment.* and system_role_assignment.*
+# - every event whose row is the only record of rows its write removes for good: role.delete (the role, its
+#   permissions and assignments, copied into old_values), the assignment removals (grant events already),
+#   role.permission_remove and role.update (rows of role_permissions), user.update (a change of the user type removes
+#   the assignments it merges or drops; new_values holds their copies)
+# The data-out events (observation_report.export, user_certificate.export, media.share), auth.certificate_login and
+# session.end follow their category. Always written is not never purged: the purge is by age (services/audit/retention.py).
+ALWAYS_WRITTEN: FrozenSet[AuditEvent] = frozenset({
+    AuditEvent.SESSION_CERTIFICATE_MISMATCH,
+    AuditEvent.ROLE_ASSIGNMENT_CREATE, AuditEvent.ROLE_ASSIGNMENT_DELETE,
+    AuditEvent.SYSTEM_ROLE_ASSIGNMENT_CREATE, AuditEvent.SYSTEM_ROLE_ASSIGNMENT_DELETE,
+    AuditEvent.ROLE_DELETE, AuditEvent.ROLE_PERMISSION_REMOVE, AuditEvent.ROLE_UPDATE,
+    AuditEvent.USER_UPDATE,
+})
+
+
+def is_switchable(audit_event: "AuditEvent") -> bool:
+    """The event stops being written when its category is switched off"""
+    return audit_event.category in SWITCHABLE and audit_event not in ALWAYS_WRITTEN
 
 
 # Served by the read API, never written by create_audit_log (migrations write legacy.migrate raw)

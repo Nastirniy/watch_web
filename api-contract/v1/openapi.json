@@ -33304,7 +33304,8 @@
                       "legacy.unknown",
                       "legacy.migrate",
                       "database.restore",
-                      "database.undo_restore"
+                      "database.undo_restore",
+                      "audit.settings_update"
                     ],
                     "type": "string"
                   }
@@ -33885,6 +33886,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/DatabaseUndoRestoreAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/AuditSettingsUpdateAuditEntry"
                       }
                     ],
                     "discriminator": {
@@ -33981,7 +33985,8 @@
                         "legacy.unknown": "#/components/schemas/LegacyUnknownAuditEntry",
                         "legacy.migrate": "#/components/schemas/LegacyMigrateAuditEntry",
                         "database.restore": "#/components/schemas/DatabaseRestoreAuditEntry",
-                        "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry"
+                        "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry",
+                        "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry"
                       }
                     }
                   },
@@ -34097,7 +34102,7 @@
           "AUDIT"
         ],
         "summary": "List Audit Events",
-        "description": "The event catalog: every code with its category and whether the category can be switched off",
+        "description": "The event catalog: every code with its category, whether it stops being written when its category is switched\noff (switchable) and whether it is written whatever the switch says (always_written)",
         "operationId": "list_audit_events",
         "responses": {
           "200": {
@@ -34184,6 +34189,254 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/audit-logs/settings": {
+      "get": {
+        "tags": [
+          "AUDIT"
+        ],
+        "summary": "Get Audit Settings",
+        "description": "The switch and the retention of every audit category, as stored now (audit.view).\n\nA category that is off writes no row, except its always_written events; the category audit is never off. Rows\nolder than retention_days are removed by the daily retention run of the server (archived to a file first, never\nyounger than min_purge_age_days); no route removes a row. A change reaches every process within cache_seconds.",
+        "operationId": "get_audit_settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSettingsResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "AUDIT"
+        ],
+        "summary": "Update Audit Settings",
+        "description": "Change the switch or the retention of audit categories (audit.view and audit.manage); answers every category.\n\nOnly the categories and members sent change; retention_days null clears the retention. Switching the category\naudit off answers 422 audit_category_not_switchable; a retention_days below min_purge_age_days answers 422\naudit_purge_too_recent (category_name, min_days). A change writes one audit.settings_update row (category audit:\nalways written) with the values before and after; a request that changes nothing writes none. The other\nprocesses follow within cache_seconds. Events (the real-time stream) are published whatever the switches say.",
+        "operationId": "update_audit_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSettingsResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseBusyProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`audit_category_not_switchable`: This audit category cannot be switched off; `audit_purge_too_recent`: Audit rows are kept longer than that; `validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AuditCategoryNotSwitchableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuditPurgeTooRecentProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationErrorProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "audit_category_not_switchable": "#/components/schemas/AuditCategoryNotSwitchableProblem",
+                      "audit_purge_too_recent": "#/components/schemas/AuditPurgeTooRecentProblem",
+                      "validation_error": "#/components/schemas/ValidationErrorProblem"
+                    }
+                  }
                 }
               }
             }
@@ -34513,6 +34766,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DatabaseUndoRestoreAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuditSettingsUpdateAuditEntry"
                     }
                   ],
                   "discriminator": {
@@ -34609,7 +34865,8 @@
                       "legacy.unknown": "#/components/schemas/LegacyUnknownAuditEntry",
                       "legacy.migrate": "#/components/schemas/LegacyMigrateAuditEntry",
                       "database.restore": "#/components/schemas/DatabaseRestoreAuditEntry",
-                      "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry"
+                      "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry",
+                      "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry"
                     }
                   },
                   "title": "Response Get Audit Entry"
@@ -37338,6 +37595,285 @@
         ],
         "title": "AuditCategory"
       },
+      "AuditCategoryNotSwitchableProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "This audit category cannot be switched off",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 422,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "The audit category {category_name} cannot be switched off"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "audit_category_not_switchable",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "category_name": {
+            "type": "string",
+            "title": "Category Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "category_name"
+        ],
+        "title": "AuditCategoryNotSwitchableProblem",
+        "description": "This audit category cannot be switched off (HTTP 422). Problem type audit_category_not_switchable.",
+        "examples": [
+          {
+            "category_name": "<category_name>",
+            "code": "audit_category_not_switchable",
+            "detail": "The audit category <category_name> cannot be switched off",
+            "instance": "/api/v1/...",
+            "status": 422,
+            "title": "This audit category cannot be switched off",
+            "type": "https://example.org/problems/audit_category_not_switchable"
+          }
+        ]
+      },
+      "AuditCategorySettingsResponse": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "The events of the category are written (always true for audit)"
+          },
+          "switchable": {
+            "type": "boolean",
+            "title": "Switchable",
+            "description": "The category can be switched off (every category but audit)"
+          },
+          "always_written": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "user.login",
+                "auth.certificate_login",
+                "session.logout",
+                "session.certificate_mismatch",
+                "session.end",
+                "user.create",
+                "user.update",
+                "user.archive",
+                "user.restore",
+                "role_assignment.create",
+                "role_assignment.delete",
+                "system_role_assignment.create",
+                "system_role_assignment.delete",
+                "user_certificate.issue",
+                "user_certificate.upload",
+                "user_certificate.export",
+                "user_certificate.revoke",
+                "role.create",
+                "role.update",
+                "role.archive",
+                "role.restore",
+                "role.clone",
+                "role.delete",
+                "role.permission_add",
+                "role.permission_remove",
+                "post.create",
+                "post.update",
+                "post.archive",
+                "post.restore",
+                "scope_group.create",
+                "scope_group.update",
+                "scope_group.archive",
+                "scope_group.restore",
+                "observation_units.fill_history",
+                "move.requested",
+                "move.completed",
+                "move.cancelled",
+                "move.failed",
+                "observation.create",
+                "observation.update",
+                "observation.disappear",
+                "observation.archive",
+                "observation.restore",
+                "observation_frequency.create",
+                "observation_frequency.update",
+                "observation_frequency.archive",
+                "observation_frequency.restore",
+                "media.create",
+                "media.archive",
+                "media.restore",
+                "media.share",
+                "upload_session.create",
+                "upload_session.abort",
+                "category.create",
+                "category.update",
+                "category.archive",
+                "category.restore",
+                "tag.create",
+                "tag.update",
+                "tag.archive",
+                "tag.restore",
+                "signal_type.create",
+                "signal_type.update",
+                "signal_type.archive",
+                "signal_type.restore",
+                "media_format.create",
+                "media_format.update",
+                "media_format.archive",
+                "media_format.restore",
+                "user_guide.create",
+                "user_guide.update",
+                "user_guide.archive",
+                "user_guide.restore",
+                "user_guide_file.upload",
+                "user_guide_file.archive",
+                "user_guide_file.restore",
+                "search.observations",
+                "search.users",
+                "search.posts",
+                "search.roles",
+                "search.categories",
+                "search.signal_types",
+                "search.tags",
+                "search.media",
+                "search.media_formats",
+                "observation_report.export",
+                "media_posters.reconcile",
+                "database.reconcile",
+                "legacy.unknown",
+                "legacy.migrate",
+                "database.restore",
+                "database.undo_restore",
+                "audit.settings_update"
+              ]
+            },
+            "type": "array",
+            "title": "Always Written",
+            "description": "Events of the category written even while it is off"
+          },
+          "retention_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days",
+            "description": "Rows older than this many days are removed by the daily retention run, archived to a file first; null: kept"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "When the settings of the category last changed; null: never"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By",
+            "description": "Id of the user who changed them last"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "category",
+          "enabled",
+          "switchable",
+          "always_written",
+          "retention_days",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "AuditCategorySettingsResponse",
+        "description": "The settings of one audit category"
+      },
+      "AuditCategorySettingsUpdate": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Write the events of the category. The category audit cannot be switched off (422 audit_category_not_switchable); the events the catalog marks always_written are written whatever this says"
+          },
+          "retention_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 36500.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days",
+            "description": "The daily retention run removes the rows of the category older than this many days, archived to a file first; null: rows are kept. Not below min_purge_age_days (422 audit_purge_too_recent)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "AuditCategorySettingsUpdate",
+        "description": "What changes of one category; a member left out stays as it is"
+      },
       "AuditEntryAccessDeniedProblem": {
         "properties": {
           "type": {
@@ -37582,7 +38118,8 @@
               "legacy.unknown",
               "legacy.migrate",
               "database.restore",
-              "database.undo_restore"
+              "database.undo_restore",
+              "audit.settings_update"
             ],
             "title": "Code",
             "description": "Key of exactly this message in the localization package"
@@ -37593,7 +38130,12 @@
           "switchable": {
             "type": "boolean",
             "title": "Switchable",
-            "description": "The category can be switched off (every category but audit)"
+            "description": "The event stops being written when its category is switched off: false for the category audit and for the events marked always_written"
+          },
+          "always_written": {
+            "type": "boolean",
+            "title": "Always Written",
+            "description": "Written whatever the switch of its category (security alerts, grants, the only record of rows removed for good): cannot be switched off"
           },
           "title": {
             "type": "string",
@@ -37607,10 +38149,86 @@
           "code",
           "category",
           "switchable",
+          "always_written",
           "title"
         ],
         "title": "AuditEventResponse",
         "description": "An event of the catalog (its params are typed in its <CamelCode>AuditParams schema)"
+      },
+      "AuditPurgeTooRecentProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Audit rows are kept longer than that",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 422,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "Audit rows of the category {category_name} are kept at least {min_days} days"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "audit_purge_too_recent",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "category_name": {
+            "type": "string",
+            "title": "Category Name"
+          },
+          "min_days": {
+            "type": "integer",
+            "title": "Min Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "category_name",
+          "min_days"
+        ],
+        "title": "AuditPurgeTooRecentProblem",
+        "description": "Audit rows are kept longer than that (HTTP 422). Problem type audit_purge_too_recent.",
+        "examples": [
+          {
+            "category_name": "<category_name>",
+            "code": "audit_purge_too_recent",
+            "detail": "Audit rows of the category <category_name> are kept at least <min_days> days",
+            "instance": "/api/v1/...",
+            "min_days": "<min_days>",
+            "status": 422,
+            "title": "Audit rows are kept longer than that",
+            "type": "https://example.org/problems/audit_purge_too_recent"
+          }
+        ]
       },
       "AuditScopeResponse": {
         "properties": {
@@ -37657,6 +38275,246 @@
         ],
         "title": "AuditScopeResponse",
         "description": "The node of the scope tree the event happened at"
+      },
+      "AuditSettingsResponse": {
+        "properties": {
+          "min_purge_age_days": {
+            "type": "integer",
+            "title": "Min Purge Age Days",
+            "description": "The youngest rows a purge may remove, the same for every category: the lowest retention_days accepted"
+          },
+          "cache_seconds": {
+            "type": "integer",
+            "title": "Cache Seconds",
+            "description": "How long a process may keep writing by the previous settings"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/AuditCategorySettingsResponse"
+            },
+            "type": "array",
+            "title": "Categories"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "min_purge_age_days",
+          "cache_seconds",
+          "categories"
+        ],
+        "title": "AuditSettingsResponse",
+        "description": "The switch and the retention of every audit category. A change reaches every process within\ncache_seconds (each caches the settings that long)."
+      },
+      "AuditSettingsUpdate": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/AuditCategorySettingsUpdate"
+            },
+            "type": "array",
+            "maxItems": 9,
+            "minItems": 1,
+            "title": "Categories"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "title": "AuditSettingsUpdate",
+        "description": "The categories to change, each once"
+      },
+      "AuditSettingsUpdateAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "audit.settings_update",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AuditSettingsUpdateAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "AuditSettingsUpdateAuditEntry",
+        "description": "Audit settings changed (event audit.settings_update, category audit)"
+      },
+      "AuditSettingsUpdateAuditParams": {
+        "properties": {
+          "category_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Category Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_names"
+        ],
+        "title": "AuditSettingsUpdateAuditParams",
+        "description": "Params of audit.settings_update (Audit settings changed)"
       },
       "AuthCertificateLoginAuditEntry": {
         "properties": {
@@ -43523,6 +44381,7 @@
           "latitude_out_of_range",
           "longitude_out_of_range",
           "permission_ids_duplicate",
+          "audit_categories_duplicate",
           "permissions_unknown",
           "scope_id_required",
           "scope_id_not_allowed",
@@ -56363,6 +57222,7 @@
           "role.delete",
           "audit.view",
           "audit.view_scope",
+          "audit.manage",
           "export.create",
           "category.view",
           "category.create",

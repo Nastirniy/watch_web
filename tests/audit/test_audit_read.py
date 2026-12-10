@@ -9,7 +9,7 @@ from sqlalchemy import event as sa_event
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
-from app.backend.enums.audit import SWITCHABLE, AuditCategory, AuditEvent
+from app.backend.enums.audit import ALWAYS_WRITTEN, SWITCHABLE, AuditCategory, AuditEvent
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import AuditRoutes, TagRoutes
 from tests.audit.helpers import add_audit_row
@@ -386,7 +386,8 @@ async def test_events_lists_every_code_with_its_category_and_switchable(client, 
     assert set(listed) == {event.code for event in AuditEvent}
     for event in AuditEvent:
         assert listed[event.code]["category"] == event.category.value
-        assert listed[event.code]["switchable"] is (event.category in SWITCHABLE)
+        assert listed[event.code]["switchable"] is (event.category in SWITCHABLE and event not in ALWAYS_WRITTEN)
+        assert listed[event.code]["always_written"] is (event in ALWAYS_WRITTEN)
         assert listed[event.code]["title"] == event.title
     assert listed["database.restore"]["switchable"] is False
 

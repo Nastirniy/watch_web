@@ -295,6 +295,17 @@ The prune age of the timers (7 days) must stay above `MYSETTINGS_SECURITY__ACCES
 
 ---
 
+## Audit log
+
+The switch and the retention of every audit category are data (`PATCH /audit-logs/settings`, API.md "Audit log"),
+not settings. The settings here are the server's limits.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS` | `180` | The youngest audit rows a purge may remove, the same for every category (at least 1). `PATCH /audit-logs/settings` refuses a `retention_days` below it (`422 audit_purge_too_recent` with `min_days`). Set it in `.env`: the api and every tool service read it there |
+
+---
+
 ## Admin account
 
 | Variable | Default | Description |

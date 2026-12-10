@@ -46,6 +46,7 @@ TABLES_OWNED_BY_LATER_REVISIONS = {
     "move_locks",  # 035_queued_moves
     "outbox_events",  # 037_outbox_events
     "idempotency_keys",  # 038_idempotency_keys
+    "audit_settings",  # 040_audit_settings
 }
 down_revision = "001_relativize_media_paths"
 branch_labels = None

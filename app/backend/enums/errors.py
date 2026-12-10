@@ -459,6 +459,17 @@ class ErrorCode(ProblemType):
     # ---------------------------------------------------------------- audit log
     AUDIT_ENTRY_NOT_FOUND = ("audit_entry_not_found", problem(
         404, "Audit entry not found", "Audit entry {audit_id} not found", audit_id=int))
+    # PATCH /audit-logs/settings: the category audit is the record of the log itself (settings, purges, exports,
+    # database restores) and is always written
+    AUDIT_CATEGORY_NOT_SWITCHABLE = ("audit_category_not_switchable", problem(
+        422, "This audit category cannot be switched off",
+        "The audit category {category_name} cannot be switched off", category_name=str))
+    # A retention_days below audit.min_purge_age_days (PATCH /audit-logs/settings); the audit-purge tool refuses a
+    # purge of younger rows with the same code
+    AUDIT_PURGE_TOO_RECENT = ("audit_purge_too_recent", problem(
+        422, "Audit rows are kept longer than that",
+        "Audit rows of the category {category_name} are kept at least {min_days} days", category_name=str,
+        min_days=int))
 
     # ---------------------------------------------------------------- media files
     MEDIA_NOT_FOUND = ("media_not_found", problem(404, "Media file not found"))
@@ -601,6 +612,7 @@ class FieldErrorCode(FieldCode):
     LATITUDE_OUT_OF_RANGE = ("latitude_out_of_range", field("Latitude must be between -90 and 90"))
     LONGITUDE_OUT_OF_RANGE = ("longitude_out_of_range", field("Longitude must be between -180 and 180"))
     PERMISSION_IDS_DUPLICATE = ("permission_ids_duplicate", field("Duplicate permission IDs are not allowed"))
+    AUDIT_CATEGORIES_DUPLICATE = ("audit_categories_duplicate", field("Each audit category may be given once"))
     PERMISSIONS_UNKNOWN = ("permissions_unknown", field("Unknown permissions: {permissions}", permissions=List[str]))
     SCOPE_ID_REQUIRED = ("scope_id_required", field("A group or post scope needs the id of the group or post"))
     SCOPE_ID_NOT_ALLOWED = ("scope_id_not_allowed", field("The root scope has no id"))

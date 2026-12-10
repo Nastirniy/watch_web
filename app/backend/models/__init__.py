@@ -1,6 +1,7 @@
 from sqlmodel import SQLModel
 
 from .audit import AuditLog, ExportJob
+from .audit_settings import AuditSetting
 from .idempotency_key import IdempotencyKey
 from .media import MediaFile
 from .media_format import MediaFormat
@@ -26,7 +27,7 @@ __all__ = [
     'Post', 'ScopeGroup',
     'SignalType', 'Category',
     'Observation', 'ObservationFrequency', 'Tag', 'ObservationTag', 'MediaFile',
-    'AuditLog', 'ExportJob', 'WorkerHeartbeat', 'MediaFormat', 'UploadSession', 'VideoStoryboard',
+    'AuditLog', 'AuditSetting', 'ExportJob', 'WorkerHeartbeat', 'MediaFormat', 'UploadSession', 'VideoStoryboard',
     'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'IdempotencyKey', 'MoveLock', 'PendingMove', 'live_clause', 'metadata'
 ]
 

@@ -5,6 +5,31 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Audit log (phase B): switches, retention, export
+
+### Added
+
+- `GET /audit-logs/settings` (`audit.view`) and `PATCH /audit-logs/settings` (`audit.view` and the new system
+  permission `audit.manage`, held by `system_administrator`): the switch (`enabled`) and the retention
+  (`retention_days`, null: kept) of every audit category, with `switchable`, the `always_written` events of the
+  category, `updated_at` / `updated_by`, and the server's `min_purge_age_days` and `cache_seconds`. A change writes
+  one `audit.settings_update` row (new event, category `audit`, param `category_names`, the values before and after
+  in `old_values` / `new_values`). Problems: 422 `audit_category_not_switchable` (`category_name`) for the category
+  `audit`, 422 `audit_purge_too_recent` (`category_name`, `min_days`) for a `retention_days` below the minimum; field
+  error `audit_categories_duplicate`.
+- `GET /audit-logs/events`: every event has `always_written` (written whatever the switch of its category:
+  `session.certificate_mismatch`, `role_assignment.*`, `system_role_assignment.*`, `role.delete`,
+  `role.permission_remove`, `role.update`, `user.update`), and `switchable` is now false for those events too (it
+  was the category's switch).
+- Setting `audit.min_purge_age_days` (`MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS`, default 180): the youngest rows a
+  purge may remove, the same for every category.
+
+### Database
+
+- Migration `040_audit_settings` (`CONTRACT = False`): table `audit_settings` (`category` primary key, `enabled`,
+  `retention_days`, `updated_at`, `updated_by`); seeding inserts a row per category (on, no retention). The previous
+  release runs on it unchanged (it writes every category).
+
 ## Users by unit (phase B): a corps, a brigade or a group as the home node
 
 ### Added

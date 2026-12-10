@@ -74,6 +74,13 @@ async def seed_database() -> None:
         if added_formats:
             _logger.info(f"Seeded {added_formats} media format(s)")
 
+        # 1c. The settings row of every audit category (adds missing ones: on, no retention; never edits a row)
+        from app.backend.services.audit.settings import seed_audit_settings
+        added_settings = await seed_audit_settings(session)
+        if added_settings:
+            await session.commit()
+            _logger.info(f"Seeded the audit settings of {added_settings} categor(ies)")
+
         # 2. Seed Admin User (Development mode only)
         if settings.app.environment == AppEnvironment.DEVELOPMENT.value:
             # Check if admin exists

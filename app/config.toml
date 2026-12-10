@@ -136,3 +136,7 @@ enable_rate_limit = true  # Enable rate limiting for health endpoint
 [reports]
 # Excel reports are built in memory (about 1 ms per row)
 max_rows = 20000  # Band rows of one observations report; more answer 422 report_too_large
+
+[audit]
+# The audit log (API.md "Audit log", DEPLOYMENT.md "Audit retention")
+min_purge_age_days = 180  # The youngest rows a purge may remove, every category; a lower retention_days is refused

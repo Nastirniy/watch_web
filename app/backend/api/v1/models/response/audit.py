@@ -18,9 +18,10 @@ from pydantic import (
 
 from app.backend.api.v1.models.query.audit import AuditEventCode
 from app.backend.auth.scope import NodeKind
-from app.backend.enums.audit import AuditCategory, AuditEvent, audit_event
+from app.backend.enums.audit import ALWAYS_WRITTEN, SWITCHABLE, AuditCategory, AuditEvent, audit_event, is_switchable
 from app.backend.errors.coded import is_optional
 from app.backend.services.audit.query import AuditEntry
+from app.backend.services.audit.settings import AuditSettings
 from app.backend.utils.validators import AbsentModel, ResponseDatetime, ResponseModel
 
 _CODE_DOC = "Key of exactly this message in the localization package"
@@ -112,8 +113,51 @@ class AuditEventResponse(AuditModel):
     """An event of the catalog (its params are typed in its <CamelCode>AuditParams schema)"""
     code: AuditEventCode = Field(description=_CODE_DOC)
     category: AuditCategory
-    switchable: bool = Field(description="The category can be switched off (every category but audit)")
+    switchable: bool = Field(description="The event stops being written when its category is switched off: false for "
+                                         "the category audit and for the events marked always_written")
+    always_written: bool = Field(description="Written whatever the switch of its category (security alerts, grants, "
+                                             "the only record of rows removed for good): cannot be switched off")
     title: str = Field(description="English fallback text")
+
+
+def audit_event_to_response(event: AuditEvent) -> AuditEventResponse:
+    return AuditEventResponse(code=event.code, category=event.category, switchable=is_switchable(event),
+                              always_written=event in ALWAYS_WRITTEN, title=event.title)
+
+
+class AuditCategorySettingsResponse(AuditModel):
+    """The settings of one audit category"""
+    category: AuditCategory
+    enabled: bool = Field(description="The events of the category are written (always true for audit)")
+    switchable: bool = Field(description="The category can be switched off (every category but audit)")
+    always_written: List[AuditEventCode] = Field(description="Events of the category written even while it is off")
+    retention_days: Optional[int] = Field(description="Rows older than this many days are removed by the daily "
+                                                      "retention run, archived to a file first; null: kept")
+    updated_at: Optional[ResponseDatetime] = Field(description="When the settings of the category last changed; null: "
+                                                               "never")
+    updated_by: Optional[int] = Field(description="Id of the user who changed them last")
+
+
+class AuditSettingsResponse(AuditModel):
+    """The switch and the retention of every audit category. A change reaches every process within
+    cache_seconds (each caches the settings that long)."""
+    min_purge_age_days: int = Field(description="The youngest rows a purge may remove, the same for every category: "
+                                                "the lowest retention_days accepted")
+    cache_seconds: int = Field(description="How long a process may keep writing by the previous settings")
+    categories: List[AuditCategorySettingsResponse]
+
+
+def audit_settings_to_response(settings: AuditSettings, min_purge_age_days: int,
+                               cache_seconds: int) -> AuditSettingsResponse:
+    """The settings of every category, in the order of the catalog"""
+    return AuditSettingsResponse(min_purge_age_days=min_purge_age_days, cache_seconds=cache_seconds, categories=[
+        AuditCategorySettingsResponse(
+            category=category, enabled=settings.enabled(category), switchable=category in SWITCHABLE,
+            always_written=[event.code for event in AuditEvent
+                            if event.category is category and event in ALWAYS_WRITTEN and category in SWITCHABLE],
+            retention_days=settings.retention_days(category), updated_at=settings.of(category).updated_at,
+            updated_by=settings.of(category).updated_by)
+        for category in AuditCategory])
 
 
 # Params of legacy.unknown the read API fills from the row itself (never stored: create_audit_log refuses the event)

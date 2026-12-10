@@ -451,6 +451,14 @@ class ReportConfig(BaseModel):
     max_rows: PositiveInt = 20000
 
 
+class AuditConfig(BaseModel):
+    """The audit log: MYSETTINGS_AUDIT__* (API.md "Audit log", DEPLOYMENT.md "Audit retention")"""
+    # The youngest rows a purge may remove, the same for every category (owner, 2026-12-10): a purge of younger rows
+    # and a retention_days below it are refused (audit_purge_too_recent). The api and the audit-purge tool service
+    # both read it from .env
+    min_purge_age_days: int = Field(default=180, ge=1)
+
+
 class BackupConfig(BaseModel):
     """Database backups: MYSETTINGS_BACKUP__* (docs/superpowers/specs/2026-10-22-db-backups-design.md, BACKUPS.md).
 
@@ -511,6 +519,7 @@ class Settings(BaseSettings):
     pki: PkiConfig = Field(default_factory=PkiConfig)
     reports: ReportConfig = Field(default_factory=ReportConfig)
     backup: BackupConfig = Field(default_factory=BackupConfig)
+    audit: AuditConfig = Field(default_factory=AuditConfig)
     moves: MovesConfig = Field(default_factory=MovesConfig)
     events: EventsConfig = Field(default_factory=EventsConfig)
 
