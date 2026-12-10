@@ -62,6 +62,8 @@ from app.backend.utils.containment import contained
 REPORT_SECONDS = 15
 # How long a stop waits for the round in flight of the hub's loops (short reads) before it cancels what still runs
 LOOPS_STOP_SECONDS = 3
+# ... and for the removal of its report row, the last statement of the stop
+REPORT_ROW_STOP_SECONDS = 1.5
 HEARTBEAT_KIND = "events"
 READ_BATCH = 1000
 # Rows whose receivers are read on the tree or the grants before the change as well (those who just lost the right)
@@ -185,21 +187,29 @@ class EventHub:
         at _stop, so a round in flight finishes: a task cancelled inside a database call loses its connection
         (SQLAlchemy invalidates it as after a disconnect). Only a round still running after LOOPS_STOP_SECONDS (a
         database that hangs; the api's stop has 5 s between uvicorn's 25 s and Docker's 30 s) is cancelled, and
-        awaited too"""
-        self.drain()
-        self._stop.set()
-        if self.tasks:
-            _, late = await asyncio.wait(self.tasks, timeout=LOOPS_STOP_SECONDS)
-            for task in late:
-                logger.warning(f"Event hub: {task.get_name()} still runs {LOOPS_STOP_SECONDS} s after the stop; "
-                               f"cancelled")
-                task.cancel()
-        await asyncio.gather(*self.tasks, return_exceptions=True)
-        if self.tasks:
-            async with self.sessions() as session:
-                await jobs.remove_heartbeat(session, self.name)
-        self.tasks = []
-        await self.engine.dispose()
+        awaited too. The report row is removed within REPORT_ROW_STOP_SECONDS or left to age out of /health (60 s),
+        and whatever the stop fails with, the engine is disposed"""
+        try:
+            self.drain()
+            self._stop.set()
+            if self.tasks:
+                _, late = await asyncio.wait(self.tasks, timeout=LOOPS_STOP_SECONDS)
+                for task in late:
+                    logger.warning(f"Event hub: {task.get_name()} still runs {LOOPS_STOP_SECONDS} s after the "
+                                   f"stop; cancelled")
+                    task.cancel()
+            await asyncio.gather(*self.tasks, return_exceptions=True)
+            if self.tasks:
+                # Best effort (a worker's stop): a database that hangs or fails must not hold the api's stop
+                with contained("Event hub: the report row was not removed", level="WARNING"):
+                    await asyncio.wait_for(self._remove_report(), timeout=REPORT_ROW_STOP_SECONDS)
+            self.tasks = []
+        finally:
+            await self.engine.dispose()
+
+    async def _remove_report(self) -> None:
+        async with self.sessions() as session:
+            await jobs.remove_heartbeat(session, self.name)
 
     async def _loop(self, work: Callable, seconds: float, jitter: float = 0.0) -> None:
         while not self._stop.is_set():

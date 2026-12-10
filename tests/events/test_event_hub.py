@@ -692,3 +692,27 @@ async def test_a_round_that_does_not_end_is_cancelled_after_the_wait(engine, eve
     await asyncio.wait_for(entered.wait(), timeout=5)
     await asyncio.wait_for(hub.stop(), timeout=5)
     assert cancelled == [True]
+
+
+@pytest.mark.parametrize("failure", ["hangs", "raises"])
+async def test_a_stop_disposes_the_engine_whatever_the_report_row_does(engine, events_on, monkeypatch, failure):
+    """The removal of the report row is the last statement of the stop: bounded, and never between the stop and
+    the engine's dispose"""
+    monkeypatch.setattr(hub_module, "REPORT_ROW_STOP_SECONDS", 0.05)
+    hub = await hub_of(engine)
+    disposed = []
+
+    class Engine:
+        async def dispose(self):
+            disposed.append(True)
+
+    async def remove(session, name):
+        if failure == "raises":
+            raise ConnectionError("lost")
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(hub_module.jobs, "remove_heartbeat", remove)
+    hub.engine = Engine()
+    hub.tasks = [asyncio.create_task(hub._loop(hub.beat, 0.001), name="events-ticker")]
+    await asyncio.wait_for(hub.stop(), timeout=5)
+    assert disposed == [True] and hub.tasks == []
