@@ -219,6 +219,12 @@ copy the directory off the host with the tools that copy the backups, and keep i
 organisation ask. Nothing in the application reads an archive back; `zcat rows.jsonl.gz` shows the rows. A database
 restore keeps purges: rows a purge removed after the backup was taken are removed again (BACKUPS.md).
 
+The purge is checked live by `tests/docker/audit_purge.py` against a throwaway MariaDB 11.8 (its header has the
+commands): the retention run while writers insert audit rows (no error 1020 on either side, the archives hold
+exactly the removed ids), the lock against a second run, and the restore carry-over on two schemas. Run it after a
+change to `services/audit/retention.py`, `services/audit/archive.py` or the audit part of
+`services/backups/carry_over.py`; the SQLite tests cannot race.
+
 ## Token keys
 
 The API signs its tokens (JWS `EdDSA`, Ed25519) with the keys of a keyring on the host: `JWT_KEYS_DIR`, a directory

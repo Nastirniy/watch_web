@@ -32,6 +32,8 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   gives every entry, otherwise the entries where `audit.view_scope` and `export.create` are both in effect,
   without device fields. One `audit.export` row per export (new event, category `audit`; params `export_format`,
   `row_count`, `coverage`). The built-in role `auditor` now holds `audit.view` and `audit.export` (seeding adds it).
+- `tests/docker/audit_purge.py`: the live check of the purge on MariaDB 11.8 (retention under concurrent writers,
+  archives against the removed ids, the purge lock, the restore carry-over).
 - Audit retention: audit rows are removed only by the `audit-purge` tool service (`docker-compose.audit.yml`,
   `python -m app.backend.cli.audit {retention,purge,list,verify}`, a user of its own, `AUDIT_UID` / `AUDIT_GID`) and
   its daily timer (`deploy/systemd/watch-web-audit-retention.{service,timer}`), by category and age, never below

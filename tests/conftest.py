@@ -66,14 +66,15 @@ def _chosen_types_are_per_test(request):
 
 
 @pytest.fixture(autouse=True)
-def audit_settings_per_test(request, monkeypatch):
+def audit_settings_per_test(request):
     """The audit settings cache is per process: every test starts and ends without one.
 
     The writers read the settings on a short session of their own (services/audit/settings.short_session). The engines
     of the tests cannot give one in the middle of a write: the in-memory engine has ONE connection (closing a second
     session would roll the request back), and a request of a separate_connections test holds the write lock of the
     file (BEGIN IMMEDIATE). So here the read runs in place, on the session given, without a flush of its pending
-    rows. pytest.mark.own_settings_session keeps the real one."""
+    rows. pytest.mark.own_settings_session keeps the real one. The patch is this fixture's own, never the test's
+    monkeypatch: a test that calls monkeypatch.undo() must keep it."""
     from contextlib import asynccontextmanager
 
     from app.backend.services.audit import settings as audit_settings
@@ -83,11 +84,12 @@ def audit_settings_per_test(request, monkeypatch):
         with session.no_autoflush:
             yield session
 
-    if request.node.get_closest_marker("own_settings_session") is None:
-        monkeypatch.setattr(audit_settings, "short_session", in_place)
-    audit_settings.invalidate_audit_settings_cache()
-    yield
-    audit_settings.invalidate_audit_settings_cache()
+    with pytest.MonkeyPatch.context() as patch:
+        if request.node.get_closest_marker("own_settings_session") is None:
+            patch.setattr(audit_settings, "short_session", in_place)
+        audit_settings.invalidate_audit_settings_cache()
+        yield
+        audit_settings.invalidate_audit_settings_cache()
 
 
 SEPARATE_CONNECTIONS_DB = "test.db"
