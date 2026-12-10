@@ -181,7 +181,7 @@ async def test_a_caller_without_access_never_learns_the_etag(client, db, headers
     path = V1.path(route, media_id=media.id)
     for value in (ETAG, "*"):
         refused = await client.get(path, headers={**headers(stranger), "If-None-Match": value})
-        assert refused.status_code == 404 and refused.json()["code"] == "media_not_found", refused.text
+        assert refused.status_code == 403 and refused.json()["code"] == "post_access_denied", refused.text
         assert "etag" not in refused.headers and "repr-digest" not in refused.headers
         anonymous = await client.get(path, headers={"If-None-Match": value})
         assert anonymous.status_code == 401 and "etag" not in anonymous.headers

@@ -146,8 +146,8 @@ async def test_regenerate_needs_access_to_the_post_of_the_media(client, db, head
 
     url = V1.path(MediaRoutes.MEDIA_THUMBNAIL_REGENERATE, media_id=video.id)
     response = await client.post(url, headers=headers(admin_a))
-    assert response.status_code == 404, response.text
-    assert response.json()["code"] == "media_not_found"     # as an unknown id: tests/media/test_media_one_404.py
+    assert response.status_code == 403, response.text
+    assert response.json()["code"] == "post_access_denied"  # tests/media/test_media_like_observations.py
     assert poster.exists(), "a refused request must not touch the poster"
     await db.refresh(video)
     assert video.poster_status == "ready"
@@ -160,10 +160,10 @@ async def test_regenerate_needs_access_to_the_post_of_the_media(client, db, head
 
 @pytest.mark.fit_types
 @pytest.mark.asyncio
-async def test_regenerate_by_an_administrator_without_a_post_is_media_not_found(client, db, headers, tmp_path, monkeypatch):
-    """A caller whose media permissions apply at no post (held at a group without posts) may view no media: the
-    answer of an unknown id, where check_post answered no_post_assigned (a grant only on an archived post, or no
-    grant, holds them nowhere and the route refuses the caller with permission_denied)"""
+async def test_regenerate_by_an_administrator_without_a_post_is_no_post_assigned(client, db, headers, tmp_path, monkeypatch):
+    """check_post answers no_post_assigned to a caller whose media permissions apply at no post (held at a group
+    without posts; a grant only on an archived post, or no grant, holds them nowhere and the route refuses the caller
+    with permission_denied); the route declares it"""
     monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path))
     _, _, owner, observation = await _scene(db)
     homeless_admin = await make_user(db)
@@ -172,8 +172,9 @@ async def test_regenerate_by_an_administrator_without_a_post_is_media_not_found(
 
     response = await client.post(V1.path(MediaRoutes.MEDIA_THUMBNAIL_REGENERATE, media_id=video.id),
                                  headers=headers(homeless_admin))
-    assert response.status_code == 404, response.text
-    assert response.json()["code"] == "media_not_found"
+    assert response.status_code == 403, response.text
+    assert response.json()["code"] == "no_post_assigned"
+    assert response.json()["missing"] == ["media.view"]
     await db.refresh(video)
     assert video.poster_status == "ready"
 
@@ -183,4 +184,5 @@ async def test_regenerate_by_an_administrator_without_a_post_is_media_not_found(
     told = await client.post(V1.path(MediaRoutes.MEDIA_THUMBNAIL_REGENERATE, media_id=video.id),
                              headers=headers(with_view))
     assert told.status_code == 403, told.text
-    assert told.json()["code"] == "no_post_assigned"        # the write permission of a media the caller may view
+    assert told.json()["code"] == "no_post_assigned"        # the write permission, after media.view at the post
+    assert told.json()["missing"] == ["media.update"]

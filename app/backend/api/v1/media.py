@@ -20,9 +20,10 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.media_helper import (
     get_viewable_media,
     if_none_match_of,
-    load_visible_media,
+    load_media_in_scope,
     observation_of_media,
     original_file_response,
+    sees_archived_media,
     source_file_exists,
     storage_root,
 )
@@ -101,6 +102,13 @@ from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=MediaRoutes.BASE.value, tags=[MediaRoutes.tag()])
 _logger = get_api_logger()
+# What every route of one media file answers before anything of its own (media_helper.load_media_in_scope, then the
+# state): an unknown id, media.view not in effect at the post of the media (at the root for old data without an
+# observation), an archived media or observation
+MEDIA_BY_ID = (
+    AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
+    AccessErrorCode.POST_ACCESS_DENIED, ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND,
+)
 T = TypeVar("T")
 
 
@@ -217,15 +225,16 @@ async def reconcile_posters(
 
 @router.get(
     MediaRoutes.MEDIA_INFO.value,
-    responses=problems(ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, *GUARDED),
+    responses=problems(*MEDIA_BY_ID, *GUARDED),
 )
 async def get_media_info(
     media_id: int,
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))]
 ) -> MediaFileInfo:
-    """Information about a media file, including thumbnail readiness and signed thumbnail URLs. A media the caller
-    may not view (media.view not in effect at its post, or archived) answers as an unknown id: 404 media_not_found."""
+    """Information about a media file, including thumbnail readiness and signed thumbnail URLs. An unknown id is
+    404 media_not_found; a media of a post where media.view is not in effect for the caller is 403
+    post_access_denied, as an observation there (API.md "One media file by id"); an archived one is 404."""
     media_file, _ = await get_viewable_media(session, auth, media_id, with_user=True)
     return MediaFileInfo.model_validate(media_file)
 
@@ -238,8 +247,8 @@ async def get_media_info(
         **file_response("The requested byte range (Range header)", [ContentType.ANY], PARTIAL_FILE_HEADERS, status=206),
         **empty_response(304, FILE_NOT_MODIFIED, FILE_NOT_MODIFIED_HEADERS),
         **problems(
-            ErrorCode.MEDIA_FILE_MISSING, ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND,
-            ErrorCode.MEDIA_PATH_UNRESOLVED, ErrorCode.RANGE_NOT_SATISFIABLE, *GUARDED,
+            *MEDIA_BY_ID, ErrorCode.MEDIA_FILE_MISSING, ErrorCode.MEDIA_PATH_UNRESOLVED,
+            ErrorCode.RANGE_NOT_SATISFIABLE, *GUARDED,
         ),
     },
 )
@@ -251,8 +260,9 @@ async def download_media_file(
 ) -> Response:
     """Download the original as an attachment (nginx serves it via X-Accel-Redirect; otherwise the API, with Range
     support). ETag and Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304
-    without the file, after the access checks; If-Range with the ETag works as usual. A media the caller may not view
-    answers as an unknown id, whatever the headers: 404 media_not_found."""
+    without the file, after the access checks; If-Range with the ETag works as usual. Whatever the headers, an
+    unknown id is 404 media_not_found and a media of a post where media.view is not in effect for the caller 403
+    post_access_denied."""
     media_file, _ = await get_viewable_media(session, auth, media_id)
     return original_file_response(media_file, Disposition.ATTACHMENT, request.headers.get("range"),
                                   if_none_match_of(request))
@@ -266,8 +276,8 @@ async def download_media_file(
         **file_response("The requested byte range (Range header)", [ContentType.ANY], PARTIAL_FILE_HEADERS, status=206),
         **empty_response(304, FILE_NOT_MODIFIED, FILE_NOT_MODIFIED_HEADERS),
         **problems(
-            ErrorCode.MEDIA_FILE_MISSING, ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND,
-            ErrorCode.MEDIA_PATH_UNRESOLVED, ErrorCode.RANGE_NOT_SATISFIABLE, *GUARDED,
+            *MEDIA_BY_ID, ErrorCode.MEDIA_FILE_MISSING, ErrorCode.MEDIA_PATH_UNRESOLVED,
+            ErrorCode.RANGE_NOT_SATISFIABLE, *GUARDED,
         ),
     },
 )
@@ -280,33 +290,35 @@ async def stream_media_file(
     """Serve the original inline (video and audio players). Same transport as download, with Range support. ETag and
     Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304 without the file,
     after the access checks: nginx sends a request with If-None-Match to the API (never its 30 second cache of the
-    access answer); If-Range with the ETag works as usual. A media the caller may not view answers as an unknown id,
-    whatever the headers: 404 media_not_found."""
+    access answer); If-Range with the ETag works as usual. Whatever the headers, an unknown id is 404
+    media_not_found and a media of a post where media.view is not in effect for the caller 403 post_access_denied
+    (behind nginx the refusal of the access question sends the request here, and this answer is the client's)."""
     media_file, _ = await get_viewable_media(session, auth, media_id)
     return original_file_response(media_file, Disposition.INLINE, request.headers.get("range"),
                                   if_none_match_of(request))
 
 
 async def _set_media_archived(request: Request, session: AsyncSession, auth: AuthContext, media_id: int, archived: bool) -> MediaFileInfo:
-    """Shared body of archive / restore. First whether the caller may view the media (load_visible_media: 404
-    media_not_found for an unknown id, a media of a post without media.view in effect, and an archived media without
-    media.archive in effect there, all alike). Only then media.archive in effect at the post (403), ownership
-    (media.manage_any in effect there overrides), 409 post_archived, the state, the flag flip and the audit row."""
+    """Shared body of archive / restore, in the order of the observation's (_set_observation_archived): 404
+    media_not_found for an unknown id; media.view (load_media_in_scope), then media.archive in effect at the post
+    (403), ownership (media.manage_any in effect there overrides), 409 post_archived; only then the state (an
+    archived observation, the flag as it is), the flag flip and the audit row."""
     current_user = auth.user
-    media_file, observation = await load_visible_media(session, auth, media_id, archived=True, lock=True)
+    media_file, observation = await load_media_in_scope(session, auth, media_id, lock=True)
 
     if observation is not None:
-        observation = observation_of_media(auth, observation)
         AccessControlService.check_post(auth, Permissions.MEDIA_ARCHIVE, observation.post_id, "media")
     else:
-        # Old data without an observation: archive and restore both need media.archive at the root, as restore's
-        # visibility does (load_visible_media), so an archived row stays restorable by whoever archived it
+        # Old data without an observation: archive and restore both need media.archive at the root, so an archived
+        # row stays restorable by whoever archived it
         AccessControlService.check_covers(auth, Permissions.MEDIA_ARCHIVE, ROOT, "archive_media")
     AccessControlService.check_media_ownership(auth, media_file, observation)
     if observation is not None:
         await ensure_post_not_archived(session, observation.post_id)
 
-    # The state last: a caller without the write permission gets the same 403 whatever the row looks like
+    # The state last: an outsider gets the same 403 whatever the rows look like
+    if observation is not None:
+        observation = observation_of_media(auth, observation)
     if archived and media_file.is_deleted:
         raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
     if not archived and not media_file.is_deleted:
@@ -334,9 +346,8 @@ async def _set_media_archived(request: Request, session: AsyncSession, auth: Aut
 @router.post(
     MediaRoutes.MEDIA_ARCHIVE.value,
     responses=problems(
-        AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
-        AccessErrorCode.POST_WRITE_DENIED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, ErrorCode.MEDIA_NOT_FOUND,
-        ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
+        *MEDIA_BY_ID, AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
+        AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
     ),
 )
 async def archive_media_file(
@@ -348,8 +359,9 @@ async def archive_media_file(
     """Archive a media file (is_deleted=true): hidden from its observation and from lists, the file stays on disk
     and stays linked to the observation so it can be restored. Regular users may only archive files they uploaded
     within their post while the observation is active; media.manage_any overrides. Undo with POST /{media_id}/restore.
-    Media of an archived post: 409 post_archived. A media the caller may not view answers as an unknown id: 404
-    media_not_found, before any 403.
+    Media of an archived post: 409 post_archived. An unknown id is 404 media_not_found; a media of a post where
+    media.view (403 post_access_denied) or media.archive (403 post_write_denied) is not in effect for the caller is
+    refused whatever its state; an already archived one is 404 media_not_found after those checks.
     """
     return await _set_media_archived(request, session, auth, media_id, archived=True)
 
@@ -357,9 +369,8 @@ async def archive_media_file(
 @router.post(
     MediaRoutes.MEDIA_RESTORE.value,
     responses=problems(
-        AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
-        AccessErrorCode.POST_WRITE_DENIED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, ErrorCode.MEDIA_NOT_FOUND,
-        ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
+        *MEDIA_BY_ID, AccessErrorCode.MEDIA_NOT_OWNER, AccessErrorCode.OBSERVATION_NOT_ACTIVE,
+        AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_ARCHIVED, ErrorCode.POST_ARCHIVED, *GUARDED,
     ),
 )
 async def restore_media_file(
@@ -368,9 +379,8 @@ async def restore_media_file(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_ARCHIVE]))]
 ) -> MediaFileInfo:
-    """Restore an archived media file (is_deleted=false). Same ownership rules as archive. Not archived: 409. An
-    archived media is shown only where media.archive is in effect too: anywhere else it answers as an unknown id,
-    404 media_not_found."""
+    """Restore an archived media file (is_deleted=false). Same checks, in the same order, and the same ownership
+    rules as archive. Not archived: 409 media_not_archived, after the 403 checks."""
     return await _set_media_archived(request, session, auth, media_id, archived=False)
 
 
@@ -618,8 +628,7 @@ async def _proxy_render(url: str) -> Response:
                         {"X-Thumbnail-Status": header("ready"), "Cache-Control": header("private, max-age=86400")}),
         **empty_response(202, "The video poster is not extracted yet; ask again after Retry-After", THUMBNAIL_PENDING_HEADERS),
         **problems(
-            ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, ErrorCode.POSTER_FAILED,
-            ErrorCode.THUMBNAILS_UNSUPPORTED,
+            *MEDIA_BY_ID, ErrorCode.POSTER_FAILED, ErrorCode.THUMBNAILS_UNSUPPORTED,
             ErrorCode.IMAGE_TOO_LARGE_FOR_THUMBNAILS, ErrorCode.NO_VIDEO_STREAM,
             ErrorCode.THUMBNAIL_RENDERER_ERROR, ErrorCode.THUMBNAIL_RENDERER_UNAVAILABLE, ErrorCode.MEDIA_FILE_MISSING,
             *GUARDED,
@@ -645,8 +654,8 @@ async def get_media_thumbnail(
 
     200: image (nginx serves it from cache or imgproxy). 202 + Retry-After: the video
     poster is not extracted yet. 409: poster extraction failed. 422: audio, an image above the
-    renderer's resolution limit, or a video file without a video stream. A media the caller may not view answers as
-    an unknown id (404 media_not_found), whatever its state.
+    renderer's resolution limit, or a video file without a video stream. Before any of these: 404 media_not_found
+    for an unknown id, 403 post_access_denied for a media of a post where media.view is not in effect for the caller.
     """
     media_file, _ = await get_viewable_media(session, auth, media_id)
 
@@ -676,8 +685,7 @@ async def get_media_thumbnail(
         **file_response("WebVTT storyboard: one cue per frame, signed sheet URLs with #xywh", [ContentType.WEBVTT], STORYBOARD_HEADERS),
         **empty_response(202, "The storyboard is not generated yet; ask again after Retry-After", STORYBOARD_PENDING_HEADERS),
         **problems(
-            ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, ErrorCode.STORYBOARD_FAILED,
-            ErrorCode.STORYBOARD_UNSUPPORTED,
+            *MEDIA_BY_ID, ErrorCode.STORYBOARD_FAILED, ErrorCode.STORYBOARD_UNSUPPORTED,
             ErrorCode.NO_VIDEO_STREAM, *GUARDED,
         ),
     },
@@ -692,8 +700,9 @@ async def get_media_storyboard(
     WebVTT of a video's seek previews: one cue per frame, each pointing at a tile of a signed sheet URL (#xywh).
 
     200: the WebVTT file. 202 + Retry-After: the worker has not produced the sheets yet. 409: generation failed.
-    422: not a video, shorter than the threshold, or storyboards are turned off. No side effects. A media the caller
-    may not view answers as an unknown id (404 media_not_found), whatever its state.
+    422: not a video, shorter than the threshold, or storyboards are turned off. No side effects. Before any of
+    these: 404 media_not_found for an unknown id, 403 post_access_denied for a media of a post where media.view is
+    not in effect for the caller.
     """
     media_file, _ = await get_viewable_media(session, auth, media_id)
 
@@ -755,8 +764,7 @@ async def get_media_storyboard(
     responses={
         **empty_response(202, "The video poster is not extracted yet; ask again after Retry-After", THUMBNAIL_PENDING_HEADERS),
         **problems(
-            ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND, ErrorCode.POSTER_FAILED,
-            ErrorCode.THUMBNAILS_UNSUPPORTED,
+            *MEDIA_BY_ID, ErrorCode.POSTER_FAILED, ErrorCode.THUMBNAILS_UNSUPPORTED,
             ErrorCode.IMAGE_TOO_LARGE_FOR_THUMBNAILS, ErrorCode.NO_VIDEO_STREAM, *GUARDED,
         ),
     },
@@ -768,8 +776,9 @@ async def share_media_thumbnail(
     session: SessionDep,
     auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
 ) -> Union[ShareLinkResponse, Response]:
-    """Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. A media
-    the caller may not view answers as an unknown id (404 media_not_found), whatever its state."""
+    """Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. An
+    unknown id is 404 media_not_found; a media of a post where media.view is not in effect for the caller 403
+    post_access_denied, whatever its state."""
     media_file, observation = await get_viewable_media(session, auth, media_id)
 
     if media_file.thumbnail_status != ThumbnailStatus.READY.value:
@@ -796,9 +805,8 @@ async def share_media_thumbnail(
 @router.post(
     MediaRoutes.MEDIA_THUMBNAIL_REGENERATE.value,
     responses=problems(
-        AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
-        AccessErrorCode.POST_WRITE_DENIED, ErrorCode.MEDIA_NOT_FOUND, ErrorCode.MEDIA_OBSERVATION_NOT_FOUND,
-        ErrorCode.POST_ARCHIVED, ErrorCode.THUMBNAILS_UNSUPPORTED, *GUARDED,
+        *MEDIA_BY_ID, AccessErrorCode.POST_WRITE_DENIED, ErrorCode.POST_ARCHIVED, ErrorCode.THUMBNAILS_UNSUPPORTED,
+        *GUARDED,
     ),
 )
 async def regenerate_thumbnail(
@@ -808,16 +816,20 @@ async def regenerate_thumbnail(
 ) -> ThumbnailRegenerateResponse:
     """Video: delete the poster and queue extraction again. Images are rendered on demand, nothing to regenerate.
     Needs media.view and media.update in effect at the post of the media (media.update at the root for media
-    without an observation). Media of an archived post: 409 post_archived. A media the caller may not view (media.view
-    not in effect at its post; an archived one without media.archive in effect there) answers as an unknown id, 404
-    media_not_found, before the 403 of media.update."""
-    media_file, observation = await load_visible_media(session, auth, media_id, archived=True, lock=True)
+    without an observation). Media of an archived post: 409 post_archived. An unknown id is 404 media_not_found; a
+    media of a post where media.view (403 post_access_denied) or media.update (403 post_write_denied) is not in
+    effect for the caller is refused whatever its state. After those checks an archived media is regenerated only
+    where media.archive is in effect too; for anyone else it is 404 media_not_found, as on the reads."""
+    media_file, observation = await load_media_in_scope(session, auth, media_id, lock=True)
     if observation is not None:
-        observation = observation_of_media(auth, observation)
         AccessControlService.check_post(auth, Permissions.MEDIA_UPDATE, observation.post_id, "media")
         await ensure_post_not_archived(session, observation.post_id)
+        # The state after the 403 checks, as on every route of one media
+        observation = observation_of_media(auth, observation)
     else:
         AccessControlService.check_covers(auth, Permissions.MEDIA_UPDATE, ROOT, "regenerate_thumbnail")
+    if media_file.is_deleted and not sees_archived_media(auth, observation):
+        raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
 
     if media_file.is_video:
         poster = media_file.resolve_poster_path(storage_root())

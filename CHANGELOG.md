@@ -166,40 +166,57 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - Audit rows about a user homed at a group (user, session, certificate events) have the scope of the home group
   (`g:<id>`), read with `audit.view_scope` at the group or above it.
 
-## Media: one answer for unknown and foreign media
+## Media: a media file by id answers as an observation by id
 
 ### Changed (breaking)
 
 - Every route that takes a media id (`GET /media/{media_id}/info`, `/download`, `/stream`, `/thumbnail`,
-  `/storyboard`, `POST /media/{media_id}/share`, `/thumbnail/regenerate`, `/archive`, `/restore`) answers a media
-  the caller may not view exactly as an id that does not exist: 404 `media_not_found`, the same body and headers
-  (owner decision 2026-12-09). Before, an unknown id was 404 and a media of another post 403 `post_access_denied`
-  with its `post_id` (or `no_post_assigned`), so a caller with `media.view` anywhere could walk the ids and learn
-  which media exist and at which post. May view: `media.view` in effect at the post of the media's observation (at
-  the root for old data without an observation).
-- The same answer, where a distinct one showed that the id exists: an archived media on `/archive`, `/restore` and
-  `/thumbnail/regenerate` without `media.archive` in effect at its post (was 403 `post_write_denied`; regenerate
-  acted on it with `media.update` alone); a media of an archived observation without `observation.archive` in effect
-  at its post (was 404 `media_observation_not_found`, which stays for callers who see archived observations there:
-  `observation.view` and `observation.archive` in effect at the post);
-  old data without an observation without `media.view` at the root (was 404 `media_observation_not_found`, or the
-  write itself for the uploader).
-- A more specific answer comes only after the caller may view the media: 403 `post_write_denied` /
-  `no_post_assigned` for `media.update` / `media.archive`, `media_not_owner`, `observation_not_active`, 409, 202,
-  422. `/archive` and `/restore` of old data without an observation need `media.archive` at the root (403
-  `permission_required_for_action`; archive checked it nowhere before, restore did, so an uploader could archive
-  what they could not restore). A conditional request (`If-None-Match`) and a `Range` change nothing about the 404; behind nginx the stream
-  location passes the API's 404 on as before (no nginx change).
-- Contract (`api-contract/v1/openapi.json`): `post_access_denied` left the 403 of all nine operations and
-  `no_post_assigned` the 403 of the six read ones (`get_media_info`, `download_media_file`, `stream_media_file`,
-  `get_media_thumbnail`, `get_media_storyboard`, `share_media_thumbnail`), whose 403 is now `permission_denied`
-  only; `permission_required_for_action` joined the 403 of `archive_media_file` and `restore_media_file`;
-  descriptions. No schema or param was added, renamed or removed. Web: drop the handling of 403
-  `post_access_denied` on these routes and show 404 `media_not_found` as "not available" (API.md "One media file by
-  id").
-- Code: `api/shared/helpers/media_helper.py` `load_visible_media` (the one lookup of a media by id: load, decide
-  visibility, 404), `observation_of_media`, `get_viewable_media`; `get_media_or_404` and
-  `get_observation_from_media` are gone. Tests: `tests/media/test_media_one_404.py`.
+  `/storyboard`, `POST /media/{media_id}/share`, `/thumbnail/regenerate`, `/archive`, `/restore`) answers by the
+  rule of the observation routes (owner decision 2026-12-10: "ids carry no information, the refusal comes anyway,
+  the rules are unified"). It replaces the one 404 of 2026-12-09 (unknown and foreign media alike 404
+  `media_not_found`), an entry of this unreleased section that is gone with it: against the behaviour before
+  2026-12-09 the 403 of a foreign media is unchanged (`post_access_denied` with `post_id` and `resource_type`, or
+  `no_post_assigned`), what changed is listed below.
+  - an unknown id: 404 `media_not_found` (as before);
+  - an existing media of a post where `media.view` is not in effect for the caller: 403 `post_access_denied`
+    (`post_id`, `resource_type` `media`), or `no_post_assigned`, the code, members and order of
+    `GET /observations/{observation_id}/frequencies` and the observation writes, whatever the request headers
+    (`Range`, `If-None-Match`: never a 304 or an `ETag` before the access checks);
+  - existence, then scope, then state, as the observation routes: a caller outside the post gets the same 403 for
+    a live media, an archived one and a media of an archived observation. Against the behaviour before 2026-12-09: an archived
+    media on a read route and a media of an archived observation answered their 404 (`media_not_found`,
+    `media_observation_not_found`) before the 403; `resource_type` is `media` on every route (it was `media
+    thumbnail` / `media storyboard` on three).
+- After the 403 checks (`media.view`, then `media.update` / `media.archive` at the post: `post_write_denied`, then
+  `media_not_owner` / `observation_not_active`, then 409 `post_archived`) the state: an archived media is 404
+  `media_not_found` on the reads and on `/archive`, 409 `media_not_archived` is the answer of `/restore` for a live
+  one. Kept from 2026-12-09, as fixes: `/thumbnail/regenerate` acts on an archived media only where `media.archive`
+  is in effect too (else 404 `media_not_found`; it regenerated with `media.update` alone); a media of an archived
+  observation is 404 `media_observation_not_found` only for a caller who sees archived observations there
+  (`observation.view` and `observation.archive` in effect at the post) and 404 `media_not_found` for everyone else
+  at the post (an archived observation is not there for them on the observation routes either); `/archive` and
+  `/restore` of old data without an observation need `media.archive` at the root (403
+  `permission_required_for_action`, `archive_media`; archive checked it nowhere, so an uploader could archive what
+  they could not restore).
+- Old data without an observation has no post: its node is the root. Every route of it needs `media.view` at the
+  root, 403 `permission_required_for_action` (`permission` `media.view`, new `action` value `view_media`; the reads
+  answered 404 `media_observation_not_found` to anyone, `/archive` and `/restore` acted for the uploader). With it the reads answer
+  404 `media_observation_not_found` as before.
+- nginx: no change. The stream location hands a refusal of its access question to the API, whose problem the
+  client gets; a 403 is the ordinary refused answer of `auth_request` (the 404 of 2026-12-09 went the same way
+  through nginx's "unexpected status" path, with an error log line per request).
+- Contract (`api-contract/v1/openapi.json`), against the one before 2026-12-09: `permission_required_for_action` joined the
+  403 of the six read operations (`get_media_info`, `download_media_file`, `stream_media_file`,
+  `get_media_thumbnail`, `get_media_storyboard`, `share_media_thumbnail`) and of `archive_media_file` and
+  `restore_media_file`; descriptions. `post_access_denied` and `no_post_assigned` are on all nine operations, as
+  they were. No schema or param was added, renamed or removed. Web: handle 403 `post_access_denied` /
+  `no_post_assigned` on these routes as on the observation routes, 404 `media_not_found` as "not available" (API.md
+  "One media file by id"); a client already changed for the one 404 gets the 403 back.
+- Code: `api/shared/helpers/media_helper.py` `load_media_in_scope` (the one lookup of a media by id: existence,
+  then `media.view` where the media is), `get_viewable_media` (the reads: plus the state), `observation_of_media`,
+  `sees_archived_media`; `get_media_or_404` and `get_observation_from_media` are gone. Tests:
+  `tests/media/test_media_like_observations.py` (every media route: unknown id 404, foreign id 403, own id
+  answered; a media 403 compared with the observation 403 of the same post).
 
 ## Documents: corrections (2026-12-09)
 

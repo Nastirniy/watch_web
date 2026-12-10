@@ -197,7 +197,7 @@ async def test_post_scope_and_archived(client, db, headers):
     other_post = await make_post(db)
     outsider = await make_user(db, perms=VIEW, post_id=other_post.id)
     denied = await client.get(storyboard_url(video.id), headers=headers(outsider))
-    assert denied.status_code == 404 and denied.json()["code"] == "media_not_found", denied.text
+    assert denied.status_code == 403 and denied.json()["code"] == "post_access_denied", denied.text
 
     archived = await _ready_video(db, observation, user, is_deleted=True)
     gone = await client.get(storyboard_url(archived.id), headers=headers(user))

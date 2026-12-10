@@ -22944,7 +22944,7 @@
           "MEDIA"
         ],
         "summary": "Get Media Info",
-        "description": "Information about a media file, including thumbnail readiness and signed thumbnail URLs. A media the caller\nmay not view (media.view not in effect at its post, or archived) answers as an unknown id: 404 media_not_found.",
+        "description": "Information about a media file, including thumbnail readiness and signed thumbnail URLs. An unknown id is\n404 media_not_found; a media of a post where media.view is not in effect for the caller is 403\npost_access_denied, as an observation there (API.md \"One media file by id\"); an archived one is 404.",
         "operationId": "get_media_info",
         "security": [
           {
@@ -23048,11 +23048,33 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  }
                 }
               }
             }
@@ -23090,7 +23112,7 @@
           "MEDIA"
         ],
         "summary": "Download Media File",
-        "description": "Download the original as an attachment (nginx serves it via X-Accel-Redirect; otherwise the API, with Range\nsupport). ETag and Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304\nwithout the file, after the access checks; If-Range with the ETag works as usual. A media the caller may not view\nanswers as an unknown id, whatever the headers: 404 media_not_found.",
+        "description": "Download the original as an attachment (nginx serves it via X-Accel-Redirect; otherwise the API, with Range\nsupport). ETag and Repr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304\nwithout the file, after the access checks; If-Range with the ETag works as usual. Whatever the headers, an\nunknown id is 404 media_not_found and a media of a post where media.view is not in effect for the caller 403\npost_access_denied.",
         "operationId": "download_media_file",
         "security": [
           {
@@ -23307,11 +23329,33 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  }
                 }
               }
             }
@@ -23363,7 +23407,7 @@
           "MEDIA"
         ],
         "summary": "Stream Media File",
-        "description": "Serve the original inline (video and audio players). Same transport as download, with Range support. ETag and\nRepr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304 without the file,\nafter the access checks: nginx sends a request with If-None-Match to the API (never its 30 second cache of the\naccess answer); If-Range with the ETag works as usual. A media the caller may not view answers as an unknown id,\nwhatever the headers: 404 media_not_found.",
+        "description": "Serve the original inline (video and audio players). Same transport as download, with Range support. ETag and\nRepr-Digest name the file, on a 206 as well. If-None-Match with the ETag (or *) answers 304 without the file,\nafter the access checks: nginx sends a request with If-None-Match to the API (never its 30 second cache of the\naccess answer); If-Range with the ETag works as usual. Whatever the headers, an unknown id is 404\nmedia_not_found and a media of a post where media.view is not in effect for the caller 403 post_access_denied\n(behind nginx the refusal of the access question sends the request here, and this answer is the client's).",
         "operationId": "stream_media_file",
         "security": [
           {
@@ -23580,11 +23624,33 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  }
                 }
               }
             }
@@ -23636,7 +23702,7 @@
           "MEDIA"
         ],
         "summary": "Archive Media File",
-        "description": "Archive a media file (is_deleted=true): hidden from its observation and from lists, the file stays on disk\nand stays linked to the observation so it can be restored. Regular users may only archive files they uploaded\nwithin their post while the observation is active; media.manage_any overrides. Undo with POST /{media_id}/restore.\nMedia of an archived post: 409 post_archived. A media the caller may not view answers as an unknown id: 404\nmedia_not_found, before any 403.",
+        "description": "Archive a media file (is_deleted=true): hidden from its observation and from lists, the file stays on disk\nand stays linked to the observation so it can be restored. Regular users may only archive files they uploaded\nwithin their post while the observation is active; media.manage_any overrides. Undo with POST /{media_id}/restore.\nMedia of an archived post: 409 post_archived. An unknown id is 404 media_not_found; a media of a post where\nmedia.view (403 post_access_denied) or media.archive (403 post_write_denied) is not in effect for the caller is\nrefused whatever its state; an already archived one is 404 media_not_found after those checks.",
         "operationId": "archive_media_file",
         "security": [
           {
@@ -23740,7 +23806,7 @@
             }
           },
           "403": {
-            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_write_denied`: Read-only access to this post",
+            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post; `post_write_denied`: Read-only access to this post",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23761,6 +23827,9 @@
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   ],
@@ -23772,6 +23841,7 @@
                       "observation_not_active": "#/components/schemas/ObservationNotActiveProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem",
                       "post_write_denied": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   }
@@ -23836,7 +23906,7 @@
           "MEDIA"
         ],
         "summary": "Restore Media File",
-        "description": "Restore an archived media file (is_deleted=false). Same ownership rules as archive. Not archived: 409. An\narchived media is shown only where media.archive is in effect too: anywhere else it answers as an unknown id,\n404 media_not_found.",
+        "description": "Restore an archived media file (is_deleted=false). Same checks, in the same order, and the same ownership\nrules as archive. Not archived: 409 media_not_archived, after the 403 checks.",
         "operationId": "restore_media_file",
         "security": [
           {
@@ -23940,7 +24010,7 @@
             }
           },
           "403": {
-            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_write_denied`: Read-only access to this post",
+            "description": "`media_not_owner`: You can only archive or restore media files you uploaded; `no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `observation_not_active`: Observation is no longer active; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post; `post_write_denied`: Read-only access to this post",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23961,6 +24031,9 @@
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   ],
@@ -23972,6 +24045,7 @@
                       "observation_not_active": "#/components/schemas/ObservationNotActiveProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem",
                       "post_write_denied": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   }
@@ -24771,7 +24845,7 @@
           "MEDIA"
         ],
         "summary": "Get Media Thumbnail",
-        "description": "Thumbnail or preview of a media file, rendered on demand.\n\n200: image (nginx serves it from cache or imgproxy). 202 + Retry-After: the video\nposter is not extracted yet. 409: poster extraction failed. 422: audio, an image above the\nrenderer's resolution limit, or a video file without a video stream. A media the caller may not view answers as\nan unknown id (404 media_not_found), whatever its state.",
+        "description": "Thumbnail or preview of a media file, rendered on demand.\n\n200: image (nginx serves it from cache or imgproxy). 202 + Retry-After: the video\nposter is not extracted yet. 409: poster extraction failed. 422: audio, an image above the\nrenderer's resolution limit, or a video file without a video stream. Before any of these: 404 media_not_found\nfor an unknown id, 403 post_access_denied for a media of a post where media.view is not in effect for the caller.",
         "operationId": "get_media_thumbnail",
         "security": [
           {
@@ -24983,11 +25057,33 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  }
                 }
               }
             }
@@ -25049,7 +25145,7 @@
           "MEDIA"
         ],
         "summary": "Get Media Storyboard",
-        "description": "WebVTT of a video's seek previews: one cue per frame, each pointing at a tile of a signed sheet URL (#xywh).\n\n200: the WebVTT file. 202 + Retry-After: the worker has not produced the sheets yet. 409: generation failed.\n422: not a video, shorter than the threshold, or storyboards are turned off. No side effects. A media the caller\nmay not view answers as an unknown id (404 media_not_found), whatever its state.",
+        "description": "WebVTT of a video's seek previews: one cue per frame, each pointing at a tile of a signed sheet URL (#xywh).\n\n200: the WebVTT file. 202 + Retry-After: the worker has not produced the sheets yet. 409: generation failed.\n422: not a video, shorter than the threshold, or storyboards are turned off. No side effects. Before any of\nthese: 404 media_not_found for an unknown id, 403 post_access_denied for a media of a post where media.view is\nnot in effect for the caller.",
         "operationId": "get_media_storyboard",
         "security": [
           {
@@ -25203,11 +25299,33 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  }
                 }
               }
             }
@@ -25255,7 +25373,7 @@
           "MEDIA"
         ],
         "summary": "Share Media Thumbnail",
-        "description": "Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. A media\nthe caller may not view answers as an unknown id (404 media_not_found), whatever its state.",
+        "description": "Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. An\nunknown id is 404 media_not_found; a media of a post where media.view is not in effect for the caller 403\npost_access_denied, whatever its state.",
         "operationId": "share_media_thumbnail",
         "security": [
           {
@@ -25414,11 +25532,33 @@
             }
           },
           "403": {
-            "description": "`permission_denied`: Insufficient permissions",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NoPostAssignedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem"
+                    }
+                  }
                 }
               }
             }
@@ -25466,7 +25606,7 @@
           "MEDIA"
         ],
         "summary": "Regenerate Thumbnail",
-        "description": "Video: delete the poster and queue extraction again. Images are rendered on demand, nothing to regenerate.\nNeeds media.view and media.update in effect at the post of the media (media.update at the root for media\nwithout an observation). Media of an archived post: 409 post_archived. A media the caller may not view (media.view\nnot in effect at its post; an archived one without media.archive in effect there) answers as an unknown id, 404\nmedia_not_found, before the 403 of media.update.",
+        "description": "Video: delete the poster and queue extraction again. Images are rendered on demand, nothing to regenerate.\nNeeds media.view and media.update in effect at the post of the media (media.update at the root for media\nwithout an observation). Media of an archived post: 409 post_archived. An unknown id is 404 media_not_found; a\nmedia of a post where media.view (403 post_access_denied) or media.update (403 post_write_denied) is not in\neffect for the caller is refused whatever its state. After those checks an archived media is regenerated only\nwhere media.archive is in effect too; for anyone else it is 404 media_not_found, as on the reads.",
         "operationId": "regenerate_thumbnail",
         "security": [
           {
@@ -25584,7 +25724,7 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_write_denied`: Read-only access to this post",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post; `post_write_denied`: Read-only access to this post",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25599,6 +25739,9 @@
                       "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/PostAccessDeniedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   ],
@@ -25608,6 +25751,7 @@
                       "no_post_assigned": "#/components/schemas/NoPostAssignedProblem",
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
+                      "post_access_denied": "#/components/schemas/PostAccessDeniedProblem",
                       "post_write_denied": "#/components/schemas/PostWriteDeniedProblem"
                     }
                   }
