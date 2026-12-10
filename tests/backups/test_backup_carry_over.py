@@ -457,6 +457,24 @@ def test_live_certificates_without_their_users_are_refused_naming_the_live_side(
     assert str(exc.value) == "the database being replaced has no users table"
 
 
+def test_live_certificates_without_a_users_table_are_carried_when_the_backup_has_their_users(conn):
+    """No refusal while nothing has to be read from the missing table: the certificate created after the backup
+    belongs to a user the backup holds, so it comes back revoked under that user, and no placeholder is needed"""
+    add_user(conn, 1, "incoming")
+    add_cert(conn, 10, 1, "fp10", "incoming")
+    add_user(conn, 1)
+    add_cert(conn, 10, 1, "fp10")
+    add_cert(conn, 11, 1, "fp11")           # issued after the backup
+    conn.commit()
+    conn.exec_driver_sql("PRAGMA foreign_keys = OFF")
+    conn.exec_driver_sql("DROP TABLE users")
+    result = carry_over(conn, None, "incoming", NOW)
+    assert (result.certificates_added, result.users_added, result.revocations) == (1, (), 0)
+    assert cert(conn, "fp11").revoked_at is not None and cert(conn, "fp11").user_id == 1
+    assert cert(conn, "fp10").revoked_at is None
+    assert user_state_differences(conn, None, "incoming") == []
+
+
 def test_a_backup_without_a_table_names_the_backup_side(conn):
     conn.exec_driver_sql("DROP TABLE incoming.user_certificates")
     both_users(conn, 1)

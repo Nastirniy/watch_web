@@ -344,6 +344,36 @@ def test_no_space_in_the_datadir_refused(tmp_path, monkeypatch):
     restore_backup(cfg, DB, "latest", backend=FakeBackend(), now=lambda: NOW)
 
 
+@pytest.mark.parametrize("counted, body, enough", [
+    (5000, b"-- dump\n", 6000),          # the SQL text as counted at the dump
+    (None, bytes(range(256)) * 40, None),  # an older manifest: the compressed file, a floor
+])
+def test_an_empty_live_database_needs_room_for_the_dump(tmp_path, monkeypatch, counted, body, enough):
+    """A disaster recovery: the live schema holds nothing, so its size says nothing about the copy. The requirement
+    is the larger of the live schema and the dump"""
+    import shutil
+    from collections import namedtuple
+    datadir = tmp_path / "mysql"
+    datadir.mkdir()
+    cfg = BackupConfig(dir=str(tmp_path / "backups"), datadir=str(datadir), min_free_mb=0)
+    manifest = put_backup(Path(cfg.dir), body=body, uncompressed_bytes=counted)
+    basis = manifest.size_bytes if counted is None else counted
+    usage = namedtuple("usage", "total used free")
+
+    class Empty(FakeBackend):
+        def schema_size(self, schema):
+            super().schema_size(schema)
+            return 0
+
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage(10 ** 12, 0, int(basis * 1.2) - 1))
+    backend = Empty()
+    with pytest.raises(RestoreRefused) as exc:
+        restore_backup(cfg, DB, "latest", backend=backend, now=lambda: NOW)
+    assert exc.value.code == "no_space" and "create_schema" not in names(backend)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage(10 ** 12, 0, int(basis * 1.2)))
+    restore_backup(cfg, DB, "latest", backend=Empty(), now=lambda: NOW)
+
+
 def test_space_unknown_without_a_datadir(cfg):
     put_backup(Path(cfg.dir))
     backend = FakeBackend()

@@ -302,6 +302,7 @@ def test_restore_into_an_empty_database_says_so(configured, monkeypatch, capsys)
     out = capsys.readouterr().out
     assert "revision none" in out and "the live database holds no tables" in out
     assert "the database held no tables: nothing was replaced" in out
+    assert "before users are let in, migrate and run restore_reconcile --apply" in out
     assert "undo-restore swaps them back" not in out
     assert "docker compose up -d" in out
 

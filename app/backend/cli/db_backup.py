@@ -165,6 +165,8 @@ def _report(result: RestoreResult) -> None:
     if result.replaced_tables == 0:
         print(f"the database held no tables: nothing was replaced and nothing carried over from it "
               f"({result.kept_schema} is empty; prune drops it)")
+        print("no id counter could be raised past lost data: before users are let in, migrate and run "
+              "restore_reconcile --apply in the api container (BACKUPS.md, \"Restore into an empty database\")")
     else:
         print(f"the replaced tables are kept in {result.kept_schema} (undo-restore swaps them back)")
     print(f"carried over: {carry.revocations} revocation(s), {carry.certificates_added} certificate(s) added as "

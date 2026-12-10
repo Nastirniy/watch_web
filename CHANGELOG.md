@@ -16,6 +16,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   holds only some tables restores the same way. New refusal `live_data_incomplete` (exit 3): the live database
   holds certificates but not their users; `backup_too_old` is now listed in BACKUPS.md too. No migration, no change
   to the API (BACKUPS.md "Restore into an empty database").
+- After such a restore no id counter was raised (there is no replaced data to read them from), so new media files,
+  guides, users and certificates got the ids of lost rows whose files are still on disk. `restore_reconcile` now
+  reads the highest id in the file and folder names the application writes (originals, posters, storyboards,
+  `_guides/<guide>/<file>/`, `issued/<user>/<certificate>/`, and what it moved aside) and with `--apply` raises
+  the counters of `media_files`, `observations`, `user_guides`, `user_guide_files`, `users` and
+  `user_certificates` past them, before it moves anything; the dry run lists them. BACKUPS.md orders the steps so
+  it runs before the api starts (`migrate`, then the reconcile in a one-off api container, then `up -d`).
+- The space check of `restore` and `verify --deep` takes the larger of the live database and the dump (an empty
+  live database said that no room was needed). A new backup's manifest carries `uncompressed_bytes` (the SQL text;
+  optional, older manifests stay valid and count with the size of the compressed file).
 
 ## Deadlocks: 503 database_conflict
 

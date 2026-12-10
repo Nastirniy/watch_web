@@ -39,9 +39,15 @@ from app.backend.models.media import POSTER_DIR, MediaFile
 from app.backend.models.storyboard import STORYBOARD_DIR
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.models.user_guide import UserGuideFile
+from app.backend.services.backups.id_counters import (
+    QUARANTINE_DIR,
+    IdCounters,
+    IdRaise,
+    disk_ids,
+    needed_raises,
+)
 from app.backend.services.files.store import GUIDE_DIR_MODE, GUIDES_DIR, ORPHANED_DIR, TEMP_PREFIX, guide_file_path
 
-QUARANTINE_DIR = ".quarantine"
 SKIPPED_TOP = frozenset({"_derived", "_tmp", ORPHANED_DIR, GUIDES_DIR})   # _guides has a walk of its own
 # Never ours at any level: hidden files and in-flight copies (.tmp-...), NAS snapshot / index / recycle folders
 # (.snapshot, @eaDir, #recycle, .AppleDouble), and the folder metadata of file systems and Windows Explorer (any case)
@@ -77,6 +83,9 @@ class ReconcileReport:
     # relative to upload_path, under _guides: files no user_guide_files row names, .tmp- folders of interrupted uploads
     orphan_guide_files: tuple[str, ...] = ()
     missing_guide_files: tuple[MissingGuideFile, ...] = ()   # rows whose file is nowhere
+    # counters that would hand out an id a file or folder on disk carries (id_counters.py); None: not checked (the
+    # database has no such counters: sqlite)
+    id_raises: Optional[tuple[IdRaise, ...]] = None
 
 
 def _stamp(now: datetime) -> str:
@@ -275,8 +284,20 @@ def _classify_rows(upload_path: Path, rows: Sequence[MediaRow],
     return returned, missing, guide_named, missing_guides
 
 
+async def raise_id_counters(counters: IdCounters, raises: Sequence[IdRaise]) -> None:
+    """Raise each counter past the ids found on disk; before anything is moved, so a failure leaves all as it was"""
+    for item in raises:
+        await counters.raise_to(item.table, item.raised_to)
+        _logger.warning(f"Reconcile: the id counter of {item.table} was at {item.next_id} and files on disk carry "
+                        f"ids up to {item.highest_on_disk}: raised to {item.raised_to}")
+
+
 async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Optional[Path],
-                         now: datetime) -> ReconcileReport:
+                         now: datetime, counters: Optional[IdCounters] = None) -> ReconcileReport:
+    # The ids on disk before anything else is read, and of everything there, young files included: an id is taken
+    # whether or not its file is old enough to move
+    id_raises = None if counters is None else needed_raises(
+        await asyncio.to_thread(disk_ids, upload_path, store_dir), await counters.next_ids())
     # Files first, rows after: a row is committed before its file or poster lands, so every file listed here has
     # its row in the snapshot read below (an upload during the walk is never taken for an orphan). A guide file
     # lands before its row commits: the age of its folder (renamed into place right before the commit) guards it
@@ -302,7 +323,7 @@ async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Op
                            returned_originals=tuple(returned), missing_originals=tuple(missing),
                            orphan_packages=packages,
                            orphan_guide_files=_guide_orphans(guide_files, guide_rows, guide_named),
-                           missing_guide_files=tuple(missing_guides))
+                           missing_guide_files=tuple(missing_guides), id_raises=id_raises)
 
 
 def _make_parents(path: Path, mode: Optional[int]) -> None:
@@ -394,4 +415,4 @@ def apply_reconcile(report: ReconcileReport, upload_path: Path, store_dir: Optio
     return ReconcileReport(orphan_files=tuple(moved), stale_derived=tuple(deleted), returned_originals=tuple(returned),
                            missing_originals=report.missing_originals, orphan_packages=tuple(packages),
                            failed=tuple(failed), orphan_guide_files=tuple(guides),
-                           missing_guide_files=report.missing_guide_files)
+                           missing_guide_files=report.missing_guide_files, id_raises=report.id_raises)

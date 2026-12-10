@@ -93,6 +93,7 @@ class _DumpFacts:
     server_version: str = ""
     sha256: str = ""
     size: int = 0
+    uncompressed: int = 0
 
 
 def _scan_text(text: str, facts: _DumpFacts) -> None:
@@ -136,6 +137,7 @@ def _dump(tools: ClientTools, db: DatabaseConfig, target: Path, timeout_seconds:
                         if not chunk:
                             break
                         compressed.write(chunk)
+                        facts.uncompressed += len(chunk)
                         text = carry + chunk.decode("utf-8", errors="replace")
                         _scan_text(text, facts)
                         carry = text[-CARRY:]
@@ -299,7 +301,7 @@ def _create(cfg: BackupConfig, db: DatabaseConfig, label: BackupLabel, started: 
             finished_at=now(), database=db.name, server_product="mariadb" if "mariadb" in version.lower() else
             ("mysql" if version else ""), server_version=version, dump_tool=_tool_version(tools),
             migration_revision=facts.revision, tables=tuple(facts.tables), file=DUMP_FILE, size_bytes=facts.size,
-            sha256=facts.sha256,
+            sha256=facts.sha256, uncompressed_bytes=facts.uncompressed,
         )
         write_manifest(tmp, manifest)
         os.replace(tmp, directory / backup)
