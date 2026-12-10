@@ -104,7 +104,7 @@ POST /api/v1/media/uploads/{id}/complete
 | 400 | `media_file_empty`. Session aborted. | Tell the user. |
 | 410 | `upload_session_closed`, or `upload_bytes_missing` (the stored bytes are gone; the session is aborted). | Open a new session. |
 | 500 | `media_store_failed`: the storage refused the file; the session is aborted. `internal_error`: an unexpected failure (its `error_id` is in the server log); the session is open again. | `media_store_failed`: open a new session. `internal_error`: retry `complete` later. |
-| 503 | `media_uploads_busy`: too many uploads are being stored at once; the session is open again. `database_conflict`, `database_busy` (API.md "Errors"): the session is open again. | Retry `complete` after `Retry-After`, or after a few seconds without one. |
+| 503 | `media_uploads_busy`: too many uploads are being stored at once; the session is open again. `database_conflict`, `database_busy` (API.md "Errors"): the session is open again, or, when the database stopped the request after the file was stored, already `completed`. | Retry `complete` after `Retry-After`, or after a few seconds without one: an open session stores the file, a completed one answers 200 with its `media_file_id`. |
 
 Only one `complete` runs per session: it moves the session to `completing` before it reads the file, and back to `open` when the failure is the server's (503, `internal_error`). Completing an already completed session returns 200 with the same `media_file_id` and stores nothing, so a lost response to the first `complete` is harmless. A `complete` whose request died (server restart) leaves the session `completing` for at most an hour; then `complete` works again.
 

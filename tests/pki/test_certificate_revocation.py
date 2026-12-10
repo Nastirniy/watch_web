@@ -261,3 +261,30 @@ async def test_revocation_holds_when_the_crl_cannot_be_written(client, db, heade
     assert r.status_code == 200 and r.json()["state"] == "revoked", r.text
     assert (await certificate_rows_of(db, user.id))[0].revoked_at is not None
     assert await stale_in_health(client) is True
+
+
+async def test_revocation_holds_when_the_publication_deadlocks(client, db, headers, pki, monkeypatch, no_rate_limit):
+    """The revocation is committed: a deadlock of the publication (two revocations publishing at once) must not
+    answer 503 database_conflict, which tells the client that nothing was stored. Any other database error stays an
+    error"""
+    from sqlalchemy.exc import OperationalError
+
+    from app.backend.api.v1 import user_certificates as routes
+
+    admin = await make_admin(db)
+    first, second = await make_user(db), await make_user(db)
+    one, two = await issue(client, headers, admin, first), await issue(client, headers, admin, second)
+    failure = [1213]
+
+    async def refused(session, **kwargs):
+        raise OperationalError("UPDATE certificate_authority_state SET crl_number=%s", {}, Exception(failure[0], "text"))
+
+    monkeypatch.setattr(routes, "publish_crl", refused)
+    r = await revoke(client, headers, admin, first.id, one.json()["certificate"]["id"])
+    assert r.status_code == 200 and r.json()["state"] == "revoked", r.text
+    assert (await certificate_rows_of(db, first.id))[0].revoked_at is not None
+    assert await stale_in_health(client) is True
+
+    failure[0] = 2013
+    r = await revoke(client, headers, admin, second.id, two.json()["certificate"]["id"])
+    assert r.status_code == 500, r.text

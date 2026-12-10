@@ -46248,6 +46248,12 @@
             ],
             "title": "Error",
             "description": "Error message if unhealthy"
+          },
+          "deadlocks": {
+            "type": "integer",
+            "title": "Deadlocks",
+            "description": "Requests the api process that answers has refused with 503 database_conflict (a deadlock) since it started; a number only, each one is a warning line in the log. Not part of status",
+            "default": 0
           }
         },
         "type": "object",
@@ -46255,7 +46261,8 @@
           "status",
           "response_time",
           "stats",
-          "error"
+          "error",
+          "deadlocks"
         ],
         "title": "DatabaseHealthModel",
         "description": "Database health check response model"

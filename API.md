@@ -357,15 +357,17 @@ note rather than an error after the second try.
 
 ### Concurrent change (503 `database_conflict`)
 
-Any route that writes may answer `503` `database_conflict` with `Retry-After` (1 second) when the database stopped
-its change because it crossed another change made at the same moment (a deadlock; the database undid the change
-whole, it is no defect and no sign of load). Nothing of the change was stored: repeat the same request after
+Any route may answer `503` `database_conflict` with `Retry-After` (1 second), a `GET` included (every request of
+a logged-in user may write: it keeps the session alive), when the database stopped the request's change because it
+crossed another change made at the same moment (a deadlock; the database undid that change whole). It is rare and
+no sign of load; the server logs and counts each one. Nothing of the change was stored: repeat the same request after
 `Retry-After` plus a random part of up to a second, and show an error only after the third answer in a row. The
 repeat is the request as sent, with the same `Idempotency-Key` where the route takes one; a form that states where
 it saw a record (a move, "A move during work") gets the ordinary answer of a stale form if the other change won.
 The server does not repeat the request itself (only `POST /observations/create` does, once). Uploads: a chunk
-that answers it was truncated back, ask `GET` for the offset and resend; `complete` left the session open
-(UPLOADS.md). The response carries `X-Request-ID`, which the server log has in one warning line.
+that answers it was truncated back, ask `GET` for the offset and resend; after `complete` retry `complete` (the
+session is open again or already completed, UPLOADS.md). The response carries `X-Request-ID`, which the server log
+has in one warning line; `/health` counts them per api process (`database.deadlocks`).
 
 ## Authorization: pages, buttons, scope
 

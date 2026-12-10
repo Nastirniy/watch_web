@@ -17,6 +17,7 @@ from app.backend.bootstrap import schema_range
 from app.backend.config import settings
 from app.backend.enums.general import ObservationStatus, ServiceHealthStatus, ServiceUptimeStatus
 from app.backend.errors.coded import CodedError
+from app.backend.errors.handlers import deadlock_count
 from app.backend.models.observation import Observation
 from app.backend.models.post import Post
 from app.backend.models.user import User
@@ -52,6 +53,9 @@ class DatabaseHealthModel(ResponseModel):
     response_time: Optional[float] = Field(None, description="Response time in seconds")
     stats: Optional[DatabaseStatsModel] = Field(None, description="Database statistics")
     error: Optional[str] = Field(None, description="Error message if unhealthy")
+    deadlocks: int = Field(0, description="Requests the api process that answers has refused with 503 "
+                                          "database_conflict (a deadlock) since it started; a number only, each one "
+                                          "is a warning line in the log. Not part of status")
 
 
 class ServiceStatusModel(ResponseModel):
@@ -359,6 +363,7 @@ async def check_database_health(session: AsyncSession) -> DatabaseHealthModel:
         return DatabaseHealthModel(
             status=ServiceHealthStatus.HEALTHY.value,
             response_time=round(response_time, 4),
+            deadlocks=deadlock_count(),
             stats=DatabaseStatsModel(
                 active_users=active_users,
                 active_posts=active_posts,
@@ -373,6 +378,7 @@ async def check_database_health(session: AsyncSession) -> DatabaseHealthModel:
         status=ServiceHealthStatus.UNHEALTHY.value,
         error="Server side error",
         response_time=None,
+        deadlocks=deadlock_count(),
         stats=None
     )
 

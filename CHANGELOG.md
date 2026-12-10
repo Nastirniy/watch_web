@@ -28,6 +28,12 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   with the request id. The server does not repeat the request (`POST /observations/create` keeps its one retry).
   A snapshot conflict (error 1020) stays 500 `internal_error`: it marks a write that did not lock first. The web
   translates the new code.
+- `GET /health`: `database.deadlocks`, the number of requests the answering api process refused with
+  `database_conflict` since it started (a number only, not part of `status`). Each one is a warning line with the
+  request id, the statement's template (never its values) and the place in the code: a deadlock that comes back
+  between the same routes is a lock order to fix.
+- A deadlock of the CRL publication after a committed revoke no longer fails the answer: the revoke answers 200 and
+  the CRL stays stale until the next publication, as after a signer or file failure.
 
 ## Audit log (phase B): switches, retention, export
 
