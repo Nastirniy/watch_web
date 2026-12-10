@@ -31,6 +31,8 @@
 # .env (see .env.example and PKI.md). Without it this file runs as it is.
 # Database backups (db-backup tool service, read-only mounts on the API): docker-compose.backup.yml and, for an
 # off-host copy, docker-compose.backup-copy.yml, also through COMPOSE_FILE (BACKUPS.md).
+# Audit retention (audit-purge tool service, the only thing that removes audit rows): docker-compose.audit.yml, also
+# through COMPOSE_FILE (DEPLOYMENT.md, "Audit retention").
 #
 # Air-gapped servers: `deploy/release.sh save <tag> images.tgz` on the build machine, `deploy/release.sh load
 # images.tgz` on the server (RELEASE.md, "Move images to an air-gapped server").

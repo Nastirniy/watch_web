@@ -1,0 +1,39 @@
+# Audit retention: the audit-purge tool service, the only thing that removes audit rows (DEPLOYMENT.md, "Audit
+# retention"). No route of the API removes one.
+#
+# An override file, off by default, so docker-compose.yml works without AUDIT_ARCHIVE_DIR. Enable it in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.audit.yml      (with the other override files in use)
+#   AUDIT_ARCHIVE_DIR=/srv/watch_web/audit-archive   # host directory outside the project (0700, AUDIT_UID:AUDIT_GID)
+#   AUDIT_UID=...                                    # a user of its own (`id -u watch-web-audit`)
+#   AUDIT_GID=...                                    # its group (`getent group watch-web-audit`); nobody joins it
+#
+# audit-purge never starts with `up` (profile tools): the systemd timer and the operator run it with
+#   docker compose run --rm audit-purge retention
+# It reaches MySQL / MariaDB on 127.0.0.1 with the credentials of .env, writes the rows it is about to remove to
+# AUDIT_ARCHIVE_DIR (one folder per purge, 0700, files 0600) and only then deletes them. The archive directory is
+# mounted here and nowhere else: the api neither reads the removed rows nor can it write or remove an archive.
+# The archives hold ip addresses, usernames and session ids: never MEDIA_UID / MEDIA_GID (often the nginx user),
+# never the ids of the backups, the PKI or the token keyring (deploy/release.sh refuses shared ids). Compose never
+# creates the directory (create_host_path false: Docker would make it root's, where the tool cannot write).
+
+services:
+  audit-purge:
+    # the one release image of every watch-web service (RELEASE.md): never built or pulled by compose
+    image: watch-web:${WATCH_WEB_TAG:?set WATCH_WEB_TAG in .env (see RELEASE.md)}
+    pull_policy: never
+    profiles: ["tools"]
+    network_mode: host
+    env_file: .env
+    user: "${AUDIT_UID:?set AUDIT_UID in .env (see DEPLOYMENT.md)}:${AUDIT_GID:?set AUDIT_GID in .env (see DEPLOYMENT.md)}"
+    entrypoint: ["python", "-m", "app.backend.cli.audit"]
+    environment:
+      MYSETTINGS_AUDIT__ARCHIVE_DIR: ${AUDIT_ARCHIVE_DIR:?set AUDIT_ARCHIVE_DIR in .env (see DEPLOYMENT.md)}
+    volumes:
+      - type: bind
+        source: ${AUDIT_ARCHIVE_DIR}
+        target: ${AUDIT_ARCHIVE_DIR}
+        bind:
+          create_host_path: false
+    logging:
+      driver: json-file
+      options: { max-size: "50m", max-file: "5" }

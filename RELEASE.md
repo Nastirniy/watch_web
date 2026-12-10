@@ -8,7 +8,7 @@ side of a release (local testing against a release, publishing the web client): 
 ## What a release is
 
 - **One image per commit**, used by every watch-web service: `api`, `media-worker`, `pki-signer`, the tools
-  `db-backup`, `migrate` and `jwt-keys`. Its tag is `<YYYY.MM.DD>-<sha7>`: the commit's date (UTC) and the first 7 characters of
+  `db-backup`, `migrate`, `jwt-keys` and `audit-purge`. Its tag is `<YYYY.MM.DD>-<sha7>`: the commit's date (UTC) and the first 7 characters of
   its hash, for example `watch-web:2026.11.24-2a8c1e7`. Building the same commit again gives the same tag.
 - **`.env` names the release** with one line, `WATCH_WEB_TAG=2026.11.24-2a8c1e7`. `deploy/release.sh` changes that line
   and nothing else in `.env`. `docker compose` never builds or downloads a watch-web image (`pull_policy: never`):
@@ -107,7 +107,9 @@ has no `WATCH_WEB_TAG`). Nothing restarts.
 3. In `.env`: add `WATCH_WEB_TAG=<the tag of step 1>`, `IMGPROXY_IMAGE=` and `IMGPROXY_IMAGE_ID=` ("Pin imgproxy"; the
    imgproxy of the release archive once it is loaded, or the one that runs: `docker compose ps imgproxy`), and make
    `COMPOSE_FILE` name every override the server uses, the backup ones included
-   (`COMPOSE_FILE=docker-compose.yml:docker-compose.pki.yml:docker-compose.backup.yml[:docker-compose.backup-copy.yml]`).
+   (`COMPOSE_FILE=docker-compose.yml:docker-compose.pki.yml:docker-compose.backup.yml[:docker-compose.backup-copy.yml]`;
+   `:docker-compose.audit.yml` with the audit retention, DEPLOYMENT.md "Audit retention": `deploy` and `rollback`
+   then check `AUDIT_ARCHIVE_DIR`, `AUDIT_UID` and `AUDIT_GID` before any change, exit 2).
 4. Anything else that runs `docker compose` for this deployment must use the project directory and its `.env`: the
    backup timer (`deploy/systemd/watch-web-db-backup.service`: `WorkingDirectory=` the project directory and plain
    `docker compose run ...`), and any wrapper script with its own `-f` files (point it at the project directory or

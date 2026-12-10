@@ -30,6 +30,7 @@ SCHEMA_CHECK="compose run --rm -T --no-deps --entrypoint python migrate -m app.b
 # The api service itself (its user, group_add and read-only keyring mount): the token keys are read as the api reads them
 API_PYTHON="compose run --rm --no-deps -T --entrypoint python api"
 TOKEN_KEYS_ENV="JWT_KEYS_DIR JWT_KEYS_UID JWT_KEYS_GID"
+AUDIT_ENV="AUDIT_ARCHIVE_DIR AUDIT_UID AUDIT_GID"
 # Every `docker compose run` below reads </dev/null: compose run stays interactive with -T and would read the answer
 # meant for the Proceed? question (echo y | release.sh ...)
 
@@ -137,8 +138,34 @@ check_token_keys_env() {
     keys_dir=$(env_value JWT_KEYS_DIR)
     [ -d "$keys_dir" ] ||
         die "the token keyring directory JWT_KEYS_DIR=$keys_dir does not exist" "create it as DEPLOYMENT.md, Token keys, says (install -d -m 0750 -o <JWT_KEYS_UID> -g <JWT_KEYS_GID> $keys_dir), then $init"
-    check_own_id JWT_KEYS_UID "MEDIA_UID BACKUP_UID PKI_SIGNER_UID"
-    check_own_id JWT_KEYS_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID"
+    check_own_id JWT_KEYS_UID "MEDIA_UID BACKUP_UID PKI_SIGNER_UID" "the token keyring" watch-web-jwt "Token keys"
+    check_own_id JWT_KEYS_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID" "the token keyring" watch-web-jwt "Token keys"
+}
+
+# check_audit_env: the audit retention lines of .env and the archive directory, when the audit-purge tool service is
+# enabled (COMPOSE_FILE names docker-compose.audit.yml, or one of its lines is set). The archives hold what was
+# removed from the audit log: a directory and ids of their own, shared with no other service
+check_audit_env() {
+    enabled=0
+    case "$(env_value COMPOSE_FILE)" in
+        *docker-compose.audit.yml*) enabled=1 ;;
+    esac
+    for name in $AUDIT_ENV; do
+        [ -z "$(env_value "$name")" ] || enabled=1
+    done
+    [ "$enabled" -eq 1 ] || return 0
+    for name in $AUDIT_ENV; do
+        [ -n "$(env_value "$name")" ] ||
+            die "$name is not set in .env" "set $(printf '%s' "$AUDIT_ENV" | sed 's/ /, /g') as DEPLOYMENT.md, Audit retention, says (or remove docker-compose.audit.yml from COMPOSE_FILE and these lines)"
+    done
+    archive_dir=$(env_value AUDIT_ARCHIVE_DIR)
+    [ -d "$archive_dir" ] ||
+        die "the audit archive directory AUDIT_ARCHIVE_DIR=$archive_dir does not exist" "create it as DEPLOYMENT.md, Audit retention, says (install -d -m 0700 -o <AUDIT_UID> -g <AUDIT_GID> $archive_dir)"
+    case "$archive_dir/" in
+        "$(pwd)"/*) die "the audit archive directory AUDIT_ARCHIVE_DIR=$archive_dir is inside the project directory" "use a directory outside $(pwd) as DEPLOYMENT.md, Audit retention, says" ;;
+    esac
+    check_own_id AUDIT_UID "MEDIA_UID BACKUP_UID PKI_SIGNER_UID JWT_KEYS_UID" "the audit archive" watch-web-audit "Audit retention"
+    check_own_id AUDIT_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID JWT_KEYS_GID" "the audit archive" watch-web-audit "Audit retention"
 }
 
 # numeric_id VALUE: VALUE without leading zeros when it is a number (digits only), else empty (033 and 33 are one id)
@@ -149,22 +176,24 @@ numeric_id() {
     printf '%s' "$1" | sed 's/^0*//; s/^$/0/'
 }
 
-# check_own_id NAME OTHERS: the id in NAME is a number, not root, and not the id of another service named in OTHERS
-# (where set; MEDIA_UID / MEDIA_GID unset are compose's default 10001), compared as numbers
+# check_own_id NAME OTHERS WHAT ACCOUNT SECTION: the id in NAME is a number, not root, and not the id of another
+# service named in OTHERS (where set; MEDIA_UID / MEDIA_GID unset are compose's default 10001), compared as numbers.
+# WHAT is what the id owns ("the token keyring"), ACCOUNT the host account the runbook creates for it, SECTION the
+# section of DEPLOYMENT.md that says how
 check_own_id() {
     raw=$(env_value "$1")
     own=$(numeric_id "$raw")
     [ -n "$own" ] ||
-        die "$1=$raw in .env is not a number" "set the numeric id of the keyring's own user or group (id -u watch-web-jwt, getent group watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+        die "$1=$raw in .env is not a number" "set the numeric id of the own user or group of $3 (id -u $4, getent group $4) as DEPLOYMENT.md, $5, says"
     [ "$own" != 0 ] ||
-        die "$1=$raw in .env: the token keyring would belong to root" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+        die "$1=$raw in .env: $3 would belong to root" "give it a user and group of its own ($4) as DEPLOYMENT.md, $5, says"
     for other in $2; do
         other_raw=$(env_value "$other")
         case "$other" in
             MEDIA_UID|MEDIA_GID) other_raw=${other_raw:-10001} ;;   # docker-compose.yml: ${MEDIA_UID:-10001}
         esac
         if [ -n "$other_raw" ] && [ "$(numeric_id "$other_raw")" = "$own" ]; then
-            die "$1=$raw and $other=$other_raw in .env are one id: the token keyring must not share its ids with another service" "give it a user and group of its own (watch-web-jwt) as DEPLOYMENT.md, Token keys, says"
+            die "$1=$raw and $other=$other_raw in .env are one id: $3 must not share its ids with another service" "give it a user and group of its own ($4) as DEPLOYMENT.md, $5, says"
         fi
     done
 }
@@ -386,6 +415,7 @@ cmd_deploy() {
     say "Checks:"
     check_docker
     check_token_keys_env "$tag"
+    check_audit_env
     check_compose_config
     check_image "$tag"
     schema_check "$tag" migrate || exit 3
@@ -454,6 +484,7 @@ cmd_rollback() {
     say "Checks:"
     check_docker
     check_token_keys_env "$current"
+    check_audit_env
     check_compose_config
     check_image "$target"
     if ! schema_check "$target" api; then

@@ -444,6 +444,106 @@ def test_unset_other_ids_are_no_collision(project):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+# ---------------------------------------------------------------- the audit retention ids and directory
+
+def audit_env(project, **changes) -> str:
+    """.env with the audit-purge tool service enabled: its directory (made here) and ids of its own"""
+    archive = project.root.parent / (project.root.name + "-audit-archive")      # outside the project directory
+    archive.mkdir(exist_ok=True)
+    values = {"COMPOSE_FILE": "docker-compose.yml:docker-compose.audit.yml", "AUDIT_ARCHIVE_DIR": archive.as_posix(),
+              "AUDIT_UID": "10005", "AUDIT_GID": "10005", **changes}
+    text = project.env_text + "".join(f"{name}={value}\n" for name, value in values.items() if value is not None)
+    (project.root / ".env").write_text(text, newline="\n")
+    return text
+
+
+def test_deploy_passes_with_the_audit_retention_set_up(project):
+    audit_env(project)
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("missing", ["AUDIT_ARCHIVE_DIR", "AUDIT_UID", "AUDIT_GID"])
+def test_deploy_refuses_a_half_set_audit_retention(project, missing):
+    """The override is named, or one of its lines is set: all three are needed (compose would stop on the first)"""
+    text = audit_env(project, **{missing: None})
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert missing in fix_line(result) and "Audit retention" in fix_line(result)
+    assert only_docker_answered(project) and project.env == text
+    # without the override in COMPOSE_FILE too: a line of it is set
+    audit_env(project, COMPOSE_FILE=None, **{missing: None})
+    assert project.run("deploy", TAG_NEW, "--dry-run").returncode == 2
+
+
+def test_deploy_refuses_a_missing_audit_archive_directory(project):
+    """compose would not create it (create_host_path: false); a root-owned one Docker made could not be written"""
+    audit_env(project, AUDIT_ARCHIVE_DIR=(project.root.parent / "nowhere").as_posix())
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "AUDIT_ARCHIVE_DIR" in fix_line(result) and "install -d -m 0700" in fix_line(result)
+    assert only_docker_answered(project)
+
+
+def test_deploy_refuses_an_audit_archive_inside_the_project(project):
+    """The project directory is the build context and belongs to the operator: the archive lives outside it"""
+    inside = project.root / "audit-archive"
+    inside.mkdir()
+    # the path as the shell sees the project directory (pwd), whatever form the test's tmp_path has
+    pwd = subprocess.run([SH, "-c", "pwd"], cwd=project.root, capture_output=True, text=True).stdout.strip()
+    audit_env(project, AUDIT_ARCHIVE_DIR=pwd + "/audit-archive")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "inside the project directory" in fix_line(result)
+    assert only_docker_answered(project)
+
+
+@pytest.mark.parametrize("audit_line, other_line", [
+    ("AUDIT_UID", "MEDIA_UID=10005"),
+    ("AUDIT_UID", "BACKUP_UID=10005"),
+    ("AUDIT_UID", "PKI_SIGNER_UID=10005"),
+    ("AUDIT_UID", "JWT_KEYS_UID=010005"),
+    ("AUDIT_GID", "MEDIA_GID=10005"),
+    ("AUDIT_GID", "PKI_SOCKET_GID=10005"),
+    ("AUDIT_GID", "BACKUP_GID=10005"),
+    ("AUDIT_GID", "JWT_KEYS_GID=10005"),
+])
+def test_deploy_refuses_audit_ids_shared_with_another_service(project, audit_line, other_line):
+    """The archives are what was removed from the audit log: nothing else runs as their owner or holds their group"""
+    text = audit_env(project) + other_line + "\n"
+    (project.root / ".env").write_text(text, newline="\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    line = fix_line(result)
+    assert audit_line in line and other_line.split("=")[0] in line and "the audit archive" in line
+    assert "watch-web-audit" in line and "Audit retention" in line
+    assert only_docker_answered(project) and project.env == text
+
+
+@pytest.mark.parametrize("name", ["AUDIT_UID", "AUDIT_GID"])
+@pytest.mark.parametrize("value, word", [("0", "root"), ("watch-web-audit", "number")])
+def test_deploy_refuses_root_and_non_numeric_audit_ids(project, name, value, word):
+    audit_env(project, **{name: value})
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert name in fix_line(result) and word in fix_line(result) and "Audit retention" in fix_line(result)
+    assert only_docker_answered(project)
+
+
+def test_unset_media_ids_are_the_compose_default_for_the_audit_ids_too(project):
+    audit_env(project, AUDIT_UID="10001")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "AUDIT_UID" in fix_line(result) and "MEDIA_UID" in fix_line(result)
+
+
+def test_token_key_id_messages_still_name_the_keyring(project):
+    text = project.env_text.replace("JWT_KEYS_UID=10002\n", "JWT_KEYS_UID=0\n")
+    (project.root / ".env").write_text(text, newline="\n")
+    line = fix_line(project.run("deploy", TAG_NEW, "--dry-run"))
+    assert "the token keyring would belong to root" in line and "watch-web-jwt" in line and "Token keys" in line
+
+
 # ---------------------------------------------------------------- deploy: the prompt, dry run, steps
 
 def test_no_at_the_prompt_changes_nothing(project):

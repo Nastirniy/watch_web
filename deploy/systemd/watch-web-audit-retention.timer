@@ -1,0 +1,12 @@
+# Runs the audit retention every night at 04:15, an hour after the database backup (a missed run runs at the next
+# boot).
+[Unit]
+Description=Remove the watch_web audit rows past their retention daily
+
+[Timer]
+OnCalendar=*-*-* 04:15
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

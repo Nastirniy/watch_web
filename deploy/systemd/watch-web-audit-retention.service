@@ -1,0 +1,19 @@
+# Started by watch-web-audit-retention.timer: removes the audit rows past the retention of their category, in the
+# audit-purge tool service (DEPLOYMENT.md, "Audit retention"). Every removed row is written to an archive folder
+# first and the removal is an audit.purge row. A category without a retention keeps its rows; with none set the run
+# removes nothing. Only where the image has the tool (ExecCondition): after a rollback to a release before it the
+# unit is skipped.
+[Unit]
+Description=Remove the watch_web audit rows past their retention
+# ordered after time-sync.target, never pulling it in: the age of a row is counted from the clock, and a clock still
+# ahead at boot would remove rows too early (DEPLOYMENT.md, "Token keys", for the wait service and its timeout).
+# After the backup of the night when both catch up at boot (Persistent=true): that backup still holds the rows
+After=docker.service time-sync.target watch-web-db-backup.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# edit: the directory with docker-compose.yml and .env (COMPOSE_FILE names docker-compose.audit.yml)
+WorkingDirectory=/opt/watch_web
+ExecCondition=/usr/bin/docker compose run --rm -T --entrypoint python audit-purge -c "import importlib.util,sys; sys.exit(importlib.util.find_spec('app.backend.cli.audit') is None)"
+ExecStart=/usr/bin/docker compose run --rm -T audit-purge retention

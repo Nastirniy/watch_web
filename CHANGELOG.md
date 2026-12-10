@@ -25,6 +25,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   and its real-time events are published (they never depend on a switch). The category `audit` and the
   `always_written` events are written whatever the switches say; a search with `reads` off stays a read (no write
   transaction).
+- Audit retention: audit rows are removed only by the `audit-purge` tool service (`docker-compose.audit.yml`,
+  `python -m app.backend.cli.audit {retention,purge,list,verify}`, a user of its own, `AUDIT_UID` / `AUDIT_GID`) and
+  its daily timer (`deploy/systemd/watch-web-audit-retention.{service,timer}`), by category and age, never below
+  `audit.min_purge_age_days`. The rows are written to an archive folder first (`AUDIT_ARCHIVE_DIR`, a host directory
+  outside the project, mounted into that service only: `rows.jsonl.gz` and `manifest.json`), and every removal is one
+  `audit.purge` row (new event, category `audit`; params `category_name`, `older_than_days`, `cutoff`, `row_count`,
+  `min_id`, `max_id`, `archive_name`, `archive_sha256`, `via`), never removed itself. There is no purge route and no
+  `audit.delete` permission. `deploy/release.sh` checks the audit lines of `.env` (directory, ids of its own).
+  Settings `audit.archive_dir`, `audit.purge_batch_size` (5000), `audit.purge_max_rows` (200000).
 - Setting `audit.min_purge_age_days` (`MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS`, default 180): the youngest rows a
   purge may remove, the same for every category.
 

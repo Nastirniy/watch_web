@@ -33305,7 +33305,8 @@
                       "legacy.migrate",
                       "database.restore",
                       "database.undo_restore",
-                      "audit.settings_update"
+                      "audit.settings_update",
+                      "audit.purge"
                     ],
                     "type": "string"
                   }
@@ -33889,6 +33890,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/AuditSettingsUpdateAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/AuditPurgeAuditEntry"
                       }
                     ],
                     "discriminator": {
@@ -33986,7 +33990,8 @@
                         "legacy.migrate": "#/components/schemas/LegacyMigrateAuditEntry",
                         "database.restore": "#/components/schemas/DatabaseRestoreAuditEntry",
                         "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry",
-                        "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry"
+                        "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry",
+                        "audit.purge": "#/components/schemas/AuditPurgeAuditEntry"
                       }
                     }
                   },
@@ -34769,6 +34774,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/AuditSettingsUpdateAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuditPurgeAuditEntry"
                     }
                   ],
                   "discriminator": {
@@ -34866,7 +34874,8 @@
                       "legacy.migrate": "#/components/schemas/LegacyMigrateAuditEntry",
                       "database.restore": "#/components/schemas/DatabaseRestoreAuditEntry",
                       "database.undo_restore": "#/components/schemas/DatabaseUndoRestoreAuditEntry",
-                      "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry"
+                      "audit.settings_update": "#/components/schemas/AuditSettingsUpdateAuditEntry",
+                      "audit.purge": "#/components/schemas/AuditPurgeAuditEntry"
                     }
                   },
                   "title": "Response Get Audit Entry"
@@ -37775,7 +37784,8 @@
                 "legacy.migrate",
                 "database.restore",
                 "database.undo_restore",
-                "audit.settings_update"
+                "audit.settings_update",
+                "audit.purge"
               ]
             },
             "type": "array",
@@ -38119,7 +38129,8 @@
               "legacy.migrate",
               "database.restore",
               "database.undo_restore",
-              "audit.settings_update"
+              "audit.settings_update",
+              "audit.purge"
             ],
             "title": "Code",
             "description": "Key of exactly this message in the localization package"
@@ -38154,6 +38165,233 @@
         ],
         "title": "AuditEventResponse",
         "description": "An event of the catalog (its params are typed in its <CamelCode>AuditParams schema)"
+      },
+      "AuditPurgeAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "audit.purge",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AuditPurgeAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "AuditPurgeAuditEntry",
+        "description": "Audit rows purged (event audit.purge, category audit)"
+      },
+      "AuditPurgeAuditParams": {
+        "properties": {
+          "category_name": {
+            "type": "string",
+            "title": "Category Name"
+          },
+          "older_than_days": {
+            "type": "integer",
+            "title": "Older Than Days"
+          },
+          "cutoff": {
+            "type": "string",
+            "title": "Cutoff"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "min_id": {
+            "type": "integer",
+            "title": "Min Id"
+          },
+          "max_id": {
+            "type": "integer",
+            "title": "Max Id"
+          },
+          "archive_name": {
+            "type": "string",
+            "title": "Archive Name"
+          },
+          "archive_sha256": {
+            "type": "string",
+            "title": "Archive Sha256"
+          },
+          "via": {
+            "type": "string",
+            "title": "Via"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_name",
+          "older_than_days",
+          "cutoff",
+          "row_count",
+          "min_id",
+          "max_id",
+          "archive_name",
+          "archive_sha256",
+          "via"
+        ],
+        "title": "AuditPurgeAuditParams",
+        "description": "Params of audit.purge (Audit rows purged)"
       },
       "AuditPurgeTooRecentProblem": {
         "properties": {

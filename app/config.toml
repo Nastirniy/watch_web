@@ -140,3 +140,6 @@ max_rows = 20000  # Band rows of one observations report; more answer 422 report
 [audit]
 # The audit log (API.md "Audit log", DEPLOYMENT.md "Audit retention")
 min_purge_age_days = 180  # The youngest rows a purge may remove, every category; a lower retention_days is refused
+archive_dir = ""          # Where the audit-purge tool service writes the rows it removes; compose sets it there only
+purge_batch_size = 5000   # Rows of one DELETE of a purge
+purge_max_rows = 200000   # Rows of one archive file; a purge with more left takes them in further rounds

@@ -302,7 +302,17 @@ not settings. The settings here are the server's limits.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS` | `180` | The youngest audit rows a purge may remove, the same for every category (at least 1). `PATCH /audit-logs/settings` refuses a `retention_days` below it (`422 audit_purge_too_recent` with `min_days`). Set it in `.env`: the api and every tool service read it there |
+| `MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS` | `180` | The youngest audit rows a purge may remove, the same for every category (at least 1). `PATCH /audit-logs/settings` refuses a `retention_days` below it (`422 audit_purge_too_recent` with `min_days`), and the `audit-purge` tool refuses a purge or a stored retention below it. Set it in `.env`: the api and every tool service read it there |
+| `MYSETTINGS_AUDIT__ARCHIVE_DIR` | *(empty)* | Where the `audit-purge` tool service writes the rows it removes, one folder per purge (`rows.jsonl.gz`, `manifest.json`). Set by `docker-compose.audit.yml` from `AUDIT_ARCHIVE_DIR`, for that service only; never set it for the api. Empty: the tool refuses to purge (a dry run works) |
+| `MYSETTINGS_AUDIT__PURGE_BATCH_SIZE` | `5000` | Rows of one `DELETE` of a purge (1 to 50000), each its own transaction |
+| `MYSETTINGS_AUDIT__PURGE_MAX_ROWS` | `200000` | Rows of one archive file; a purge with more left takes them in further rounds (the retention run repeats by itself) |
+
+Compose variables of the audit retention (`docker-compose.audit.yml`, DEPLOYMENT.md "Audit retention"):
+
+| Variable | Description |
+|----------|-------------|
+| `AUDIT_ARCHIVE_DIR` | Host directory of the archives, outside the project directory, 0700, owned by `AUDIT_UID:AUDIT_GID`; mounted into `audit-purge` only |
+| `AUDIT_UID`, `AUDIT_GID` | The user and group the tool runs as: their own, shared with no other service (`deploy/release.sh` refuses root and ids shared with media, backups, PKI or the token keyring) |
 
 ---
 

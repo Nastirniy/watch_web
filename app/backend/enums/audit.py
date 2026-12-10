@@ -271,6 +271,12 @@ class AuditEvent(Enum):
     # category_names: the categories whose switch or retention changed (old_values / new_values hold them in full)
     AUDIT_SETTINGS_UPDATE = ("audit.settings_update", event(
         _AU, "Audit settings changed", category_names=List[str]))
+    # The record of rows removed for good (services/audit/retention.py; never purged itself): the rows of
+    # category_name older than cutoff (ISO 8601, UTC) with ids from min_id to max_id, row_count of them, written to
+    # the archive archive_name (sha256 of its rows file) before the delete. via: retention (the daily run) or cli
+    AUDIT_PURGE = ("audit.purge", event(
+        _AU, "Audit rows purged", category_name=str, older_than_days=int, cutoff=str, row_count=int, min_id=int,
+        max_id=int, archive_name=str, archive_sha256=str, via=str))
 
 
 # Written whatever the switch of their category (owner, 2026-12-08 and 2026-12-10); whole events, never a condition on

@@ -85,7 +85,7 @@ LEGACY_EVENTS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("session", "certificate_mismatch"): ("session.certificate_mismatch", "authentication"),
     **_events("move", "structure", "requested", "completed", "cancelled", "failed"),
     ("observation_report", "export"): ("observation_report.export", "exports"),
-    **_events("audit", "audit", "settings_update"),
+    **_events("audit", "audit", "settings_update", "purge"),
 }
 
 _RESTORE_COUNTS = {

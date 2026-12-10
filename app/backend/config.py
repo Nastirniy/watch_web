@@ -457,6 +457,14 @@ class AuditConfig(BaseModel):
     # and a retention_days below it are refused (audit_purge_too_recent). The api and the audit-purge tool service
     # both read it from .env
     min_purge_age_days: int = Field(default=180, ge=1)
+    # Where the audit-purge tool service writes the rows it removes, one folder per purge (services/audit/archive.py):
+    # a host directory outside the project, mounted only into that service (never the api), folders 0700 and files
+    # 0600 of AUDIT_UID. Empty: nothing can be purged (the tool refuses; a dry run works)
+    archive_dir: str = ""
+    # Rows of one DELETE (each the first statement of its own transaction)
+    purge_batch_size: int = Field(default=5000, ge=1, le=50000)
+    # Rows of one archive file; a purge with more left takes them in further rounds (retention repeats by itself)
+    purge_max_rows: int = Field(default=200000, ge=1)
 
 
 class BackupConfig(BaseModel):

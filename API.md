@@ -1177,6 +1177,13 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   per server process for `cache_seconds` (15): after a change another process may write by the old settings for up
   to that long, so the page should say "takes effect within 15 seconds", and it refetches on open (no event of the
   stream announces a change). The real-time events are published whatever the switches say.
+- Purges. No route removes an entry. The server's retention tool removes the entries of a category older than its
+  `retention_days` (or, run by hand, older than a number of days), after writing them to an archive file on the
+  server, and records each removal as one `audit.purge` entry (category `audit`, never removed itself):
+  `params.category_name`, `older_than_days`, `cutoff` (ISO 8601, UTC: the removed entries are older),
+  `row_count`, `min_id`, `max_id`, `archive_name`, `archive_sha256` and `via` (`retention` or `cli`). The entry has
+  no user. A list that ends earlier than expected is explained by the `audit.purge` entries of its category
+  (`events=audit.purge`).
 - Report exports (`observation_report.export`) are the category `exports`, switchable like every category but
   `audit`. The entry's scope is the lowest node holding the posts of the result, the requested `post_ids` and the
   requested `corps_ids` / `brigade_ids` that exist, all of them as kept by "Filters outside your rights" (with none

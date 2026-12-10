@@ -141,6 +141,84 @@ Two server settings to decide before production (the application does not set ei
 
 `docker-compose.backup.yml` adds the `db-backup` tool service (`mariadb-dump` in the `watch-web` image, run by `deploy/systemd/watch-web-db-backup.timer`) and mounts `BACKUP_DIR` read-only into the api; `docker-compose.backup-copy.yml` adds an off-host copy on a mounted share. Setup, the restore runbook and what a rollback does not bring back: `BACKUPS.md`. The database user needs `ALL` on `` `radio\_monitoring\_%`.* `` (staging and kept schemas) and `PROCESS`.
 
+## Audit retention
+
+Audit rows are kept until the retention of their category removes them. Nothing removes one unless this is set up,
+and no route of the API ever does: the only delete of audit rows is the `audit-purge` tool service
+(`docker-compose.audit.yml`, `python -m app.backend.cli.audit`), run by hand or by
+`deploy/systemd/watch-web-audit-retention.timer`.
+
+What it does. The retention of a category is data: `PATCH /api/v1/audit-logs/settings` sets `retention_days` per
+category (the system permission `audit.manage`; null keeps the rows). Every night `retention` removes, for every
+category with a retention, the rows older than that. `purge` removes the rows of one category older than a number of
+days, by hand. Neither goes below `MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS` (180 by default, one value for every
+category; the settings route refuses a lower `retention_days` with `422 audit_purge_too_recent`, and the tool refuses
+a purge or a stored retention below it, exit 3). Before a row is removed it is written to an archive folder, and the
+removal is recorded in the log itself by an `audit.purge` row (category `audit`: the category, the cutoff, the first
+and last id, the count, the archive name and the sha256 of its file). `audit.purge` rows are never removed.
+
+Setup, once:
+
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin watch-web-audit
+sudo install -d -m 0700 -o watch-web-audit -g watch-web-audit /srv/watch_web/audit-archive
+id -u watch-web-audit; getent group watch-web-audit     # AUDIT_UID, AUDIT_GID
+```
+
+In `.env`: add `docker-compose.audit.yml` to `COMPOSE_FILE` and set `AUDIT_ARCHIVE_DIR`, `AUDIT_UID`, `AUDIT_GID`
+(.env.example). The archive directory lies outside the project directory, belongs to a user and group of its own
+(never `MEDIA_UID` / `MEDIA_GID`, often the nginx user; never the ids of the backups, the PKI or the token keyring)
+and is mounted into `audit-purge` only: the api neither reads the removed rows nor can it write or remove an
+archive. `deploy/release.sh` refuses, before any change, a half-set configuration, a missing directory, one inside
+the project directory, root and ids shared with another service. Compose never creates the directory. The tool
+itself refuses to purge as root.
+
+```bash
+docker compose run --rm audit-purge retention --dry-run      # what the nightly run would remove, per category
+docker compose run --rm audit-purge retention                # remove it now
+docker compose run --rm audit-purge purge --category reads --older-than-days 365 [--dry-run]
+docker compose run --rm audit-purge list [--json]            # the archive folders
+docker compose run --rm audit-purge verify <archive>         # the file is the one its manifest describes
+```
+
+Exit codes: 0 done, 1 failed (`verify`: mismatch), 2 the archive directory is not set, 3 refused (too recent, another
+purge running, run as root; `retention` also when a category's stored retention is below the minimum: that category
+is skipped, the others run, and the unit shows as failed until the retention or the minimum is corrected).
+
+The timer (systemd 243 or newer, for `ExecCondition`):
+
+```bash
+sudo cp deploy/systemd/watch-web-audit-retention.{service,timer} /etc/systemd/system/
+sudoedit /etc/systemd/system/watch-web-audit-retention.service     # WorkingDirectory
+sudo systemctl daemon-reload
+sudo systemctl enable --now watch-web-audit-retention.timer
+```
+
+It runs at 04:15, after the database backup of the night (03:15), so that backup still holds the rows; the unit is
+ordered after `time-sync.target` (the age of a row is counted from the clock; see "Token keys" for the wait service
+and its timeout) and is skipped where the image has no tool (after a rollback to an older release).
+
+An archive is one folder, `<YYYYMMDDTHHMMSSZ>-<category>` (a second one of the same second ends in `-2`), 0700, with
+two files, 0600:
+
+- `rows.jsonl.gz`: one JSON object per removed row, every column as stored, in id order;
+- `manifest.json`: category, cutoff, row count, first and last id, the sha256 and size of the rows file, the
+  migration revision of the database.
+
+A folder named `.tmp-...` is what a killed run left before its archive was complete: nothing was removed for it, and
+it can be deleted. How a purge runs: the rows are read and the archive completed and flushed first; then the rows are
+deleted by id in batches (`MYSETTINGS_AUDIT__PURGE_BATCH_SIZE`), each its own transaction, the `audit.purge` row in
+the transaction of the first batch. A run killed between batches leaves rows that are already in a finished archive;
+the next run archives what is left again (a second folder, a second `audit.purge` row), so a row can be in two
+archives, never in none. One run takes at most `MYSETTINGS_AUDIT__PURGE_MAX_ROWS` rows per archive and `retention`
+repeats until nothing is left; `purge` says how many are left. Only one purge runs at a time (exit 3 for the second).
+It is safe while the API runs.
+
+The archives are the only copy of the removed rows once the database backups that still hold them have expired:
+copy the directory off the host with the tools that copy the backups, and keep it as long as the rules of the
+organisation ask. Nothing in the application reads an archive back; `zcat rows.jsonl.gz` shows the rows. A database
+restore keeps purges: rows a purge removed after the backup was taken are removed again (BACKUPS.md).
+
 ## Token keys
 
 The API signs its tokens (JWS `EdDSA`, Ed25519) with the keys of a keyring on the host: `JWT_KEYS_DIR`, a directory
