@@ -457,7 +457,8 @@ def _merge(first: CarryOverResult, second: CarryOverResult) -> CarryOverResult:
                            crl_number=max(first.crl_number, second.crl_number),
                            sessions_ended=first.sessions_ended + second.sessions_ended,
                            moves_cancelled=first.moves_cancelled + second.moves_cancelled,
-                           events_removed=first.events_removed + second.events_removed)
+                           events_removed=first.events_removed + second.events_removed,
+                           purges_reapplied=first.purges_reapplied + second.purges_reapplied)
 
 
 def _free_kept_name(backend: RestoreBackend, db: str, now: Callable[[], datetime]) -> str:
@@ -486,7 +487,7 @@ def _counts(carry: CarryOverResult, keep_as: str, ids_raised: int) -> dict:
     return {"kept_schema": keep_as, "revocation_count": carry.revocations,
             "added_certificate_count": carry.certificates_added, "added_user_count": len(carry.users_added),
             "crl_number": carry.crl_number, "ended_session_count": carry.sessions_ended, "raised_id_count": ids_raised,
-            "cancelled_move_count": carry.moves_cancelled}
+            "cancelled_move_count": carry.moves_cancelled, "reapplied_purge_count": carry.purges_reapplied}
 
 
 def restore_params(manifest: Manifest, carry: CarryOverResult, keep_as: str, ids_raised: int) -> dict:

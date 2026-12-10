@@ -93,7 +93,8 @@ _GUIDE_FILE = dict(guide_title=str, file_name=str, size_bytes=int, sha256=str)
 _SEARCH = dict(result_count=int)
 # what a restore or undo-restore carried over (services/backups/carry_over.py) and how many AUTO_INCREMENTs it raised
 _COUNTS = dict(kept_schema=str, revocation_count=int, added_certificate_count=int, added_user_count=int,
-               crl_number=int, ended_session_count=int, raised_id_count=int, cancelled_move_count=Optional[int])
+               crl_number=int, ended_session_count=int, raised_id_count=int, cancelled_move_count=Optional[int],
+               reapplied_purge_count=Optional[int])
 
 
 class AuditEvent(Enum):

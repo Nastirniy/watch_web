@@ -34,6 +34,10 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `min_id`, `max_id`, `archive_name`, `archive_sha256`, `via`), never removed itself. There is no purge route and no
   `audit.delete` permission. `deploy/release.sh` checks the audit lines of `.env` (directory, ids of its own).
   Settings `audit.archive_dir`, `audit.purge_batch_size` (5000), `audit.purge_max_rows` (200000).
+- A database restore keeps the purges and the settings of the audit log (carry-over): rows a purge removed after
+  the backup was taken are removed again and its `audit.purge` row comes along; `audit_settings` stays as it is now.
+  The rows `database.restore` / `database.undo_restore` have the new optional param `reapplied_purge_count`, and the
+  restore summary prints it.
 - Setting `audit.min_purge_age_days` (`MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS`, default 180): the youngest rows a
   purge may remove, the same for every category.
 

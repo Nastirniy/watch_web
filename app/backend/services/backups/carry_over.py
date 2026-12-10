@@ -4,19 +4,23 @@ A rollback of the database must not undo what is final: a revoked certificate st
 after the backup comes back revoked (so a ca_issued one still goes on the CRL), the CRL number never goes backwards,
 the sessions of the backup do not come back to life, and a move that waited in the backup does not run: the uploads it
 waited for are gone with the sessions and clients of that moment, and a move nobody is watching any more must not
-happen behind a restore. Runs inside the restore's transaction, before the swap.
+happen behind a restore. The audit log keeps its purges and its settings: rows a purge removed after the backup was
+taken are removed again (they were removed for good, and their archive says so), the audit.purge rows come along, and
+the switches and retentions stay as they are now. Runs inside the restore's transaction, before the swap.
 
 outgoing / incoming are schema names (None: the default schema of the connection). The tables are reflected from
 each schema, not taken from the models: a backup may be at an older migration, and only the columns a table has are
 read and written. SQLAlchemy Core, so the same statements run on MariaDB and, in the tests, on SQLite with an
 attached database.
 """
+import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 import sqlalchemy as sa
 
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import MoveStatus, RevocationReason, SessionEndReason, SessionRevokeCause
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import CertificateAuthorityState, UserCertificate
@@ -29,6 +33,9 @@ POSTS = "posts"
 SCOPE_GROUPS = "scope_groups"
 MOVES = "pending_moves"
 OUTBOX = "outbox_events"
+AUDIT_LOGS = "audit_logs"
+AUDIT_SETTINGS = "audit_settings"
+PURGE_EVENT = AuditEvent.AUDIT_PURGE.code
 
 
 class CarryOverUnsupported(Exception):
@@ -48,6 +55,7 @@ class CarryOverResult:
     sessions_ended: int
     moves_cancelled: int = 0
     events_removed: int = 0
+    purges_reapplied: int = 0
 
 
 def reflect_table(conn: sa.Connection, name: str, schema: Optional[str]) -> Optional[sa.Table]:
@@ -125,6 +133,93 @@ def _add_placeholders(conn: sa.Connection, outgoing: Optional[str], incoming: Op
     return tuple(added)
 
 
+def _json_value(value: object) -> object:
+    """A JSON column's value as an object: MariaDB reflects JSON as LONGTEXT, so the value arrives as its text"""
+    if isinstance(value, (str, bytes, bytearray)):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return None
+    return value
+
+
+def _for_column(column: sa.Column[Any], value: object) -> object:
+    """A dict or list as the column takes it: itself for a JSON column, its text for a LONGTEXT one (MariaDB)"""
+    if isinstance(value, (dict, list)) and not isinstance(column.type, sa.JSON):
+        return json.dumps(value)
+    return value
+
+
+def _purge_rows(conn: sa.Connection, table: sa.Table) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """The audit.purge rows of the table, oldest first, each with its params (rows without usable params left out)"""
+    found: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for row in conn.execute(sa.select(table).where(table.c.event == PURGE_EVENT).order_by(table.c.id)).mappings():
+        params = _json_value(row["params"])
+        if isinstance(params, dict) and params.get("archive_sha256"):
+            found.append((dict(row), params))
+    return found
+
+
+def _purge_cutoff(params: Mapping[str, Any]) -> Optional[datetime]:
+    """The cutoff of a purge row as created_at is stored (UTC, no zone); None for params this code cannot read"""
+    try:
+        cutoff = datetime.fromisoformat(str(params["cutoff"]))
+        int(params["max_id"])
+        str(params["category_name"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return _naive_utc(cutoff) if cutoff.tzinfo is not None else cutoff
+
+
+def _reapply_audit_purges(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[str]) -> int:
+    """Purges made after the backup was taken (services/audit/retention.py), applied to the backup's rows: every
+    audit.purge row of the outgoing data the incoming data lacks (matched by the sha256 of its archive) removes the
+    rows it removed before (its category, older than its cutoff, ids up to its last id; never a purge row) and is
+    inserted itself, under its id or, when the backup holds another row there, a new one. The number of purges
+    applied. A backup from before the audit catalog (no event / category / params columns) is left as it is: no
+    purge can be applied to rows without a category."""
+    out_audit, in_audit = reflect_table(conn, AUDIT_LOGS, outgoing), reflect_table(conn, AUDIT_LOGS, incoming)
+    needed = ("id", "event", "category", "params", "created_at")
+    if out_audit is None or in_audit is None or any(
+            name not in table.c for name in needed for table in (out_audit, in_audit)):
+        return 0
+    known = {params["archive_sha256"] for _, params in _purge_rows(conn, in_audit)}
+    applied = 0
+    for row, params in _purge_rows(conn, out_audit):
+        cutoff = _purge_cutoff(params)
+        if params["archive_sha256"] in known or cutoff is None:
+            continue
+        conn.execute(sa.delete(in_audit).where(
+            in_audit.c.category == str(params["category_name"]), in_audit.c.created_at < cutoff,
+            in_audit.c.id <= int(params["max_id"]),
+            sa.or_(in_audit.c.event.is_(None), in_audit.c.event != PURGE_EVENT)))
+        values = known_columns(in_audit, row)
+        if conn.execute(sa.select(in_audit.c.id).where(in_audit.c.id == row["id"])).first() is not None:
+            del values["id"]
+        for name in ("params", "old_values", "new_values", "details"):
+            if name in values:
+                values[name] = _for_column(in_audit.c[name], _json_value(values[name]))
+        conn.execute(sa.insert(in_audit).values(**values))
+        known.add(params["archive_sha256"])
+        applied += 1
+    return applied
+
+
+def _carry_audit_settings(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[str]) -> None:
+    """The switches and retentions of the audit log stay as they are now: the incoming rows are replaced by the
+    outgoing ones (a category without a row is on and kept). Either side from before migration 040: nothing to do
+    (the migration creates the table, seeding its default rows)"""
+    out_settings = reflect_table(conn, AUDIT_SETTINGS, outgoing)
+    in_settings = reflect_table(conn, AUDIT_SETTINGS, incoming)
+    if out_settings is None or in_settings is None:
+        return
+    rows = [known_columns(in_settings, dict(row)) for row in conn.execute(
+        sa.select(out_settings).order_by(out_settings.c.category)).mappings()]
+    conn.execute(sa.delete(in_settings))
+    if rows:
+        conn.execute(sa.insert(in_settings), rows)
+
+
 def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[str],
                now: datetime) -> CarryOverResult:
     stamp = _naive_utc(now)
@@ -197,9 +292,12 @@ def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[
     # positions of clients) never go backwards. A backup from before migration 037 has no such table
     events = reflect_table(conn, OUTBOX, incoming)
     events_removed = 0 if events is None else conn.execute(sa.delete(events)).rowcount
+
+    purges_reapplied = _reapply_audit_purges(conn, outgoing, incoming)
+    _carry_audit_settings(conn, outgoing, incoming)
     return CarryOverResult(revocations=len(revoke), certificates_added=added, users_added=users_added,
                            crl_number=crl_number, sessions_ended=ended, moves_cancelled=moves_cancelled,
-                           events_removed=events_removed)
+                           events_removed=events_removed, purges_reapplied=purges_reapplied)
 
 
 def user_state_differences(conn: sa.Connection, outgoing: Optional[str],

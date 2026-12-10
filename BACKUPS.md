@@ -199,6 +199,19 @@ What `restore` does:
      creates it at its next start with ids from 1, below the positions clients held. That is safe: every session of
      the backup is ended, so no stream survives the restore, a new login starts without a position, and a position
      the server cannot answer for gets `reload`. `outbox_events` needs no rule in `restore_reconcile` (no files).
+   - **Audit purges:** audit rows the retention tool removed after the backup was taken are removed again
+     (DEPLOYMENT.md "Audit retention"): they were removed for good and lie in an archive. Every `audit.purge` row
+     of the live data the backup lacks (matched by the sha256 of its archive) is applied to the backup's rows (its
+     category, older than its cutoff, ids up to its last id; never an `audit.purge` row) and comes along itself,
+     so the log still says what was removed and where the archive is. The summary and the restore's audit row
+     count them (`reapplied_purge_count`). Audit rows written after the backup and never purged are lost with the
+     rest of the newer data ("What a rollback does not bring back"). A backup from before migration 031 has no
+     event categories: nothing is applied to it (0), the restore goes on.
+   - **Audit settings:** the switches and retentions of the audit categories stay as they are now (the rows of
+     `audit_settings` replace the backup's): a restore never switches a category back on or off and never brings
+     back a retention that was changed. A backup from before migration 040 has no such table: the migration
+     creates it at the next start and seeding fills it with the defaults (every category on, no retention); set
+     the retentions again (`PATCH /audit-logs/settings`), the nightly run removes nothing until then.
    - **Right before the swap** the connections are checked again (`connections` if a client connected during the
      load) and the carry-over runs a second time, so a revocation made during the load is not lost.
    - **Users created after the backup** who have a certificate come back archived (`is_deleted`, inactive, no

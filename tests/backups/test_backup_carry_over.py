@@ -1,7 +1,7 @@
 """Backups: what a restore carries over from the data it replaces (spec section 4, "Carry-over").
 
 SQLite with an attached database stands in for the second schema: the outgoing data is the main database, the
-incoming one (the restored backup) is attached as "incoming".
+incoming one (the restored backup) is attached as "incoming" (the fixture conn, tests/backups/conftest.py).
 """
 from datetime import datetime, timedelta, timezone
 
@@ -18,21 +18,6 @@ from app.backend.services.backups.carry_over import (
 NOW = datetime(2026, 10, 22, 12, 0, 0, tzinfo=timezone.utc)
 NAIVE_NOW = NOW.replace(tzinfo=None)
 EARLIER = datetime(2026, 10, 20, 9, 0, 0)
-
-
-@pytest.fixture
-def conn(tmp_path):
-    engine = sa.create_engine(f"sqlite:///{tmp_path / 'live.db'}")
-    with engine.connect() as connection:
-        connection.exec_driver_sql(f"ATTACH DATABASE '{tmp_path / 'incoming.db'}' AS incoming")
-        metadata.create_all(connection)
-        attached = sa.MetaData()
-        for table in metadata.sorted_tables:
-            table.to_metadata(attached, schema="incoming")
-        attached.create_all(connection)
-        connection.commit()
-        yield connection
-    engine.dispose()
 
 
 def t(name: str, schema=None) -> sa.Table:
