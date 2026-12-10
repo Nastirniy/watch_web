@@ -9,6 +9,11 @@ authorization_report reads every assignment of both tables and lists the grants 
 roles hold, with the number of effective administrators: the start logs it (bootstrap/authorization.py), /health
 shows the counts. Nothing here reaches FastAPI.
 
+base_roles_away_from_home lists the users whose type's tree base role is not held at their home node (read-only, the
+command `python -m app.backend.cli.authz_report --base-roles` prints it): a home move takes the base role along only
+from the old home (auth/assignments.move_base_role), so a user moved before that rule, or whose base role was removed
+by hand, keeps none at the home and the next move moves nothing.
+
 The effective administrator (administrators_query, the one definition): an active, not archived user holding the
 built-in system_administrator system role and the built-in administrator role at the root, whose user type puts every
 permission of both in effect, and, where login requires a client certificate (login_requires_client_certificate),
@@ -26,6 +31,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.auth.builtin_roles import BUILTIN_ROLES
+from app.backend.auth.scope import home_node
 from app.backend.auth.user_types import USER_TYPES, boundary
 from app.backend.bootstrap.permissions import PERMISSION_LEVELS
 from app.backend.config import settings
@@ -188,3 +194,47 @@ async def authorization_report(session: AsyncSession) -> AuthorizationReport:
     holders = administrators_query().subquery()
     administrators = (await session.exec(select(func.count(func.distinct(holders.c.user_id))))).one()
     return AuthorizationReport(tuple(violations), int(administrators))
+
+
+@dataclass(frozen=True)
+class BaseRoleAway:
+    """A user whose type's tree base role is not held at their home node (ids, keys and names of the catalog)"""
+    user_id: int
+    username: str
+    user_type: str
+    home: str                       # the scope key of the home node: p:<id>, g:<id>, root without a home
+    role: str                       # the built-in key of the type's tree base role
+    held_at: Tuple[str, ...]        # the scope keys where the user holds that role (empty: nowhere), sorted
+    is_active: bool
+    is_deleted: bool
+
+
+async def base_roles_away_from_home(session: AsyncSession) -> Tuple[BaseRoleAway, ...]:
+    """Every user, archived and deactivated ones included (a restore brings them back as they are), of a type whose
+    tree base role is not at_root and who does not hold that built-in role at the home node (auth/scope.home_node:
+    the root without a home), by id. Types with an at_root base role (it never follows the home) are left out. Two
+    reads, nothing written."""
+    follows = {user_type.value: spec.tree_base.role.value for user_type, spec in USER_TYPES.items()
+               if not spec.tree_base.at_root}
+    if not follows:
+        return ()
+    users = (await session.exec(
+        select_columns(User.id, User.username, User.user_type, User.post_id, User.home_group_id, User.is_active,
+                       User.is_deleted)
+        .where(col(User.user_type).in_(sorted(follows))).order_by(col(User.id))
+    )).all()
+    held: Dict[Tuple[int, str], Set[str]] = {}
+    for user_id, builtin_key, scope_key in (await session.exec(
+        select(RoleAssignment.user_id, Role.builtin_key, RoleAssignment.scope_key)
+        .join(Role, col(Role.id) == col(RoleAssignment.role_id))
+        .where(col(Role.builtin_key).in_(sorted(set(follows.values()))))
+    )).all():
+        if builtin_key is not None:
+            held.setdefault((user_id, builtin_key), set()).add(scope_key)
+    away = []
+    for user_id, username, user_type, post_id, home_group_id, is_active, is_deleted in users:
+        home, role = home_node(post_id, home_group_id).key, follows[user_type]
+        nodes = held.get((user_id, role), set())
+        if home not in nodes:
+            away.append(BaseRoleAway(user_id, username, user_type, home, role, tuple(sorted(nodes)), is_active, is_deleted))
+    return tuple(away)

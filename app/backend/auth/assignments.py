@@ -46,8 +46,8 @@ route looks at the new node (scope before existence, as create), move_base_role 
             the assignment of the type's tree base role at the old home node (auth/scope.home_node: the root for a
                user without a home); none there, or an at_root base role (it sits at the root whatever the home):
                nothing moves. Every other assignment stays: another role at the old home, the base role at another
-               node (given by hand, or left by a move made before this rule: the rows do not tell them apart), the
-               system base roles (no node)
+               node (given by hand, or left by a move made before this rule: the rows do not tell them apart;
+               integrity.base_roles_away_from_home lists such users), the system base roles (no node)
             -> check_assign_at(user.update and what the assignment could put in effect, the old home) 403: the rule
                of delete (for another user check_target_user asked for it already)
             -> check_assign_at(user.update and the role's permissions, the new home) 403
@@ -58,12 +58,17 @@ route looks at the new node (scope before existence, as create), move_base_role 
             (the route writes role_assignment.delete at the old node and role_assignment.create at the new one, and
             moved_assignments in the user.update row, in the transaction of the move)
 
-With user_type in the same request the move runs first, as its own step with the old type's base role, then
-change_user_type replaces that role where it now sits: the new type's base role at the new home (at the root for an
-at_root one), once. No effective administrator is touched: the only assignment taken from the root is a base role
-that is not at_root, and every type of an effective administrator has an at_root one
+With user_type in the same request the result and the checks are those of two requests, the type change and then
+the move: the plan reads the NEW type (new_type). Its base role is the one given at the new home (the grant check),
+the assignment that moves is the one change_user_type leaves at the old home (the old type's base role there, which
+it replaces at the same node, or the new one already held there; the removal check reads the row as it stands), and
+the route runs change_user_type first, move_base_role after it. A new type with an at_root base role moves nothing
+(change_user_type takes the old base role to the root). A change away from an at_root type (system_administrator)
+keeps its base role where the type change leaves it, at the root: only a user who had no home (old home: the root)
+takes it to the new home. No effective administrator is touched by a move alone: the only assignment taken from the
+root is a base role that is not at_root, and every type of an effective administrator has an at_root one
 (tests/users/test_base_roles_follow_home.py keeps that; the route still runs check_admin_kept after a move away from
-the root).
+the root, and a type change runs it anyway).
 
 create_assignment and change_user_type lock the target's users row first (SELECT ... FOR UPDATE, _lock_user), the
 role edits the roles row (get_role_or_404(lock=True)): concurrent changes of one user, or of one role, run one after
@@ -454,8 +459,9 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
 # ------------------------------------------------------------------ the base role follows the home
 @dataclass(frozen=True)
 class BaseRoleMove:
-    """What plan_base_role_move found and checked: the assignment of the type's tree base role at the old home"""
-    row: RoleAssignment
+    """What plan_base_role_move found and checked: the base role (of the type the request leaves the user with) that
+    goes from the old home to the new one"""
+    role_id: int
     old_home: Node
     new_home: Node
 
@@ -479,34 +485,50 @@ class MovedBaseRole:
 
 
 async def plan_base_role_move(session: AsyncSession, auth: AuthContext, target: User, old_home: Node,
-                              new_home: Node) -> Optional[BaseRoleMove]:
+                              new_home: Node, new_type: Optional[UserType] = None) -> Optional[BaseRoleMove]:
     """A home move of the target from old_home to new_home (the route has run check_target_user and the move_user
-    check of the new home, and holds the locks of _lock_user_and_roles): the assignment of the tree base role of the
-    target's type at the old home, with the caller able to remove it there and to give it at the new home (403
-    grant_exceeds_own_permissions). None when nothing moves. Nothing is written. target.user_type is the stored
-    type: a type change of the same request runs after the move."""
-    base = USER_TYPES[UserType(target.user_type)].tree_base
+    check of the new home, and holds the locks of _lock_user_and_roles): the tree base role that moves, with the
+    caller able to remove its assignment at the old home and to give it at the new home (403
+    grant_exceeds_own_permissions). None when nothing moves. Nothing is written.
+
+    new_type: the type the same request changes the user to (None: target.user_type, the stored type, stays). The
+    role is then the new type's base role, and the assignment at the old home is the one change_user_type will
+    leave there: the old type's base role (replaced at the same node) or the new one already held."""
+    old_type = UserType(target.user_type)
+    base = USER_TYPES[new_type or old_type].tree_base
     if base.at_root or old_home == new_home:
         return None
     role = await _builtin_role(session, base.role)
-    row = (await session.exec(
-        select(RoleAssignment).where(
-            col(RoleAssignment.user_id) == target.id, col(RoleAssignment.role_id) == role.id,
+    candidates = {role.id}
+    if new_type is not None and new_type is not old_type:
+        candidates.add((await _builtin_role(session, USER_TYPES[old_type].tree_base.role)).id)
+    held_roles = (await session.exec(
+        select(RoleAssignment.role_id).where(
+            col(RoleAssignment.user_id) == target.id, col(RoleAssignment.role_id).in_(sorted(candidates)),
             col(RoleAssignment.scope_key) == old_home.key,
-        )
-    )).first()
-    if row is None:
+        ).order_by(col(RoleAssignment.role_id))
+    )).all()
+    if not held_roles:
         return None
-    check_assign_at(auth, await removable_permissions(session, role.id, RoleKind.TREE), old_home)
+    for held_role in held_roles:
+        check_assign_at(auth, await removable_permissions(session, held_role, RoleKind.TREE), old_home)
     check_assign_at(auth, await role_permission_names(session, [role.id]), new_home)
-    return BaseRoleMove(row, old_home, new_home)
+    return BaseRoleMove(role.id, old_home, new_home)
 
 
 async def move_base_role(session: AsyncSession, auth: AuthContext, target: User, plan: BaseRoleMove) -> MovedBaseRole:
-    """Write the planned move (flushed, not committed): the assignment at the old home removed, the role given at
-    the new home unless the user holds it there already. The count of the user's assignments of live roles never
-    reaches zero: the role stays held, at the new home."""
-    row, node = plan.row, plan.new_home
+    """Write the planned move (flushed, not committed; after change_user_type when the request changes the type):
+    the assignment at the old home removed, the role given at the new home unless the user holds it there already.
+    The count of the user's assignments of live roles never reaches zero: the role stays held, at the new home."""
+    node = plan.new_home
+    row = (await session.exec(
+        select(RoleAssignment).where(
+            col(RoleAssignment.user_id) == target.id, col(RoleAssignment.role_id) == plan.role_id,
+            col(RoleAssignment.scope_key) == plan.old_home.key,
+        )
+    )).first()
+    if row is None:
+        raise RuntimeError("unreachable: the planned base role is held at the old home (the user is locked)")
     before = row.model_dump()
     held = (await _held_nodes(session, target.id, row.role_id)).get(node.key)
     after: Optional[dict] = None

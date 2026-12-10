@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.builtin_roles import OPERATOR
+from app.backend.auth.builtin_roles import OPERATOR, SENIOR_OPERATOR, VIEW
 from app.backend.auth.integrity import administrator_types, is_administrator
 from app.backend.auth.scope import Node
 from app.backend.auth.user_types import USER_TYPES
@@ -270,3 +270,116 @@ async def test_a_moved_user_acts_at_the_new_home_and_no_longer_at_the_old(client
     # the rights of the request: the operator reads the new post, the old one no longer
     assert (await client.get(V1.path(PostRoutes.POST_BY_ID, post_id=p2.id), headers=headers(target))).status_code == 200
     assert (await client.get(V1.path(PostRoutes.POST_BY_ID, post_id=p1.id), headers=headers(target))).status_code == 403
+
+
+async def test_with_a_type_change_the_new_base_role_is_the_one_granted_at_the_new_home(client, db, headers):
+    """One request answers as the two would (the type, then the home): operator -> viewer with a move needs the
+    viewer role grantable at the new home, not the operator role"""
+    _corps, _brigade, _plain, (p1, p2, *_) = await make_unit_tree(db)
+    target = await make_typed_user(db, UserType.OPERATOR, post_id=p1.id)
+    viewer = await builtin_role(db, BuiltinRole.VIEWER)
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await give(db, caller, [P.USER_VIEW, P.USER_UPDATE, *sorted(OPERATOR)], Node.post(p1.id))
+    await give(db, caller, [P.USER_VIEW, P.USER_UPDATE, *sorted(VIEW)], Node.post(p2.id))
+    # the move alone is refused: the operator role is not grantable at the new home
+    alone = await client.patch(_user(target.id), headers=headers(caller), data={"post_id": str(p2.id)})
+    assert alone.status_code == 403 and alone.json()["code"] == "grant_exceeds_own_permissions", alone.text
+    both = await client.patch(_user(target.id), headers=headers(caller),
+                              data={"user_type": "viewer", "post_id": str(p2.id)})
+    assert both.status_code == 200, both.text
+    assert (both.json()["user_type"], both.json()["post_id"]) == ("viewer", p2.id)
+    assert await tree_assignments(db, target.id) == [(viewer.id, f"p:{p2.id}")]
+    # the audit rows of the move name the role that moved: the new type's
+    (removed,) = await _audit(db, AuditEvent.ROLE_ASSIGNMENT_DELETE)
+    (created,) = await _audit(db, AuditEvent.ROLE_ASSIGNMENT_CREATE)
+    assert (removed.params["role_name"], removed.scope_key) == (viewer.name, f"p:{p1.id}")
+    assert (created.params["role_name"], created.scope_key) == (viewer.name, f"p:{p2.id}")
+    (update,) = await _audit(db, AuditEvent.USER_UPDATE)
+    assert len(update.new_values["replaced_assignments"]) == 1 and len(update.new_values["moved_assignments"]) == 1
+
+
+async def test_a_type_change_with_a_move_is_refused_without_the_new_base_role_at_the_new_home(client, db, headers):
+    _corps, _brigade, _plain, (p1, p2, *_) = await make_unit_tree(db)
+    target = await make_typed_user(db, UserType.OPERATOR, post_id=p1.id)
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await give(db, caller, [P.USER_VIEW, P.USER_UPDATE, *sorted(SENIOR_OPERATOR)], Node.post(p1.id))
+    await give(db, caller, [P.USER_VIEW, P.USER_UPDATE, *sorted(OPERATOR)], Node.post(p2.id))
+    refused = await client.patch(_user(target.id), headers=headers(caller),
+                                 data={"user_type": "senior_operator", "post_id": str(p2.id)})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["code"] == "grant_exceeds_own_permissions"
+    assert refused.json()["missing"] == sorted(SENIOR_OPERATOR - OPERATOR)
+    # nothing written: the type, the home, the assignment, no audit row
+    await db.refresh(target)
+    assert (target.user_type, target.post_id) == ("operator", p1.id)
+    assert await tree_assignments(db, target.id) == [(operator.id, f"p:{p1.id}")]
+    assert await _audit(db, AuditEvent.USER_UPDATE) == []
+    # each half alone is what two requests would answer: the type change passes, the move after it does not
+    typed = await client.patch(_user(target.id), headers=headers(caller), data={"user_type": "senior_operator"})
+    assert typed.status_code == 200, typed.text
+    moved = await client.patch(_user(target.id), headers=headers(caller), data={"post_id": str(p2.id)})
+    assert moved.status_code == 403 and moved.json()["missing"] == sorted(SENIOR_OPERATOR - OPERATOR), moved.text
+
+
+async def test_a_change_away_from_system_administrator_keeps_administrator_at_the_root(client, db, headers):
+    """The type change keeps the node of the base role (the root); the move takes along only what is at the old
+    home: a user who had a home keeps administrator at the root, a user without one takes it to the first home"""
+    _corps, brigade, _plain, (p1, p2, *_) = await make_unit_tree(db)
+    caller = await make_admin(db)
+    administrator = await builtin_role(db, BuiltinRole.ADMINISTRATOR)
+    homed = await make_admin(db, post_id=p1.id)
+    changed = await client.patch(_user(homed.id), headers=headers(caller),
+                                 data={"user_type": "administrator", "post_id": str(p2.id)})
+    assert changed.status_code == 200, changed.text
+    assert await tree_assignments(db, homed.id) == [(administrator.id, "root")]
+    homeless = await make_admin(db)
+    changed = await client.patch(_user(homeless.id), headers=headers(caller),
+                                 data={"user_type": "administrator", "home_group_id": str(brigade.id)})
+    assert changed.status_code == 200, changed.text
+    assert await tree_assignments(db, homeless.id) == [(administrator.id, f"g:{brigade.id}")]
+    assert await is_administrator(db, caller.id)
+
+
+async def test_the_grant_at_the_new_home_answers_before_the_state_of_the_node(client, db, headers):
+    """Scope before existence: a caller whose user.update covers the new node but who cannot grant the base role
+    there gets the same 403 for an unknown, an archived and a live post or group"""
+    _corps, brigade, plain, (p1, p2, *_) = await make_unit_tree(db)
+    target = await make_typed_user(db, UserType.OPERATOR, post_id=p1.id)
+    caller = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    await give(db, caller, [P.USER_VIEW, P.USER_UPDATE])                    # at the root: every node is in reach
+    await give(db, caller, sorted(OPERATOR), Node.post(p1.id))
+    p2.is_deleted = True
+    plain.is_deleted = True
+    db.add(p2)
+    db.add(plain)
+    await db.commit()
+    for form in ({"post_id": str(10**6)}, {"post_id": str(p2.id)}, {"home_group_id": str(10**6)},
+                 {"home_group_id": str(plain.id)}, {"home_group_id": str(brigade.id)}):
+        refused = await client.patch(_user(target.id), headers=headers(caller), data=form)
+        assert refused.status_code == 403, (form, refused.text)
+        assert refused.json()["code"] == "grant_exceeds_own_permissions", form
+        assert refused.json()["missing"] == sorted(OPERATOR), form
+    # a caller able to grant there is told of the node
+    admin = await make_admin(db)
+    for form, status, code in (({"post_id": str(10**6)}, 404, "post_not_found"),
+                               ({"post_id": str(p2.id)}, 409, "post_archived"),
+                               ({"home_group_id": str(10**6)}, 404, "scope_group_not_found"),
+                               ({"home_group_id": str(plain.id)}, 409, "scope_group_archived")):
+        answer = await client.patch(_user(target.id), headers=headers(admin), data=form)
+        assert (answer.status_code, answer.json()["code"]) == (status, code), (form, answer.text)
+    assert await tree_assignments(db, target.id) == [((await builtin_role(db, BuiltinRole.OPERATOR)).id, f"p:{p1.id}")]
+
+
+async def test_a_deactivated_user_takes_the_base_role_along(client, db, headers):
+    corps, brigade, _plain, (p1, *_) = await make_unit_tree(db)
+    caller = await make_node_administrator(db, Node.group(corps.id))
+    target = await make_typed_user(db, UserType.OPERATOR, post_id=p1.id)
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    target.is_active = False
+    db.add(target)
+    await db.commit()
+    moved = await client.patch(_user(target.id), headers=headers(caller), data={"home_group_id": str(brigade.id)})
+    assert moved.status_code == 200, moved.text
+    assert (moved.json()["is_active"], moved.json()["home_group_id"]) == (False, brigade.id)
+    assert await tree_assignments(db, target.id) == [(operator.id, f"g:{brigade.id}")]

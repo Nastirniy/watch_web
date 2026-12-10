@@ -489,7 +489,11 @@ async def update_user(
       that acts at the root (system_administrator) and the system roles. It is a grant at the new home: the caller
       needs user.update and every permission of the base role there (403 grant_exceeds_own_permissions, answered
       like the move_user 403 before the state of the new node; nothing is moved then). With user_type in the same
-      request the user ends with the new type's base role at the new home, once
+      request the answer is that of two requests, the type change and then the move: the base role that moves and
+      must be grantable at the new home is the new type's, and the user ends with it at the new home, once. A new
+      type whose base role acts at the root (system_administrator) puts it at the root; a change away from
+      system_administrator leaves administrator at the root (the type change keeps the node), and only a user who
+      had no home takes it to the new home
     - is_active: User's active status (boolean)
     - user_type: Another type (GET /user-types). Every assignment of the old type's built-in role gets the new type's
       built-in role at the same node (at the root when the new one holds system permissions, as for a new user; an
@@ -545,6 +549,9 @@ async def update_user(
     old_values = user.model_dump()
     old_home = home_scope(user)
     base_move = None
+    # The type the request leaves the user with decides which base role follows the home (None: the type stays)
+    new_type = (update_data.user_type
+                if update_data.user_type is not None and update_data.user_type.value != user.user_type else None)
 
     if update_data.username is not None:
         existing_username = await session.exec(_username_taken(update_data.username, exclude_user_id=user_id))
@@ -559,7 +566,8 @@ async def update_user(
             # before the post: an outsider gets the same 403 for an unknown, an archived and a live post outside it
             AccessControlService.check_covers(auth, Permissions.USER_UPDATE, Node.post(update_data.post_id), "move_user")
             # The base role of the type follows the home: a grant at the new node, checked before its state too
-            base_move = await plan_base_role_move(session, auth, user, old_home, Node.post(update_data.post_id))
+            base_move = await plan_base_role_move(session, auth, user, old_home, Node.post(update_data.post_id),
+                                                  new_type)
         await _home_post(session, update_data.post_id, refuse_archived=moving)
         user.post_id = update_data.post_id
         user.home_group_id = None       # one home node
@@ -571,7 +579,7 @@ async def update_user(
         moving = old_home != new_home
         if moving:
             AccessControlService.check_covers(auth, Permissions.USER_UPDATE, new_home, "move_user")
-            base_move = await plan_base_role_move(session, auth, user, old_home, new_home)
+            base_move = await plan_base_role_move(session, auth, user, old_home, new_home, new_type)
         await _home_group(session, update_data.home_group_id, refuse_archived=moving)
         user.home_group_id = update_data.home_group_id
         user.post_id = None             # one home node
@@ -594,14 +602,13 @@ async def update_user(
     # a row a concurrent request took after the checks above answers its 409 / 400 instead of a 500, and the audit
     # row is written in the same transaction as the change
     try:
-        # The base role at the old home goes to the new one (auth/assignments.py), before a type change of the same
-        # request: that replaces the role where it now sits
-        moved_base = await move_base_role(session, auth, user, base_move) if base_move is not None else None
-
         # Spec section 6 rule 4 (auth/assignments.py): None when the type stays the same
         type_change = None
         if update_data.user_type is not None:
             type_change = await change_user_type(session, auth, user, update_data.user_type, target_grants)
+        # The base role at the old home goes to the new one (auth/assignments.py), after a type change of the same
+        # request, as two requests would: the role that moves is the new type's
+        moved_base = await move_base_role(session, auth, user, base_move) if base_move is not None else None
 
         # Deactivation and a new type end every live session in the same transaction as the change, so the user's
         # tokens stop working the moment the update is committed (the request dependency rejects them). A new type

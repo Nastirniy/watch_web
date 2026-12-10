@@ -17,13 +17,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   Roles given by hand stay (other roles at the old home, the base role at any other node), as do a base role that
   acts at the root (`system_administrator`) and the system roles. A user without a home has the base role at the
   root: the first home takes it from the root to the home node. Users moved before this release keep the base role
-  where it was left (the rows cannot be told from roles given by hand; no migration): move it with the assignment
-  routes.
+  where it was left (the rows cannot be told from roles given by hand; no migration) and their next move moves
+  nothing: list them with `authz_report --base-roles` (below) and move the role with the assignment routes.
 - The move of the base role is a grant at the new home: the caller needs `user.update` and every permission of the
   base role there (403 `grant_exceeds_own_permissions`, already declared on the route; answered before the state of
   the new node, nothing is written), besides `user.update` covering both homes as before. With `user_type` in the
-  same request the home move runs first and the type change after it: the user ends with the new type's base role
-  at the new home, once.
+  same request the answer is that of two requests, the type change and then the move: the base role that moves and
+  must be grantable at the new home is the new type's, and the user ends with it at the new home, once. Not at the
+  home: a new type whose base role acts at the root (`system_administrator`) puts it at the root, and a change away
+  from `system_administrator` leaves `administrator` at the root (a type change keeps the node of the role it
+  replaces; only a user who had no home takes it to the new home).
 - Audit: a home move that moves the base role writes `role_assignment.delete` (scope: the old home, `old_values` the
   removed row) and `role_assignment.create` (scope: the new home; none when the role was already held there) next
   to `user.update`, whose `new_values.moved_assignments` lists `{before, after}` or `{before, merged_into}`. Events:
@@ -31,6 +34,13 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   the contract file changes only in the description of `PATCH /users/{user_id}`.
 - `PATCH /users/{id}` with `post_id` or `home_group_id` now takes the locks of a type change (the user's
   assignments and their roles, shared, after the user's id), in the same order.
+
+### Added
+
+- `python -m app.backend.cli.authz_report --base-roles [--json]`: read-only list of the users whose type's tree base
+  role is not held at their home node (id, username, type, home node, the role and where it is held; deactivated
+  and archived users marked; types whose base role acts at the root left out). It shows the users moved before the
+  rule above. Nothing is changed and there is no `/health` field for it.
 
 ## Users by unit (phase B): a corps, a brigade or a group as the home node
 
