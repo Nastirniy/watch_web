@@ -26,6 +26,8 @@ from app.backend.auth.assignments import (
     change_user_type,
     create_assignment,
     delete_assignment,
+    move_base_role,
+    plan_base_role_move,
 )
 from app.backend.auth.context import AuthContext
 from app.backend.auth.integrity import lock_administrators
@@ -375,7 +377,8 @@ async def _lock_home_node(session: AsyncSession, post_id: Optional[int], home_gr
 
 async def _lock_user_and_roles(session: AsyncSession, user_id: int, post_id: Optional[int] = None,
                                home_group_id: Optional[int] = None) -> User:
-    """The locks of a type change, in one order, before any plain read: the administrators' lock, the node that
+    """The locks of a type change and of a home move (both change assignments: the base role follows the home), in
+    one order, before any plain read: the administrators' lock, the node that
     becomes the user's home (post_id or home_group_id of the request, _lock_home_node), the user row (its id
     only), the user's assignments and their roles (shared), then the user entity. Locking the User entity reads the
     presence subqueries, a plain read that takes the snapshot on MariaDB: a permission added to one of the roles
@@ -399,19 +402,16 @@ async def _lock_user_and_roles(session: AsyncSession, user_id: int, post_id: Opt
     return user
 
 
-async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[str] = None,
-                           post_id: Optional[int] = None, home_group_id: Optional[int] = None) -> User:
+async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[str] = None) -> User:
     """The user, archived or not (each route decides what an archived user means after its scope check).
 
     lock (utils/row_locks.py) for writes: "user" locks the row as the first statement of the write, so changes of one
     user, its assignments included, run one after another and each sees the one before (a user keeps at least one
     assignment); "administrators" first locks the built-in admin role (lock_administrators) for writes that may take
-    it from someone, then the node that becomes the user's home (post_id or home_group_id of the request, only with
-    this lock: _lock_home_node), then the user."""
+    it from someone, then the user. A write that names a home node or changes the type takes _lock_user_and_roles."""
     query = select(User).where(col(User.id) == user_id)
     if lock == "administrators":
         await lock_administrators(session)
-        await _lock_home_node(session, post_id, home_group_id)
         user = await lock_row(session, query)
     elif lock == "user":
         user = await lock_first(session, query)
@@ -482,7 +482,18 @@ async def update_user(
       inside it an unknown group answers 404 scope_group_not_found and an archived one 409 scope_group_archived
       (the current home group sent again is accepted). The home post the user had is cleared. A group with a
       waiting move (GET /moves/{id}) can become a home. A home cannot be removed here
-    - a home move, to a post or a group, changes no assignment: the base role stays at the node it was given at
+    - a home move, to a post or a group, takes the base role of the user's type along: the assignment of the
+      type's built-in tree role at the old home node (at the root for a user who had no home) is removed and the
+      role is given at the new home (a new assignment id; one the user already has there is kept and the old one
+      only removed). Every other assignment stays: roles given by hand, the base role at any other node, a base role
+      that acts at the root (system_administrator) and the system roles. It is a grant at the new home: the caller
+      needs user.update and every permission of the base role there (403 grant_exceeds_own_permissions, answered
+      like the move_user 403 before the state of the new node; nothing is moved then). With user_type in the same
+      request the answer is that of two requests, the type change and then the move: the base role that moves and
+      must be grantable at the new home is the new type's, and the user ends with it at the new home, once. A new
+      type whose base role acts at the root (system_administrator) puts it at the root; a change away from
+      system_administrator leaves administrator at the root (the type change keeps the node), and only a user who
+      had no home takes it to the new home
     - is_active: User's active status (boolean)
     - user_type: Another type (GET /user-types). Every assignment of the old type's built-in role gets the new type's
       built-in role at the same node (at the root when the new one holds system permissions, as for a new user; an
@@ -522,11 +533,11 @@ async def update_user(
             content_type=parsed_type.essence if parsed_type is not None else None,   # never the header as sent
         )
 
-    if update_data.user_type is not None:
+    if update_data.user_type is not None or update_data.post_id is not None or update_data.home_group_id is not None:
+        # A type change and a home move both change assignments (the base role follows the home)
         user = await _lock_user_and_roles(session, user_id, update_data.post_id, update_data.home_group_id)
     else:
-        user = await _get_user_or_404(session, user_id, lock="administrators", post_id=update_data.post_id,
-                                      home_group_id=update_data.home_group_id)
+        user = await _get_user_or_404(session, user_id, lock="administrators")
     # Scope before the state: an outsider gets the same 403 for an archived and a live user
     target_grants = await check_target_user(session, auth, user, Permissions.USER_UPDATE)
     if user.is_deleted:
@@ -537,6 +548,10 @@ async def update_user(
     # Store old values for auditing
     old_values = user.model_dump()
     old_home = home_scope(user)
+    base_move = None
+    # The type the request leaves the user with decides which base role follows the home (None: the type stays)
+    new_type = (update_data.user_type
+                if update_data.user_type is not None and update_data.user_type.value != user.user_type else None)
 
     if update_data.username is not None:
         existing_username = await session.exec(_username_taken(update_data.username, exclude_user_id=user_id))
@@ -550,6 +565,9 @@ async def update_user(
             # A move: user.update must cover the new home post as well as the old one (check_target_user). Scope
             # before the post: an outsider gets the same 403 for an unknown, an archived and a live post outside it
             AccessControlService.check_covers(auth, Permissions.USER_UPDATE, Node.post(update_data.post_id), "move_user")
+            # The base role of the type follows the home: a grant at the new node, checked before its state too
+            base_move = await plan_base_role_move(session, auth, user, old_home, Node.post(update_data.post_id),
+                                                  new_type)
         await _home_post(session, update_data.post_id, refuse_archived=moving)
         user.post_id = update_data.post_id
         user.home_group_id = None       # one home node
@@ -561,6 +579,7 @@ async def update_user(
         moving = old_home != new_home
         if moving:
             AccessControlService.check_covers(auth, Permissions.USER_UPDATE, new_home, "move_user")
+            base_move = await plan_base_role_move(session, auth, user, old_home, new_home, new_type)
         await _home_group(session, update_data.home_group_id, refuse_archived=moving)
         user.home_group_id = update_data.home_group_id
         user.post_id = None             # one home node
@@ -587,6 +606,9 @@ async def update_user(
         type_change = None
         if update_data.user_type is not None:
             type_change = await change_user_type(session, auth, user, update_data.user_type, target_grants)
+        # The base role at the old home goes to the new one (auth/assignments.py), after a type change of the same
+        # request, as two requests would: the role that moves is the new type's
+        moved_base = await move_base_role(session, auth, user, base_move) if base_move is not None else None
 
         # Deactivation and a new type end every live session in the same transaction as the change, so the user's
         # tokens stop working the moment the update is committed (the request dependency rejects them). A new type
@@ -617,8 +639,14 @@ async def update_user(
         elif deactivating and target_was_admin:
             # May take the last effective administrator away (deactivating oneself is refused above)
             await check_an_admin_remains(session)
+        elif moved_base is not None and target_was_admin and moved_base.old_home == ROOT:
+            # No catalog of today reaches this (a type of an effective administrator has an at_root base role, which
+            # never moves): the guard of every write that takes an assignment from the root, should a type change that
+            await check_admin_kept(session, auth, held_before=user.id == current_user.id)
 
         new_values = user.model_dump()
+        if moved_base is not None:
+            new_values["moved_assignments"] = [moved_base.entry]
         if type_change is not None:
             new_values["replaced_assignments"] = type_change.replaced
             new_values["removed_system_assignments"] = type_change.system_removed
@@ -634,6 +662,33 @@ async def update_user(
             new_values=new_values,
             **client_info(request, auth)
         )
+        if moved_base is not None:
+            # The same rows as DELETE and POST /{user_id}/assignments write, each at its node (the readers of the
+            # audit log of the old and of the new unit see their half); their event is the user.changed below
+            moved_role = await role_name(session, moved_base.role_id)
+            await create_audit_log(
+                session,
+                AuditEvent.ROLE_ASSIGNMENT_DELETE,
+                params={"username": user.username, "role_name": moved_role,
+                        "node_name": await node_name(session, moved_base.old_home)},
+                scope=moved_base.old_home,
+                resource_id=moved_base.before["id"],
+                user_id=current_user.id,
+                old_values=moved_base.before,
+                **client_info(request, auth)
+            )
+            if moved_base.after is not None:
+                await create_audit_log(
+                    session,
+                    AuditEvent.ROLE_ASSIGNMENT_CREATE,
+                    params={"username": user.username, "role_name": moved_role,
+                            "node_name": await node_name(session, moved_base.new_home)},
+                    scope=moved_base.new_home,
+                    resource_id=moved_base.after["id"],
+                    user_id=current_user.id,
+                    new_values=moved_base.after,
+                    **client_info(request, auth)
+                )
         # One user.changed (at the old home too when it moved: those who lost sight of the user), session.changed
         # when the update ended sessions
         publish_user_changed(session, user.id, home_scope(user), old_home)

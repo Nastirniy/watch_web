@@ -3,6 +3,16 @@ read-only; with --v3 the dry run of migration 030_authorization_v3 on a database
 
     python -m app.backend.cli.authz_report [--json] [--url URL]
     python -m app.backend.cli.authz_report --v3 [--json] [--url URL]
+    python -m app.backend.cli.authz_report --base-roles [--json]
+
+--base-roles reads the database of the settings as it is now (any current revision; read-only, safe while the API
+runs) and lists the users whose type's tree base role is not held at their home node
+(auth/integrity.base_roles_away_from_home): a home move takes the base role along only from the old home, so a user
+moved before that rule (2026-12-10) kept it at an earlier home and the next move moves nothing. One line per user:
+id, username, type, home node, the base role and the nodes where it is held ("nowhere" when at none), with
+"inactive" / "archived" where it applies; types whose base role acts at the root are never listed. Nothing is
+changed: give the role at the home (and remove it at the earlier one) with the assignment routes. Exit code 0
+whatever the count; --json prints {"count", "users"}.
 
 --v3 prints, per user, the type after the conversion and the permissions in effect per node before and after it
 (v2: every live role at its node; v3: kinds, split roles, system assignments at the root, the boundary of the new
@@ -34,8 +44,9 @@ import contextlib
 import io
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
-from typing import FrozenSet, Iterable, List, Optional, Tuple
+from typing import TYPE_CHECKING, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 import sqlalchemy as sa
 from sqlalchemy.engine import make_url
@@ -45,6 +56,9 @@ from app.backend.auth.scope import ROOT
 from app.backend.migrations.support.authz_v2 import ConversionPlan
 from app.backend.migrations.support.authz_v2_data import LegacyData, describe_plan, load_legacy
 from app.backend.migrations.support.authz_v3_data import V2Data
+
+if TYPE_CHECKING:
+    from app.backend.auth.integrity import BaseRoleAway
 
 REVISION = "022_builtin_roles"
 CONVERTED = "023_authorization_v2"
@@ -259,15 +273,51 @@ def read_v3(url: str) -> V3Database:
         engine.dispose()
 
 
+def base_roles_lines(away: Sequence["BaseRoleAway"]) -> List[str]:
+    """The lines --base-roles prints: the count, then one line per user"""
+    lines = [f"authz_report --base-roles: {len(away)} user(s) without the base role of their type at their home node"]
+    for item in away:
+        flags = "".join(f", {flag}" for flag, on in (("inactive", not item.is_active), ("archived", item.is_deleted)) if on)
+        lines.append(f"user {item.user_id} {item.username}: type {item.user_type}, home {item.home}, base role "
+                     f"{item.role} held at {_list(item.held_at) if item.held_at else 'nowhere'}{flags}")
+    return lines
+
+
+async def base_roles_report(as_json: bool) -> int:
+    """--base-roles: the report of the database of the settings, printed; nothing is written"""
+    with contextlib.redirect_stdout(sys.stderr):   # loading the settings prints a line: stdout is the report
+        from app.backend.auth.integrity import base_roles_away_from_home
+        from app.backend.database import close_db, get_session_maker
+
+    session_maker = await get_session_maker()
+    try:
+        async with session_maker() as session:
+            away = await base_roles_away_from_home(session)
+    finally:
+        await close_db()
+    if as_json:
+        print(json.dumps({"count": len(away), "users": [asdict(item) for item in away]}, ensure_ascii=False, indent=2))
+    else:
+        print("\n".join(base_roles_lines(away)))
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Dry run of migration 023_authorization_v2 on a database at 022")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     parser.add_argument("--url", help="database URL (default: settings.database.url)")
     parser.add_argument("--v3", action="store_true",
                         help="dry run of 030_authorization_v3 on a database at 028 or 029")
+    parser.add_argument("--base-roles", action="store_true",
+                        help="list the users whose type's base role is not held at their home node (the database of "
+                             "the settings as it is now; read-only)")
     args = parser.parse_args(argv)
     if not sys.stdout.isatty() and isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")   # piped or redirected: UTF-8 whatever the console code page
+    if args.base_roles:
+        if args.url is not None or args.v3:
+            parser.error("--base-roles reads the database of the settings: no --url, no --v3")
+        return asyncio.run(base_roles_report(args.json))
 
     url = args.url
     if url is None:

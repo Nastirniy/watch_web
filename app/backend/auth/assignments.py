@@ -39,6 +39,37 @@ against the boundary of the new type:
                user_type_ceiling_exceeded
             (the route then ends the user's sessions, runs check_admin_kept and writes the audit row, one transaction)
 
+move_base_role (PATCH /users/{user_id} with post_id or home_group_id that changes the home; owner, 2026-12-10): the
+base role of a type sits at the home node, so it follows the home. plan_base_role_move reads and checks, before the
+route looks at the new node (scope before existence, as create), move_base_role writes:
+
+            the assignment of the type's tree base role at the old home node (auth/scope.home_node: the root for a
+               user without a home); none there, or an at_root base role (it sits at the root whatever the home):
+               nothing moves. Every other assignment stays: another role at the old home, the base role at another
+               node (given by hand, or left by a move made before this rule: the rows do not tell them apart;
+               integrity.base_roles_away_from_home lists such users), the system base roles (no node)
+            -> check_assign_at(user.update and what the assignment could put in effect, the old home) 403: the rule
+               of delete (for another user check_target_user asked for it already)
+            -> check_assign_at(user.update and the role's permissions, the new home) 403
+               grant_exceeds_own_permissions: the rule of create. The whole request is refused: a user moved without
+               the base role would keep rights at a unit they left and have none where they are
+            -> the row removed and a new one written at the new home (created_by: the caller); the base role held
+               there already: the row is only removed (merged_into), the role is held once
+            (the route writes role_assignment.delete at the old node and role_assignment.create at the new one, and
+            moved_assignments in the user.update row, in the transaction of the move)
+
+With user_type in the same request the result and the checks are those of two requests, the type change and then
+the move: the plan reads the NEW type (new_type). Its base role is the one given at the new home (the grant check),
+the assignment that moves is the one change_user_type leaves at the old home (the old type's base role there, which
+it replaces at the same node, or the new one already held there; the removal check reads the row as it stands), and
+the route runs change_user_type first, move_base_role after it. A new type with an at_root base role moves nothing
+(change_user_type takes the old base role to the root). A change away from an at_root type (system_administrator)
+keeps its base role where the type change leaves it, at the root: only a user who had no home (old home: the root)
+takes it to the new home. No effective administrator is touched by a move alone: the only assignment taken from the
+root is a base role that is not at_root, and every type of an effective administrator has an at_root one
+(tests/users/test_base_roles_follow_home.py keeps that; the route still runs check_admin_kept after a move away from
+the root, and a type change runs it anyway).
+
 create_assignment and change_user_type lock the target's users row first (SELECT ... FOR UPDATE, _lock_user), the
 role edits the roles row (get_role_or_404(lock=True)): concurrent changes of one user, or of one role, run one after
 another. The type change route locks the user's roles (shared) before it (api/v1/users.py _lock_user_and_roles), so
@@ -423,6 +454,99 @@ async def change_user_type(session: AsyncSession, auth: AuthContext, target: Use
                 f"{len(system_removed)} system assignments removed, {len(system_added)} added)")
     return TypeChange(old_type, new_type, replaced, system_removed, [row.model_dump() for row in system_added],
                       admin_held_before)
+
+
+# ------------------------------------------------------------------ the base role follows the home
+@dataclass(frozen=True)
+class BaseRoleMove:
+    """What plan_base_role_move found and checked: the base role (of the type the request leaves the user with) that
+    goes from the old home to the new one"""
+    role_id: int
+    old_home: Node
+    new_home: Node
+
+
+@dataclass(frozen=True)
+class MovedBaseRole:
+    """What move_base_role did: the audit rows and the route read it"""
+    role_id: int
+    old_home: Node
+    new_home: Node
+    before: dict                    # the removed assignment, every column
+    after: Optional[dict]           # the assignment written at the new home, every column
+    merged_into: Optional[int]      # or the id of the assignment of the role the user already had there
+
+    @property
+    def entry(self) -> dict:
+        """The item of moved_assignments in the user.update audit row (the form of TypeChange.replaced)"""
+        if self.after is not None:
+            return {"before": self.before, "after": self.after}
+        return {"before": self.before, "merged_into": self.merged_into}
+
+
+async def plan_base_role_move(session: AsyncSession, auth: AuthContext, target: User, old_home: Node,
+                              new_home: Node, new_type: Optional[UserType] = None) -> Optional[BaseRoleMove]:
+    """A home move of the target from old_home to new_home (the route has run check_target_user and the move_user
+    check of the new home, and holds the locks of _lock_user_and_roles): the tree base role that moves, with the
+    caller able to remove its assignment at the old home and to give it at the new home (403
+    grant_exceeds_own_permissions). None when nothing moves. Nothing is written.
+
+    new_type: the type the same request changes the user to (None: target.user_type, the stored type, stays). The
+    role is then the new type's base role, and the assignment at the old home is the one change_user_type will
+    leave there: the old type's base role (replaced at the same node) or the new one already held."""
+    old_type = UserType(target.user_type)
+    base = USER_TYPES[new_type or old_type].tree_base
+    if base.at_root or old_home == new_home:
+        return None
+    role = await _builtin_role(session, base.role)
+    candidates = {role.id}
+    if new_type is not None and new_type is not old_type:
+        candidates.add((await _builtin_role(session, USER_TYPES[old_type].tree_base.role)).id)
+    held_roles = (await session.exec(
+        select(RoleAssignment.role_id).where(
+            col(RoleAssignment.user_id) == target.id, col(RoleAssignment.role_id).in_(sorted(candidates)),
+            col(RoleAssignment.scope_key) == old_home.key,
+        ).order_by(col(RoleAssignment.role_id))
+    )).all()
+    if not held_roles:
+        return None
+    for held_role in held_roles:
+        check_assign_at(auth, await removable_permissions(session, held_role, RoleKind.TREE), old_home)
+    check_assign_at(auth, await role_permission_names(session, [role.id]), new_home)
+    return BaseRoleMove(role.id, old_home, new_home)
+
+
+async def move_base_role(session: AsyncSession, auth: AuthContext, target: User, plan: BaseRoleMove) -> MovedBaseRole:
+    """Write the planned move (flushed, not committed; after change_user_type when the request changes the type):
+    the assignment at the old home removed, the role given at the new home unless the user holds it there already.
+    The count of the user's assignments of live roles never reaches zero: the role stays held, at the new home."""
+    node = plan.new_home
+    row = (await session.exec(
+        select(RoleAssignment).where(
+            col(RoleAssignment.user_id) == target.id, col(RoleAssignment.role_id) == plan.role_id,
+            col(RoleAssignment.scope_key) == plan.old_home.key,
+        )
+    )).first()
+    if row is None:
+        raise RuntimeError("unreachable: the planned base role is held at the old home (the user is locked)")
+    before = row.model_dump()
+    held = (await _held_nodes(session, target.id, row.role_id)).get(node.key)
+    after: Optional[dict] = None
+    if held is None:
+        # Written before the removal: another node, so the unique index has nothing to say, and the new assignment
+        # never takes the id of the removed one (sqlite hands the highest id out again)
+        added = RoleAssignment(user_id=target.id, role_id=before["role_id"], created_by=auth.user.id,
+                               **scope_columns(node))
+        session.add(added)
+        await session.flush()
+        after = added.model_dump()
+    session.expunge(row)
+    # A core statement, like the assignment API: no ORM cascade in the async session
+    await session.exec(sa_delete(RoleAssignment).where(col(RoleAssignment.id) == before["id"]))
+    logger.info(f"User {auth.user.username} moves the home of user {target.id} from {plan.old_home.key} to "
+                f"{node.key}: base role assignment {before['id']} "
+                + (f"merged into {held}" if after is None else f"given there as {after['id']}"))
+    return MovedBaseRole(before["role_id"], plan.old_home, node, before, after, held)
 
 
 # ------------------------------------------------------------------ role edits (holders of the role)

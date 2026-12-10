@@ -463,7 +463,8 @@ available" (never as "deleted"), and do not expect a 403 that names a post from 
   gets the base roles of the type: the tree base role at the home node (the home post or the home group; at the root
   without a home, or for `system_administrator`), and the system base roles; add more with the assignment routes. `PATCH /api/v1/users/{user_id}` with `user_type` changes the type
   and replaces the old base roles with the new ones (tree ones at the same nodes, or at the root for an `at_root`
-  base role; system ones added and removed).
+  base role; system ones added and removed). A home move (`post_id` or `home_group_id` that changes the home) takes
+  the tree base role from the old home node to the new one ("Users by unit" below).
 - Built-in roles (`is_builtin`, `builtin_key`): tree `viewer`, `operator`, `senior_operator`, `analyst`,
   `administrator` (every tree permission: at a post, the administrator of the post; at a brigade, of the brigade; at
   the root, of all data), system `system_administrator`, `auditor`, `dictionary_editor`, `tag_editor`. They are
@@ -599,7 +600,32 @@ mover's own rights only.
   `permission_required_for_action`, the same body for an unknown or archived post or group outside the caller's
   scope; inside it an unknown one answers 404 (`post_not_found`, `scope_group_not_found`) and an archived one 409
   (`post_archived`, `scope_group_archived`); the current home sent again is accepted. A group with a waiting move
-  ("A move during work") can become a home. A home move changes no assignment.
+  ("A move during work") can become a home.
+- The base role follows the home. A home move (post to post, post to group, group to group, group to post) removes
+  the user's assignment of the tree base role of their type at the old home node and gives that role at the new
+  home, in the transaction of the move: the new assignment has a new `id`, `created_at` and the caller as its
+  author; when the user already holds the role at the new home that assignment is kept and the old one is only
+  removed. Nothing else changes: roles given by hand stay where they are (another role at the old home, and the
+  base role itself at any other node: the API cannot tell it from one given by hand, so a user moved before this
+  rule keeps the base role at the earlier home until it is removed there), a base role that acts at the root
+  (`system_administrator`) and the system roles stay. A user without a home has the base role at the root: the
+  first home takes it from the root to the home node (an `administrator` without a home is the administrator of all
+  data, with a home post of that post). Moving the base role is granting it: besides `user.update` covering both
+  homes the caller needs `user.update` and every permission of the base role at the new home, as
+  `POST /users/{user_id}/assignments` asks (403 `grant_exceeds_own_permissions` with `missing`; answered before
+  the state of the new node, and nothing of the request is written: no half move). With `user_type` in the same
+  request the answer is that of two requests, the type change and then the home move: the base role that moves,
+  and that the caller must be able to grant at the new home, is the new type's (operator to viewer with a move
+  needs the viewer role there, not the operator role), and the user ends with it at the new home once. Two
+  cases end at the root instead: a new type whose base role acts at the root (`system_administrator`) puts it
+  there, and a change away from `system_administrator` leaves `administrator` at the root, because a type change
+  keeps the node of the role it replaces and the move takes along only what sits at the old home (so only a user
+  who had no home takes it to the new home); give it at the home and remove it at the root with the assignment
+  routes if the user is to administer the home only. Users moved before this rule (2026-12-10) kept the base
+  role at an earlier home and their next move moves nothing: the operator lists them with
+  `python -m app.backend.cli.authz_report --base-roles` (DEPLOYMENT.md). The audit log gets `role_assignment.delete` at the old node and `role_assignment.create`
+  at the new one next to `user.update` (whose `new_values.moved_assignments` holds `before` and `after` or
+  `merged_into`); the events are the two `user.changed` of the move (refetch `/assignments`).
 - Nothing counts the users homed at a group: `PostResponse.user_count` and the presence figures of a post count the
   users homed at that post only, and groups have no such counter. List them with `group_ids` / `corps_ids` /
   `brigade_ids` and `membership=home` (the home side also matches the home posts below the unit).
@@ -611,8 +637,8 @@ mover's own rights only.
   or who hold an assignment (a tree role, not archived, on a node not archived) at the node or below it; `membership`
   selects `any` (default), `home` or `assigned`. `post_ids` therefore does not mean the home post only: for the home
   post alone (what `PostResponse.user_count` counts) pass `membership=home`. The base role of a user sits at its home
-  post and stays there when the user is moved, so after a move `post_ids=<old post>` still lists the user by default
-  (assigned), and not with `membership=home`; in production `assigned` usually includes the home users too. These
+  node and follows it when the user is moved, so after a move `post_ids=<old post>` lists the user only through a
+  role given by hand there (assigned); in production `assigned` usually includes the home users too. These
   filters keep, with every `membership`, the nodes within the caller's rights ("Filters outside your rights", rights
   `user.view`): a post where `user.view` is in effect, a group inside a subtree where the caller holds
   `scope_group.view` or on one path with a node where it holds `user.view` (the user records name those units); the
@@ -717,7 +743,7 @@ user, certificate, role or dictionary waits in its queue.
 
 | Type | When | Who receives it | Refetch |
 |---|---|---|---|
-| `user.changed` | A user is created, updated (name, alias, home post or group, activation, user type), archived or restored; a tree or system role assignment is added or removed (directly, or by a type change) | Holders of `user.view` covering the user by the home node (`scope`: the home post; the home group, `{kind: "group", id}`, delivered to holders at the group and above it only, never below it; the root for a user without a home), as `GET /users/{user_id}` decides; and the user themself. A home move sends a second event at the old home, for those who just lost sight of the user | `GET /users/{subject_user_id}` and what the page shows of it (`/assignments`, `/system-assignments`); your own id: `GET /auth/me` (your rights may have changed) |
+| `user.changed` | A user is created, updated (name, alias, home post or group, activation, user type), archived or restored; a tree or system role assignment is added or removed (directly, by a type change, or by a home move, which removes the base role at the old home and gives it at the new one) | Holders of `user.view` covering the user by the home node (`scope`: the home post; the home group, `{kind: "group", id}`, delivered to holders at the group and above it only, never below it; the root for a user without a home), as `GET /users/{user_id}` decides; and the user themself. A home move sends a second event at the old home, for those who just lost sight of the user | `GET /users/{subject_user_id}` and what the page shows of it (`/assignments`, `/system-assignments`); your own id: `GET /auth/me` (your rights may have changed) |
 | `certificate.changed` | A certificate is issued, uploaded or revoked (by the API or the CLI); never an export | Holders of `certificate.view` covering the user by the home node (as `user.changed`), and the user | `GET /users/{subject_user_id}/certificates` |
 | `session.changed` | A login, a logout, a session ended by an administrator, by a revocation of its certificate, by a deactivation, archive or type change, by a refresh token used again. Never a session that only went idle or expired (computed when read), never a touch | Holders of `user.view` covering the user by the home node (as `user.changed`), and the user (their own devices) | `GET /users/{subject_user_id}/sessions`; the online state and last login of the user record |
 | `role.changed` | A role is created, cloned, updated, archived, restored or deleted permanently, or a permission is added to it or removed from it | Holders of `role.view` at any node in effect (no `scope`) | `GET /roles/{role_id}` and `/permissions` (404 after a permanent delete); assignment lists that show the role |

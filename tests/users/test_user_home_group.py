@@ -477,8 +477,8 @@ async def test_move_from_post_to_group_needs_user_update_at_both(client, db, hea
     assert moved.status_code == 200, moved.text
     assert (moved.json()["post_id"], moved.json()["home_group_id"]) == (None, brigade.id)
     assert moved.json()["post"] is None and moved.json()["home"]["kind"] == "group"
-    # a home move changes no assignment (the base role stays where it was)
-    assert await _assignments(db, target.id) == [(operator.id, f"p:{p1.id}")]
+    # the base role of the type follows the home (tests/users/test_base_roles_follow_home.py)
+    assert await _assignments(db, target.id) == [(operator.id, f"g:{brigade.id}")]
     # one user.changed at the new home (the group and above) and one at the old home (the post)
     events = [(row.type, row.scope_key, row.user_id) for row in (await db.exec(
         select(OutboxEvent).order_by(col(OutboxEvent.id)))).all()]
