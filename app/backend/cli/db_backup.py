@@ -162,7 +162,11 @@ def _confirm(prompt: str) -> bool:
 
 def _report(result: RestoreResult) -> None:
     carry = result.carry
-    print(f"the replaced tables are kept in {result.kept_schema} (undo-restore swaps them back)")
+    if result.replaced_tables == 0:
+        print(f"the database held no tables: nothing was replaced and nothing carried over from it "
+              f"({result.kept_schema} is empty; prune drops it)")
+    else:
+        print(f"the replaced tables are kept in {result.kept_schema} (undo-restore swaps them back)")
     print(f"carried over: {carry.revocations} revocation(s), {carry.certificates_added} certificate(s) added as "
           f"revoked, CRL number {carry.crl_number}, {carry.sessions_ended} session(s) ended, "
           f"{carry.moves_cancelled} waiting move(s) cancelled, {carry.events_removed} event row(s) removed, "
@@ -184,8 +188,11 @@ def cmd_restore(args: argparse.Namespace) -> int:
     if not args.yes:
         plan = plan_restore(settings.backup, settings.database, args.ref, backend=backend)
         print(f"backup {plan.backup_id} ({plan.label}, {_plain(plan.started_at)}), revision {plan.backup_revision}")
-        print(f"live database {settings.database.name}, revision {plan.live_revision}, "
+        print(f"live database {settings.database.name}, revision {plan.live_revision or 'none'}, "
               f"{plan.other_connections} other connection(s)")
+        if plan.live_tables == 0:
+            print("the live database holds no tables: nothing of it is carried over or kept (BACKUPS.md, "
+                  "\"Restore into an empty database\")")
         if not _confirm("Type yes to restore: "):
             print("aborted", file=sys.stderr)
             return EXIT_REFUSED

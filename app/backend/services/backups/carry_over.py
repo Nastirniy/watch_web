@@ -10,7 +10,9 @@ the switches and retentions stay as they are now. Runs inside the restore's tran
 
 outgoing / incoming are schema names (None: the default schema of the connection). The tables are reflected from
 each schema, not taken from the models: a backup may be at an older migration, and only the columns a table has are
-read and written. SQLAlchemy Core, so the same statements run on MariaDB and, in the tests, on SQLite with an
+read and written. The outgoing schema may hold no tables at all (a restore into an empty database after a lost
+datadir) or lack some (a migration that broke off): a table it lacks has nothing to carry, and every step reads it
+as that. SQLAlchemy Core, so the same statements run on MariaDB and, in the tests, on SQLite with an
 attached database.
 """
 import json
@@ -38,12 +40,20 @@ AUDIT_SETTINGS = "audit_settings"
 PURGE_EVENT = AuditEvent.AUDIT_PURGE.code
 
 
-class CarryOverUnsupported(Exception):
-    """The backup has no table to carry a final state into (older than migration 024): nothing was changed"""
+OUTGOING = "outgoing"    # the data being replaced: the live database
+INCOMING = "incoming"    # the data coming in: the backup (the kept schema, for an undo)
+_SIDE_NAMES = {OUTGOING: "the database being replaced", INCOMING: "the data being restored"}
 
-    def __init__(self, table: str):
-        super().__init__(f"the backup has no {table} table")
+
+class CarryOverUnsupported(Exception):
+    """A final state cannot be carried over, nothing was changed. side says which schema lacks the table: INCOMING
+    has no table to carry it into (a backup older than migration 024), OUTGOING holds certificates to carry but not
+    the users they belong to (a damaged live database)"""
+
+    def __init__(self, table: str, side: str = INCOMING):
+        super().__init__(f"{_SIDE_NAMES[side]} has no {table} table")
         self.table = table
+        self.side = side
 
 
 @dataclass(frozen=True)
@@ -63,14 +73,16 @@ def reflect_table(conn: sa.Connection, name: str, schema: Optional[str]) -> Opti
     restore tool reflects audit_logs with it to write its own row (restore.py)."""
     if not sa.inspect(conn).has_table(name, schema=schema):
         return None
-    return sa.Table(name, sa.MetaData(), schema=schema, autoload_with=conn)
+    # resolve_fks off: only this table is read. The tables its foreign keys name are not needed here, and a schema
+    # that lacks one of them (a live database missing some tables) must not fail the reflection of this one
+    return sa.Table(name, sa.MetaData(), schema=schema, autoload_with=conn, resolve_fks=False)
 
 
-def _table(conn: sa.Connection, name: str, schema: Optional[str]) -> sa.Table:
-    """reflect_table of a table every schema has (users): CarryOverUnsupported if it is missing all the same"""
+def _table(conn: sa.Connection, name: str, schema: Optional[str], side: str) -> sa.Table:
+    """reflect_table of a table the step cannot do without: CarryOverUnsupported, naming the side, if it is missing"""
     table = reflect_table(conn, name, schema)
     if table is None:
-        raise CarryOverUnsupported(name)
+        raise CarryOverUnsupported(name, side)
     return table
 
 
@@ -111,7 +123,8 @@ def _add_placeholders(conn: sa.Connection, outgoing: Optional[str], incoming: Op
     the incoming data suffixed with ~<id>"""
     if not user_ids:
         return ()
-    out_users, in_users = _table(conn, USERS, outgoing), _table(conn, USERS, incoming)
+    # Certificates of the outgoing data without its users: they cannot come back revoked (damaged live data)
+    out_users, in_users = _table(conn, USERS, outgoing, OUTGOING), _table(conn, USERS, incoming, INCOMING)
     posts = reflect_table(conn, POSTS, incoming)
     post_ids = set() if posts is None else set(conn.execute(sa.select(posts.c.id)).scalars())
     groups = reflect_table(conn, SCOPE_GROUPS, incoming)
@@ -249,12 +262,12 @@ def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[
     outgoing_rows = [] if out_certs is None else [
         dict(row) for row in conn.execute(sa.select(out_certs).order_by(out_certs.c.id)).mappings()]
     if in_certs is None and any(row["revoked_at"] is not None or row.get("ca_issued") for row in outgoing_rows):
-        raise CarryOverUnsupported(CERTIFICATES)
+        raise CarryOverUnsupported(CERTIFICATES, INCOMING)
     revoke: list[dict[str, Any]] = []
     users_added: tuple[tuple[int, str], ...] = ()
     added = 0
     if in_certs is not None:
-        in_users = _table(conn, USERS, incoming)
+        in_users = _table(conn, USERS, incoming, INCOMING)
         incoming_by_fp = {row["fingerprint_hash"]: row for row in conn.execute(sa.select(in_certs)).mappings()}
         incoming_ids = {row["id"] for row in incoming_by_fp.values()}
         user_ids = set(conn.execute(sa.select(in_users.c.id)).scalars())
@@ -324,8 +337,11 @@ def carry_over(conn: sa.Connection, outgoing: Optional[str], incoming: Optional[
 
 def user_state_differences(conn: sa.Connection, outgoing: Optional[str],
                            incoming: Optional[str]) -> list[tuple[int, str, str]]:
-    """Users whose is_active / is_deleted differ (outgoing -> incoming): reported, never changed"""
-    out_users, in_users = _table(conn, USERS, outgoing), _table(conn, USERS, incoming)
+    """Users whose is_active / is_deleted differ (outgoing -> incoming): reported, never changed. A side without a
+    users table (an empty live database) has no user to compare: no difference"""
+    out_users, in_users = reflect_table(conn, USERS, outgoing), reflect_table(conn, USERS, incoming)
+    if out_users is None or in_users is None:
+        return []
     rows = conn.execute(
         sa.select(out_users.c.id, out_users.c.username, out_users.c.is_active, out_users.c.is_deleted,
                   in_users.c.is_active.label("in_active"), in_users.c.is_deleted.label("in_deleted"))

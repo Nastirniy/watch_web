@@ -253,6 +253,35 @@ Refusals (exit 3):
 | `no_space` / `space_unknown` | the MariaDB datadir lacks the room for the copy / cannot be checked |
 | `unsupported_objects` | the database holds objects the swap cannot move |
 | `nothing_to_undo` | no kept schema to swap back |
+| `backup_too_old` | the backup has no table to carry a final state into (a certificate revoked or issued by our CA in the live data, a backup from before migration 024) |
+| `live_data_incomplete` | the live database holds certificates but no `users` table (damaged, tables dropped by hand): their revocation cannot be carried. Look at the live tables; a database with no tables at all is fine (below) |
+
+### Restore into an empty database (disaster recovery)
+
+The datadir is lost, MariaDB is installed again, the database and its account exist (Setup, with the grant on
+`<db>\_%`) and the database holds no tables: restore straight into it, no `migrate` first.
+
+```bash
+docker compose stop api media-worker
+docker compose run --rm db-backup restore <id>     # the plan says "revision none" and that the database holds no tables
+docker compose up -d                               # the api migrates forward from the backup's revision
+docker compose exec api python -m app.backend.cli.pki crl                      # with PKI
+docker compose exec api python -m app.backend.cli.restore_reconcile            # dry run; then --apply
+```
+
+- There is nothing to carry over: no revocation, certificate, CRL number, purge or audit setting of the lost data
+  can be read, and no id counter is raised. The rules about the backup's own rows still run (its sessions end,
+  its waiting moves are cancelled, its event rows go). The summary says "the database held no tables"; the kept
+  schema `<db>_before_<time>` is created empty (`prune` drops it; `undo-restore` refuses it, `unknown_revision`).
+- What the lost data knew and the backup does not is gone, and this differs from a rollback: a certificate revoked
+  after the backup is active again in the database (revoke it again, then publish the CRL; until then the last
+  published CRL file, if it survived, still refuses it at nginx); a certificate issued after the backup has no row,
+  so login refuses it and `restore_reconcile` moves its package aside; the CRL number continues from the backup's.
+  Ids handed out after the backup are handed out again: run `restore_reconcile --apply` before users upload, so
+  files of the lost rows are moved aside and never show under a new row.
+- A database that holds only some tables (a migration that broke off) restores the same way: the tables that are
+  there are carried and kept, a missing one has nothing to carry.
+- The database itself must exist: the tool never creates or drops `<db>`.
 
 ## What a rollback does not bring back
 

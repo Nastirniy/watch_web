@@ -5,6 +5,18 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Restore into an empty database
+
+### Fixed
+
+- `db-backup restore` into a live database without tables (disaster recovery: MariaDB installed again, the
+  database created and nothing in it) failed with a traceback (`the backup has no users table`, although it was the
+  live side that had none). It now restores: a table the live database lacks has nothing to carry over, the plan
+  and the summary say that the database held no tables, and the kept schema stays empty. A live database that
+  holds only some tables restores the same way. New refusal `live_data_incomplete` (exit 3): the live database
+  holds certificates but not their users; `backup_too_old` is now listed in BACKUPS.md too. No migration, no change
+  to the API (BACKUPS.md "Restore into an empty database").
+
 ## Deadlocks: 503 database_conflict
 
 ### Added

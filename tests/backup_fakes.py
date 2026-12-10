@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.backend.enums.general import BackupLabel
-from app.backend.services.backups.carry_over import CarryOverResult, CarryOverUnsupported
+from app.backend.services.backups.carry_over import OUTGOING, CarryOverResult, CarryOverUnsupported
 from app.backend.services.backups.client_tools import ClientTools
 from app.backend.services.backups.manifest import FORMAT_VERSION, Manifest, backup_id, write_manifest
 
@@ -160,6 +160,8 @@ class FakeBackend:
                                    sessions_ended=0)
         if self.fail_on == "too_old":
             raise CarryOverUnsupported("user_certificates")
+        if self.fail_on == "live_incomplete":
+            raise CarryOverUnsupported("users", OUTGOING)
         return FAKE_CARRY
 
     def user_differences(self, outgoing, incoming):

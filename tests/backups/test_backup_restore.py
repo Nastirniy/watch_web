@@ -420,3 +420,38 @@ def test_restore_audit_row_serialises_json_for_a_text_column(new_columns):
     with engine.connect() as conn:
         text = conn.exec_driver_sql(f"SELECT {column} FROM tgt.audit_logs").scalar()
     assert isinstance(text, str) and json.loads(text) == params
+
+
+# ---------------------------------------------------------------- a live database without tables (disaster recovery)
+
+def test_restore_into_an_empty_live_database(cfg):
+    """MariaDB reinstalled after a lost datadir: the schema exists, no table. The restore runs every step; the swap
+    moves nothing out, and the result says so"""
+    put_backup(Path(cfg.dir))
+    backend = FakeBackend(live_tables=())
+    result = restore(cfg, backend)
+    swap = [call for call in backend.calls if call[0] == "swap"]
+    assert swap == [("swap", (), FAKE_TABLES, "db_restore", "db_before_20261022_120000")]
+    assert result.replaced_tables == 0 and result.kept_schema == "db_before_20261022_120000"
+    assert names(backend)[-2:] == ["drop_schema", "audit"]
+    assert rename_statement("db", [], ["a"], "db_restore", "db_before_x") == "RENAME TABLE `db_restore`.`a` TO `db`.`a`"
+
+
+def test_restore_reports_how_many_tables_it_replaced(cfg):
+    put_backup(Path(cfg.dir))
+    assert restore(cfg, FakeBackend()).replaced_tables == 3
+
+
+def test_the_plan_counts_the_live_tables(cfg):
+    put_backup(Path(cfg.dir))
+    assert plan_restore(cfg, DB, "latest", backend=FakeBackend(live_tables=())).live_tables == 0
+    assert plan_restore(cfg, DB, "latest", backend=FakeBackend()).live_tables == 3
+
+
+def test_live_data_the_carry_over_cannot_read_is_refused_by_its_own_code(cfg):
+    put_backup(Path(cfg.dir))
+    backend = FakeBackend(fail_on="live_incomplete")
+    with pytest.raises(RestoreRefused) as exc:
+        restore(cfg, backend)
+    assert exc.value.code == "live_data_incomplete"
+    assert backend.calls[-1] == ("drop_schema", "db_restore")
