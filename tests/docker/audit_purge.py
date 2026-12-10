@@ -17,7 +17,8 @@ AUDIT_PURGE_ROWS (60000) old rows of the category reads, AUDIT_PURGE_WRITERS (8)
      rows, each in a transaction that reads the log first, as a request does: no error on either side (1020 shows as
      an OperationalError), no insert slower than 5 s, every old row gone, every young and every new row kept
   B  the archives hold exactly the removed ids, each once, and verify; one audit.purge row per archive, its range and
-     count those of the manifest
+     count those of the manifest once the run is complete (the row is moved on by every batch: an UPDATE after the
+     DELETE of its transaction, which must not answer 1020 either)
   C  a second purge while one runs is refused (GET_LOCK), from another engine as another process would be
   D  the restore carry-over (services/backups/carry_over.py) on two MariaDB schemas: a copy of the tables taken
      before the purge gets the purge applied again and the audit.purge rows inserted, params read from LONGTEXT; a
@@ -43,6 +44,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.backend.config import AuditConfig, settings
+from app.backend.database import close_audit_settings_engine
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.models.audit import AuditLog
 from app.backend.models.audit_settings import AuditSetting
@@ -253,6 +255,7 @@ async def main(archive_dir: str) -> int:
         await check_lock(engine, cfg)
         await asyncio.to_thread(check_carry_over, ids)
     finally:
+        await close_audit_settings_engine()      # the writers read the audit settings on it
         await engine.dispose()
     print("FAILED: " + "; ".join(wrong) if wrong else "all checks passed")
     return 1 if wrong else 0

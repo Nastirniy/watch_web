@@ -177,7 +177,7 @@ Set on `api` and `media-worker` alike (compose: `EVENTS_ENABLED` in `.env`). The
 | `MYSETTINGS_EVENTS__RETRY_MAX_MS` | `15000` | See `RETRY_MIN_MS` |
 | `MYSETTINGS_EVENTS__DRAIN_RETRY_MAX_MS` | `60000` | A `close` `restart` at shutdown carries a `retry` random between 1000 and this |
 
-The hub of each worker has its own database engine (pool 1, overflow 1): budget 2 connections per api worker on top of `MYSETTINGS_DATABASE__POOL_SIZE` + `MAX_OVERFLOW`.
+The hub of each worker has its own database engine (pool 1, overflow 1): budget 2 connections per api worker on top of `MYSETTINGS_DATABASE__POOL_SIZE` + `MAX_OVERFLOW`. The audit settings are read on an engine of their own too (pool 1, no overflow): 1 more connection per api worker and for the media worker.
 
 ### Video posters (media worker)
 

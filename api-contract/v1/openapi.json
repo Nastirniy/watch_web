@@ -34227,7 +34227,7 @@
           "AUDIT"
         ],
         "summary": "Export Audit Entries",
-        "description": "The audit entries matching the filters of GET /audit-logs/ as one file, streamed: format jsonl (one entry per\nline, the models of the list) or csv (a header line; params, old_values and new_values as JSON texts; a text a\nspreadsheet would run as a formula gets a leading apostrophe). No paging: every matching entry, newest first\n(sort_order).\n\nNeeds an export right: audit.export (system) or export.create (tree). Nobody exports an entry they may not\nread: audit.export with audit.view gives every entry, the device fields included; otherwise the entries of the\nposts and groups where audit.view_scope and export.create are both in effect, the device fields empty, system\nentries never. Rights that meet nowhere (audit.export without audit.view, export.create without audit.view_scope\nover the same nodes, audit.view with export.create only) give an empty file, as a list gives no rows. The scope\nfilters follow the list's rule with the rights of the export (403 filter_outside_scope when a field has none\ninside).\n\nEvery export writes one audit.export entry (category audit, never switched off: format, row count, coverage, the\nfilters as narrowed) before the first byte; the file holds exactly the entries counted then (one written\nmeanwhile, the export's own included, is in the next export). Cache-Control: no-store.",
+        "description": "The audit entries matching the filters of GET /audit-logs/ as one file, streamed: format jsonl (one entry per\nline, the models of the list) or csv (a header line; params, old_values and new_values as JSON texts; a text a\nspreadsheet would run as a formula gets a leading apostrophe). No paging: every matching entry, newest first\n(sort_order).\n\nFor the readers of the log who also hold an export right. audit.view with audit.export (system): every entry,\nthe device fields included. Otherwise audit.view_scope with export.create: the entries of the posts and groups\nwhere both are in effect, the device fields empty, system entries never. A reader whose rights meet nowhere\nanswers 403 permission_required_for_action (permission: audit.export for a holder of audit.view, else\nexport.create) and nothing is written. The scope filters follow the list's rule with the rights of the export\n(403 filter_outside_scope when a field has none inside).\n\nEvery export writes one audit.export entry (category audit, never switched off: format, row count, coverage, the\nfilters as narrowed) before the first byte; the file holds exactly the entries counted then (one written\nmeanwhile, the export's own included, is in the next export). Cache-Control: no-store.",
         "operationId": "export_audit_entries",
         "security": [
           {
@@ -34758,7 +34758,7 @@
             }
           },
           "403": {
-            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions",
+            "description": "`filter_outside_scope`: Nothing this filter names is within your access; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34768,13 +34768,17 @@
                     },
                     {
                       "$ref": "#/components/schemas/PermissionDeniedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
                       "filter_outside_scope": "#/components/schemas/FilterOutsideScopeProblem",
-                      "permission_denied": "#/components/schemas/PermissionDeniedProblem"
+                      "permission_denied": "#/components/schemas/PermissionDeniedProblem",
+                      "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem"
                     }
                   }
                 }

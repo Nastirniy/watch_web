@@ -1,7 +1,7 @@
 """The export of the audit log (part 6, task 11): GET /audit-logs/export, the list's filters and narrowing, streamed
-as JSON lines (the list's entry models) or CSV. The route needs an export right (audit.export or export.create);
-audit.view with audit.export gives every row, otherwise the rows where audit.view_scope and export.create are both in
-effect. One audit.export row per export, committed before the first byte."""
+as JSON lines (the list's entry models) or CSV. The route is the readers' (audit.view or audit.view_scope); audit.view
+with audit.export gives every row, otherwise the rows where audit.view_scope and export.create are both in effect, and
+a reader whose rights meet nowhere is refused. One audit.export row per export, committed before the first byte."""
 import csv
 import io
 import json
@@ -260,47 +260,57 @@ async def test_the_auditor_role_exports(client, db, headers):
     assert sorted(await _names(client, headers(await make_auditor(db)), data)) == sorted(data["rows"])
 
 
+def _refusal(response, permission: str) -> None:
+    assert response.status_code == 403, response.text
+    body = response.json()
+    assert body["code"] == "permission_required_for_action"
+    assert body["required"] == {"all": [], "any": ["audit.export", "export.create"], "at_root": []}
+    assert body["missing"] == [permission] and body["permission"] == permission
+
+
 async def test_a_reader_without_an_export_right_is_refused(client, db, headers, session_maker):
-    """The route needs audit.export or export.create; reading the log is not enough"""
+    """Reading the log is not enough: 403 naming the export right the reader lacks, and no audit row"""
     data = await _dataset(db)
     system_reader = await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR)
     await assign(db, system_reader, await make_role(db, [Permissions.AUDIT_VIEW]), ROOT)
     scoped_reader = await make_user(db, user_type=UserType.ADMINISTRATOR)
     await assign(db, scoped_reader, await make_role(db, [Permissions.AUDIT_VIEW_SCOPE]),
                  Node.group(data["brigade"].id))
-    for reader in (system_reader, scoped_reader):
-        h = headers(reader)
-        assert (await client.get(ENTRIES, headers=h)).status_code == 200
-        response = await client.get(EXPORT, headers=h)
-        assert response.status_code == 403, response.text
-        body = response.json()
-        assert body["code"] == "permission_denied"
-        assert body["required"] == {"all": [], "any": ["audit.export", "export.create"], "at_root": []}
-        assert body["missing"] == ["audit.export", "export.create"]
-    assert await _export_rows(session_maker) == []
-
-
-async def test_nobody_exports_what_they_may_not_read(client, db, headers, session_maker):
-    """An export right without the view over the same rows: an empty file, as a list gives no rows"""
-    data = await _dataset(db)
-    # export.create (the right of the data exports) without audit.view_scope
-    analyst = await make_user(db, user_type=UserType.ANALYST, post_id=data["p1"].id)
-    await assign(db, analyst, await builtin_role(db, BuiltinRole.ANALYST), Node.post(data["p1"].id))
-    # audit.export without audit.view
-    exporter = await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR)
-    await assign(db, exporter, await make_role(db, [Permissions.AUDIT_EXPORT]), ROOT)
-    # audit.view_scope at one post, export.create at another
+    # audit.view_scope at one post, export.create at another: the rights meet nowhere
     apart = await make_user(db, user_type=UserType.ADMINISTRATOR)
     await assign(db, apart, await make_role(db, [Permissions.AUDIT_VIEW_SCOPE]), Node.post(data["p1"].id))
     await assign(db, apart, await make_role(db, [Permissions.EXPORT_CREATE]), Node.post(data["p2"].id))
-    for user in (analyst, exporter, apart):
-        response = await _export(client, headers(user))
-        assert response.text == "", user.username
-    rows = await _export_rows(session_maker)
-    assert [row.params for row in rows] == [{"export_format": "jsonl", "row_count": 0, "coverage": "limited"}] * 3
-    assert {(row.scope_key, row.scope_post_id, row.scope_group_id) for row in rows} == {(None, None, None)}
-    refused = await client.get(EXPORT, params={"post_ids": data["p1"].id}, headers=headers(apart))
-    assert refused.status_code == 403 and refused.json()["code"] == "filter_outside_scope"
+    # the system view with the right of the data exports only
+    mixed = await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR)
+    await assign(db, mixed, await make_role(db, [Permissions.AUDIT_VIEW]), ROOT)
+    await assign(db, mixed, await make_role(db, [Permissions.EXPORT_CREATE]), ROOT)
+    for reader, permission in ((system_reader, "audit.export"), (scoped_reader, "export.create"),
+                               (apart, "export.create"), (mixed, "audit.export")):
+        h = headers(reader)
+        assert (await client.get(ENTRIES, headers=h)).status_code == 200
+        _refusal(await client.get(EXPORT, headers=h), permission)
+        # the refusal comes before the filters are looked at
+        _refusal(await client.get(EXPORT, params={"post_ids": 999999}, headers=h), permission)
+    assert await _export_rows(session_maker) == []
+
+
+async def test_an_export_right_without_the_view_is_no_reader(client, db, headers, session_maker):
+    """The route is the readers': export.create (every analyst holds it) or audit.export alone answers the 403 of
+    the list, and route-access does not offer the export; nothing is written"""
+    data = await _dataset(db)
+    analyst = await make_user(db, user_type=UserType.ANALYST, post_id=data["p1"].id)
+    await assign(db, analyst, await builtin_role(db, BuiltinRole.ANALYST), Node.post(data["p1"].id))
+    exporter = await make_user(db, user_type=UserType.SYSTEM_ADMINISTRATOR)
+    await assign(db, exporter, await make_role(db, [Permissions.AUDIT_EXPORT]), ROOT)
+    for user in (analyst, exporter):
+        h = headers(user)
+        for url in (ENTRIES, EXPORT):
+            response = await client.get(url, headers=h)
+            assert response.status_code == 403, response.text
+            body = response.json()
+            assert body["code"] == "permission_denied"
+            assert body["required"] == {"all": [], "any": ["audit.view", "audit.view_scope"], "at_root": []}
+    assert await _export_rows(session_maker) == []
 
 
 async def test_the_scoped_reader_exports_its_rows_without_device_fields(client, db, headers, session_maker):

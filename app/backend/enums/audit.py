@@ -280,7 +280,9 @@ class AuditEvent(Enum):
         _AU, "Audit settings changed", category_names=List[str]))
     # The record of rows removed for good (services/audit/retention.py; never purged itself): the rows of
     # category_name older than cutoff (ISO 8601, UTC) with ids from min_id to max_id, row_count of them, written to
-    # the archive archive_name (sha256 of its rows file) before the delete. via: retention (the daily run) or cli
+    # the archive archive_name (sha256 of its rows file) before the delete. row_count and max_id are what is removed:
+    # written with the first batch and moved on by every later one (a killed run: fewer than the archive holds).
+    # via: retention (the daily run) or cli
     AUDIT_PURGE = ("audit.purge", event(
         _AU, "Audit rows purged", category_name=str, older_than_days=int, cutoff=str, row_count=int, min_id=int,
         max_id=int, archive_name=str, archive_sha256=str, via=str))

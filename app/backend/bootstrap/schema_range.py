@@ -9,6 +9,9 @@ no contract since then; migrations/support/compat.py).
 - R unknown (a newer release migrated): nobody migrates or seeds. Every role runs when M is known to this code and at
   or before H: the previous release runs on the new schema, which is the promise of every expand migration. The
   authorization catalog check then accepts built-in roles holding more permissions than this code knows.
+- The audit purge (role audit-purge, the audit-purge tool service: cli/audit.py retention and purge) needs R = H
+  whatever M says: it copies rows into its archive by the columns this code knows and then deletes them, so on a
+  schema another release migrated (a rollback by tag) a column added since would be lost for good.
 - Otherwise the process refuses with ONE line (SchemaOutOfRange) and exits 3; the restart policy retries.
 
 decide() is pure; check_schema() reads R and M and raises. The api image runs `cli/schema_check check --role api`
@@ -29,8 +32,10 @@ from app.backend.utils.alembic_history import History, history
 BASELINE = "037_outbox_events"
 EMPTY = "no revision (empty)"
 
-Role = Literal["api", "migrate", "worker"]
+Role = Literal["api", "migrate", "worker", "audit-purge"]
 MIGRATING_ROLES = ("api", "migrate")
+# Roles that run only at R = H, never on a schema this code does not know
+EXACT_ROLES = ("audit-purge",)
 
 
 @dataclass(frozen=True)
@@ -55,8 +60,16 @@ class SchemaOutOfRange(RuntimeError):
 
 
 def _refuse_behind(role: str, revision: Optional[str], head: str, version: str) -> str:
+    fix = ("the next run removes the rows" if role in EXACT_ROLES else "this worker retries by itself")
     return (f"SCHEMA CHECK FAILED ({role}): the database is at {revision or EMPTY}, release {version} needs {head}. "
-            f"Fix: start the api first (docker compose up -d api); this worker retries by itself.")
+            f"Fix: start the api first (docker compose up -d api); {fix}.")
+
+
+def _refuse_inexact(role: str, revision: str, head: str, version: str) -> str:
+    return (f"SCHEMA CHECK FAILED ({role}): the database is at {revision}, which release {version} (code head {head}) "
+            f"does not know. Nothing was removed: this tool archives rows by the columns of its own release. Fix: "
+            f"deploy the release that migrated the database again (deploy/release.sh deploy <tag>); the next run "
+            f"removes the rows.")
 
 
 def _refuse_newer(role: str, revision: str, head: str, admits: str, version: str) -> str:
@@ -86,6 +99,8 @@ def decide(role: Role, revision: Optional[str], min_code_head: Optional[str],
             return verdict(True, True, False, f"Schema check: database at {head}, the head of release {version}")
         return verdict(True, False, False, _refuse_behind(role, revision, head, version))
 
+    if role in EXACT_ROLES:
+        return verdict(False, False, False, _refuse_inexact(role, revision, head, version))
     admits = min_code_head or hist.baseline or BASELINE
     if hist.is_at_or_before(admits, head):
         return verdict(False, True, False,

@@ -2,7 +2,7 @@
 # audit-purge tool service (DEPLOYMENT.md, "Audit retention"). Every removed row is written to an archive folder
 # first and the removal is an audit.purge row. A category without a retention keeps its rows; with none set the run
 # removes nothing. Only where the image has the tool (ExecCondition): after a rollback to a release before it the
-# unit is skipped.
+# unit is skipped; a service that cannot be started at all fails the unit.
 [Unit]
 Description=Remove the watch_web audit rows past their retention
 # ordered after time-sync.target, never pulling it in: the age of a row is counted from the clock, and a clock still
@@ -15,5 +15,10 @@ Requires=docker.service
 Type=oneshot
 # edit: the directory with docker-compose.yml and .env (COMPOSE_FILE names docker-compose.audit.yml)
 WorkingDirectory=/opt/watch_web
-ExecCondition=/usr/bin/docker compose run --rm -T --entrypoint python audit-purge -c "import importlib.util,sys; sys.exit(importlib.util.find_spec('app.backend.cli.audit') is None)"
+# The gate: the image answers that it has the tool (run), that it has none (exit 1: skipped, a release before the
+# tool), or nothing usable comes back (exit 255: the unit FAILS). A compose file that cannot be read, a missing
+# AUDIT_UID / AUDIT_GID / AUDIT_ARCHIVE_DIR, a missing image or directory is a misconfiguration and must show in
+# systemctl --failed, never pass as "skipped" night after night while the rows pile up.
+# No backslash in the line: systemd and sh would each take one. The module name is an argument of the probe.
+ExecCondition=/bin/sh -c 'out=$$(/usr/bin/docker compose run --rm -T --entrypoint python audit-purge -c "import importlib.util as u, sys; print(bool(u.find_spec(sys.argv[1])))" app.backend.cli.audit) || exit 255; case "$$out" in True) exit 0;; False) exit 1;; *) exit 255;; esac'
 ExecStart=/usr/bin/docker compose run --rm -T audit-purge retention

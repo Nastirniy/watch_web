@@ -184,6 +184,17 @@ A release is the image plus the deployment files of the same commit (compose fil
 
 The new compose files run the old release too (a rollback keeps them).
 
+After a rollback to a release before the audit settings (migration 040; the database stays at the newer schema):
+
+- every audit category is written again whatever the switches say, and the switches come back with the newer release;
+- the audit retention removes nothing: an image without the tool skips the nightly unit, and the tool of any release
+  refuses a schema that is not its own (`SCHEMA CHECK FAILED (audit-purge)`, exit 3, the unit shows as failed) until
+  the release that migrated the database runs again;
+- the older release serves audit rows it has no model for as `legacy.unknown`: the rows of the new events
+  (`audit.settings_update`, `audit.purge`, `audit.export`) and the `database.restore` / `database.undo_restore` rows
+  of a restore made by the newer release (their new param `reapplied_purge_count`). Nothing is lost: the newer
+  release serves them by their events again.
+
 ## Deploy
 
 ```

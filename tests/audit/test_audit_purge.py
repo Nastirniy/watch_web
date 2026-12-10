@@ -8,6 +8,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import event as sa_event
 from sqlmodel import col, select
 
@@ -29,8 +30,10 @@ from app.backend.services.audit.archive import (
     verify_archive,
 )
 from app.backend.services.audit.retention import PurgeRefused, purge, purge_lock, run_retention
+from app.backend.utils.alembic_history import code_head
 from tests.audit.helpers import add_audit_row
 from tests.helpers import make_admin
+from tests.migration_helpers import set_database_revision
 
 pytestmark = pytest.mark.raw_audit_rows      # rows written by hand (tests/conftest.py events_follow_audit)
 
@@ -149,7 +152,7 @@ async def test_nothing_to_purge_writes_nothing(db, engine, session_maker, tmp_pa
 
 async def test_rows_are_removed_in_batches_each_the_first_statement_of_its_transaction(db, engine, session_maker,
                                                                                       tmp_path):
-    await _old_rows(db, 10)
+    rows = await _old_rows(db, 10)
     statements = []
 
     def record(conn, cursor, statement, parameters, context, executemany):
@@ -170,11 +173,14 @@ async def test_rows_are_removed_in_batches_each_the_first_statement_of_its_trans
     for index, statement in enumerate(statements):
         if statement == "DELETE":
             assert index == 0 or statements[index - 1] == "COMMIT", "a DELETE after a read in one transaction (1020)"
-    # the purge row goes with the first batch: no row is ever removed without its record
+    # the purge row goes with the first batch (no row is ever removed without its record) and every later batch
+    # moves it on after its DELETE
     first = statements.index("DELETE")
-    assert statements[first:first + 3] == ["DELETE", "INSERT", "COMMIT"]
-    assert statements.count("INSERT") == 1
+    assert statements[first:] == ["DELETE", "INSERT", "COMMIT"] + ["DELETE", "UPDATE", "COMMIT"] * 3
     assert await _ids(session_maker, col(AuditLog.category) == "reads") == []
+    (purge_row,) = await _purge_rows(session_maker)
+    assert (purge_row.params["row_count"], purge_row.params["min_id"], purge_row.params["max_id"]) == \
+        (10, rows[0].id, rows[-1].id)
 
 
 async def test_a_crash_in_the_delete_loop_loses_nothing_and_a_rerun_finishes(db, engine, session_maker, tmp_path,
@@ -200,7 +206,11 @@ async def test_a_crash_in_the_delete_loop_loses_nothing_and_a_rerun_finishes(db,
     assert first.row_count == 10
     left = await _ids(session_maker, col(AuditLog.category) == "reads")
     assert left == [row.id for row in rows[3:]]
-    assert len(await _purge_rows(session_maker)) == 1
+    # the record says what is gone, not what the archive holds: no row it names is still stored
+    (record,) = await _purge_rows(session_maker)
+    assert (record.params["row_count"], record.params["min_id"], record.params["max_id"]) == \
+        (3, rows[0].id, rows[2].id)
+    assert (record.params["archive_name"], record.params["archive_sha256"]) == (first.name, first.sha256)
 
     again = await purge(engine, cfg, AuditCategory.READS, 365, now=NOW + timedelta(minutes=5))
     assert again.count == 7
@@ -363,9 +373,11 @@ async def test_retention_dry_run_removes_nothing(db, engine, session_maker, tmp_
 
 # ---------------------------------------------------------------- the command line
 
-@pytest.fixture
-def cli(engine, tmp_path, monkeypatch):
-    """cli/audit.py on the engine of the test, with an archive directory"""
+@pytest_asyncio.fixture
+async def cli(engine, tmp_path, monkeypatch):
+    """cli/audit.py on the engine of the test, at the head of this code, with an archive directory"""
+    await set_database_revision(engine, code_head())
+
     async def get_engine():
         return engine
 
@@ -438,3 +450,22 @@ async def test_the_api_has_no_purge_route_and_no_delete_permission(client, db, h
     assert (await client.post(base + "purge", headers=h)).status_code in (404, 405)
     row = await add_audit_row(db, AuditEvent.TAG_CREATE, {"tag_name": "Red"})
     assert (await client.delete(V1.path(AuditRoutes.ENTRY_BY_ID, audit_id=row.id), headers=h)).status_code == 405
+
+
+@pytest.mark.parametrize("command", [["retention"], ["retention", "--dry-run"],
+                                     ["purge", "--category", "reads", "--older-than-days", "365"]])
+@pytest.mark.parametrize("revision", ["999_future", "039_user_home_group"])
+async def test_cli_removes_nothing_on_a_schema_that_is_not_its_release(db, engine, session_maker, cli, capsys,
+                                                                      command, revision):
+    """After a rollback by tag the database is at a newer schema: a column this code does not know would be left out
+    of the archive and deleted. Behind its code (the api has not migrated yet) it waits too."""
+    await _old_rows(db, 3)
+    db.add(AuditSetting(category="reads", enabled=True, retention_days=365))
+    await db.commit()
+    await set_database_revision(engine, revision)
+    assert await cli.run(command) == audit_cli.EXIT_REFUSED
+    err = capsys.readouterr().err
+    assert err.startswith("SCHEMA CHECK FAILED (audit-purge): the database is at " + revision) and err.count("\n") == 1
+    async with session_maker() as fresh:
+        assert len((await fresh.exec(select(AuditLog.id))).all()) == 3
+    assert await cli.run(["list"]) == 0 and "no archives" in capsys.readouterr().out

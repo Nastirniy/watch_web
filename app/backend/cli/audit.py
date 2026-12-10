@@ -14,8 +14,12 @@ archive folder first and record the removal in an audit.purge row (services/audi
 below audit.min_purge_age_days. --dry-run prints the counts and changes nothing. list / verify read the archive
 folders (verify: the file is the one its manifest describes).
 
+retention and purge (--dry-run too) run only on the schema of their own release (bootstrap/schema_range.py, role
+audit-purge: R = H): the archive holds the columns this code knows, so on a schema a newer release migrated (after a
+rollback by tag) nothing is removed; one SCHEMA CHECK FAILED (audit-purge) line and exit 3.
+
 Exit codes: 0 done, 1 failed (verify: mismatch), 2 usage (the archive directory is not set), 3 refused (too recent,
-another purge running, run as root).
+another purge running, run as root, the schema is not this release's).
 """
 import argparse
 import asyncio
@@ -27,6 +31,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.backend.bootstrap.schema_range import SchemaOutOfRange, check_schema
 from app.backend.config import settings
 from app.backend.database import close_db, get_engine
 from app.backend.enums.audit import AuditCategory
@@ -78,13 +85,25 @@ def _purged(result: PurgeResult) -> str:
     return line + (f"; {result.remaining} more left (run again)" if result.remaining else "")
 
 
+async def _schema_is_ours(engine: AsyncEngine) -> bool:
+    """The database is at the head of this release; else the one line is printed and nothing may be removed"""
+    try:
+        await check_schema("audit-purge", engine)
+    except SchemaOutOfRange as refused:
+        _error(str(refused))
+        return False
+    return True
+
+
 async def cmd_purge(args: argparse.Namespace) -> int:
     refused = _may_write(args.dry_run)
     if refused is not None:
         return refused
+    engine = await get_engine()
+    if not await _schema_is_ours(engine):
+        return EXIT_REFUSED
     category = AuditCategory(args.category)
-    result = await purge(await get_engine(), settings.audit, category, args.older_than_days, dry_run=args.dry_run,
-                         now=_now())
+    result = await purge(engine, settings.audit, category, args.older_than_days, dry_run=args.dry_run, now=_now())
     print(f"{category.value}: {_purged(result)}")
     return EXIT_OK
 
@@ -93,7 +112,10 @@ async def cmd_retention(args: argparse.Namespace) -> int:
     refused = _may_write(args.dry_run)
     if refused is not None:
         return refused
-    outcomes = await run_retention(await get_engine(), settings.audit, dry_run=args.dry_run, now=_now())
+    engine = await get_engine()
+    if not await _schema_is_ours(engine):
+        return EXIT_REFUSED
+    outcomes = await run_retention(engine, settings.audit, dry_run=args.dry_run, now=_now())
     code = EXIT_OK
     for outcome in outcomes:
         name = outcome.category.value

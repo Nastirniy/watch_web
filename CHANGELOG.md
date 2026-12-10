@@ -19,18 +19,22 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   error `audit_categories_duplicate`.
 - `GET /audit-logs/events`: every event has `always_written` (written whatever the switch of its category:
   `session.certificate_mismatch`, `role_assignment.*`, `system_role_assignment.*`, `role.delete`,
-  `role.permission_remove`, `role.update`, `user.update`), and `switchable` is now false for those events too (it
-  was the category's switch).
+  `role.permission_remove`, `role.update`, `user.update`).
+- Changed value of an existing field: `switchable` of `GET /audit-logs/events` is now false for the
+  `always_written` events too (it was true for every event of a switchable category). A client that offered "this
+  event stops when its category is off" by `switchable` keeps working; one that derived the category's switch from
+  an event's `switchable` reads `GET /audit-logs/settings` instead.
 - A category that is switched off writes no audit row: the request answers as before, its changes are committed
   and its real-time events are published (they never depend on a switch). The category `audit` and the
   `always_written` events are written whatever the switches say; a search with `reads` off stays a read (no write
   transaction).
 - `GET /audit-logs/export`: the entries matching the filters of the list as one streamed file, `format=jsonl`
   (`application/x-ndjson`, each line an entry of the list) or `csv` (a header line, JSON columns as JSON texts,
-  formula leads defused), `Cache-Control: no-store`. It needs `audit.export` (new system permission, held by the
-  built-in `auditor` and `system_administrator` roles) or `export.create`: `audit.export` with `audit.view`
-  gives every entry, otherwise the entries where `audit.view_scope` and `export.create` are both in effect,
-  without device fields. One `audit.export` row per export (new event, category `audit`; params `export_format`,
+  formula leads defused), `Cache-Control: no-store`. For the readers of the log (`audit.view` or `audit.view_scope`,
+  the gate of the list) who hold an export right: `audit.view` with `audit.export` (new system permission, held by
+  the built-in `auditor` and `system_administrator` roles) gives every entry, otherwise the entries where
+  `audit.view_scope` and `export.create` are both in effect, without device fields; a reader whose rights meet
+  nowhere answers 403 `permission_required_for_action` and nothing is written. One `audit.export` row per export (new event, category `audit`; params `export_format`,
   `row_count`, `coverage`). The built-in role `auditor` now holds `audit.view` and `audit.export` (seeding adds it).
 - `tests/docker/audit_purge.py`: the live check of the purge on MariaDB 11.8 (retention under concurrent writers,
   archives against the removed ids, the purge lock, the restore carry-over).
@@ -40,13 +44,20 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `audit.min_purge_age_days`. The rows are written to an archive folder first (`AUDIT_ARCHIVE_DIR`, a host directory
   outside the project, mounted into that service only: `rows.jsonl.gz` and `manifest.json`), and every removal is one
   `audit.purge` row (new event, category `audit`; params `category_name`, `older_than_days`, `cutoff`, `row_count`,
-  `min_id`, `max_id`, `archive_name`, `archive_sha256`, `via`), never removed itself. There is no purge route and no
+  `min_id`, `max_id`, `archive_name`, `archive_sha256`, `via`; the count and the ids are those of the rows removed,
+  moved on batch by batch, so a killed run leaves a row that names no stored row), never removed itself. The tool
+  runs only on the schema of its own release (`SCHEMA CHECK FAILED (audit-purge)`, exit 3, after a rollback by tag
+  or before the api has migrated): its archive holds the columns it knows. There is no purge route and no
   `audit.delete` permission. `deploy/release.sh` checks the audit lines of `.env` (directory, ids of its own).
   Settings `audit.archive_dir`, `audit.purge_batch_size` (5000), `audit.purge_max_rows` (200000).
 - A database restore keeps the purges and the settings of the audit log (carry-over): rows a purge removed after
   the backup was taken are removed again and its `audit.purge` row comes along; `audit_settings` stays as it is now.
   The rows `database.restore` / `database.undo_restore` have the new optional param `reapplied_purge_count`, and the
   restore summary prints it.
+- The audit settings are read on an engine of their own, one connection per process (budget: one more connection
+  per api worker, for the media worker and for a CLI that writes audit rows), never on a second connection of the
+  request pool; the api reads them at start, one read runs at a time, and a read that fails keeps the last value
+  (logged once) instead of failing the write.
 - Setting `audit.min_purge_age_days` (`MYSETTINGS_AUDIT__MIN_PURGE_AGE_DAYS`, default 180): the youngest rows a
   purge may remove, the same for every category.
 

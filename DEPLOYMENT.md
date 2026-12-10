@@ -134,7 +134,8 @@ Two server settings to decide before production (the application does not set ei
   nginx when they share the host; then watch the hit rate of the pool and resize it.
 - `max_connections` (default 151) against the application's pools: every api worker and the media worker open up to
   `MYSETTINGS_DATABASE__POOL_SIZE + MYSETTINGS_DATABASE__MAX_OVERFLOW` connections (10 + 10 by default), the event
-  hub up to two more (1 + 1) per api worker. With `MYSETTINGS_SERVER__WORKERS` api workers the total must stay under
+  hub up to two more (1 + 1) per api worker, and the read of the audit settings one more in every process that writes
+  audit rows (each api worker, the media worker). With `MYSETTINGS_SERVER__WORKERS` api workers the total must stay under
   `max_connections`; the pool settings are the way to lower it.
 
 ## Database backups
@@ -196,7 +197,12 @@ sudo systemctl enable --now watch-web-audit-retention.timer
 
 It runs at 04:15, after the database backup of the night (03:15), so that backup still holds the rows; the unit is
 ordered after `time-sync.target` (the age of a row is counted from the clock; see "Token keys" for the wait service
-and its timeout) and is skipped where the image has no tool (after a rollback to an older release).
+and its timeout) and is skipped where the image has no tool (after a rollback to an older release). Anything else
+that keeps the tool from starting fails the unit (`systemctl --failed`, `journalctl -u watch-web-audit-retention`): a
+compose file that cannot be read, a missing `AUDIT_UID` / `AUDIT_GID` / `AUDIT_ARCHIVE_DIR`, a missing image or
+directory. So does a database that is not at the schema of the tool's release (`SCHEMA CHECK FAILED (audit-purge)`,
+exit 3: after a rollback by tag the database stays at the newer schema, and the tool removes nothing until the
+release that migrated it runs again, because its archive would leave out columns it does not know).
 
 An archive is one folder, `<YYYYMMDDTHHMMSSZ>-<category>` (a second one of the same second ends in `-2`), 0700, with
 two files, 0600:
@@ -208,9 +214,10 @@ two files, 0600:
 A folder named `.tmp-...` is what a killed run left before its archive was complete: nothing was removed for it, and
 it can be deleted. How a purge runs: the rows are read and the archive completed and flushed first; then the rows are
 deleted by id in batches (`MYSETTINGS_AUDIT__PURGE_BATCH_SIZE`), each its own transaction, the `audit.purge` row in
-the transaction of the first batch. A run killed between batches leaves rows that are already in a finished archive;
-the next run archives what is left again (a second folder, a second `audit.purge` row), so a row can be in two
-archives, never in none. One run takes at most `MYSETTINGS_AUDIT__PURGE_MAX_ROWS` rows per archive and `retention`
+the transaction of the first batch; every later batch moves the row's count and last id on, so the row always says
+what is gone and never names a row that is still stored. A run killed between batches leaves rows that are already
+in a finished archive (its `audit.purge` row then counts fewer rows than its manifest); the next run archives what
+is left again (a second folder, a second `audit.purge` row), so a row can be in two archives, never in none. One run takes at most `MYSETTINGS_AUDIT__PURGE_MAX_ROWS` rows per archive and `retention`
 repeats until nothing is left; `purge` says how many are left. Only one purge runs at a time (exit 3 for the second).
 It is safe while the API runs.
 

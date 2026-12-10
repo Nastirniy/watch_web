@@ -11,11 +11,14 @@ One purge, in this order:
 2. the rows of the file are removed by id in batches of audit.purge_batch_size, each DELETE the first statement of
    its own transaction (a DELETE after a plain read answers 1020 under MariaDB's snapshot isolation while the API
    writes; the rule of services/events/cleanup.py);
-3. the audit.purge row (category, cutoff, the id range, the count, the archive and its sha256) is written in the
-   transaction of the FIRST batch: no row is ever removed without the record, and the archive was complete before it.
+3. the audit.purge row (category, cutoff, the archive and its sha256; the id range and the count of the rows
+   REMOVED) is written in the transaction of the FIRST batch, for that batch, and every later batch moves its
+   max_id and row_count on in its own transaction, after its DELETE: no row is ever removed without the record, the
+   archive was complete before it, and the record never names a row that is still stored.
 
-A run killed between batches leaves rows that are in a finished archive and named by a purge row; the next run
-archives what is left again (a second file, a second row). One purge at a time: purge_lock (GET_LOCK on MariaDB, on a
+A run killed between batches leaves a purge row that says what was removed (fewer rows than its archive holds; the
+rest of the file is still stored, and a restore that applies the purge again removes no more than the record says);
+the next run archives what is left again (a second file, a second row). One purge at a time: purge_lock (GET_LOCK on MariaDB, on a
 connection of its own; a flag of the process elsewhere). No FastAPI.
 """
 from contextlib import asynccontextmanager
@@ -23,7 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Dict, List, Optional, Sequence
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, text
+from sqlalchemy import ColumnElement, and_, delete, func, or_, text, update
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -158,14 +161,21 @@ async def _read_batch(session: AsyncSession, condition: ColumnElement[bool], aft
     return [dict(row._mapping) for row in rows]
 
 
-async def _delete_batch(session: AsyncSession, ids: Sequence[int], record: Optional[Dict[str, Any]]) -> int:
-    """Remove the rows of ids: the DELETE is the first statement of the transaction; record: the params of the
-    audit.purge row, written in the same transaction (the first batch only). The number removed"""
-    result = await session.exec(delete(TABLE).where(T.id.in_(ids)))
-    if record is not None:
-        await create_audit_log(session, AuditEvent.AUDIT_PURGE, params=record)
+async def _delete_batch(session: AsyncSession, ids: Sequence[int], record: Dict[str, Any],
+                        purge_row_id: Optional[int]) -> int:
+    """Remove the rows of ids (in id order): the DELETE is the first statement of the transaction. In the same
+    transaction the audit.purge row is written (the first batch: purge_row_id None) or moved on to this batch
+    (record: its params, row_count and max_id up to this batch). The id of the purge row"""
+    await session.exec(delete(TABLE).where(T.id.in_(ids)))
+    if purge_row_id is None:
+        row = await create_audit_log(session, AuditEvent.AUDIT_PURGE, params=record)
+        if row is None:
+            raise RuntimeError("unreachable: audit.purge is of the category audit, which is never off")
+        await session.commit()
+        return row.id
+    await session.exec(update(TABLE).where(T.id == purge_row_id).values(params=record))
     await session.commit()
-    return result.rowcount or 0
+    return purge_row_id
 
 
 async def _purge(session: AsyncSession, config: AuditConfig, category: AuditCategory, older_than_days: int,
@@ -187,13 +197,15 @@ async def _purge(session: AsyncSession, config: AuditConfig, category: AuditCate
             return PurgeResult(category, older_than_days, cutoff, dry_run=False)
         manifest = archive.finish(cutoff=cutoff, schema_revision=revision)
     remaining = await _count(session, and_(condition, T.id > ids[-1]))
-    record: Optional[Dict[str, Any]] = {
-        "category_name": category.value, "older_than_days": older_than_days, "cutoff": manifest.cutoff,
-        "row_count": manifest.row_count, "min_id": manifest.min_id, "max_id": manifest.max_id,
-        "archive_name": manifest.name, "archive_sha256": manifest.sha256, "via": via}
+    purge_row_id: Optional[int] = None
     for start in range(0, len(ids), config.purge_batch_size):
-        await _delete_batch(session, ids[start:start + config.purge_batch_size], record)
-        record = None
+        batch = ids[start:start + config.purge_batch_size]
+        # what is removed once this batch commits: the record is true after a kill at any point
+        record = {
+            "category_name": category.value, "older_than_days": older_than_days, "cutoff": manifest.cutoff,
+            "row_count": start + len(batch), "min_id": manifest.min_id, "max_id": batch[-1],
+            "archive_name": manifest.name, "archive_sha256": manifest.sha256, "via": via}
+        purge_row_id = await _delete_batch(session, batch, record, purge_row_id)
     return PurgeResult(category, older_than_days, cutoff, dry_run=False, count=len(ids), remaining=remaining,
                        min_id=manifest.min_id, max_id=manifest.max_id, archive_name=manifest.name,
                        archive_sha256=manifest.sha256)

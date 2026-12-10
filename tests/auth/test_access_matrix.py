@@ -12,9 +12,11 @@ refusal is permission_denied.
 import pytest
 from sqlmodel import col, select
 
+from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
 from app.backend.auth.privileges import role_nodes
 from app.backend.auth.route_access import route_access_map
+from app.backend.enums.routes import AuditRoutes
 from app.backend.models.observation import ObservationFrequency
 from app.backend.models.role import Permission
 from app.backend.models.role_assignment import RoleAssignment
@@ -22,6 +24,10 @@ from app.main import fastapi_app
 from tests.helpers import ADMIN_TRUE, make_dictionary, make_media, make_observation, make_post, make_user
 
 ENTRIES = list(route_access_map(fastapi_app))
+# Routes whose handler asks a caller past the gate for one more right, with its own code: the export of the audit
+# log is the readers' (the gate), and a reader without an export right (audit.export, or export.create where
+# audit.view_scope is in effect) answers this
+PAST_THE_GATE = {("GET", V1.path(AuditRoutes.EXPORT)): "permission_required_for_action"}
 PERSONAS = ["no_perms", "granular", "granular_admin", "admin_only"]
 
 
@@ -94,7 +100,9 @@ async def test_route_gate(client, db, headers, entry, persona):
     result = await expected(db, entry, user)   # before the call: it may change the persona's own role
     response = await client.request(entry.method, path, **kwargs)
 
-    if result.allowed:
+    if result.allowed and response.status_code == 403 and (entry.method, entry.path) in PAST_THE_GATE:
+        assert response.json()["code"] == PAST_THE_GATE[(entry.method, entry.path)], response.text
+    elif result.allowed:
         assert response.status_code not in (401, 403), f"{persona} should pass the gate: {response.text}"
     else:
         assert response.status_code == 403, f"{persona} should be rejected: {response.status_code} {response.text}"

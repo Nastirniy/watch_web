@@ -7,8 +7,11 @@ on, no retention); a category without a row is on.
 
 CONTRACT = False: a new table nothing older reads or writes. The previous release's code runs on this schema
 unchanged: it writes every category whatever the switches say (a rollback switches everything back on), serves the
-rows of the new events audit.* as legacy.unknown, and its start accepts the permissions a newer release added to a
-built-in role (check_authorization_catalog allow_extra).
+rows of the new events audit.* as legacy.unknown, as it does the database.restore / database.undo_restore rows a
+restore by the newer release wrote (their new param reapplied_purge_count: the older params model forbids a member
+it does not know), and its start accepts the permissions a newer release added to a built-in role
+(check_authorization_catalog allow_extra). The audit purge is the one tool that does not run across releases: it
+needs the database at the head of its own code (bootstrap/schema_range.py, role audit-purge).
 
 The table is listed in TABLES_OWNED_BY_LATER_REVISIONS of 002_sync_schema and the create is guarded with an inspector
 check: where it exists already (a database built with create_all, a second run) it is left as it is.

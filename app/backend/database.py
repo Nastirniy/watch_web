@@ -87,6 +87,36 @@ async def create_events_engine() -> AsyncEngine:
     )
 
 
+audit_settings_engine: Optional[AsyncEngine] = None
+
+
+def get_audit_settings_engine() -> AsyncEngine:
+    """The engine the audit settings are read on (services/audit/settings.py), created at the first read: one
+    connection per process, its own, so a write that reads them never takes a second connection of the request pool
+    (1 connection per process in the budget). The wait for it and for the server is short: a read that fails keeps
+    the last value."""
+    global audit_settings_engine
+    if audit_settings_engine is None:
+        audit_settings_engine = create_async_engine(
+            settings.database.url,
+            echo=settings.database.echo,
+            pool_size=1,
+            max_overflow=0,
+            pool_timeout=5,
+            pool_recycle=3600,
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 5, "charset": "utf8mb4", "use_unicode": True, "autocommit": False},
+        )
+    return audit_settings_engine
+
+
+async def close_audit_settings_engine() -> None:
+    global audit_settings_engine
+    if audit_settings_engine is not None:
+        closing, audit_settings_engine = audit_settings_engine, None
+        await closing.dispose()
+
+
 async def get_session_maker():
     """Get or create session maker"""
     global async_session_maker
@@ -118,6 +148,7 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 async def close_db():
     """Close database connections"""
     global engine
+    await close_audit_settings_engine()
     if engine:
         await engine.dispose()
         engine = None

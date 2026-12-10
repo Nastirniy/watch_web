@@ -15,12 +15,13 @@ from app.backend.bootstrap.pki import check_pki_settings, publish_crl_at_startup
 from app.backend.bootstrap.schema_range import SchemaOutOfRange
 from app.backend.bootstrap.startup import initialize_database_with_migrations
 from app.backend.config import settings
-from app.backend.database import create_events_engine, get_session_maker
+from app.backend.database import close_audit_settings_engine, create_events_engine, get_session_maker
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.routes import AuthRoutes, DocsRoutes, SystemRoutes
 from app.backend.errors.handlers import register_error_handlers
 from app.backend.errors.openapi import problems
 from app.backend.request_id import RequestIdMiddleware
+from app.backend.services.audit.settings import prime_audit_settings
 from app.backend.services.events.hub import EventHub
 from app.backend.services.events.starter import HubStarter
 from app.backend.utils.logging_config import get_main_logger, setup_logging
@@ -128,11 +129,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         _logger.info("Starting application...")
         await initialize_database_with_migrations()
         await publish_crl_at_startup()
+        await prime_audit_settings()    # no write of this process waits for the first read of the audit settings
         await start_event_hub(app)
         _logger.info("Database initialization completed. Server ready.")
         yield
         _logger.info("Shutting down application...")
         await stop_event_hub(app)
+        await close_audit_settings_engine()
     except SchemaOutOfRange:
         raise  # its one line is logged already (bootstrap/startup.py); a traceback would only bury it
     except Exception as e:

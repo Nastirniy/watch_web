@@ -5,29 +5,39 @@ category audit is never off. Publishing an event (services/events) never depends
 
 Writers read the settings through load_audit_settings: cached per process for SETTINGS_CACHE_TTL_SECONDS, so another
 api worker, the media worker and a CLI keep the old value for up to that long after a change (the process that changed
-them sees it at once: invalidate_audit_settings_cache). The read runs on a short session of its own (short_session),
-never on the caller's: a plain read inside a write that has not locked its rows yet would take the snapshot of the
-transaction (MariaDB 1020, utils/row_locks.py). While one caller reads again, the others of the process keep the
-value they have.
+them stores the new value at once: store_audit_settings). The read never runs on the caller's session (a plain read
+inside a write that has not locked its rows yet would take the snapshot of the transaction: MariaDB 1020,
+utils/row_locks.py) and never takes a connection of the request pool (a writer holding one and waiting for a second
+exhausts the pool when many do it at once): it has an engine of its own, one connection per process
+(database.get_audit_settings_engine). One caller reads at a time: with a value at hand the others keep it, without
+one (the first write of a process that was not primed) they wait for that one read. A read that fails keeps the last
+value (every category on when there is none) for SETTINGS_RETRY_SECONDS and is logged once: reading the settings
+never fails a write.
 
 The routes read and change the rows themselves (read_audit_settings, change_audit_settings). No FastAPI.
 """
+import asyncio
 import time
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import AsyncIterator, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence
 
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.database import get_audit_settings_engine
 from app.backend.enums.audit import SWITCHABLE, AuditCategory, AuditEvent, is_switchable
 from app.backend.enums.errors import ErrorCode
 from app.backend.errors.coded import CodedError
 from app.backend.models.audit_settings import AuditSetting
+from app.backend.utils.logging_config import get_logger
 from app.backend.utils.row_locks import lock_all, start_write
 
+_logger = get_logger("audit")
 SETTINGS_CACHE_TTL_SECONDS = 15.0
+SETTINGS_RETRY_SECONDS = 5.0
 _CATEGORIES = {category.value: category for category in AuditCategory}
 
 
@@ -98,43 +108,100 @@ async def read_audit_settings(session: AsyncSession) -> AuditSettings:
     return _settings((await session.exec(select(AuditSetting))).all())
 
 
-@asynccontextmanager
-async def short_session(session: AsyncSession) -> AsyncIterator[AsyncSession]:
-    """A session of its own on the engine of the caller's session, closed at the end: its read is no statement of the
-    caller's transaction"""
-    async with AsyncSession(session.bind, expire_on_commit=False) as own:
-        yield own
+async def fetch_audit_settings(session: Optional[AsyncSession]) -> AuditSettings:
+    """The stored settings, read on the settings engine of this process; session, the caller's, is not touched"""
+    async with AsyncSession(get_audit_settings_engine(), expire_on_commit=False) as own:
+        return await read_audit_settings(own)
 
 
-_cache: Tuple[float, Optional[AuditSettings]] = (0.0, None)
-# Bumped by every invalidate: a read that began before one must not be stored (it may predate the change)
+# What a failed read may be: no connection in time (the pool of one, the server), a lost or refused connection, a
+# statement the server gave up on. Anything else is a bug and reaches the caller.
+READ_FAILURES = (OperationalError, InterfaceError, PoolTimeout, OSError, asyncio.TimeoutError)
+_DEFAULTS = AuditSettings({})       # every category on, nothing removed
+
+_value: Optional[AuditSettings] = None
+_expires = 0.0
+# Bumped by every store: a read that began before one must not replace it (it may predate the change)
 _generation = 0
-_reading = False
+# The read in flight of this process, if any: callers without a value wait for it
+_pending: Optional["asyncio.Future[AuditSettings]"] = None
+_failing = False
 
 
 def invalidate_audit_settings_cache() -> None:
-    global _cache, _generation
+    """The next writer reads the settings again; until that read returns the others keep the value they have"""
+    global _expires, _generation
     _generation += 1
-    _cache = (0.0, None)
+    _expires = 0.0
 
 
-async def load_audit_settings(session: AsyncSession) -> AuditSettings:
-    """The settings a writer goes by: cached for SETTINGS_CACHE_TTL_SECONDS; read again on a short session of its own
-    on the engine of session, which is not touched"""
-    global _cache, _reading
-    expires, cached = _cache
-    if cached is not None and (time.monotonic() < expires or _reading):
-        return cached       # fresh, or another caller of this process is reading them again right now
+def store_audit_settings(stored: AuditSettings) -> None:
+    """The settings this process has just committed: its writers go by them at once"""
+    global _value, _expires, _generation
+    _generation += 1
+    _value, _expires = stored, time.monotonic() + SETTINGS_CACHE_TTL_SECONDS
+
+
+def reset_audit_settings_cache() -> None:
+    """Forget everything, a read in flight included (tests: the cache is per process, a test is not)"""
+    global _value, _expires, _generation, _pending, _failing
+    _generation += 1
+    _value, _expires, _pending, _failing = None, 0.0, None, False
+
+
+async def _refresh(session: Optional[AsyncSession]) -> AuditSettings:
+    """Read the settings and store them; a failed read keeps the last value for SETTINGS_RETRY_SECONDS"""
+    global _value, _expires, _failing
     generation = _generation
-    _reading = True
     try:
-        async with short_session(session) as own:
-            loaded = await read_audit_settings(own)
-    finally:
-        _reading = False
-    if generation == _generation:
-        _cache = (time.monotonic() + SETTINGS_CACHE_TTL_SECONDS, loaded)
+        loaded = await fetch_audit_settings(session)
+    except READ_FAILURES as exc:
+        if not _failing:
+            _failing = True
+            _logger.error(f"Audit settings: the read failed ({type(exc).__name__}); the last value stays in use "
+                          f"and the read is retried every {SETTINGS_RETRY_SECONDS:.0f} s")
+        if generation == _generation:
+            _expires = time.monotonic() + SETTINGS_RETRY_SECONDS
+        return _DEFAULTS if _value is None else _value
+    if _failing:
+        _failing = False
+        _logger.info("Audit settings: read again")
+    if generation != _generation:
+        return loaded if _value is None else _value       # stored or invalidated meanwhile: that one wins
+    _value, _expires = loaded, time.monotonic() + SETTINGS_CACHE_TTL_SECONDS
     return loaded
+
+
+async def load_audit_settings(session: Optional[AsyncSession]) -> AuditSettings:
+    """The settings a writer goes by: cached for SETTINGS_CACHE_TTL_SECONDS, read again by one caller at a time"""
+    global _pending
+    if _value is not None and time.monotonic() < _expires:
+        return _value
+    if _pending is not None:
+        # another caller of this process is reading: keep the value at hand, or wait for that one read
+        return _value if _value is not None else await asyncio.shield(_pending)
+    pending: "asyncio.Future[AuditSettings]" = asyncio.get_running_loop().create_future()
+    _pending = pending
+    try:
+        loaded = await _refresh(session)
+    except BaseException as exc:
+        if not pending.done():
+            pending.set_exception(exc)
+            pending.exception()         # retrieved: no waiter is no "exception was never retrieved"
+        raise
+    else:
+        if not pending.done():
+            pending.set_result(loaded)
+        return loaded
+    finally:
+        if _pending is pending:
+            _pending = None
+
+
+async def prime_audit_settings() -> None:
+    """Read the settings before the first write of this process (the api start); a failed read is logged, never an
+    error of the start"""
+    await load_audit_settings(None)
 
 
 async def event_is_written(session: AsyncSession, event: AuditEvent) -> bool:

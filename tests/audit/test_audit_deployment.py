@@ -2,6 +2,8 @@
 only there), the daily retention timer, the ids release.sh checks (DEPLOYMENT.md "Audit retention")"""
 import re
 import shlex
+import subprocess
+import sys
 
 import yaml
 
@@ -70,18 +72,31 @@ def test_base_compose_names_the_override():
 
 
 def test_retention_timer_runs_daily_where_the_image_has_the_tool():
-    """After a rollback to an image without the module the unit does nothing (the rule of the compose healthchecks)"""
+    """After a rollback to an image without the module the unit does nothing (the rule of the compose healthchecks);
+    a service that cannot be started (a compose error, a missing variable or image) fails the unit: exit 255 of an
+    ExecCondition is a failure, 1 to 254 a skip (systemd.service)"""
     lines = _unit_lines("watch-web-audit-retention.service")
-    gate = "ExecCondition=/usr/bin/docker compose run --rm -T --entrypoint python audit-purge -c " \
-           "\"import importlib.util,sys; sys.exit(importlib.util.find_spec('app.backend.cli.audit') is None)\""
+    (gate,) = [line for line in lines if line.startswith("ExecCondition=")]
     assert "Type=oneshot" in lines and "Requires=docker.service" in lines
     assert any(line.startswith("WorkingDirectory=") for line in lines)
-    assert lines.count(gate) == 1
+    words = shlex.split(gate.split("=", 1)[1])
+    assert words[:2] == ["/bin/sh", "-c"] and len(words) == 3, "the script is one argument"
+    assert "\\" not in gate, "systemd and sh both unescape: no backslash in the line"
+    script = words[2].replace("$$", "$")        # systemd turns $$ into $
+    probe = shlex.split(script[script.index("$(") + 2:script.index(") || exit 255")])
+    assert probe[:8] == ["/usr/bin/docker", "compose", "run", "--rm", "-T", "--entrypoint", "python", "audit-purge"]
+    assert probe[8] == "-c" and probe[10:] == ["app.backend.cli.audit"]
+    # the probe itself: this code has the tool; a module that is not there prints the other answer, never an error
+    answer = subprocess.run([sys.executable, "-c", probe[9], probe[10]], capture_output=True, text=True, cwd=ROOT)
+    assert (answer.returncode, answer.stdout.strip()) == (0, "True")
+    missing = subprocess.run([sys.executable, "-c", probe[9], "app.backend.cli.no_such_tool"], capture_output=True,
+                             text=True, cwd=ROOT)
+    assert (missing.returncode, missing.stdout.strip()) == (0, "False")
+    # the verdicts of the script: the tool runs, no tool skips, anything else (docker failed, no answer) fails
+    assert script.endswith('|| exit 255; case "$out" in True) exit 0;; False) exit 1;; *) exit 255;; esac')
     starts = [line for line in lines if line.startswith("ExecStart")]
     assert starts == ["ExecStart=/usr/bin/docker compose run --rm -T audit-purge retention"]
     assert lines.index(gate) < lines.index(starts[0])
-    words = shlex.split(gate.split("=", 1)[1])
-    assert words[8] == "-c" and len(words) == 10, "the script is one argument"
     after = [value for line in lines if line.startswith("After=") for value in line.split("=", 1)[1].split()]
     # the age of a row is counted from the clock; after the backup of the night, so that one holds the rows
     assert {"docker.service", "time-sync.target", "watch-web-db-backup.service"} <= set(after)

@@ -7,6 +7,7 @@ of EXPORT_CHUNK at a time by the primary key, each on a short session of its own
 when the body is streamed, and no transaction stays open while the client reads. The rows are the list's
 (AuditFilterService.conditions, entries_of): there is no second filter path. No FastAPI.
 """
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import AsyncIterator, List, Optional
 
@@ -26,13 +27,12 @@ from app.backend.services.audit.query import (
     AuditVisibility,
     entries_of,
 )
-from app.backend.services.audit.settings import short_session
 
 EXPORT_CHUNK = 1000
 COVERAGE_ALL = "all"
 COVERAGE_LIMITED = "limited"
 # The rights of the two exports: the whole log (system), or the caller's nodes (tree; export.create is the right of
-# every data export). EXPORTERS: the permission of each pair that makes an export, the route's requirement
+# every data export). EXPORTERS: the permission of each pair that makes a reader an exporter
 SYSTEM_EXPORT = (Permissions.AUDIT_VIEW, Permissions.AUDIT_EXPORT)
 SCOPED_EXPORT = (Permissions.AUDIT_VIEW_SCOPE, Permissions.EXPORT_CREATE)
 EXPORTERS = (Permissions.AUDIT_EXPORT, Permissions.EXPORT_CREATE)
@@ -49,8 +49,8 @@ def export_visibility(auth: AuthContext) -> AuditVisibility:
     """The rows the caller may export: never a row the caller may not read. audit.view and audit.export (system):
     every row and every column. Otherwise the rows of the posts and groups where audit.view_scope and export.create
     are both in effect (the rule of visibility_of for each right, then the nodes in both), without the device
-    fields; a row without a scope never. A caller whose rights meet nowhere (audit.export without audit.view,
-    export.create without audit.view_scope) exports no row: the file is empty, as a list is."""
+    fields; a row without a scope never. A caller whose rights meet nowhere exports nothing
+    (missing_export_permission)."""
     if all(auth.has_anywhere(permission) for permission in SYSTEM_EXPORT):
         return EVERYTHING
     view, export = SCOPED_EXPORT
@@ -58,16 +58,28 @@ def export_visibility(auth: AuthContext) -> AuditVisibility:
                            groups=_both(auth.groups_with(view), auth.groups_with(export)), device_fields=False)
 
 
+def missing_export_permission(auth: AuthContext, visibility: AuditVisibility) -> Optional[Permissions]:
+    """The export right a reader of the log lacks, None when visibility (export_visibility) holds a node: audit.export
+    for the system reader (audit.view), else export.create, which must be in effect where audit.view_scope is (a
+    reader holding both at different nodes lacks it where it counts)"""
+    if visibility.everything or visibility.posts is None or visibility.groups is None:
+        return None
+    if visibility.posts or visibility.groups:
+        return None
+    return Permissions.AUDIT_EXPORT if auth.has_anywhere(Permissions.AUDIT_VIEW) else Permissions.EXPORT_CREATE
+
+
 def export_scope(visibility: AuditVisibility, tree: ScopeTree) -> Optional[Node]:
-    """Where the audit.export row lies: nowhere for the whole log (a system-wide event) and for a caller who may
-    export nothing, else the lowest node holding every post and group the caller may export (the root for a grant
-    there), so the readers of that node, the caller among them, see the row and nobody below it does"""
+    """Where the audit.export row lies: nowhere for the whole log (a system-wide event, read with audit.view), else
+    the lowest node holding every post and group the caller may export (the root for a grant there). The row says
+    that data of everything below that node left, so it is read by whoever reads the log of that whole node, and by
+    nobody below it. The caller reads it only when that node is one of the caller's own: an exporter whose nodes lie
+    in several branches (two brigades of one corps) does not see the row of the export, which lies at their common
+    ancestor."""
     if visibility.everything:
         return None
     if visibility.posts is None or visibility.groups is None:
         return ROOT
-    if not visibility.posts and not visibility.groups:
-        return None
     return tree.lowest_common_node(visibility.posts, visibility.groups)
 
 
@@ -91,6 +103,15 @@ async def plan_export(session: AsyncSession, criteria: AuditCriteria, visibility
     count, last = (await session.exec(AuditFilterService.conditions(
         select(func.count(), func.max(col(AuditLog.id))).select_from(AuditLog), criteria, visibility, tree))).one()
     return ExportPlan(criteria=criteria, visibility=visibility, tree=tree, row_count=int(count), max_id=last)
+
+
+@asynccontextmanager
+async def short_session(session: AsyncSession) -> AsyncIterator[AsyncSession]:
+    """A session of its own on the engine of session, closed at the end. The export reads its chunks so: by then
+    the request's session has given its connection back (the row is committed), so a chunk holds one connection of
+    the request pool at a time and none while the client reads."""
+    async with AsyncSession(session.bind, expire_on_commit=False) as own:
+        yield own
 
 
 async def export_chunks(session: AsyncSession, plan: ExportPlan) -> AsyncIterator[List[AuditEntry]]:

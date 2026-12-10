@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from typing import Dict, List
 
+import sqlalchemy as sa
+
 from tests.paths import PROJECT_ROOT
 
 HEAD = "040_audit_settings"
@@ -102,3 +104,11 @@ def snapshot_tables(db_file: Path) -> Dict[str, List[dict]]:
     rows = {table: [dict(row) for row in conn.execute(f"select * from {table} order by id")] for table in LEGACY_TABLES}
     conn.close()
     return rows
+
+
+async def set_database_revision(engine, revision: str) -> None:
+    """Write alembic_version of the test database (the tests create their tables from the models: there is none)"""
+    async with engine.begin() as conn:
+        await conn.execute(sa.text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL)"))
+        await conn.execute(sa.text("DELETE FROM alembic_version"))
+        await conn.execute(sa.text("INSERT INTO alembic_version VALUES (:v)"), {"v": revision})

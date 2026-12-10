@@ -49,6 +49,7 @@ from app.backend.services.audit.export import (
     export_chunks,
     export_scope,
     export_visibility,
+    missing_export_permission,
     plan_export,
 )
 from app.backend.services.audit.query import (
@@ -64,8 +65,8 @@ from app.backend.services.audit.settings import (
     AuditSettings,
     CategoryChange,
     change_audit_settings,
-    invalidate_audit_settings_cache,
     read_audit_settings,
+    store_audit_settings,
 )
 from app.backend.services.files.serve import file_headers
 from app.backend.utils.row_locks import start_write
@@ -141,32 +142,35 @@ async def _export_body(plan: ExportPlan, session: SessionDep, export_format: Aud
     responses={
         **file_response("The entries: JSON lines (each line an entry of GET /audit-logs/) or CSV",
                         [ContentType.NDJSON, ContentType.TEXT_CSV], {**AUDIT_EXPORT_HEADERS, **FILE_SAFETY_HEADERS}),
-        **problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, *GUARDED),
+        **problems(AccessErrorCode.FILTER_OUTSIDE_SCOPE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
     },
 )
 async def export_audit_entries(
         request: Request,
         filters: Annotated[AuditExportParams, Query()],
         session: SessionDep,
-        auth: Annotated[AuthContext, Depends(require(any=EXPORTERS))],
+        auth: Annotated[AuthContext, Depends(require(any=READERS))],
 ) -> StreamingResponse:
     """The audit entries matching the filters of GET /audit-logs/ as one file, streamed: format jsonl (one entry per
     line, the models of the list) or csv (a header line; params, old_values and new_values as JSON texts; a text a
     spreadsheet would run as a formula gets a leading apostrophe). No paging: every matching entry, newest first
     (sort_order).
 
-    Needs an export right: audit.export (system) or export.create (tree). Nobody exports an entry they may not
-    read: audit.export with audit.view gives every entry, the device fields included; otherwise the entries of the
-    posts and groups where audit.view_scope and export.create are both in effect, the device fields empty, system
-    entries never. Rights that meet nowhere (audit.export without audit.view, export.create without audit.view_scope
-    over the same nodes, audit.view with export.create only) give an empty file, as a list gives no rows. The scope
-    filters follow the list's rule with the rights of the export (403 filter_outside_scope when a field has none
-    inside).
+    For the readers of the log who also hold an export right. audit.view with audit.export (system): every entry,
+    the device fields included. Otherwise audit.view_scope with export.create: the entries of the posts and groups
+    where both are in effect, the device fields empty, system entries never. A reader whose rights meet nowhere
+    answers 403 permission_required_for_action (permission: audit.export for a holder of audit.view, else
+    export.create) and nothing is written. The scope filters follow the list's rule with the rights of the export
+    (403 filter_outside_scope when a field has none inside).
 
     Every export writes one audit.export entry (category audit, never switched off: format, row count, coverage, the
     filters as narrowed) before the first byte; the file holds exactly the entries counted then (one written
     meanwhile, the export's own included, is in the next export). Cache-Control: no-store."""
     visibility = export_visibility(auth)
+    missing = missing_export_permission(auth, visibility)
+    if missing is not None:
+        raise access_denied(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, required=Require.of(any=EXPORTERS),
+                            missing=[missing.value], permission=missing.value, action="audit log export")
     filters = narrow_scope_filters(auth, visibility, filters, SCOPED_EXPORT)
     criteria = AuditFilterService.criteria(filters.list_params())
     plan = await plan_export(session, criteria, visibility, auth.tree)
@@ -233,7 +237,7 @@ async def update_audit_settings(
             session, AuditEvent.AUDIT_SETTINGS_UPDATE, params={"category_names": change.category_names},
             user_id=auth.user.id, old_values=change.before, new_values=change.after, **client_info(request, auth))
         await session.commit()
-        invalidate_audit_settings_cache()
+        store_audit_settings(change.settings)
     else:
         await session.rollback()
     return _settings_response(change.settings)

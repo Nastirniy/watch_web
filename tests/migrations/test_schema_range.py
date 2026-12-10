@@ -17,6 +17,7 @@ from app.backend.bootstrap import schema_range, startup
 from app.backend.bootstrap.schema_range import BASELINE, SchemaOutOfRange, decide
 from app.backend.migrations.support.compat import write_min_code_head
 from app.backend.utils.alembic_history import History, code_head, history, known_revisions
+from tests.migration_helpers import set_database_revision
 
 FAKE = History(parents={"a": (), "b": ("a",), "c": ("b",)}, head="c")
 FUTURE = "999_future"
@@ -71,6 +72,7 @@ def test_fake_history_order():
 
 RUN_AND_MIGRATE = ("api", "migrate")
 RUN_ONLY = ("worker",)
+EXACT = ("audit-purge",)
 
 
 @pytest.mark.parametrize("role", RUN_AND_MIGRATE)
@@ -82,14 +84,14 @@ def test_the_api_and_migrate_migrate_a_known_schema(role, revision, min_code_hea
     assert verdict.code_head == "c"
 
 
-@pytest.mark.parametrize("role", RUN_ONLY)
+@pytest.mark.parametrize("role", RUN_ONLY + EXACT)
 @pytest.mark.parametrize("min_code_head", [None, "a"])
 def test_worker_and_cli_run_only_at_the_code_head(role, min_code_head):
     verdict = decide(role, "c", min_code_head, FAKE)
     assert verdict.run and not verdict.migrate and not verdict.seed
 
 
-@pytest.mark.parametrize("role", RUN_ONLY)
+@pytest.mark.parametrize("role", RUN_ONLY + EXACT)
 @pytest.mark.parametrize("revision", [None, "a", "b"])
 def test_worker_and_cli_refuse_a_schema_behind_their_code(role, revision):
     verdict = decide(role, revision, None, FAKE)
@@ -109,6 +111,24 @@ def test_every_role_runs_without_migrating_on_a_newer_schema_that_admits_it(role
 def test_every_role_refuses_a_newer_schema_that_admits_only_newer_code(role, min_code_head):
     verdict = decide(role, "e", min_code_head, FAKE)
     assert not verdict.run and not verdict.migrate and not verdict.seed
+
+
+@pytest.mark.parametrize("min_code_head", [None, "a", "b", "c", "d"])
+def test_the_audit_purge_never_runs_on_a_schema_its_code_does_not_know(min_code_head):
+    """Whatever the database admits: the purge archives rows by the columns of its own release, then deletes them"""
+    verdict = decide("audit-purge", "d", min_code_head, FAKE)
+    assert not verdict.known and not verdict.run and not verdict.migrate and not verdict.seed
+    assert verdict.message == (
+        "SCHEMA CHECK FAILED (audit-purge): the database is at d, which release 2026.11.20-73a93fa (code head c) "
+        "does not know. Nothing was removed: this tool archives rows by the columns of its own release. Fix: deploy "
+        "the release that migrated the database again (deploy/release.sh deploy <tag>); the next run removes the "
+        "rows."
+    )
+    behind = decide("audit-purge", "b", None, FAKE)
+    assert behind.message == (
+        "SCHEMA CHECK FAILED (audit-purge): the database is at b, release 2026.11.20-73a93fa needs c. Fix: start the "
+        "api first (docker compose up -d api); the next run removes the rows."
+    )
 
 
 def test_absent_min_code_head_means_the_baseline():
@@ -140,7 +160,8 @@ def test_the_refusal_line_of_the_worker():
 def test_cli_is_not_a_role():
     """Review M6: no command checks as a role of its own; the CLIs run in the api container, which passed the check"""
     from app.backend.cli import schema_check
-    assert set(schema_range.Role.__args__) == {"api", "migrate", "worker"}
+    # audit-purge is the audit-purge tool service (a container of its own, never the api's), checked by cli/audit.py
+    assert set(schema_range.Role.__args__) == {"api", "migrate", "worker", "audit-purge"}
     with pytest.raises(SystemExit):
         asyncio.run(schema_check.run(["check", "--role", "cli"]))
 
@@ -181,13 +202,6 @@ def start_on(engine, session_maker, monkeypatch):
     return calls
 
 
-async def set_revision(engine, revision: str) -> None:
-    async with engine.begin() as conn:
-        await conn.execute(sa.text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL)"))
-        await conn.execute(sa.text("DELETE FROM alembic_version"))
-        await conn.execute(sa.text("INSERT INTO alembic_version VALUES (:v)"), {"v": revision})
-
-
 async def set_min(engine, revision: str) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: write_min_code_head(sync, revision))
@@ -205,7 +219,7 @@ async def give_extra_permission_to_administrator(db) -> None:
 
 
 async def test_previous_release_starts_on_a_newer_schema(db, engine, start_on, client, caplog_loguru):
-    await set_revision(engine, FUTURE)
+    await set_database_revision(engine, FUTURE)
     await give_extra_permission_to_administrator(db)
     await startup.initialize_database_with_migrations()
     assert start_on == [], "no upgrade, no seeding on a schema newer than the code"
@@ -216,7 +230,7 @@ async def test_previous_release_starts_on_a_newer_schema(db, engine, start_on, c
 
 
 async def test_the_catalog_check_stays_strict_on_a_known_schema(db, engine, start_on):
-    await set_revision(engine, code_head())
+    await set_database_revision(engine, code_head())
     await give_extra_permission_to_administrator(db)
     with pytest.raises(RuntimeError, match="Authorization catalog out of step"):
         await startup.initialize_database_with_migrations()
@@ -224,7 +238,7 @@ async def test_the_catalog_check_stays_strict_on_a_known_schema(db, engine, star
 
 
 async def test_code_refuses_a_contract_schema(db, engine, start_on):
-    await set_revision(engine, FUTURE)
+    await set_database_revision(engine, FUTURE)
     await set_min(engine, FUTURE)
     with pytest.raises(SchemaOutOfRange) as refused:
         await startup.initialize_database_with_migrations()
@@ -233,24 +247,24 @@ async def test_code_refuses_a_contract_schema(db, engine, start_on):
 
 
 async def test_two_lifespans_decide_the_same(db, engine, start_on):
-    await set_revision(engine, FUTURE)
+    await set_database_revision(engine, FUTURE)
     await asyncio.gather(startup.initialize_database_with_migrations(), startup.initialize_database_with_migrations())
     assert start_on == []
 
 
 async def test_a_known_schema_is_migrated_and_seeded(db, engine, start_on):
-    await set_revision(engine, BASELINE)
+    await set_database_revision(engine, BASELINE)
     await startup.initialize_database_with_migrations()
     assert start_on == ["upgrade", "seed"]
 
 
 async def test_the_check_runs_again_inside_the_lock(db, engine, start_on, monkeypatch):
     """Another process migrated while this one waited for the lock: the verdict inside the lock wins"""
-    await set_revision(engine, BASELINE)
+    await set_database_revision(engine, BASELINE)
     original = startup._SchemaLock.__aenter__
 
     async def enter_after_a_newer_release_migrated(self):
-        await set_revision(engine, FUTURE)
+        await set_database_revision(engine, FUTURE)
         await set_min(engine, FUTURE)
         return await original(self)
 
@@ -269,7 +283,7 @@ async def test_worker_refuses_a_schema_behind_its_code(db, engine, monkeypatch):
         return engine
 
     monkeypatch.setattr(schema_range, "get_engine", get_engine)
-    await set_revision(engine, BASELINE if BASELINE != code_head() else "001_relativize_media_paths")
+    await set_database_revision(engine, BASELINE if BASELINE != code_head() else "001_relativize_media_paths")
     assert await media_worker.check_schema_or_exit() == 3
 
 
@@ -280,7 +294,7 @@ async def test_worker_runs_at_the_code_head(db, engine, monkeypatch):
         return engine
 
     monkeypatch.setattr(schema_range, "get_engine", get_engine)
-    await set_revision(engine, code_head())
+    await set_database_revision(engine, code_head())
     assert await media_worker.check_schema_or_exit() is None
 
 
@@ -300,7 +314,7 @@ async def test_migrate_cli_takes_the_schema_lock(db, engine, start_on, monkeypat
     monkeypatch.setattr(startup._SchemaLock, "__aenter__", enter)
     monkeypatch.setattr(startup._SchemaLock, "__aexit__", leave)
     monkeypatch.setattr(startup, "run_alembic_upgrade", lambda: events.append("upgrade"))
-    await set_revision(engine, BASELINE)
+    await set_database_revision(engine, BASELINE)
     await migrations_manager.migrate_locked()
     assert events == ["lock", "upgrade", "unlock"]
     assert start_on == ["seed"]
@@ -313,7 +327,7 @@ async def test_schema_check_cli_status_and_exit_codes(db, engine, monkeypatch, c
         return engine
 
     monkeypatch.setattr(schema_range, "get_engine", get_engine)
-    await set_revision(engine, FUTURE)
+    await set_database_revision(engine, FUTURE)
     assert await schema_check.run(["status"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out == [f"database_revision={FUTURE}", "min_code_head=", f"code_head={code_head()}",
@@ -328,7 +342,7 @@ async def test_schema_check_cli_status_and_exit_codes(db, engine, monkeypatch, c
     assert await schema_check.run(["status"]) == 0
     assert f"min_code_head={FUTURE}" in capsys.readouterr().out.splitlines()
 
-    await set_revision(engine, code_head())
+    await set_database_revision(engine, code_head())
     await set_min(engine, BASELINE)
     assert await schema_check.run(["check", "--role", "worker"]) == 0
 
