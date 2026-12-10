@@ -23,6 +23,11 @@ isolation shows as a 500) and the user ends with exactly one home, the one the a
   E   a create at a brigade against the archive of that brigade (200 or 409 scope_group_archived)    20 pairs
   F   a create at a post against the archive of that post (200 or 409 post_archived)                 20 pairs
   G   a move to a post against the archive of that post (200 or 409 post_archived)                   20 pairs
+  H   a move against the archive of a role the user holds by hand at the old home                    20 pairs
+  I   a move against an archive of the user's built-in base role (409 builtin_role_not_archivable)   20 pairs
+  J   a move to a group against the same base role given by hand at that group (201 or 409)          20 pairs
+The base role follows the home: after every pair the user holds the built-in tree role of their type exactly once,
+at the home node (one_home reads /assignments), whatever the order the two requests ran in.
 Exit 0 when nothing is wrong; the counts per scenario, method, resource, status and code are printed.
 """
 from __future__ import annotations
@@ -39,7 +44,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.backend.api.v1 import V1  # paths from the route enums, CLAUDE.md
-from app.backend.enums.routes import AuthRoutes, BrigadeRoutes, CorpsRoutes, PostRoutes, UserRoutes
+from app.backend.enums.routes import AuthRoutes, BrigadeRoutes, CorpsRoutes, PostRoutes, RoleRoutes, UserRoutes
 
 API = os.environ.get("HOME_MOVES_API", "http://127.0.0.1:33118")
 LOGIN = {
@@ -97,6 +102,13 @@ def one_home(scenario: str, pair: int, user_id: int, allowed: Set[Home]) -> None
     got = (body["post_id"], body["home_group_id"])
     if got not in allowed:
         problems.append((scenario, pair, "final home", got, sorted(allowed, key=str)))
+    # The base role of the type (operator and analyst: the built-in role of the same name) once, at the home
+    home = {"kind": "post", "id": got[0]} if got[0] is not None else {"kind": "group", "id": got[1]}
+    rows = ok(requests.get(API + V1.path(UserRoutes.USER_ASSIGNMENTS, user_id=user_id), headers=headers, timeout=10))
+    builtin = [(row["role"]["name"], {"kind": row["scope"]["kind"], "id": row["scope"]["id"]})
+               for row in rows if row["role"]["is_builtin"]]
+    if builtin != [(body["user_type"], home)]:
+        problems.append((scenario, pair, "base role", builtin, (body["user_type"], home)))
 
 
 def main() -> int:
@@ -193,6 +205,38 @@ def main() -> int:
         moved, archived = together(move(post_id=target), archive_post(target))
         note("G move vs post archive", pair, [("users", moved), ("posts", archived)], {200, (409, "post_archived")})
         one_home("G move vs post archive", pair, user_id, {(target, None)} if moved.status_code == 200 else {(None, g1)})
+
+    settle(user_type="operator")
+    assignments = API + V1.path(UserRoutes.USER_ASSIGNMENTS, user_id=user_id)
+    for pair in range(20):
+        settle(home_group_id=g1)
+        role = ok(requests.post(API + V1.path(RoleRoutes.ROOT), headers=headers,
+                                json={"name": f"hand_{RUN}_{pair}", "display_name": f"By hand {pair}", "kind": "tree"}))["id"]
+        ok(requests.post(assignments, headers=headers, json={"role_id": role, "scope": {"kind": "group", "id": g1}}))
+        archive = API + V1.path(RoleRoutes.ROLE_ARCHIVE, role_id=role)
+        moved, archived = together(move(home_group_id=g2), lambda session, url=archive: session.post(url, timeout=30))
+        note("H move vs role archive", pair, [("users", moved), ("roles", archived)], {200})
+        one_home("H move vs role archive", pair, user_id, {(None, g2)})
+
+    roles = ok(requests.get(API + V1.path(RoleRoutes.ROOT), headers=headers, timeout=10))
+    (base_role,) = [role["id"] for role in roles if role["builtin_key"] == "operator"]
+    archive = API + V1.path(RoleRoutes.ROLE_ARCHIVE, role_id=base_role)
+    for pair in range(20):
+        moved, archived = together(move(home_group_id=g1 if pair % 2 else g2),
+                                   lambda session: session.post(archive, timeout=30))
+        note("I move vs base role archive", pair, [("users", moved)], {200})
+        note("I move vs base role archive", pair, [("roles", archived)], {(409, "builtin_role_not_archivable")})
+        one_home("I move vs base role archive", pair, user_id, {(None, g1 if pair % 2 else g2)})
+
+    for pair in range(20):
+        settle(post_id=home_post)
+        target = brigade(f"j{pair}", g1)
+        body = {"role_id": base_role, "scope": {"kind": "group", "id": target}}
+        moved, given = together(move(home_group_id=target),
+                                lambda session, body=body: session.post(assignments, json=body, timeout=30))
+        note("J move vs the base role by hand", pair, [("users", moved)], {200})
+        note("J move vs the base role by hand", pair, [("assignments", given)], {201, (409, "assignment_exists")})
+        one_home("J move vs the base role by hand", pair, user_id, {(None, target)})
 
     for key in sorted(counts, key=str):
         print(counts[key], *key)

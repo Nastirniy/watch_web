@@ -237,20 +237,27 @@ async def test_a_created_user_is_listed_once_because_its_base_role_sits_at_the_h
     assert user_id in await _ids(client, h, brigade_ids=[brigade.id], membership="assigned")
 
 
-async def test_a_moved_user_keeps_its_base_role_at_the_old_post(client, db, headers):
-    h = headers(await make_admin(db))
+async def test_a_moved_user_takes_its_base_role_to_the_new_post(client, db, headers):
+    admin = await make_admin(db)
+    h = headers(admin)
     corps, brigade, (p1, p2, p0, p3, p4) = await _structure(db)
     created = await client.post(USERS, headers=h, data={"username": "will_move", "username_alias": "Will move",
                                                         "user_type": "viewer", "post_id": str(p1.id)})
     assert created.status_code == 200, created.text
     user_id = created.json()["id"]
+    by_hand = await client.post(V1.path(UserRoutes.USER_ASSIGNMENTS, user_id=user_id), headers=h,
+                                json={"role_id": (await builtin_role(db, BuiltinRole.VIEWER)).id,
+                                      "scope": {"kind": "post", "id": p2.id}})
+    assert by_hand.status_code == 201, by_hand.text
     moved = await client.patch(_user(user_id), headers=h, data={"post_id": p4.id})
     assert moved.status_code == 200, moved.text
-    # the base role stays at P1: still a member there by assignment, no longer by home
-    assert user_id in await _ids(client, h, post_ids=[p1.id])
-    assert user_id in await _ids(client, h, post_ids=[p1.id], membership="assigned")
-    assert user_id not in await _ids(client, h, post_ids=[p1.id], membership="home")
+    # the base role follows the home: no longer a member of P1, by home or by assignment
+    assert user_id not in await _ids(client, h, post_ids=[p1.id])
     assert user_id in await _ids(client, h, post_ids=[p4.id], membership="home")
+    assert user_id in await _ids(client, h, post_ids=[p4.id], membership="assigned")
+    # a role given by hand stays where it was given
+    assert user_id in await _ids(client, h, post_ids=[p2.id], membership="assigned")
+    assert user_id not in await _ids(client, h, post_ids=[p2.id], membership="home")
 
 
 async def test_an_assignment_at_an_archived_subgroup_does_not_count(client, db, headers):

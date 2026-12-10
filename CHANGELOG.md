@@ -5,6 +5,33 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Users by unit: the base role follows the home (owner, 2026-12-10)
+
+### Changed (breaking)
+
+- `PATCH /users/{id}` with `post_id` or `home_group_id` that changes the home (post to post, post to group, group to
+  group, group to post) now moves the base role of the user's type: the assignment of the type's built-in tree role
+  at the old home node is removed and the role is given at the new home in the same transaction (a new assignment
+  id, `created_by` the caller; an assignment of the role the user already has at the new home is kept and the old
+  one only removed). Before, a home move changed no assignment and the user kept the rights of the unit they left.
+  Roles given by hand stay (other roles at the old home, the base role at any other node), as do a base role that
+  acts at the root (`system_administrator`) and the system roles. A user without a home has the base role at the
+  root: the first home takes it from the root to the home node. Users moved before this release keep the base role
+  where it was left (the rows cannot be told from roles given by hand; no migration): move it with the assignment
+  routes.
+- The move of the base role is a grant at the new home: the caller needs `user.update` and every permission of the
+  base role there (403 `grant_exceeds_own_permissions`, already declared on the route; answered before the state of
+  the new node, nothing is written), besides `user.update` covering both homes as before. With `user_type` in the
+  same request the home move runs first and the type change after it: the user ends with the new type's base role
+  at the new home, once.
+- Audit: a home move that moves the base role writes `role_assignment.delete` (scope: the old home, `old_values` the
+  removed row) and `role_assignment.create` (scope: the new home; none when the role was already held there) next
+  to `user.update`, whose `new_values.moved_assignments` lists `{before, after}` or `{before, merged_into}`. Events:
+  the two `user.changed` of a home move, unchanged. No new error code, audit event, event type or schema change;
+  the contract file changes only in the description of `PATCH /users/{user_id}`.
+- `PATCH /users/{id}` with `post_id` or `home_group_id` now takes the locks of a type change (the user's
+  assignments and their roles, shared, after the user's id), in the same order.
+
 ## Users by unit (phase B): a corps, a brigade or a group as the home node
 
 ### Added
@@ -24,7 +51,7 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - `PATCH /users/{id}` with `home_group_id`: a move needs `user.update` covering the user and the new group (403
   `permission_required_for_action`, action `move_user`), then 404 `scope_group_not_found` / 409
   `scope_group_archived`; the current home group sent again is accepted. A home move, to a post or a group, changes
-  no assignment. A group with a waiting move can become a home. A type change puts the bar of the new base role at
+  no assignment (changed 2026-12-10: the base role follows the home, see above). A group with a waiting move can become a home. A type change puts the bar of the new base role at
   the home group, as at a home post.
 - Events: `user.changed`, `session.changed` and `certificate.changed` of a user homed at a group go to the holders of
   the permission at the group and above it, never below it (outbox scope key `cg:<id>`; the stream message shows
