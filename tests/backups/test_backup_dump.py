@@ -64,6 +64,7 @@ def test_create_writes_folder_and_manifest(cfg, fakes):
     assert manifest.database == "radio_monitoring"
     assert manifest.sha256 == hashlib.sha256(data).hexdigest()
     assert manifest.size_bytes == len(data)
+    assert manifest.uncompressed_bytes == len(gzip.decompress(data)) > 0, "the SQL text, for the restore's space check"
     assert read_last_run(Path(cfg.dir)).outcome == "ok"
     assert read_last_run(Path(cfg.dir)).backup_id == manifest.id
     assert folders(Path(cfg.dir)) == [manifest.id]

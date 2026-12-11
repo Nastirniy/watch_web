@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.backend.enums.general import BackupLabel
-from app.backend.services.backups.carry_over import CarryOverResult, CarryOverUnsupported
+from app.backend.services.backups.carry_over import OUTGOING, CarryOverResult, CarryOverUnsupported
 from app.backend.services.backups.client_tools import ClientTools
 from app.backend.services.backups.manifest import FORMAT_VERSION, Manifest, backup_id, write_manifest
 
@@ -160,6 +160,8 @@ class FakeBackend:
                                    sessions_ended=0)
         if self.fail_on == "too_old":
             raise CarryOverUnsupported("user_certificates")
+        if self.fail_on == "live_incomplete":
+            raise CarryOverUnsupported("users", OUTGOING)
         return FAKE_CARRY
 
     def user_differences(self, outgoing, incoming):
@@ -182,14 +184,15 @@ class FakeBackend:
         return self.kept
 
 
-def put_backup(directory: Path, revision=FAKE_REVISION, body=b"-- dump\n", database="db") -> Manifest:
+def put_backup(directory: Path, revision=FAKE_REVISION, body=b"-- dump\n", database="db",
+               uncompressed_bytes=None) -> Manifest:
     started = datetime(2026, 10, 21, 3, 15, 0, tzinfo=timezone.utc)
     data = gzip.compress(body)
     manifest = Manifest(
         format_version=FORMAT_VERSION, id=backup_id(started, BackupLabel.SCHEDULED), label=BackupLabel.SCHEDULED,
         started_at=started, finished_at=started, database=database, server_product="mariadb", server_version="11.8",
         dump_tool="d", migration_revision=revision, tables=FAKE_TABLES, file="dump.sql.gz", size_bytes=len(data),
-        sha256=hashlib.sha256(data).hexdigest(),
+        sha256=hashlib.sha256(data).hexdigest(), uncompressed_bytes=uncompressed_bytes,
     )
     folder = directory / manifest.id
     folder.mkdir(parents=True)

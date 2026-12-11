@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, Optional
 
 import pytest
+from loguru import logger
 from sqlalchemy import func
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import object_session
@@ -34,6 +35,7 @@ from app.backend.enums.routes import (
     TagRoutes,
     UserRoutes,
 )
+from app.backend.errors.handlers import deadlock_count
 from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.models.media_format import MediaFormat
@@ -55,7 +57,7 @@ from tests.helpers import (
     make_role,
     make_user,
 )
-from tests.media_helpers import MP4_BYTES
+from tests.media_helpers import DATA, MP4_BYTES, open_upload_session
 from tests.paths import BACKEND_DIR
 
 
@@ -467,6 +469,113 @@ async def test_a_failed_audit_row_keeps_the_poster_hold_of_an_upload(client, db,
     assert row.duration_seconds is None
     assert await _audit_rows(session_maker, "media", "create") == []
     assert seen == [False]
+
+
+@pytest.fixture
+def error_lines():
+    captured = []
+    sink = logger.add(lambda message: captured.append(message.record["message"]), level="ERROR", format="{message}")
+    yield captured
+    logger.remove(sink)
+
+
+def _audit_deadlocks(monkeypatch, times: int) -> list:
+    real, attempts = upload_helper.create_audit_log, []
+
+    async def audit(*args, **kwargs):
+        attempts.append(1)
+        if len(attempts) <= times:
+            raise OperationalError("INSERT INTO audit_logs ...", {}, Exception(1213, "Deadlock found"))
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(upload_helper, "create_audit_log", audit)
+    return attempts
+
+
+async def test_a_deadlock_of_an_upload_s_last_transaction_is_run_once_more(client, db, headers, session_maker,
+                                                                         monkeypatch, storage):
+    """The file and its row are committed before: 503 database_conflict (nothing was stored) would be a lie. The
+    transaction was rolled back whole and acts only on the database, so it runs again"""
+    user, observation = await _media_scene(db)
+    _probe_outside_a_transaction(monkeypatch, [])
+    attempts = _audit_deadlocks(monkeypatch, 1)
+    response = await _upload_video(client, headers, user, observation)
+    assert response.status_code == 200 and len(attempts) == 2, response.text
+    async with session_maker() as fresh:
+        row = await fresh.get(MediaFile, response.json()["media_file_id"])
+    assert (row.poster_locked_until, row.duration_seconds) == (None, 3.0)
+    (audit,) = await _audit_rows(session_maker, "media", "create")
+    assert audit.resource_id == row.id
+
+
+async def test_two_deadlocks_of_an_upload_s_last_transaction_still_write_the_audit_row(client, db, headers,
+                                                                                    session_maker, monkeypatch, storage):
+    """Never 503 for a stored file, and never a stored file without its audit row: after the second deadlock the
+    audit row and the event are written alone, the media row neither locked nor changed (the poster hold is left
+    to run out; the worker probes the metadata then)"""
+    user, observation = await _media_scene(db)
+    _probe_outside_a_transaction(monkeypatch, [])
+    attempts = _audit_deadlocks(monkeypatch, 2)
+    counted = deadlock_count()
+    response = await _upload_video(client, headers, user, observation)
+    assert response.status_code == 200 and len(attempts) == 3, response.text
+    async with session_maker() as fresh:
+        row = await fresh.get(MediaFile, response.json()["media_file_id"])
+    assert row.resolve_path(storage).exists() and row.observation_id == observation.id
+    assert row.poster_status == "pending" and row.poster_locked_until is not None, "still held"
+    assert row.duration_seconds is None
+    (audit,) = await _audit_rows(session_maker, "media", "create")
+    assert audit.resource_id == row.id and audit.user_id == user.id
+    assert audit.new_values["id"] == row.id and audit.new_values["duration_seconds"] is None, "the row as it is"
+    assert deadlock_count() == counted, "absorbed: nothing was left undone"
+
+
+async def test_three_deadlocks_of_an_upload_answer_the_stored_file_and_are_counted(client, db, headers, session_maker,
+                                                                                 monkeypatch, storage, error_lines):
+    user, observation = await _media_scene(db)
+    _probe_outside_a_transaction(monkeypatch, [])
+    attempts = _audit_deadlocks(monkeypatch, 3)
+    counted = deadlock_count()
+    response = await _upload_video(client, headers, user, observation)
+    assert response.status_code == 200 and len(attempts) == 3, response.text
+    async with session_maker() as fresh:
+        row = await fresh.get(MediaFile, response.json()["media_file_id"])
+    assert row.resolve_path(storage).exists()
+    assert await _audit_rows(session_maker, "media", "create") == []
+    assert deadlock_count() == counted + 1, "/health database.deadlocks shows the stored file without an audit row"
+    (line,) = [line for line in error_lines if "NO AUDIT ROW" in line]
+    assert f"media file {row.id}" in line and f"user {user.id}" in line and f"observation {observation.id}" in line
+
+
+async def test_another_database_error_of_the_audit_row_alone_stays_an_error(client, db, headers, monkeypatch, storage):
+    user, observation = await _media_scene(db)
+    _probe_outside_a_transaction(monkeypatch, [])
+    attempts = []
+
+    async def audit(*args, **kwargs):
+        attempts.append(1)
+        raise OperationalError("INSERT INTO audit_logs ...", {}, Exception(1213 if len(attempts) < 3 else 2013, "text"))
+
+    monkeypatch.setattr(upload_helper, "create_audit_log", audit)
+    response = await _upload_video(client, headers, user, observation)
+    assert response.status_code == 500 and len(attempts) == 3, response.text
+
+
+async def test_a_resumable_complete_survives_a_deadlock_of_its_last_transaction(client, db, headers, session_maker,
+                                                                              monkeypatch, storage):
+    """The rollback expires every row the route loaded (its upload session too): the route reads nothing from them
+    after record_upload, and answers the completed upload"""
+    user, observation = await _media_scene(db)
+    upload_id = await open_upload_session(client, headers, user, observation, DATA, len(DATA))
+    attempts = _audit_deadlocks(monkeypatch, 1)
+    response = await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_COMPLETE, upload_id=upload_id),
+                                 headers=headers(user))
+    assert response.status_code == 200 and len(attempts) == 2, response.text
+    assert response.json()["upload_id"] == upload_id
+    (audit,) = await _audit_rows(session_maker, "media", "create")
+    assert audit.resource_id == response.json()["media_file_id"] and audit.params["upload_id"] == upload_id
+    again = await client.post(V1.path(MediaRoutes.UPLOAD_SESSION_COMPLETE, upload_id=upload_id), headers=headers(user))
+    assert again.status_code == 200 and again.json()["media_file_id"] == response.json()["media_file_id"]
 
 
 async def test_an_upload_releases_its_poster_hold_with_its_audit_row(client, db, headers, session_maker, monkeypatch, storage):

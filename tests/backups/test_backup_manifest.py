@@ -47,6 +47,25 @@ def test_round_trip(tmp_path):
     assert not list(folder.glob("*.tmp"))
 
 
+def test_the_uncompressed_size_is_optional(tmp_path):
+    """Counted since the restore's space check reads it; a manifest written before has none and stays valid"""
+    import dataclasses
+    old, new = tmp_path / "old" / sample().id, tmp_path / "new" / sample().id
+    old.mkdir(parents=True)
+    new.mkdir(parents=True)
+    write_manifest(old, sample())
+    assert "uncompressed_bytes" not in json.loads((old / MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert read_manifest(old).uncompressed_bytes is None
+    write_manifest(new, dataclasses.replace(sample(), uncompressed_bytes=98765))
+    assert read_manifest(new).uncompressed_bytes == 98765
+    data = json.loads((new / MANIFEST_FILE).read_text(encoding="utf-8"))
+    for bad in (-1, "12", True, 1.5):
+        data["uncompressed_bytes"] = bad
+        (new / MANIFEST_FILE).write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(ManifestError):
+            read_manifest(new)
+
+
 def _broken(folder, case):
     manifest = sample()
     write_manifest(folder, manifest)

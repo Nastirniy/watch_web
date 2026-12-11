@@ -15,6 +15,7 @@ another request is changing.
 from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Form, Path, Query, Request, Response, status
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -63,6 +64,7 @@ from app.backend.services.certificates import (
 )
 from app.backend.services.crl_publisher import publish_crl
 from app.backend.services.signer_client import SignerRefused
+from app.backend.utils.db_errors import is_deadlock
 from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=UserRoutes.BASE.value, tags=[UserRoutes.tag()])
@@ -328,6 +330,14 @@ async def revoke_user_certificate(
         except OSError as exc:
             _logger.error(f"CRL not published after revoking certificate {revoked_id}: the file cannot be written "
                           f"({exc!r})")
+        except DBAPIError as exc:
+            # A deadlock on the CRL state row (two revocations publishing at once): the revocation is committed, so
+            # never 503 database_conflict, which says nothing was stored. The next publication lists the serial
+            if not is_deadlock(exc):
+                raise
+            await session.rollback()
+            _logger.error(f"CRL not published after revoking certificate {revoked_id}: the database stopped the "
+                          f"publication (deadlock); it stays stale until the next one")
         else:
             if not published:
                 _logger.warning(f"CRL not published after revoking certificate {revoked_id}: it stays stale")

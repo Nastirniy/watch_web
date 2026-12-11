@@ -476,9 +476,10 @@ async def complete_upload_session(
             await run_released_moves(session, {post_id})    # a refused file was the last upload holding a move
         raise
 
-    media_file = await record_upload(request, session, auth, media_file_id, row.observation_id, row.post_id, row.original_filename, background_tasks, UploadTransport.RESUMABLE, upload_id=row.id)
-    await run_released_moves(session, {row.post_id})
-    return upload_result(media_file, UploadTransport.RESUMABLE, upload_id=row.id)
+    # Nothing is read from row after record_upload: a deadlock it met rolled the session back and expired it
+    media_file = await record_upload(request, session, auth, media_file_id, row.observation_id, post_id, row.original_filename, background_tasks, UploadTransport.RESUMABLE, upload_id=upload_id)
+    await run_released_moves(session, {post_id})
+    return upload_result(media_file, UploadTransport.RESUMABLE, upload_id=upload_id)
 
 
 async def _completed_result(session: AsyncSession, row: UploadSession) -> UploadResultResponse:

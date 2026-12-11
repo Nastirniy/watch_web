@@ -43,6 +43,9 @@ class Manifest:
     file: str
     size_bytes: int
     sha256: str
+    # The SQL text before gzip, counted while the dump was written; None in a manifest written before it was counted.
+    # The restore's space check reads it (restore._check_space)
+    uncompressed_bytes: Optional[int] = None
 
 
 def backup_id(started_at: datetime, label: BackupLabel) -> str:
@@ -56,6 +59,8 @@ def _to_json(manifest: Manifest) -> dict:
     data["started_at"] = manifest.started_at.astimezone(timezone.utc).isoformat()
     data["finished_at"] = manifest.finished_at.astimezone(timezone.utc).isoformat()
     data["tables"] = list(manifest.tables)
+    if manifest.uncompressed_bytes is None:
+        del data["uncompressed_bytes"]
     return data
 
 
@@ -115,6 +120,10 @@ def read_manifest(folder: Path) -> Manifest:
             raise ManifestError("manifest tables is not a list of names")
         if not isinstance(size, int) or isinstance(size, bool) or size < 0:
             raise ManifestError("manifest size_bytes is not a size")
+        uncompressed = data.get("uncompressed_bytes")
+        if uncompressed is not None and (not isinstance(uncompressed, int) or isinstance(uncompressed, bool)
+                                         or uncompressed < 0):
+            raise ManifestError("manifest uncompressed_bytes is not a size")
         sha256 = _text(data["sha256"], "sha256")
         if not _SHA256.match(sha256):
             raise ManifestError("manifest sha256 is not a SHA-256")
@@ -126,6 +135,7 @@ def read_manifest(folder: Path) -> Manifest:
             server_version=_text(data["server_version"], "server_version"),
             dump_tool=_text(data["dump_tool"], "dump_tool"), migration_revision=revision, tables=tuple(tables),
             file=_text(data["file"], "file"), size_bytes=size, sha256=sha256,
+            uncompressed_bytes=uncompressed,
         )
     except KeyError as exc:
         raise ManifestError(f"manifest misses {exc.args[0]}") from exc

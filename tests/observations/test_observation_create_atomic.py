@@ -168,6 +168,28 @@ async def test_two_conflicts_answer_500_and_store_nothing(client, db, headers, s
     assert (observations, bands, units, audits) == (0, 0, 0, 0)
 
 
+async def test_two_deadlocks_answer_503_database_conflict_and_store_nothing(client, db, headers, session_maker,
+                                                                           monkeypatch):
+    """One retry, then the answer of any deadlock: 503 with Retry-After, the client repeats (with its
+    Idempotency-Key). A 1020 after a 1213 is still the defect it is: 500"""
+    admin = await make_admin(db)
+    post = await make_post(db)
+    dictionary = await make_dictionary(db)
+    attempts = _fail_audit(monkeypatch, [_conflict(1213, "Deadlock found"), _conflict(1213, "Deadlock found")])
+    response = await client.post(CREATE, headers=headers(admin),
+                                 json=observation_payload(post.id, dictionary["signal_type_id"]))
+    assert response.status_code == 503 and response.json()["code"] == "database_conflict", response.text
+    assert response.headers["retry-after"] == "1"
+    assert len(attempts) == 2
+    assert await _counts(session_maker) == (0, 0, 0, 0)
+
+    _fail_audit(monkeypatch, [_conflict(1213, "Deadlock found"), _conflict(1020)])
+    response = await client.post(CREATE, headers=headers(admin),
+                                 json=observation_payload(post.id, dictionary["signal_type_id"]))
+    assert response.status_code == 500 and response.json()["code"] == "internal_error", response.text
+    assert await _counts(session_maker) == (0, 0, 0, 0)
+
+
 async def test_another_database_error_is_not_retried(client, db, headers, session_maker, monkeypatch):
     admin = await make_admin(db)
     post = await make_post(db)

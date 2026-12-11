@@ -32,6 +32,7 @@ from sqlalchemy.pool import NullPool
 from app.backend.config import BackupConfig, DatabaseConfig
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.backups.carry_over import (
+    OUTGOING,
     CarryOverResult,
     CarryOverUnsupported,
     carry_over,
@@ -86,7 +87,8 @@ def utcnow() -> datetime:
 class RestoreRefused(Exception):
     """Nothing was changed. code: not_found, checksum_mismatch, unknown_revision, other_database, unsupported_objects,
     connections, no_space / space_unknown (the datadir), no_grant (no right on the staging, verify or kept
-    schemas), nothing_to_undo, backup_too_old (no table to carry revocations into)"""
+    schemas), nothing_to_undo, backup_too_old (no table to carry revocations into), live_data_incomplete (the
+    database being replaced holds certificates but not their users: their revocation cannot be carried)"""
 
     def __init__(self, code: str):
         super().__init__(code)
@@ -101,6 +103,7 @@ class RestorePlan:
     backup_revision: Optional[str]
     live_revision: Optional[str]
     other_connections: int
+    live_tables: Optional[int] = None    # tables of the live database: 0 is a restore into an empty one
 
 
 @dataclass(frozen=True)
@@ -109,6 +112,8 @@ class RestoreResult:
     carry: CarryOverResult
     user_differences: list
     ids_raised: int = 0          # tables whose AUTO_INCREMENT was raised past the replaced data
+    replaced_tables: Optional[int] = None    # tables the swap moved to kept_schema: 0 after a restore into an empty
+                                             # database (kept_schema is then empty)
 
 
 @dataclass(frozen=True)
@@ -416,8 +421,14 @@ def _guard(backend: RestoreBackend, db: str, force_connections: bool) -> None:
 SPACE_FACTOR = 1.2
 
 
-def _check_space(cfg: BackupConfig, backend: RestoreBackend, db: DatabaseConfig, skip: bool) -> None:
-    """Refuse a load the MariaDB datadir has no room for: a full datadir stops the live server too"""
+def _check_space(cfg: BackupConfig, backend: RestoreBackend, db: DatabaseConfig, skip: bool,
+                 manifest: Manifest) -> None:
+    """Refuse a load the MariaDB datadir has no room for: a full datadir stops the live server too.
+
+    The copy is about as large as the database it was dumped from. The live database is that size only while it
+    still holds the data: empty or cut down (a disaster recovery) it says nothing, so the dump counts too, and the
+    larger of the two is the requirement: the dump's SQL text as counted when it was written (uncompressed_bytes),
+    or for an older manifest the size of the compressed file, a floor the copy is certainly above"""
     if skip:
         _logger.warning("Backups: free space in the MariaDB datadir not checked (--skip-space-check)")
         return
@@ -428,7 +439,8 @@ def _check_space(cfg: BackupConfig, backend: RestoreBackend, db: DatabaseConfig,
     except OSError as exc:
         _logger.error(f"Backups: datadir {cfg.datadir} not usable for the space check ({type(exc).__name__})")
         raise RestoreRefused("space_unknown") from exc
-    need = int(backend.schema_size(db.name) * SPACE_FACTOR) + cfg.min_free_mb * 2 ** 20
+    dump = manifest.size_bytes if manifest.uncompressed_bytes is None else manifest.uncompressed_bytes
+    need = int(max(backend.schema_size(db.name), dump) * SPACE_FACTOR) + cfg.min_free_mb * 2 ** 20
     if free < need:
         _logger.error(f"Backups: {free} bytes free in the MariaDB datadir, {need} needed for the copy")
         raise RestoreRefused("no_space")
@@ -438,7 +450,8 @@ def plan_restore(cfg: BackupConfig, db: DatabaseConfig, ref: str, *, backend: Re
     _, manifest = _checked(cfg, ref, db)
     return RestorePlan(backup_id=manifest.id, label=manifest.label.value, started_at=manifest.started_at,
                        backup_revision=manifest.migration_revision, live_revision=backend.revision(db.name),
-                       other_connections=backend.other_connections(db.name))
+                       other_connections=backend.other_connections(db.name),
+                       live_tables=len(backend.list_tables(db.name)))
 
 
 def _carry(backend: RestoreBackend, db: str, incoming: str, now: datetime) -> CarryOverResult:
@@ -446,7 +459,7 @@ def _carry(backend: RestoreBackend, db: str, incoming: str, now: datetime) -> Ca
         return backend.carry_over(db, incoming, now)
     except CarryOverUnsupported as exc:
         _logger.error(f"Backups: cannot carry the final state over: {exc}")
-        raise RestoreRefused("backup_too_old") from exc
+        raise RestoreRefused("live_data_incomplete" if exc.side == OUTGOING else "backup_too_old") from exc
 
 
 def _merge(first: CarryOverResult, second: CarryOverResult) -> CarryOverResult:
@@ -507,7 +520,7 @@ def restore_backup(cfg: BackupConfig, db: DatabaseConfig, ref: str, *, backend: 
     with writer_lock(Path(cfg.dir)):
         folder, manifest = _checked(cfg, ref, db)
         _guard(backend, db.name, force_connections)
-        _check_space(cfg, backend, db, skip_space_check)
+        _check_space(cfg, backend, db, skip_space_check, manifest)
         staging = staging_name(db.name)
         backend.drop_schema(staging)
         backend.create_schema(staging)
@@ -529,7 +542,11 @@ def restore_backup(cfg: BackupConfig, db: DatabaseConfig, ref: str, *, backend: 
             name = _free_kept_name(backend, db.name, now)
             backend.create_schema(name)
             keep_as = name      # only a schema this run created is ever dropped below
-            backend.swap(db.name, backend.list_tables(db.name), tables, staging, keep_as)
+            live = backend.list_tables(db.name)
+            if not live:
+                _logger.warning(f"Backups: {db.name} holds no tables (a restore into an empty database): nothing to "
+                                f"carry over or keep, {keep_as} stays empty")
+            backend.swap(db.name, live, tables, staging, keep_as)
             swapped = True
         finally:
             if not swapped:
@@ -539,7 +556,8 @@ def restore_backup(cfg: BackupConfig, db: DatabaseConfig, ref: str, *, backend: 
         backend.drop_schema(staging)
         backend.audit(db.name, "restore", restore_params(manifest, carry, keep_as, ids_raised))
         _logger.info(f"Backups: restored {manifest.id}; the replaced tables are kept in {keep_as}")
-        return RestoreResult(kept_schema=keep_as, carry=carry, user_differences=differences, ids_raised=ids_raised)
+        return RestoreResult(kept_schema=keep_as, carry=carry, user_differences=differences, ids_raised=ids_raised,
+                             replaced_tables=len(live))
 
 
 def undo_restore(cfg: BackupConfig, db: DatabaseConfig, schema: Optional[str], *, backend: RestoreBackend,
@@ -561,15 +579,17 @@ def undo_restore(cfg: BackupConfig, db: DatabaseConfig, schema: Optional[str], *
         ids_raised = backend.bump_auto_increment(db.name, source)
         keep_as = _free_kept_name(backend, db.name, now)
         backend.create_schema(keep_as)
+        live = backend.list_tables(db.name)
         try:
-            backend.swap(db.name, backend.list_tables(db.name), backend.list_tables(source), source, keep_as)
+            backend.swap(db.name, live, backend.list_tables(source), source, keep_as)
         except BaseException:
             _drop_if_empty(backend, keep_as)
             raise
         backend.drop_schema(source)
         backend.audit(db.name, "undo_restore", undo_restore_params(source, carry, keep_as, ids_raised))
         _logger.info(f"Backups: swapped {source} back in; the replaced tables are kept in {keep_as}")
-        return RestoreResult(kept_schema=keep_as, carry=carry, user_differences=differences, ids_raised=ids_raised)
+        return RestoreResult(kept_schema=keep_as, carry=carry, user_differences=differences, ids_raised=ids_raised,
+                             replaced_tables=len(live))
 
 
 def prune_kept_schemas(cfg: BackupConfig, db: DatabaseConfig, *, backend: RestoreBackend, now: datetime,
@@ -596,7 +616,7 @@ def verify_backup(cfg: BackupConfig, db: DatabaseConfig, ref: str, *, deep: bool
     if backend is None:     # the CLI passes one with deep
         raise ValueError("a deep verify needs a backend")
     scratch = verify_name(db.name)
-    _check_space(cfg, backend, db, skip_space_check)
+    _check_space(cfg, backend, db, skip_space_check, manifest)
     with writer_lock(Path(cfg.dir)):
         backend.drop_schema(scratch)
         try:

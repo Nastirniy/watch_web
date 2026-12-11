@@ -212,7 +212,11 @@ What `restore` does:
      event categories: nothing is applied to it (0), the restore goes on.
    - **Audit settings:** the switches and retentions of the audit categories stay as they are now (the rows of
      `audit_settings` replace the backup's): a restore never switches a category back on or off and never brings
-     back a retention that was changed. A backup from before migration 040 has no such table: the migration
+     back a retention that was changed. The rows are taken as they are: a live `audit_settings` table with no
+     rows (emptied by hand, or a migration that created it and broke off before seeding) leaves the restored one
+     with no rows too, and a category without a row is on and kept for ever, so every category is on again and no
+     retention applies; set them again (`PATCH /audit-logs/settings`). A live database without the table (older
+     than migration 040, or empty) changes nothing: the backup's settings stay. A backup from before migration 040 has no such table: the migration
      creates it at the next start and seeding fills it with the defaults (every category on, no retention); set
      the retentions again (`PATCH /audit-logs/settings`), the nightly run removes nothing until then.
    - **Right before the swap** the connections are checked again (`connections` if a client connected during the
@@ -253,6 +257,80 @@ Refusals (exit 3):
 | `no_space` / `space_unknown` | the MariaDB datadir lacks the room for the copy / cannot be checked |
 | `unsupported_objects` | the database holds objects the swap cannot move |
 | `nothing_to_undo` | no kept schema to swap back |
+| `backup_too_old` | the backup has no table to carry a final state into (a certificate revoked or issued by our CA in the live data, a backup from before migration 024) |
+| `live_data_incomplete` | the live database has a certificate the backup does not have, whose user the backup does not have either, and the live database has no `users` table to copy that user from (damaged, tables dropped by hand): the certificate cannot come back revoked. Nothing else about a live database with missing tables is refused: a certificate whose user the backup holds is carried, a missing table has nothing to carry, and a database with no tables at all is fine (below). Look at the live tables: the tool does not guess what to do with damaged live data, and nothing was changed |
+
+### Restore into an empty database (disaster recovery)
+
+The datadir is lost, MariaDB is installed again, the database and its account exist (Setup, with the grant on
+`<db>\_%`) and the database holds no tables: restore straight into it, no `migrate` first. The api and the
+worker stay stopped until the last step: the reconcile runs before any user or worker can create a row.
+
+```bash
+docker compose stop api media-worker
+docker compose run --rm db-backup restore <id>     # the plan says "revision none" and that the database holds no tables
+docker compose run --rm migrate                    # forward from the backup's revision; the reconcile reads the current tables
+docker compose run --rm api python -m app.backend.cli.restore_reconcile           # dry run: read it
+docker compose run --rm api python -m app.backend.cli.restore_reconcile --apply   # id counters first, then the files
+docker compose up -d                               # only now: the api and the worker start
+docker compose exec api python -m app.backend.cli.pki crl                         # with PKI
+```
+
+`docker compose run --rm api python -m ...` starts a one-off container of the api image with the api's mounts
+(the media directory, the PKI store) and runs only that command: no uvicorn, nothing listens, nobody can log in.
+
+- There is nothing to carry over: no revocation, certificate, CRL number, purge or audit setting of the lost data
+  can be read (the backup's audit settings stay), and the restore can raise no id counter: it reads them from the
+  replaced data, and there is none. The rules about the backup's own rows still run (its sessions end, its
+  waiting moves are cancelled, its event rows go). The summary says "the database held no tables" and names the
+  step below; the kept schema `<db>_before_<time>` is created empty (`prune` drops it; `undo-restore` refuses it,
+  `unknown_revision`).
+- **Id counters.** The tables come back with the backup's counters, so the next media file, guide or certificate
+  would get the id of a lost row whose files are still on disk: the same stored name, an old poster under the new
+  video, another person's package folder. `restore_reconcile` reads what the files say: the highest id in the
+  names the application itself writes (originals `<date>/obs_<observation>/<media id>_<hash>`, posters and
+  storyboards, `_guides/<guide>/<file>/`, `issued/<user>/<certificate>/`, and the same under `_orphaned/` and
+  `issued/.quarantine/`), and with `--apply` raises the counter of `media_files`, `observations`, `user_guides`,
+  `user_guide_files`, `users` and `user_certificates` past it, before it moves anything (`N id counter(s) below an
+  id found on disk`; a counter is only ever raised). An id of a lost row that left no such name (an image has no
+  poster, a user without a package) cannot be known and may be handed out again; no file is keyed by it. Run it
+  before `up -d`: once a row has been created with the id of files on disk, the tool cannot tell them apart from
+  the row's own. After an ordinary rollback the restore has raised the counters and this step finds none.
+  It refuses with exit 3 and a `REFUSED: ...` line, and moves nothing (the dry run says
+  `--apply WOULD BE REFUSED`):
+  - **A directory that is not there.** The media directory or the PKI store missing or unreadable: mount it.
+    No flag overrides this.
+  - **A share that is not mounted.** Its mount point is an empty folder, and so is the folder Docker creates when
+    the host path of the media mount does not exist: it lists fine and holds nothing, and would read as "no ids on
+    disk, nothing to raise". The database gives it away: when it holds media files, guide files or certificate
+    packages and not one of a kind is where its row says (`none of the N media file(s) the database holds is on
+    disk under ...`), the run is refused. Mount the share and run again. Only when the files are really lost with
+    the server: `--allow-missing-files` (the counters are then raised past whatever is on disk, which may be
+    nothing).
+  - **A folder that cannot be listed** (permissions, a stale handle): each is a WARNING and a line of the report
+    (`N folder(s) could not be listed`), and the run is refused, because an id may hide in it. Fix it and run
+    again; `--allow-unreadable` goes on with what could be read.
+  - **A raise of more than 1 000 000 ids at once.** One file with a wrong or planted name such as
+    `2000000000_<hash>.jpg` would spend the ids of the table, and a counter cannot be lowered again: look at the
+    file of the id the line names, remove it if it is not ours, or run with `--allow-large-id-jump` if it is. An
+    id that would leave none above it is never accepted.
+  - **The database does not raise a counter within 5 s** (a running api holds the table: stop it). Here something
+    has changed: the counters of the tables before the refused one are raised already and stay so, which is
+    harmless (a counter only goes up). No file was moved; run again.
+- **Room in the datadir.** With an empty live database the space check knows only the dump: it requires 1.2 x the
+  dump's SQL text (`uncompressed_bytes` of the manifest; for a backup made before that was counted, 1.2 x the
+  compressed file, far too little) plus `min_free_mb`. That is a floor, not the size: the tables take more than
+  their SQL text once the indexes are built. Leave 2 to 3 x the uncompressed dump free in the datadir
+  (`gzip -l <backup>/dump.sql.gz` shows it for a dump under 4 GB, else `zcat ... | wc -c`), and as much again
+  if the binary log is on.
+- What the lost data knew and the backup does not is gone, and this differs from a rollback: a certificate revoked
+  after the backup is active again in the database (revoke it again, then publish the CRL; until then the last
+  published CRL file, if it survived, still refuses it at nginx); a certificate issued after the backup has no row,
+  so login refuses it and `restore_reconcile` moves its package aside; the CRL number continues from the backup's
+  (nginx may hold a CRL file with a higher number: publish with `pki crl` and reload, the file is replaced whole).
+- A database that holds only some tables (a migration that broke off) restores the same way: the tables that are
+  there are carried and kept, a missing one has nothing to carry.
+- The database itself must exist: the tool never creates or drops `<db>`.
 
 ## What a rollback does not bring back
 

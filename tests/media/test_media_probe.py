@@ -53,7 +53,7 @@ def test_banner_parsing(monkeypatch):
         stdout = b""
         stderr = BANNER.encode()
 
-    monkeypatch.setattr(probe, "_run", lambda command, timeout: Proc())
+    monkeypatch.setattr(probe, "_run", lambda command, timeout, cancel=None: Proc())
     result = probe._probe_banner("ffmpeg", Path("clip.mp4"), 5)
     assert result.duration_seconds == 62.5
     assert (result.video_codec, result.video_profile, result.width, result.height) == ("h264", "High", 1920, 1080)
@@ -67,7 +67,7 @@ def _json_probe(monkeypatch, stream: dict) -> probe.ProbeResult:
         stderr = b""
         stdout = json.dumps({"format": {"duration": "2.0"}, "streams": [stream]}).encode()
 
-    monkeypatch.setattr(probe, "_run", lambda command, timeout: Proc())
+    monkeypatch.setattr(probe, "_run", lambda command, timeout, cancel=None: Proc())
     return probe._probe_json("ffprobe", Path("clip.mp4"), 5)
 
 
@@ -97,7 +97,7 @@ def test_banner_probe_reports_the_displayed_size(monkeypatch):
         stdout = b""
         stderr = rotated.encode()
 
-    monkeypatch.setattr(probe, "_run", lambda command, timeout: Proc())
+    monkeypatch.setattr(probe, "_run", lambda command, timeout, cancel=None: Proc())
     result = probe._probe_banner("ffmpeg", Path("clip.mp4"), 5)
     assert (result.width, result.height) == (1080, 1920)
 
@@ -148,7 +148,7 @@ async def test_probe_missing_all_refreshes_the_size_of_existing_rows(db, session
     monkeypatch.setattr(database, "close_db", no_close)
     monkeypatch.setattr(media_tools, "_storage_root", lambda: tmp_path)
     monkeypatch.setattr(probe, "resolve_tools", lambda: ("ffmpeg", None))
-    monkeypatch.setattr(probe, "metadata_for", lambda source, mime_type, ffmpeg, ffprobe: {
+    monkeypatch.setattr(probe, "metadata_for", lambda source, mime_type, ffmpeg, ffprobe, cancel=None: {
         "duration_seconds": 12.0, "video_codec": "h264", "audio_codec": "aac",
         "playback_type": 'video/mp4; codecs="avc1.64001F, mp4a.40.2"', "width": 360, "height": 640,
     })

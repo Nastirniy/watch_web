@@ -14,6 +14,7 @@ from app.backend.enums.events import EventType, StreamCloseReason
 from app.backend.enums.general import Permissions as P
 from app.backend.enums.general import UserType
 from app.backend.models.user import UserSession
+from app.backend.services.events import hub as hub_module
 from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
 from tests.events.helpers import TextRenderer, an_hour_ahead, make_auth_context, make_grant, queued_messages
@@ -651,3 +652,67 @@ async def test_old_hub_forwards_a_row_of_an_unknown_type(engine, db, events_on):
                       occurred_at=datetime(2026, 11, 26, 12, 0, 0),
                       payload=json.dumps({"future_id": 5}))
     assert b"event: future.changed" in render_v1.event(row, 0), "the v1 renderer copies an unknown type"
+
+
+# ---------------------------------------------------------------- a stop never cancels a round inside the database
+
+async def test_a_stop_lets_the_round_in_flight_finish(engine, events_on):
+    """A task cancelled inside a database call loses its connection (SQLAlchemy invalidates it): the loops end by
+    themselves and stop() waits for them"""
+    hub = await hub_of(engine)
+    entered, finished = asyncio.Event(), []
+
+    async def slow_round():
+        entered.set()
+        await asyncio.sleep(0.2)
+        finished.append(True)
+
+    hub.tasks = [asyncio.create_task(hub._loop(slow_round, 0.001), name="events-slow")]
+    tasks = list(hub.tasks)
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    await asyncio.wait_for(hub.stop(), timeout=5)
+    assert finished == [True], "the round in flight was cancelled by the stop"
+    assert all(task.done() and not task.cancelled() for task in tasks) and hub.tasks == []
+
+
+async def test_a_round_that_does_not_end_is_cancelled_after_the_wait(engine, events_on, monkeypatch):
+    monkeypatch.setattr(hub_module, "LOOPS_STOP_SECONDS", 0.05)
+    hub = await hub_of(engine)
+    entered, cancelled = asyncio.Event(), []
+
+    async def stuck():
+        entered.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cancelled.append(True)
+            raise
+
+    hub.tasks = [asyncio.create_task(hub._loop(stuck, 0.001), name="events-stuck")]
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    await asyncio.wait_for(hub.stop(), timeout=5)
+    assert cancelled == [True]
+
+
+@pytest.mark.parametrize("failure", ["hangs", "raises"])
+async def test_a_stop_disposes_the_engine_whatever_the_report_row_does(engine, events_on, monkeypatch, failure):
+    """The removal of the report row is the last statement of the stop: bounded, and never between the stop and
+    the engine's dispose"""
+    monkeypatch.setattr(hub_module, "REPORT_ROW_STOP_SECONDS", 0.05)
+    hub = await hub_of(engine)
+    disposed = []
+
+    class Engine:
+        async def dispose(self):
+            disposed.append(True)
+
+    async def remove(session, name):
+        if failure == "raises":
+            raise ConnectionError("lost")
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(hub_module.jobs, "remove_heartbeat", remove)
+    hub.engine = Engine()
+    hub.tasks = [asyncio.create_task(hub._loop(hub.beat, 0.001), name="events-ticker")]
+    await asyncio.wait_for(hub.stop(), timeout=5)
+    assert disposed == [True] and hub.tasks == []

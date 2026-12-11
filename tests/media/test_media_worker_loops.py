@@ -3,6 +3,7 @@ worker loop, through utils/containment.py): a bug is one line with its reason at
 only at ERROR), and the loop goes on to its next round. A dead heartbeat task would restart the container, a dead
 sweep stop the sweeps."""
 import asyncio
+import threading
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -14,9 +15,10 @@ from app.backend.config import settings
 from app.backend.models.idempotency_key import IdempotencyKey
 from app.backend.services import idempotency, move_queue, moves
 from app.backend.services.events import cleanup as events_cleanup
-from app.backend.services.media import storyboard_jobs, uploads
+from app.backend.services.media import jobs, storyboard_jobs, uploads
 from app.backend.workers import alive, media_worker
 from app.backend.workers.media_worker import MediaWorker
+from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 
 
 @pytest.fixture
@@ -162,3 +164,143 @@ async def test_a_failed_storyboard_enqueue_leaves_the_poster_done(worker, lines)
     worker.session_maker = _BrokenSession
     await worker._enqueue_storyboard(7)
     assert failures(lines) == [("storyboard enqueue media=7 failed: TypeError: bug", "ERROR", True)]
+
+
+# ---------------------------------------------------------------- a stop never cancels a task inside a database call
+#
+# SQLAlchemy invalidates the connection of a task cancelled inside a database call (an exit exception counts as a
+# disconnect). On the shared in-memory connection of the tests that is the database itself: the next statement finds
+# "no such table" or "no active connection" (seen under whole-suite load in tests/media/test_storyboard_jobs.py). In
+# production it costs a pooled connection and stops a sweep or a move half way. So the loops and the lease renewals
+# end by themselves, and whoever started them waits.
+
+ROUND_SECONDS = 0.2     # how long the round in flight takes: far above the time the worker needs to stop
+
+
+def slow_round(entered: asyncio.Event, finished: list, result=None):
+    """A round of a loop that is in flight when the stop comes: it finishes only if nobody cancels it"""
+    async def work(*args, **kwargs):
+        entered.set()
+        await asyncio.sleep(ROUND_SECONDS)
+        finished.append(True)
+        return result
+    return work
+
+
+@pytest.mark.parametrize("loop_name", ["sweep", "moves", "heartbeat", "events"])
+async def test_a_stop_lets_the_round_in_flight_of_every_loop_finish(worker, db, monkeypatch, tmp_path, loop_name):
+    monkeypatch.setattr(settings.events, "enabled", True)
+    monkeypatch.setattr(alive, "ALIVE_PATH", tmp_path / "watch-web-worker.alive")
+    entered, finished = asyncio.Event(), []
+    if loop_name == "sweep":
+        monkeypatch.setattr(uploads, "expire_sessions", slow_round(entered, finished, {"expired": 0, "cleaned": 0}))
+    elif loop_name == "moves":
+        monkeypatch.setattr(worker, "check_moves", slow_round(entered, finished))
+    elif loop_name == "heartbeat":
+        monkeypatch.setattr(worker, "write_heartbeat", slow_round(entered, finished))
+    else:
+        monkeypatch.setattr(events_cleanup, "clean", slow_round(entered, finished, 0))
+
+    run = asyncio.create_task(worker.run())
+    await asyncio.wait_for(entered.wait(), timeout=10)
+    before = {task for task in asyncio.all_tasks() if task is not asyncio.current_task() and task is not run}
+    worker.request_stop()
+    await asyncio.wait_for(run, timeout=10)
+
+    assert finished == [True], f"the {loop_name} round in flight was cancelled by the stop"
+    assert all(task.done() for task in before), "no task of the worker outlives run()"
+
+
+async def test_a_loop_that_does_not_end_is_cancelled_after_the_wait_and_awaited(worker, db, monkeypatch, tmp_path):
+    """A round stuck for longer than the worker waits (a database that hangs): cancelled then, and run() still
+    returns only when the task has ended"""
+    monkeypatch.setattr(alive, "ALIVE_PATH", tmp_path / "watch-web-worker.alive")
+    monkeypatch.setattr(media_worker, "LOOPS_STOP_SECONDS", 0.05)
+    entered, cancelled = asyncio.Event(), []
+
+    async def stuck(*args, **kwargs):
+        entered.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cancelled.append(True)
+            raise
+
+    monkeypatch.setattr(worker, "check_moves", stuck)
+    run = asyncio.create_task(worker.run())
+    await asyncio.wait_for(entered.wait(), timeout=10)
+    worker.request_stop()
+    await asyncio.wait_for(run, timeout=10)
+    assert cancelled == [True]
+
+
+@pytest.mark.parametrize("kind", ["poster", "storyboard"])
+async def test_a_lease_renewal_in_flight_finishes_when_the_job_ends(worker, monkeypatch, kind):
+    monkeypatch.setattr(media_worker, "LEASE_RENEW_MIN_SECONDS", 0.01)
+    monkeypatch.setattr(settings.storage.poster, "lease_seconds", 0)
+    monkeypatch.setattr(settings.storage.storyboard, "lease_seconds", 0)
+    entered, finished = asyncio.Event(), []
+    if kind == "poster":
+        monkeypatch.setattr(jobs, "renew_lease", slow_round(entered, finished, True))
+        keep = worker._renew_lease_loop
+    else:
+        monkeypatch.setattr(storyboard_jobs, "renew_storyboard_lease", slow_round(entered, finished, True))
+        keep = worker._renew_storyboard_lease_loop
+
+    done = asyncio.Event()
+    task = asyncio.create_task(keep(1, done))
+    await asyncio.wait_for(entered.wait(), timeout=10)
+    done.set()
+    await asyncio.wait_for(task, timeout=10)
+    assert finished == [True], "the renewal in flight was cancelled when the job ended"
+
+
+async def test_a_poster_job_waits_for_its_lease_renewal_in_flight(worker, db, monkeypatch, tmp_path):
+    """The job's work ends while its renewal is inside the database: process() returns after the renewal"""
+    monkeypatch.setattr(media_worker, "LEASE_RENEW_MIN_SECONDS", 0.01)
+    monkeypatch.setattr(settings.storage.poster, "lease_seconds", 0)
+    monkeypatch.setattr(settings.storage.storyboard, "enabled", False)
+    post = await make_post(db)
+    ids = await make_dictionary(db)
+    user = await make_user(db, post_id=post.id)
+    observation = await make_observation(db, user, post, ids["signal_type_id"])
+    await make_media(db, observation, user, media_type="video", duration_seconds=30, playback_type="video/mp4")
+    media = await jobs.claim_next_poster(db, worker.name)
+    entered, finished, renewing = asyncio.Event(), [], threading.Event()
+    slow = slow_round(entered, finished, True)
+
+    async def renew(*args, **kwargs):
+        renewing.set()
+        return await slow(*args, **kwargs)
+
+    def extract(source, target) -> None:
+        assert renewing.wait(timeout=10), "no renewal started while the job ran"     # the job's thread
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"jpeg")
+
+    monkeypatch.setattr(jobs, "renew_lease", renew)
+    worker.extractor = extract
+    assert await asyncio.wait_for(worker.process(media), timeout=10) is True
+    assert finished and all(finished), "the job returned while its renewal was still in the database, or cancelled it"
+
+
+async def test_a_failed_lease_renewal_is_tried_again_and_logged_once(worker, monkeypatch, lines):
+    """A lost connection or a deadlock at one renewal: the job keeps its renewing (a long storyboard would lose its
+    claim otherwise), and the failures of one job are one line"""
+    monkeypatch.setattr(media_worker, "LEASE_RENEW_MIN_SECONDS", 0.01)
+    monkeypatch.setattr(settings.storage.poster, "lease_seconds", 0)
+    calls, done = [], asyncio.Event()
+
+    async def renew(*args, **kwargs) -> bool:
+        calls.append(1)
+        if len(calls) <= 2:
+            raise ConnectionError("lost")
+        done.set()
+        return True
+
+    monkeypatch.setattr(jobs, "renew_lease", renew)
+    await asyncio.wait_for(worker._renew_lease_loop(7, done), timeout=10)
+    assert len(calls) == 3, "two failures, then the renewal that worked"
+    failed = [record for record in lines if "lease renewal failed" in record["message"]]
+    assert [(record["level"].name, record["exception"] is None) for record in failed] == [("WARNING", True)]
+    assert "poster job media=7" in failed[0]["message"] and "ConnectionError" in failed[0]["message"]

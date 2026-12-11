@@ -452,3 +452,53 @@ def test_restore_audit_row_into_an_older_schema_keeps_details(cfg, edge, backend
     import json
     ((action, resource, details),) = _restore_audit_row(cfg, edge, backend, old_schema=True)
     assert (action, resource) == ("restore", "database") and "backup_id" in json.loads(details)
+
+
+# ---------------------------------------------------------------- a live database without tables (disaster recovery)
+
+def _drop_tables(keep=()):
+    """Drop every table of the edge database but keep (foreign key checks off, as a lost datadir or a broken
+    migration leaves it: no order to respect)"""
+    engine = _engine()
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS = 0")
+            for (table,) in conn.execute(sa.text("SHOW TABLES")).all():
+                if table not in keep:
+                    conn.exec_driver_sql(f"DROP TABLE `{table}`")
+    finally:
+        engine.dispose()
+
+
+def test_d1_restore_into_an_empty_database(cfg, edge, backend):
+    """D1 (seen on the test server, 2026-12-10): MariaDB reinstalled after a lost datadir, the database created
+    and nothing in it. The restore loads the backup, finds nothing to carry and nothing to keep"""
+    from app.backend.services.backups.restore import plan_restore
+    q("INSERT INTO user_sessions (id, user_id, created_at, last_activity, expires_at) "
+      "VALUES ('live', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 DAY)")
+    manifest = make_backup(cfg, edge, backend)
+    _drop_tables()
+    assert backend.list_tables(EDGE) == []
+    plan = plan_restore(cfg, edge, "latest", backend=backend)
+    assert (plan.live_tables, plan.live_revision) == (0, None)
+    result = restore(cfg, edge, backend)
+    assert result.replaced_tables == 0 and result.user_differences == []
+    assert (result.carry.revocations, result.carry.certificates_added, result.carry.sessions_ended) == (0, 0, 1)
+    assert set(backend.list_tables(EDGE)) == set(manifest.tables)
+    assert backend.list_tables(result.kept_schema) == []
+    assert q("SELECT username FROM users") == [("ivan",)]
+    assert q("SELECT revoke_cause FROM user_sessions") == [("database_restored",)]
+    assert q("SELECT action FROM audit_logs ORDER BY id DESC LIMIT 1") == [("restore",)]
+
+
+@pytest.mark.parametrize("keep", [("alembic_version",), ("users", "posts", "scope_groups"),
+                                  ("users", "posts", "scope_groups", "user_certificates")])
+def test_d2_restore_into_a_database_missing_tables(cfg, edge, backend, keep):
+    """D2: a migration that broke off after its first tables. The tables that are there are carried and kept"""
+    manifest = make_backup(cfg, edge, backend)
+    _drop_tables(keep=keep)
+    result = restore(cfg, edge, backend)
+    assert result.replaced_tables == len(keep)
+    assert set(backend.list_tables(EDGE)) == set(manifest.tables)
+    assert set(backend.list_tables(result.kept_schema)) == set(keep)
+    assert q("SELECT username FROM users") == [("ivan",)]

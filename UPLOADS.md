@@ -72,6 +72,7 @@ Content-Length: 8388608
 | 404 | `observation_not_found`: the observation of the session is archived (a session its archive did not cancel). Nothing was written. | Tell the user; abort the session. |
 | 400 | `upload_offset_required` (header missing), `upload_chunk_empty`, or `upload_chunk_not_stored` (the transfer broke mid-chunk or the disk refused the bytes, and the file was truncated back to the session's offset; or the request stalled so long that another request took the session over, see below). `offset` and the `Upload-Offset` header are the session's offset. | Ask `GET` for the offset and resend. |
 | 500 | `internal_error`: an unexpected failure (its `error_id` is in the server log); the file was truncated back to `offset`. | Ask `GET` for the offset and resend; stop after a few tries. |
+| 503 | `database_conflict` or `database_busy` (API.md "Errors"): the database stopped the write or had no free connection; the file was truncated back to `offset`. | Wait `Retry-After`, ask `GET` for the offset and resend. |
 | 415 | `upload_chunk_content_type`: the `Content-Type` is neither `application/offset+octet-stream` nor `application/octet-stream`, or cannot be parsed (a chunk without a `Content-Type` is accepted). | Fix the request. |
 | 401 | Token expired during a long upload. | Refresh the token and resend the same chunk. The session is not affected. |
 
@@ -103,7 +104,7 @@ POST /api/v1/media/uploads/{id}/complete
 | 400 | `media_file_empty`. Session aborted. | Tell the user. |
 | 410 | `upload_session_closed`, or `upload_bytes_missing` (the stored bytes are gone; the session is aborted). | Open a new session. |
 | 500 | `media_store_failed`: the storage refused the file; the session is aborted. `internal_error`: an unexpected failure (its `error_id` is in the server log); the session is open again. | `media_store_failed`: open a new session. `internal_error`: retry `complete` later. |
-| 503 | `media_uploads_busy`: too many uploads are being stored at once; the session is open again. | Retry `complete` after a few seconds. |
+| 503 | `media_uploads_busy`: too many uploads are being stored at once; the session is open again. `database_conflict`, `database_busy` (API.md "Errors"): the session is open again, or, when the database stopped the request after the file was stored, already `completed`. A file that is stored never answers `database_conflict` for what follows the storing (its metadata, the audit row): the server repeats that step once and otherwise answers the stored file with its audit row, the poster then comes up to an hour later. | Retry `complete` after `Retry-After`, or after a few seconds without one: an open session stores the file, a completed one answers 200 with its `media_file_id`. |
 
 Only one `complete` runs per session: it moves the session to `completing` before it reads the file, and back to `open` when the failure is the server's (503, `internal_error`). Completing an already completed session returns 200 with the same `media_file_id` and stores nothing, so a lost response to the first `complete` is harmless. A `complete` whose request died (server restart) leaves the session `completing` for at most an hour; then `complete` works again.
 

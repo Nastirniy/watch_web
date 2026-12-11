@@ -1,4 +1,5 @@
 """/health: the backups part (spec section 5), and the start check of the backup settings"""
+import shutil
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -87,8 +88,10 @@ async def test_degraded_when_newest_not_copied(client, db, backups, tmp_path, mo
 async def test_healthy_when_newest_copied(client, db, backups, tmp_path, monkeypatch):
     share = tmp_path / "share"
     monkeypatch.setattr(settings.backup, "copy_dir", str(share))
-    put(backups, 1)
-    put(share, 1)
+    newest = put(backups, 1)
+    # The copy is the same folder: a second put() reads the clock again and names another backup when a second ends
+    # between the two
+    shutil.copytree(backups / newest.id, share / newest.id)
     assert (await health(client))["backups"]["status"] == "healthy"
 
 

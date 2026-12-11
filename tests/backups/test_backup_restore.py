@@ -1,6 +1,8 @@
 """Backups: restore, undo and deep verify (spec section 4). The database steps run against a fake backend that
 records them; the SQL of the swap is checked as text; the real backend runs live on MariaDB (BACKUPS.md)."""
 import gzip
+import shutil
+from collections import namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -327,8 +329,6 @@ def test_second_carry_over_runs_right_before_the_swap(cfg):
 
 def test_no_space_in_the_datadir_refused(tmp_path, monkeypatch):
     """S1: the staging schema needs about the size of the database in the MariaDB datadir"""
-    import shutil
-    from collections import namedtuple
     datadir = tmp_path / "mysql"
     datadir.mkdir()
     cfg = BackupConfig(dir=str(tmp_path / "backups"), datadir=str(datadir), min_free_mb=0)
@@ -342,6 +342,34 @@ def test_no_space_in_the_datadir_refused(tmp_path, monkeypatch):
     assert "create_schema" not in names(backend)
     monkeypatch.setattr(shutil, "disk_usage", lambda path: usage(10 ** 12, 0, 1300))
     restore_backup(cfg, DB, "latest", backend=FakeBackend(), now=lambda: NOW)
+
+
+@pytest.mark.parametrize("counted, body", [
+    (5000, b"-- dump\n"),                # the SQL text as counted at the dump
+    (None, bytes(range(256)) * 40),      # an older manifest: the compressed file, a floor
+])
+def test_an_empty_live_database_needs_room_for_the_dump(tmp_path, monkeypatch, counted, body):
+    """A disaster recovery: the live schema holds nothing, so its size says nothing about the copy. The requirement
+    is the larger of the live schema and the dump"""
+    datadir = tmp_path / "mysql"
+    datadir.mkdir()
+    cfg = BackupConfig(dir=str(tmp_path / "backups"), datadir=str(datadir), min_free_mb=0)
+    manifest = put_backup(Path(cfg.dir), body=body, uncompressed_bytes=counted)
+    basis = manifest.size_bytes if counted is None else counted
+    usage = namedtuple("usage", "total used free")
+
+    class Empty(FakeBackend):
+        def schema_size(self, schema):
+            super().schema_size(schema)
+            return 0
+
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage(10 ** 12, 0, int(basis * 1.2) - 1))
+    backend = Empty()
+    with pytest.raises(RestoreRefused) as exc:
+        restore_backup(cfg, DB, "latest", backend=backend, now=lambda: NOW)
+    assert exc.value.code == "no_space" and "create_schema" not in names(backend)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage(10 ** 12, 0, int(basis * 1.2)))
+    restore_backup(cfg, DB, "latest", backend=Empty(), now=lambda: NOW)
 
 
 def test_space_unknown_without_a_datadir(cfg):
@@ -420,3 +448,38 @@ def test_restore_audit_row_serialises_json_for_a_text_column(new_columns):
     with engine.connect() as conn:
         text = conn.exec_driver_sql(f"SELECT {column} FROM tgt.audit_logs").scalar()
     assert isinstance(text, str) and json.loads(text) == params
+
+
+# ---------------------------------------------------------------- a live database without tables (disaster recovery)
+
+def test_restore_into_an_empty_live_database(cfg):
+    """MariaDB reinstalled after a lost datadir: the schema exists, no table. The restore runs every step; the swap
+    moves nothing out, and the result says so"""
+    put_backup(Path(cfg.dir))
+    backend = FakeBackend(live_tables=())
+    result = restore(cfg, backend)
+    swap = [call for call in backend.calls if call[0] == "swap"]
+    assert swap == [("swap", (), FAKE_TABLES, "db_restore", "db_before_20261022_120000")]
+    assert result.replaced_tables == 0 and result.kept_schema == "db_before_20261022_120000"
+    assert names(backend)[-2:] == ["drop_schema", "audit"]
+    assert rename_statement("db", [], ["a"], "db_restore", "db_before_x") == "RENAME TABLE `db_restore`.`a` TO `db`.`a`"
+
+
+def test_restore_reports_how_many_tables_it_replaced(cfg):
+    put_backup(Path(cfg.dir))
+    assert restore(cfg, FakeBackend()).replaced_tables == 3
+
+
+def test_the_plan_counts_the_live_tables(cfg):
+    put_backup(Path(cfg.dir))
+    assert plan_restore(cfg, DB, "latest", backend=FakeBackend(live_tables=())).live_tables == 0
+    assert plan_restore(cfg, DB, "latest", backend=FakeBackend()).live_tables == 3
+
+
+def test_live_data_the_carry_over_cannot_read_is_refused_by_its_own_code(cfg):
+    put_backup(Path(cfg.dir))
+    backend = FakeBackend(fail_on="live_incomplete")
+    with pytest.raises(RestoreRefused) as exc:
+        restore(cfg, backend)
+    assert exc.value.code == "live_data_incomplete"
+    assert backend.calls[-1] == ("drop_schema", "db_restore")

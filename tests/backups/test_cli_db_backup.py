@@ -288,3 +288,36 @@ def test_space_refusal_is_exit_3(configured, monkeypatch, capsys):
 def test_sizes_are_shown_in_binary_units(size_bytes, shown):
     """The size column of list and status: bytes as a whole number, then KiB, MiB and GiB, which has no upper bound"""
     assert db_backup._size(size_bytes) == shown
+
+
+# ---------------------------------------------------------------- a restore into an empty database
+
+def test_restore_into_an_empty_database_says_so(configured, monkeypatch, capsys):
+    import dataclasses
+    empty_plan = dataclasses.replace(PLAN, live_revision=None, live_tables=0)
+    empty_result = dataclasses.replace(RESULT, user_differences=[], replaced_tables=0)
+    monkeypatch.setattr(db_backup, "plan_restore", lambda cfg, db, ref, backend: empty_plan)
+    monkeypatch.setattr(db_backup, "restore_backup", lambda *args, **kw: empty_result)
+    assert run(["restore", "latest"], stdin="yes\n") == 0
+    out = capsys.readouterr().out
+    assert "revision none" in out and "the live database holds no tables" in out
+    assert "the database held no tables: nothing was replaced" in out
+    assert "before users are let in, migrate and run restore_reconcile --apply" in out
+    assert "undo-restore swaps them back" not in out
+    assert "docker compose up -d" in out
+
+
+def test_a_restore_the_carry_over_refuses_is_one_line_never_a_traceback(configured, monkeypatch, capsys):
+    """The real restore_backup over a backend whose live data cannot be carried: exit 3 and the code"""
+    from pathlib import Path
+
+    from app.backend.config import BackupConfig, DatabaseConfig
+    from tests.backup_fakes import FakeBackend as RecordingBackend
+    from tests.backup_fakes import put_backup
+
+    put_backup(Path(configured))
+    monkeypatch.setattr(db_backup, "_backend", lambda: RecordingBackend(fail_on="live_incomplete"))
+    monkeypatch.setattr(db_backup.settings, "backup", BackupConfig(dir=str(configured)))
+    monkeypatch.setattr(db_backup.settings, "database", DatabaseConfig(name="db", user="u", password="p"))
+    assert run(["restore", "latest", "--yes", "--skip-space-check"]) == 3
+    assert capsys.readouterr().err.strip() == "refused: live_data_incomplete"

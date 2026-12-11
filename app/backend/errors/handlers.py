@@ -10,6 +10,7 @@
 - A 401 always carries WWW-Authenticate (RFC 9110 section 15.5.2).
 """
 import uuid
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, Request
@@ -23,6 +24,7 @@ from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode, ProblemType
 from app.backend.errors.problems import PROBLEM_JSON, ApiError, about_blank_body, field_item, problem_body
 from app.backend.request_id import current_request_id
+from app.backend.utils.db_errors import MYSQL_DEADLOCK, is_deadlock
 from app.backend.utils.logging_config import get_api_logger
 
 _logger = get_api_logger()
@@ -92,13 +94,66 @@ async def http_error_handler(request: Request, exc: Exception) -> Response:
 
 # Retry-After of database_busy: the pool frees connections in milliseconds once the burst is over
 DATABASE_BUSY_RETRY_AFTER_SECONDS = 5
+# Retry-After of database_conflict: the deadlock ended with the rollback, the other transaction is committing
+DATABASE_CONFLICT_RETRY_AFTER_SECONDS = 1
+# How much of the statement a deadlock's log line carries (the template, never its parameters)
+STATEMENT_LOG_LIMIT = 300
+_APP_ROOT = Path(__file__).resolve().parents[2]     # .../app
+_THIS_FILE = Path(__file__).resolve()
+
+
+class _Deadlocks:
+    """Deadlocks this process could not absorb since it started: the count /health shows (counts only)"""
+    count = 0
+
+
+def deadlock_count() -> int:
+    """Deadlocks this process could not absorb since it started (the database part of /health): requests answered
+    503 database_conflict, and steps after a commit that stayed undone (count_deadlock)"""
+    return _Deadlocks.count
+
+
+def count_deadlock() -> None:
+    """One more deadlock that left something undone without a 503: a step that runs after the commit of its
+    request's change, and logs the failure itself (the record of a stored upload, upload_helper.record_upload)"""
+    _Deadlocks.count += 1
+
+
+def _statement_of(exc: BaseException) -> str:
+    """The SQL template of a database error on one line, cut: the text with its placeholders, never the parameter
+    values (those are exc.params and str(exc), which are not logged)"""
+    statement = " ".join(str(getattr(exc, "statement", None) or "").split())
+    return statement if len(statement) <= STATEMENT_LOG_LIMIT else statement[:STATEMENT_LOG_LIMIT] + "..."
+
+
+def _app_frame(exc: BaseException) -> str:
+    """Where our code was when the error was raised: file:line and function of the innermost frame of the traceback
+    that lies in the application (the statement's caller), without dumping the traceback"""
+    found = "unknown"
+    tb = exc.__traceback__
+    while tb is not None:
+        code = tb.tb_frame.f_code
+        path = Path(code.co_filename)
+        if path != _THIS_FILE and _APP_ROOT in path.parents:
+            found = f"{path.relative_to(_APP_ROOT).as_posix()}:{tb.tb_lineno} in {code.co_name}"
+        tb = tb.tb_next
+    return found
 
 
 class UnhandledErrorMiddleware:
     """500 internal_error for any exception the routes and the other middleware let through, logged once with
     the error_id the body carries. One failure is not internal: no free connection of the request pool within
     database.pool_timeout_seconds (sqlalchemy.exc.TimeoutError, an overload) is 503 database_busy with Retry-After
-    and one warning line, never a traceback.
+    and one warning line, never a traceback. Nor is a deadlock (1213, utils/db_errors.is_deadlock): InnoDB rolled the
+    transaction back, which concurrent writes can always end in, so the client gets 503 database_conflict with
+    Retry-After and repeats. It is not harmless for us: a deadlock that comes back between the same routes is a lock
+    order to fix (tests/infra/test_hot_rows.py, the lock order of moves). So each one is traceable: one warning line
+    with the request id, the statement that was refused (its template, never the parameter values) and the place in
+    our code that ran it, and a count per process in /health (database.deadlocks, a number only). The request is not
+    run again here: its body may be consumed, and what it did outside the transaction (files, a signed certificate,
+    earlier commits) would be done twice; a route that can repeat its write does it itself (POST
+    /observations/create). A snapshot conflict (1020) stays a 500: it is a write that did not lock first, to be found
+    in the log and fixed.
 
     Not app.add_exception_handler(Exception): Starlette calls that handler from ServerErrorMiddleware and then
     re-raises, so the server logged every error a second time, without the error_id. This middleware answers and
@@ -133,6 +188,15 @@ class UnhandledErrorMiddleware:
                 return
             # The request id (X-Request-ID, nginx's $request_id behind nginx): one id for the user to quote
             error_id = current_request_id() or uuid.uuid4().hex
+            if is_deadlock(exc):
+                # Never the driver's message or str(exc): they carry the parameter values
+                _Deadlocks.count += 1
+                _logger.warning(f"Database conflict {error_id} on {request.method} {request.url.path}: deadlock "
+                                f"(database error {MYSQL_DEADLOCK}), the transaction was rolled back; at "
+                                f"{_app_frame(exc)}; statement: {_statement_of(exc)}")
+                await problem_response(request, ErrorCode.DATABASE_CONFLICT, {},
+                                       {"Retry-After": str(DATABASE_CONFLICT_RETRY_AFTER_SECONDS)})(scope, receive, send)
+                return
             _logger.opt(exception=exc).error(f"Unhandled error {error_id} on {request.method} {request.url.path}: {exc!r}")
             await problem_response(request, ErrorCode.INTERNAL_ERROR, {"error_id": error_id})(scope, receive, send)
 

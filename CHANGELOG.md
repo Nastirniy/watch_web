@@ -5,6 +5,60 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Restore into an empty database
+
+### Fixed
+
+- `db-backup restore` into a live database without tables (disaster recovery: MariaDB installed again, the
+  database created and nothing in it) failed with a traceback (`the backup has no users table`, although it was the
+  live side that had none). It now restores: a table the live database lacks has nothing to carry over, the plan
+  and the summary say that the database held no tables, and the kept schema stays empty. A live database that
+  holds only some tables restores the same way. New refusal `live_data_incomplete` (exit 3): the live database
+  holds certificates but not their users; `backup_too_old` is now listed in BACKUPS.md too. No migration, no change
+  to the API (BACKUPS.md "Restore into an empty database").
+- After such a restore no id counter was raised (there is no replaced data to read them from), so new media files,
+  guides, users and certificates got the ids of lost rows whose files are still on disk. `restore_reconcile` now
+  reads the highest id in the file and folder names the application writes (originals, posters, storyboards,
+  `_guides/<guide>/<file>/`, `issued/<user>/<certificate>/`, and what it moved aside) and with `--apply` raises
+  the counters of `media_files`, `observations`, `user_guides`, `user_guide_files`, `users` and
+  `user_certificates` past them, before it moves anything; the dry run lists them. BACKUPS.md orders the steps so
+  it runs before the api starts (`migrate`, then the reconcile in a one-off api container, then `up -d`). It
+  refuses with exit 3 and moves nothing when the media directory or the PKI store cannot be read, when a folder
+  cannot be listed (`--allow-unreadable`), when the database holds media files, guide files or certificate
+  packages and none of a kind is on disk (a share that is not mounted is an empty folder;
+  `--allow-missing-files`), when a counter would go up by more than 1 000 000 (`--allow-large-id-jump`) or when
+  the database does not raise a counter within 5 s (counters raised before that one stay raised).
+- The media worker's stop no longer waits for running poster jobs (a job is several ffmpeg runs, minutes at
+  worst): their ffmpeg is stopped and the jobs go back to the queue with the attempt not counted, as storyboards
+  do. A stop takes about 30 s whatever `poster.timeout_seconds` is (an estimate: a database that hangs at the
+  stop still holds the worker until Docker's `stop_grace_period`).
+- The space check of `restore` and `verify --deep` takes the larger of the live database and the dump (an empty
+  live database said that no room was needed). A new backup's manifest carries `uncompressed_bytes` (the SQL text;
+  optional, older manifests stay valid and count with the size of the compressed file).
+
+## Deadlocks: 503 database_conflict
+
+### Added
+
+- Problem type `database_conflict` (503, `Retry-After: 1`), declared on every operation next to `database_busy`:
+  the database stopped the request's change as the victim of a deadlock (MariaDB error 1213) and rolled its
+  transaction back. Nothing of it is stored; the client repeats the request after `Retry-After` (API.md "Concurrent
+  change"). Before, such a request answered 500 `internal_error` with a traceback in the log; now one warning line
+  with the request id. The server does not repeat the request (`POST /observations/create` keeps its one retry).
+  A snapshot conflict (error 1020) stays 500 `internal_error`: it marks a write that did not lock first. The web
+  translates the new code.
+- `GET /health`: `database.deadlocks`, the number of requests the answering api process refused with
+  `database_conflict` since it started (a number only, not part of `status`). Each one is a warning line with the
+  request id, the statement's template (never its values) and the place in the code: a deadlock that comes back
+  between the same routes is a lock order to fix.
+- A deadlock in the last step of an upload (metadata, poster hold, audit row; the file and its row are stored
+  before it) no longer answers an error: the step runs once more, and if it deadlocks again the upload answers the
+  stored file and writes its audit row and `media.changed` alone (the poster comes after the hold runs out). A
+  third deadlock leaves the stored file without an audit row: an ERROR line `NO AUDIT ROW`, counted in
+  `/health` `database.deadlocks` (which now counts every deadlock the process could not absorb).
+- A deadlock of the CRL publication after a committed revoke no longer fails the answer: the revoke answers 200 and
+  the CRL stays stale until the next publication, as after a signer or file failure.
+
 ## Audit log (phase B): switches, retention, export
 
 ### Added

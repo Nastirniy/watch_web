@@ -41,7 +41,9 @@ from app.backend.models.storyboard import VideoStoryboard, storyboard_relative_d
 from app.backend.services import idempotency, move_queue, moves
 from app.backend.services.events import cleanup as events_cleanup
 from app.backend.services.media import jobs, storyboard_jobs, uploads
-from app.backend.services.media.posters import PosterError, make_poster, resolve_binary
+from app.backend.services.media.posters import POLL_SECONDS as TOOL_POLL_SECONDS
+from app.backend.services.media.posters import STOP_GRACE_SECONDS as TOOL_STOP_GRACE_SECONDS
+from app.backend.services.media.posters import PosterCancelled, PosterError, make_poster, resolve_binary
 from app.backend.services.media.probe import has_no_video_stream, metadata_for, resolve_tools
 from app.backend.services.media.storyboards import (
     StoryboardCancelled,
@@ -61,6 +63,17 @@ WORKER_KIND = "media"
 EVENTS_CLEANUP_SECONDS = 60
 # A running job renews its lease every half lease, never more often than this
 LEASE_RENEW_MIN_SECONDS = 5
+# How long a stop waits for the round in flight of the heartbeat, sweep, moves and events loops to end by itself
+# (a round still running then is cancelled)
+LOOPS_STOP_SECONDS = 20
+# What a stop waits for at most, in seconds. No job is waited for to its end: a stop sets the cancel events, the
+# ffmpeg or ffprobe of every running poster and storyboard is stopped within a poll interval (killed after the
+# grace when it ignores the request) and the job is given back, its attempt not counted. poster.timeout_seconds
+# is no part of it: it limits one ffmpeg run, and a poster job is a probe and up to four runs (about 230 s at the
+# defaults), far beyond what Docker gives a stop. Then the loops. The sum stays below the stop_grace_period of the
+# media-worker service (ENV.md, tests/infra/test_deployment_images.py)
+JOBS_STOP_SECONDS = TOOL_POLL_SECONDS + TOOL_STOP_GRACE_SECONDS + 5      # the tool, then the give-back UPDATE
+STOP_SECONDS = JOBS_STOP_SECONDS + LOOPS_STOP_SECONDS
 
 # Signature of the poster extractor so tests can inject a fake:
 # (source, target) -> None, raising PosterError on failure
@@ -95,7 +108,10 @@ class MediaWorker:
         self.hostname = socket.gethostname()
         self.pid = os.getpid()
         self.name = name or f"{WORKER_KIND}@{self.hostname}:{self.pid}"
-        self.extractor = extractor or self._default_extractor()
+        # Set on stop: the ffmpeg / ffprobe of every running poster job is stopped (PosterCancelled) and the job
+        # given back. One event for all posters: a stop is the only reason to cancel one
+        self._posters_cancel = threading.Event()
+        self.extractor = extractor or self._default_extractor(self._posters_cancel)
         self.storyboard_extractor = storyboard_extractor or self._default_storyboard_extractor()
         self.started_at = datetime.now(timezone.utc)
         self.jobs_done = 0
@@ -130,7 +146,7 @@ class MediaWorker:
         return extract
 
     @staticmethod
-    def _default_extractor() -> Extractor:
+    def _default_extractor(cancel: threading.Event) -> Extractor:
         cfg = settings.storage
         ffmpeg = MediaWorker._require_ffmpeg()
         ffprobe = resolve_binary(cfg.ffprobe_path)
@@ -139,15 +155,16 @@ class MediaWorker:
         _logger.info(f"ffmpeg: {ffmpeg}; ffprobe: {ffprobe or 'not available'}")
 
         def extract(source: Path, target: Path) -> None:
-            result = make_poster(source, target, cfg.poster, ffmpeg, ffprobe)
+            result = make_poster(source, target, cfg.poster, ffmpeg, ffprobe, cancel=cancel)
             _logger.debug(f"poster {target.name}: seek={result.seek_seconds:.1f}s duration={result.duration_seconds}")
 
         return extract
 
     def request_stop(self) -> None:
         if not self._stop.is_set():
-            _logger.info("stop requested; finishing running posters, stopping running storyboards")
+            _logger.info("stop requested; stopping running posters and storyboards (given back to the queue)")
             self._stop.set()
+        self._posters_cancel.set()
         self._cancel_storyboards()
 
     def _cancel_storyboards(self) -> None:
@@ -160,7 +177,8 @@ class MediaWorker:
         """Extract the poster for one claimed row and record the outcome. True on success."""
         source = media.resolve_path(self.storage_root)
         target = media.resolve_poster_path(self.storage_root)
-        renew = asyncio.create_task(self._renew_lease_loop(media.id))
+        done = asyncio.Event()
+        renew = asyncio.create_task(self._renew_lease_loop(media.id, done))
         try:
             # A job failure of the worker loop (PosterError, OSError, anything from ffmpeg): recorded on the row below
             with contained(f"poster job media={media.id}", log=False) as guard:
@@ -184,6 +202,10 @@ class MediaWorker:
                     return False
                 self.jobs_done += 1
                 _logger.info(f"poster ready media={media.id} -> {target.relative_to(self.storage_root).as_posix()}")
+            # A stop reached ffmpeg, which may fail just before the cancel: a run ended by a stop is never a failure
+            # of the file (as for storyboards)
+            if isinstance(guard.error, PosterCancelled) or (guard.error is not None and self._posters_cancel.is_set()):
+                return await self._give_back_poster(media.id)
             if guard.error is not None:
                 message = f"{type(guard.error).__name__}: {guard.error}"
                 async with self.session_maker() as session:
@@ -192,7 +214,7 @@ class MediaWorker:
                 _logger.error(f"poster job media={media.id} failed ({new_status or 'lease lost'}): {message}")
                 return False
         finally:
-            renew.cancel()
+            await self._end_lease(done, renew)
         await self._enqueue_storyboard(media.id)
         return True
 
@@ -219,7 +241,8 @@ class MediaWorker:
         if self._stop.is_set():
             cancel.set()
         self._storyboard_cancels.add(cancel)
-        renew = asyncio.create_task(self._renew_storyboard_lease_loop(media_id))
+        done = asyncio.Event()
+        renew = asyncio.create_task(self._renew_storyboard_lease_loop(media_id, done))
         try:
             # A job failure of the worker loop (StoryboardError, OSError, anything from ffmpeg): recorded below
             with contained(f"storyboard job media={media_id}", log=False) as guard:
@@ -259,8 +282,15 @@ class MediaWorker:
             _logger.error(f"storyboard job media={media_id} failed ({new_status or 'lease lost'}): {message}")
             return False
         finally:
-            renew.cancel()
             self._storyboard_cancels.discard(cancel)
+            await self._end_lease(done, renew)
+
+    async def _give_back_poster(self, media_id: int) -> bool:
+        """Return a poster job stopped by a shutdown to the queue, the attempt not counted. Always False."""
+        async with self.session_maker() as session:
+            released = await jobs.release_poster(session, media_id, self.name)
+        _logger.info(f"poster job media={media_id} stopped by shutdown; {'back in the queue' if released else 'lease lost'}")
+        return False
 
     async def _give_back_storyboard(self, media_id: int) -> bool:
         """Return a storyboard stopped by a shutdown to the queue, the attempt not counted. Always False."""
@@ -276,33 +306,53 @@ class MediaWorker:
         job. A bug is not caught here: it fails the job (process)"""
         try:
             ffmpeg, ffprobe = resolve_tools()
-            return metadata_for(source, mime_type, ffmpeg, ffprobe)
+            return metadata_for(source, mime_type, ffmpeg, ffprobe, cancel=self._posters_cancel)
         except ValueError as exc:
             _logger.warning(f"probe failed for {source.name}: {exc}")
             return {}
 
-    async def _renew_lease_loop(self, media_id: int) -> None:
-        await self._keep_lease(media_id, "poster", jobs.renew_lease, settings.storage.poster.lease_seconds)
+    async def _renew_lease_loop(self, media_id: int, done: asyncio.Event) -> None:
+        await self._keep_lease(media_id, "poster", jobs.renew_lease, settings.storage.poster.lease_seconds, done)
 
-    async def _renew_storyboard_lease_loop(self, media_id: int) -> None:
+    async def _renew_storyboard_lease_loop(self, media_id: int, done: asyncio.Event) -> None:
         await self._keep_lease(
-            media_id, "storyboard", storyboard_jobs.renew_storyboard_lease, settings.storage.storyboard.lease_seconds
+            media_id, "storyboard", storyboard_jobs.renew_storyboard_lease, settings.storage.storyboard.lease_seconds,
+            done,
         )
 
     async def _keep_lease(
-        self, media_id: int, kind: str, renew: Callable[..., Awaitable[bool]], lease_seconds: int
+        self, media_id: int, kind: str, renew: Callable[..., Awaitable[bool]], lease_seconds: int, done: asyncio.Event
     ) -> None:
-        """Renew the claim of a running job every half lease until cancelled or the lease is lost"""
+        """Renew the claim of a running job every half lease until the job says it is done or the lease is lost.
+        Ended through done, never by a cancel: a renewal in flight finishes (_end_lease). A renewal the database
+        fails (a lost connection, a deadlock) does not end the renewing: the next one, half a lease later, tries
+        again while the claim still holds; the failures of one job are logged once"""
         interval = max(LEASE_RENEW_MIN_SECONDS, lease_seconds // 2)
-        try:
-            while True:
-                await asyncio.sleep(interval)
+        failed_before = False
+        while not done.is_set():
+            try:
+                await asyncio.wait_for(done.wait(), timeout=interval)
+                continue
+            except asyncio.TimeoutError:
+                pass
+            # Worker loop: one failed renewal must not leave a long job without its lease for the rest of its run
+            with contained(f"{kind} job media={media_id}: lease renewal failed, trying again every {interval} s",
+                           level="WARNING", log=not failed_before) as guard:
                 async with self.session_maker() as session:
                     if not await renew(session, media_id, self.name):
                         _logger.warning(f"{kind} job media={media_id}: could not renew lease")
                         return
-        except asyncio.CancelledError:
-            pass
+            failed_before = failed_before or guard.error is not None
+
+    @staticmethod
+    async def _end_lease(done: asyncio.Event, renew: "asyncio.Task[None]") -> None:
+        """The job has ended: stop renewing its claim and wait for a renewal in flight (one UPDATE). Not a cancel: a
+        task cancelled inside a database call loses its connection (SQLAlchemy invalidates it as after a disconnect).
+        The renewing contains its own failures (_keep_lease): what is left is a bug, one warning line, and the job's
+        outcome, recorded already, stands"""
+        done.set()
+        with contained("lease renewal task failed", level="WARNING"):   # worker loop: never fails the finished job
+            await renew
 
     async def claim_and_run_once(self) -> bool:
         """Claim one job and process it. False when the queue is empty."""
@@ -454,10 +504,11 @@ class MediaWorker:
         storyboard_counts = await self._reconcile_storyboards_on_start()
         _logger.info(f"reconcile on start: posters={counts} storyboards={storyboard_counts}")
 
-        heartbeat_task = asyncio.create_task(self._heartbeat_loop())
-        sweep_task = asyncio.create_task(self._sweep_loop())
-        moves_task = asyncio.create_task(self._moves_loop())
-        events_task = asyncio.create_task(self._events_cleanup_loop()) if settings.events.enabled else None
+        heartbeat_task = asyncio.create_task(self._heartbeat_loop(), name="heartbeat loop")
+        sweep_task = asyncio.create_task(self._sweep_loop(), name="sweep loop")
+        moves_task = asyncio.create_task(self._moves_loop(), name="moves loop")
+        events_task = (asyncio.create_task(self._events_cleanup_loop(), name="events cleanup loop")
+                       if settings.events.enabled else None)
         semaphore = asyncio.Semaphore(self.concurrency)
         idle_delay = cfg.poll_interval_seconds
         try:
@@ -488,18 +539,16 @@ class MediaWorker:
                 self._running.add(task)
                 task.add_done_callback(self._running.discard)
         finally:
-            # Posters finish; storyboards stop now (also when the loop ends without request_stop,
-            # and a storyboard that registers its cancel event later sees _stop at once)
+            # Posters and storyboards stop now (also when the loop ends without request_stop, and a storyboard
+            # that registers its cancel event later sees _stop at once): their tools are stopped, the jobs given back
             self._stop.set()
+            self._posters_cancel.set()
             self._cancel_storyboards()
             if self._running:
                 _logger.info(f"waiting for {len(self._running)} running job(s)")
                 await asyncio.gather(*self._running, return_exceptions=True)
-            heartbeat_task.cancel()
-            sweep_task.cancel()
-            moves_task.cancel()
-            if events_task is not None:
-                events_task.cancel()
+            await self._end_loops([task for task in (heartbeat_task, sweep_task, moves_task, events_task)
+                                   if task is not None])
             async with self.session_maker() as session:
                 released = await jobs.release_claims(session, self.name)
                 released_storyboards = await storyboard_jobs.release_storyboard_claims(session, self.name)
@@ -508,6 +557,19 @@ class MediaWorker:
                 f"media worker {self.name} stopped; released={released} released_storyboards={released_storyboards} "
                 f"done={self.jobs_done} failed={self.jobs_failed}"
             )
+
+    @staticmethod
+    async def _end_loops(loops: "list[asyncio.Task[None]]") -> None:
+        """The heartbeat, sweep, moves and events loops after a stop: each ends by itself at its next look at _stop,
+        so the round in flight finishes (a sweep or a move is not stopped half way) and no task outlives run(). Not a
+        cancel: a task cancelled inside a database call loses its connection (SQLAlchemy invalidates it as after a
+        disconnect). Only a round still running after LOOPS_STOP_SECONDS is cancelled, and awaited too"""
+        _, late = await asyncio.wait(loops, timeout=LOOPS_STOP_SECONDS)
+        for task in late:
+            _logger.warning(f"media worker: the {task.get_name()} still runs {LOOPS_STOP_SECONDS} s after the stop; "
+                            f"cancelled")
+            task.cancel()
+        await asyncio.gather(*loops, return_exceptions=True)
 
     async def _run_and_release(self, media: MediaFile, semaphore: asyncio.Semaphore) -> None:
         try:

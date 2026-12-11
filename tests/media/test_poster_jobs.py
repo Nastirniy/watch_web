@@ -1,4 +1,8 @@
 """Poster job store on the media_files row and the media worker loop, on in-memory sqlite."""
+import asyncio
+import sys
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -9,7 +13,7 @@ from sqlmodel import col, select
 
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
-from app.backend.services.media import jobs
+from app.backend.services.media import jobs, posters
 from app.backend.services.media.posters import PosterError, is_near_black
 from app.backend.services.media_manager import MediaManager
 from app.backend.workers.media_worker import MediaWorker
@@ -351,3 +355,75 @@ def test_a_bug_in_the_dark_frame_check_reaches_the_poster_job(monkeypatch, tmp_p
     monkeypatch.setattr(Image, "open", _raises(TypeError("bug")))
     with pytest.raises(TypeError):
         is_near_black(tmp_path / "frame.jpg")
+
+
+# ---------------------------------------------------------------- a stop never waits for a poster job
+
+def test_a_cancel_stops_the_tool_in_flight():
+    """The runner of ffmpeg and ffprobe with a cancel event: the process is stopped within the poll interval, and
+    it is no failure of the file (PosterCancelled is no PosterError)"""
+    cancel = threading.Event()
+    threading.Timer(0.3, cancel.set).start()
+    started = time.monotonic()
+    with pytest.raises(posters.PosterCancelled):
+        posters._run([sys.executable, "-c", "import time; time.sleep(60)"], 60, cancel)
+    assert time.monotonic() - started < 10
+    assert not issubclass(posters.PosterCancelled, PosterError)
+    with pytest.raises(posters.PosterCancelled):
+        posters._run([sys.executable, "-c", "print(1)"], 60, cancel)     # set before the start: nothing runs
+
+
+def test_the_runner_with_a_cancel_event_still_answers_and_times_out():
+    cancel = threading.Event()
+    done = posters._run([sys.executable, "-c", "import sys; print('out'); sys.stderr.write('err'); sys.exit(3)"],
+                        60, cancel)
+    assert (done.returncode, done.stdout.strip(), done.stderr) == (3, b"out", b"err")
+    with pytest.raises(PosterError, match="timed out after 0s"):
+        posters._run([sys.executable, "-c", "import time; time.sleep(60)"], 0.3, cancel)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [posters.PosterCancelled("stopped"), PosterError("ffmpeg died at the stop")])
+async def test_a_stop_gives_a_running_poster_back_without_counting_the_attempt(db, session_maker, tmp_path, error):
+    """A poster job is a probe and several ffmpeg runs, minutes at worst: a stop ends it at once and the next
+    worker takes it, the attempt not spent"""
+    (video,) = await _videos(db, 1)
+    entered = threading.Event()
+    workers = []
+
+    def extractor(source: Path, target: Path) -> None:
+        entered.set()
+        assert workers[0]._posters_cancel.wait(10), "the stop never reached the extractor"
+        raise error
+
+    worker = MediaWorker(session_maker, tmp_path, name="media@test:1", extractor=extractor)
+    workers.append(worker)
+    job = asyncio.create_task(worker.claim_and_run_once())
+    assert await asyncio.to_thread(entered.wait, 10)
+    worker.request_stop()
+    assert await asyncio.wait_for(job, timeout=10) is True
+    row = await _reload(db, video.id)
+    assert (row.poster_status, row.poster_attempts, row.poster_worker, row.poster_locked_until, row.poster_error) == (
+        "pending", 0, None, None, None)
+    assert worker.jobs_failed == 0 and worker.jobs_done == 0
+
+
+@pytest.mark.asyncio
+async def test_release_poster_touches_only_a_job_this_worker_holds(db):
+    """Given back at a stop: never the claim of another worker, never a job that already failed or finished"""
+    other, failed, ready, own = await _videos(db, 4)
+    for video, status, holder in ((other, "processing", "media@other:1"), (failed, "failed", "media@test:1"),
+                                  (ready, "ready", "media@test:1"), (own, "processing", "media@test:1")):
+        video.poster_status, video.poster_worker, video.poster_attempts = status, holder, 2
+        video.poster_locked_until = datetime.now(timezone.utc) + timedelta(minutes=5)
+        db.add(video)
+    await db.commit()
+    for video in (other, failed, ready):
+        assert await jobs.release_poster(db, video.id, "media@test:1") is False
+        row = await _reload(db, video.id)
+        assert (row.poster_status, row.poster_attempts) == (video.poster_status, 2) and row.poster_locked_until
+        assert row.poster_worker == video.poster_worker
+    assert await jobs.release_poster(db, own.id, "media@test:1") is True
+    row = await _reload(db, own.id)
+    assert (row.poster_status, row.poster_attempts, row.poster_worker, row.poster_locked_until) == (
+        "pending", 1, None, None)

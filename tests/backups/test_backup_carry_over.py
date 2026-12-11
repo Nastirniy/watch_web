@@ -10,6 +10,8 @@ import sqlalchemy as sa
 
 from app.backend.models import metadata
 from app.backend.services.backups.carry_over import (
+    INCOMING,
+    OUTGOING,
     CarryOverUnsupported,
     carry_over,
     user_state_differences,
@@ -373,3 +375,110 @@ def test_the_events_table_keeps_its_counter_for_the_raise():
     from app.backend.services.backups.schemas import raise_statements
     statements = raise_statements("db_restore", {"outbox_events": 500}, {"outbox_events": 3})
     assert any("outbox_events" in statement and "500" in statement for statement in statements)
+
+
+# ---------------------------------------------------------------- an empty or partly empty outgoing (live) schema
+
+def _fill_incoming(conn):
+    """A backup with a user, an active certificate, a CRL state, a live session, a waiting move and an event row"""
+    add_user(conn, 1, "incoming")
+    add_cert(conn, 10, 1, "fp10", "incoming")
+    conn.execute(sa.insert(t("certificate_authority_state", "incoming")).values(
+        id=1, crl_number=9, this_update=EARLIER, next_update=EARLIER + timedelta(days=7), published_at=EARLIER,
+        revoked_count=2))
+    conn.exec_driver_sql(
+        "INSERT INTO incoming.user_sessions (id, user_id, created_at, last_activity, expires_at) "
+        "VALUES ('live', 1, '2026-10-20 09:00:00', '2026-10-20 09:00:00', '2026-10-21 09:00:00')")
+
+
+def _assert_only_the_backup_s_own_rules_ran(conn, result):
+    assert (result.revocations, result.certificates_added, result.users_added) == (0, 0, ())
+    assert result.crl_number == 9 and result.sessions_ended == 1 and result.purges_reapplied == 0
+    assert cert(conn, "fp10").revoked_at is None, "a certificate of the backup stays as the backup has it"
+    assert conn.exec_driver_sql("SELECT ended_at, revoke_cause FROM incoming.user_sessions").all() == [
+        ("2026-10-22 12:00:00.000000", "database_restored")]
+    assert conn.exec_driver_sql("SELECT crl_number FROM incoming.certificate_authority_state").scalar() == 9
+
+
+def test_an_empty_live_database_has_nothing_to_carry(empty_live):
+    """Disaster recovery (seen 2026-12-10): the live schema exists and holds no tables. Every step reads an absent
+    outgoing table as nothing to carry; the rules about the backup's own rows (sessions end) still run"""
+    conn = empty_live
+    assert sa.inspect(conn).get_table_names() == []
+    _fill_incoming(conn)
+    result = carry_over(conn, None, "incoming", NOW)
+    _assert_only_the_backup_s_own_rules_ran(conn, result)
+    assert user_state_differences(conn, None, "incoming") == []
+    again = carry_over(conn, None, "incoming", NOW)
+    assert (again.sessions_ended, again.certificates_added, again.crl_number) == (0, 0, 9)
+
+
+@pytest.mark.parametrize("kept", [
+    ("alembic_version",),
+    ("users",),
+    ("users", "posts", "scope_groups"),
+    ("users", "user_certificates", "certificate_authority_state"),
+    ("audit_logs", "audit_settings", "outbox_events", "pending_moves", "user_sessions", "idempotency_keys"),
+])
+def test_a_live_database_missing_some_tables_carries_what_it_has(conn, kept):
+    """A migration that broke off, tables dropped by hand: the tables that are there are read, the others have
+    nothing to carry"""
+    _fill_incoming(conn)
+    if "users" in kept:
+        add_user(conn, 1)
+    if "user_certificates" in kept:
+        add_cert(conn, 10, 1, "fp10", revoked_at=EARLIER, revoked_by=7, revocation_reason="key_compromise")
+    conn.commit()
+    conn.exec_driver_sql("PRAGMA foreign_keys = OFF")
+    if "alembic_version" in kept:
+        conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)")
+    for name in sa.inspect(conn).get_table_names():
+        if name not in kept:
+            conn.exec_driver_sql(f'DROP TABLE "{name}"')
+    result = carry_over(conn, None, "incoming", NOW)
+    if "user_certificates" in kept:
+        assert result.revocations == 1 and cert(conn, "fp10").revocation_reason == "key_compromise"
+    else:
+        _assert_only_the_backup_s_own_rules_ran(conn, result)
+    assert user_state_differences(conn, None, "incoming") == []
+
+
+def test_live_certificates_without_their_users_are_refused_naming_the_live_side(conn):
+    """The one real error an incomplete live database leaves: a certificate to bring back revoked whose user neither
+    side has. The message names the database being replaced, never the backup"""
+    add_user(conn, 2)
+    add_cert(conn, 20, 2, "fp20")
+    conn.commit()
+    conn.exec_driver_sql("PRAGMA foreign_keys = OFF")
+    conn.exec_driver_sql("DROP TABLE users")
+    with pytest.raises(CarryOverUnsupported) as exc:
+        carry_over(conn, None, "incoming", NOW)
+    assert exc.value.side == OUTGOING and exc.value.table == "users"
+    assert str(exc.value) == "the database being replaced has no users table"
+
+
+def test_live_certificates_without_a_users_table_are_carried_when_the_backup_has_their_users(conn):
+    """No refusal while nothing has to be read from the missing table: the certificate created after the backup
+    belongs to a user the backup holds, so it comes back revoked under that user, and no placeholder is needed"""
+    add_user(conn, 1, "incoming")
+    add_cert(conn, 10, 1, "fp10", "incoming")
+    add_user(conn, 1)
+    add_cert(conn, 10, 1, "fp10")
+    add_cert(conn, 11, 1, "fp11")           # issued after the backup
+    conn.commit()
+    conn.exec_driver_sql("PRAGMA foreign_keys = OFF")
+    conn.exec_driver_sql("DROP TABLE users")
+    result = carry_over(conn, None, "incoming", NOW)
+    assert (result.certificates_added, result.users_added, result.revocations) == (1, (), 0)
+    assert cert(conn, "fp11").revoked_at is not None and cert(conn, "fp11").user_id == 1
+    assert cert(conn, "fp10").revoked_at is None
+    assert user_state_differences(conn, None, "incoming") == []
+
+
+def test_a_backup_without_a_table_names_the_backup_side(conn):
+    conn.exec_driver_sql("DROP TABLE incoming.user_certificates")
+    both_users(conn, 1)
+    add_cert(conn, 10, 1, "fp10", revoked_at=EARLIER, revocation_reason="key_compromise")
+    with pytest.raises(CarryOverUnsupported) as exc:
+        carry_over(conn, None, "incoming", NOW)
+    assert exc.value.side == INCOMING and str(exc.value) == "the data being restored has no user_certificates table"
