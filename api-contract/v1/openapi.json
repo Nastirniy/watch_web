@@ -46252,7 +46252,7 @@
           "deadlocks": {
             "type": "integer",
             "title": "Deadlocks",
-            "description": "Requests the api process that answers has refused with 503 database_conflict (a deadlock) since it started; a number only, each one is a warning line in the log. Not part of status",
+            "description": "Deadlocks the api process that answers could not absorb since it started: requests refused with 503 database_conflict, and stored uploads left without their audit row; a number only, each one is a line in the log. Not part of status",
             "default": 0
           }
         },

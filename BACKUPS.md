@@ -296,15 +296,27 @@ docker compose exec api python -m app.backend.cli.pki crl                       
   poster, a user without a package) cannot be known and may be handed out again; no file is keyed by it. Run it
   before `up -d`: once a row has been created with the id of files on disk, the tool cannot tell them apart from
   the row's own. After an ordinary rollback the restore has raised the counters and this step finds none.
-  It refuses (exit 3, `REFUSED: ...`, nothing changed or moved; the dry run says `--apply WOULD BE REFUSED`) when:
-  the media directory or the PKI store is missing or cannot be read, or `_guides`, the poster or storyboard
-  folders, `_orphaned` or `.quarantine` cannot be listed (mount the share: an unmounted directory must not count
-  as "no ids"); a counter would go up by more than 1 000 000 at once (one file with a wrong or planted name such as
-  `2000000000_<hash>.jpg` would spend the ids of the table, and a counter cannot be lowered again: look at the
-  file of the id the line names, remove it if it is not ours, or run with `--allow-large-id-jump` if it is; an id
-  that would leave none above it is never accepted); the database does not raise a counter within 5 s (a running
-  api holds the table: stop it). A folder further down that cannot be listed is a WARNING and a line of the
-  report (`N folder(s) could not be listed`), and the run goes on: fix its permissions and run again.
+  It refuses with exit 3 and a `REFUSED: ...` line, and moves nothing (the dry run says
+  `--apply WOULD BE REFUSED`):
+  - **A directory that is not there.** The media directory or the PKI store missing or unreadable: mount it.
+    No flag overrides this.
+  - **A share that is not mounted.** Its mount point is an empty folder, and so is the folder Docker creates when
+    the host path of the media mount does not exist: it lists fine and holds nothing, and would read as "no ids on
+    disk, nothing to raise". The database gives it away: when it holds media files, guide files or certificate
+    packages and not one of a kind is where its row says (`none of the N media file(s) the database holds is on
+    disk under ...`), the run is refused. Mount the share and run again. Only when the files are really lost with
+    the server: `--allow-missing-files` (the counters are then raised past whatever is on disk, which may be
+    nothing).
+  - **A folder that cannot be listed** (permissions, a stale handle): each is a WARNING and a line of the report
+    (`N folder(s) could not be listed`), and the run is refused, because an id may hide in it. Fix it and run
+    again; `--allow-unreadable` goes on with what could be read.
+  - **A raise of more than 1 000 000 ids at once.** One file with a wrong or planted name such as
+    `2000000000_<hash>.jpg` would spend the ids of the table, and a counter cannot be lowered again: look at the
+    file of the id the line names, remove it if it is not ours, or run with `--allow-large-id-jump` if it is. An
+    id that would leave none above it is never accepted.
+  - **The database does not raise a counter within 5 s** (a running api holds the table: stop it). Here something
+    has changed: the counters of the tables before the refused one are raised already and stay so, which is
+    harmless (a counter only goes up). No file was moved; run again.
 - **Room in the datadir.** With an empty live database the space check knows only the dump: it requires 1.2 x the
   dump's SQL text (`uncompressed_bytes` of the manifest; for a backup made before that was counted, 1.2 x the
   compressed file, far too little) plus `min_free_mb`. That is a floor, not the size: the tables take more than

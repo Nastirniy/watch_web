@@ -337,7 +337,9 @@ async def test_cli_reports_guide_files(db, media, capsys):
     assert "1 user guide file or folder without a row" in out and "_guides/7/71" in out
     assert "1 user guide file row(s) whose file is missing" in out and "guide 7 file 70: Handbook.pdf" in out
     assert (media / "_guides/7/71/stray.pdf").exists()
-    assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW) == 0
+    assert "--apply WOULD BE REFUSED: none of the 1 user guide file(s) the database holds is on disk" in out
+    # the one guide file of the database is really lost: the operator says so
+    assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW, allow_missing_files=True) == 0
     assert (media / "_orphaned" / STAMP / "_guides/7/71/stray.pdf").exists()
     row = (await db.exec(select(AuditLog).where(col(AuditLog.action) == "reconcile"))).one()
     # the event params are in the contract: guide files are counted with the media ones
@@ -484,3 +486,60 @@ async def test_folders_made_for_a_returned_guide_file_are_0750(db, media):
     assert done.returned_originals == ("_orphaned/20261022T100000Z/_guides/1/14/back.pdf",) and done.failed == ()
     for folder in ("_guides", "_guides/1", "_guides/1/14"):
         assert (media / folder).stat().st_mode & 0o777 == 0o750, folder
+
+
+# ---------------------------------------------------------------- a share that is not mounted is an empty folder
+
+async def test_an_empty_media_directory_with_media_rows_refuses_the_apply(db, media, capsys):
+    """The mount point of a share that is not mounted, or the folder Docker makes for a missing host path: it lists
+    fine and holds nothing. The database knows better: it holds files and none is on disk"""
+    await media_row(db, 1, "2026/10/20/obs_1/1_aa.jpg")
+    await media_row(db, 2, "2026/10/20/obs_1/2_bb.jpg", is_deleted=True)
+    assert await run(db, apply=False, upload_path=media, store_dir=None, now=NOW) == 0
+    line = f"none of the 2 media file(s) the database holds is on disk under {media}: is the directory mounted?"
+    assert f"--apply WOULD BE REFUSED: {line}" in capsys.readouterr().out
+    assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW) == 3
+    out = capsys.readouterr().out
+    assert f"REFUSED: {line}" in out and "--allow-missing-files" in out and "nothing was changed or moved" in out
+    assert (await db.exec(select(AuditLog))).all() == []
+    assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW, allow_missing_files=True) == 0
+
+
+async def test_one_file_on_disk_or_a_database_without_files_does_not_refuse(db, media, store):
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW) == 0, "a new server"
+    await media_row(db, 1, "2026/10/20/obs_1/1_aa.jpg")
+    await media_row(db, 2, "2026/10/20/obs_1/2_bb.jpg")
+    touch(media / "2026/10/20/obs_1/2_bb.jpg")
+    assert (await plan_reconcile(db, media, store, NOW)).blocked == ()
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW) == 0
+
+
+async def test_an_original_waiting_under_orphaned_counts_as_on_disk(db, media):
+    await media_row(db, 1, "2026/10/20/obs_1/1_aa.jpg")
+    touch(media / "_orphaned/20261021T000000Z/2026/10/20/obs_1/1_aa.jpg")
+    assert (await plan_reconcile(db, media, None, NOW)).blocked == ()
+
+
+async def test_an_empty_store_with_package_rows_refuses_the_apply(db, media, store, tmp_path, capsys):
+    user = await make_user(db)
+    await certificate_row(db, user, 5, f"{user.id}/5")
+    await certificate_row(db, user, 6, None)                 # uploaded: no package, says nothing
+    for empty in (store, tmp_path / "not-there"):
+        report = await plan_reconcile(db, media, empty, NOW)
+        assert report.blocked == (
+            f"none of the 1 certificate package(s) the database holds is on disk under {empty}: is the directory "
+            f"mounted? If the files are really lost, run again with --allow-missing-files",)
+        assert await run(db, apply=True, upload_path=media, store_dir=empty, now=NOW) == 3
+    capsys.readouterr()
+    (store / str(user.id) / "5").mkdir(parents=True)
+    assert (await plan_reconcile(db, media, store, NOW)).blocked == ()
+
+
+async def test_an_empty_guides_folder_with_guide_rows_refuses_the_apply(db, media):
+    await guide_file_row(db, 7, 70, "manual.pdf")
+    await guide_file_row(db, 7, 71, "other.pdf")
+    (blocked,) = (await plan_reconcile(db, media, None, NOW)).blocked
+    assert blocked.startswith(f"none of the 2 user guide file(s) the database holds is on disk under {media / '_guides'}")
+    assert (await plan_reconcile(db, media, None, NOW, allow_missing_files=True)).blocked == ()
+    touch(media / "_guides/7/71/other.pdf")
+    assert (await plan_reconcile(db, media, None, NOW)).blocked == ()

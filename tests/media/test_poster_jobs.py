@@ -406,3 +406,24 @@ async def test_a_stop_gives_a_running_poster_back_without_counting_the_attempt(d
     assert (row.poster_status, row.poster_attempts, row.poster_worker, row.poster_locked_until, row.poster_error) == (
         "pending", 0, None, None, None)
     assert worker.jobs_failed == 0 and worker.jobs_done == 0
+
+
+@pytest.mark.asyncio
+async def test_release_poster_touches_only_a_job_this_worker_holds(db):
+    """Given back at a stop: never the claim of another worker, never a job that already failed or finished"""
+    other, failed, ready, own = await _videos(db, 4)
+    for video, status, holder in ((other, "processing", "media@other:1"), (failed, "failed", "media@test:1"),
+                                  (ready, "ready", "media@test:1"), (own, "processing", "media@test:1")):
+        video.poster_status, video.poster_worker, video.poster_attempts = status, holder, 2
+        video.poster_locked_until = datetime.now(timezone.utc) + timedelta(minutes=5)
+        db.add(video)
+    await db.commit()
+    for video in (other, failed, ready):
+        assert await jobs.release_poster(db, video.id, "media@test:1") is False
+        row = await _reload(db, video.id)
+        assert (row.poster_status, row.poster_attempts) == (video.poster_status, 2) and row.poster_locked_until
+        assert row.poster_worker == video.poster_worker
+    assert await jobs.release_poster(db, own.id, "media@test:1") is True
+    row = await _reload(db, own.id)
+    assert (row.poster_status, row.poster_attempts, row.poster_worker, row.poster_locked_until) == (
+        "pending", 1, None, None)

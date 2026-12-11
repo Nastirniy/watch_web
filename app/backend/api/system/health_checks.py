@@ -53,9 +53,10 @@ class DatabaseHealthModel(ResponseModel):
     response_time: Optional[float] = Field(None, description="Response time in seconds")
     stats: Optional[DatabaseStatsModel] = Field(None, description="Database statistics")
     error: Optional[str] = Field(None, description="Error message if unhealthy")
-    deadlocks: int = Field(0, description="Requests the api process that answers has refused with 503 "
-                                          "database_conflict (a deadlock) since it started; a number only, each one "
-                                          "is a warning line in the log. Not part of status")
+    deadlocks: int = Field(0, description="Deadlocks the api process that answers could not absorb since it "
+                                          "started: requests refused with 503 database_conflict, and stored "
+                                          "uploads left without their audit row; a number only, each one is a "
+                                          "line in the log. Not part of status")
 
 
 class ServiceStatusModel(ResponseModel):

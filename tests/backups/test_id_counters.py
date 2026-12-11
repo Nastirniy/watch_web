@@ -145,7 +145,7 @@ def _unlistable(monkeypatch, *folders: Path) -> None:
     monkeypatch.setattr(id_counters.os, "scandir", scandir)
 
 
-def test_a_folder_that_cannot_be_listed_is_named_and_a_top_one_stops_the_run(media, store, monkeypatch, lines):
+def test_a_folder_that_cannot_be_listed_is_named_and_stops_the_run_unless_allowed(media, store, monkeypatch, lines):
     put(media / "2026/12/09/obs_017" / f"91_{HEX}.jpg")
     put(media / "2026/12/10/obs_018" / f"95_{HEX}.jpg")
     put(media / "_guides/7/31/manual.pdf")
@@ -153,11 +153,15 @@ def test_a_folder_that_cannot_be_listed_is_named_and_a_top_one_stops_the_run(med
     found = disk_ids(media, store)
     assert found.highest == {"media_files": 91, "observations": 18}, "what could be read is read"
     assert found.unreadable == [str(media / "2026/12/10/obs_018"), str(media / "_guides")]
-    assert found.blocking == [str(media / "_guides")], "a day's folder further down only warns"
+    assert found.blocking == [], "only the media directory and the store stop the run whatever the flags"
     warnings = [line for line in lines if "could not be listed (PermissionError)" in line]
     assert len(warnings) == 2, "one WARNING per folder"
-    assert blocks(found, (), False) == (
-        f"{media / '_guides'} cannot be read: the ids of its files are not known (is the directory mounted?)",)
+    refused = blocks(found, (), False)
+    assert [line.split(" cannot be listed")[0] for line in refused] == found.unreadable
+    assert all("--allow-unreadable" in line for line in refused)
+    assert blocks(found, (), False, allow_unreadable=True) == ()
+    gone = disk_ids(media / "nowhere", store)
+    assert len(blocks(gone, (), False, allow_unreadable=True)) == 1, "a missing media directory is never allowed"
 
 
 def test_a_raise_too_large_is_blocked_unless_allowed():
@@ -270,13 +274,18 @@ async def test_a_large_jump_refuses_the_apply_until_it_is_allowed(db, media, sto
     assert counters.raised == [("media_files", 2000000001)] and not orphan.exists()
 
 
-async def test_a_folder_further_down_that_cannot_be_listed_is_shown_and_the_run_goes_on(db, media, store, capsys,
-                                                                                        monkeypatch):
+async def test_a_folder_that_cannot_be_listed_refuses_the_apply_unless_allowed(db, media, store, capsys, monkeypatch):
     put(media / "_derived/posters/005/5230.jpg")
     put(media / "_derived/storyboards/005/5231", folder=True)
     _unlistable(monkeypatch, media / "_derived/posters/005")
     counters = FakeCounters({"media_files": 12})
-    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters) == 0
+    folder = media / "_derived/posters/005"
+    assert await run(db, apply=False, upload_path=media, store_dir=store, now=NOW, counters=counters) == 0
+    assert f"--apply WOULD BE REFUSED: {folder} cannot be listed" in capsys.readouterr().out
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters) == 3
+    assert f"REFUSED: {folder} cannot be listed" in capsys.readouterr().out and counters.raised == []
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, counters=counters,
+                     allow_unreadable=True) == 0
     out = capsys.readouterr().out
     assert f"1 folder(s) could not be listed: the ids of their files are not known\n  {media / '_derived/posters/005'}\n" in out
     assert counters.raised == [("media_files", 5232)]

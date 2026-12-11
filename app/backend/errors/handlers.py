@@ -103,13 +103,20 @@ _THIS_FILE = Path(__file__).resolve()
 
 
 class _Deadlocks:
-    """Deadlocks this process answered since it started: the count /health shows (counts only)"""
+    """Deadlocks this process could not absorb since it started: the count /health shows (counts only)"""
     count = 0
 
 
 def deadlock_count() -> int:
-    """Requests of this process answered 503 database_conflict since it started (the database part of /health)"""
+    """Deadlocks this process could not absorb since it started (the database part of /health): requests answered
+    503 database_conflict, and steps after a commit that stayed undone (count_deadlock)"""
     return _Deadlocks.count
+
+
+def count_deadlock() -> None:
+    """One more deadlock that left something undone without a 503: a step that runs after the commit of its
+    request's change, and logs the failure itself (the record of a stored upload, upload_helper.record_upload)"""
+    _Deadlocks.count += 1
 
 
 def _statement_of(exc: BaseException) -> str:

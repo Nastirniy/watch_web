@@ -89,7 +89,8 @@ class ReconcileReport:
     # database has no such counters: sqlite)
     id_raises: Optional[tuple[IdRaise, ...]] = None
     unreadable_folders: tuple[str, ...] = ()     # could not be listed while the ids were read (logged)
-    # why --apply must not run (id_counters.blocks: a top folder unreadable, a raise too large): nothing is moved
+    # why --apply must not run (id_counters.blocks: a folder unreadable, a raise too large; _absent_files: the
+    # database holds files and none is on disk): nothing is changed or moved
     blocked: tuple[str, ...] = ()
 
 
@@ -289,8 +290,32 @@ def _classify_rows(upload_path: Path, rows: Sequence[MediaRow],
     return returned, missing, guide_named, missing_guides
 
 
+def _absent_files(upload_path: Path, store_dir: Optional[Path], media: int, media_missing: int, guides: int,
+                  guides_missing: int, packages: int, packages_missing: int) -> tuple[str, ...]:
+    """A share that is not mounted is an empty folder (the mount point, or the folder Docker makes for a bind mount
+    whose host path is missing): it lists fine and holds nothing. What gives it away is the database: it holds
+    files, and not one of them is where its row says. Then nothing may be concluded from the disk, neither "no ids
+    to raise the counters past" nor "these files have no rows". One line per kind of file wholly absent; a
+    database without such rows (a new server) says nothing and blocks nothing"""
+    lines = []
+    for count, missing, what, where in (
+            (media, media_missing, "media file", upload_path),
+            (guides, guides_missing, "user guide file", upload_path / GUIDES_DIR),
+            (packages, packages_missing, "certificate package", store_dir)):
+        if count and missing == count:
+            lines.append(f"none of the {count} {what}(s) the database holds is on disk under {where}: is the "
+                         f"directory mounted? If the files are really lost, run again with --allow-missing-files")
+    return tuple(lines)
+
+
+def _packages_missing(store_dir: Path, named: set[str]) -> int:
+    return sum(1 for key in named if not (store_dir / key).is_dir())
+
+
 async def raise_id_counters(counters: IdCounters, raises: Sequence[IdRaise]) -> None:
-    """Raise each counter past the ids found on disk; before anything is moved, so a failure leaves all as it was"""
+    """Raise each counter past the ids found on disk, before anything is moved. A refusal (IdCounterRefused) ends
+    the run with nothing moved; counters raised before the refused one stay raised (each ALTER TABLE commits by
+    itself, and a counter that is higher than needed costs nothing)"""
     for item in raises:
         await counters.raise_to(item.table, item.raised_to)
         _logger.warning(f"Reconcile: the id counter of {item.table} was at {item.next_id} and files on disk carry "
@@ -299,7 +324,8 @@ async def raise_id_counters(counters: IdCounters, raises: Sequence[IdRaise]) -> 
 
 async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Optional[Path],
                          now: datetime, counters: Optional[IdCounters] = None,
-                         allow_large_id_jump: bool = False) -> ReconcileReport:
+                         allow_large_id_jump: bool = False, allow_unreadable: bool = False,
+                         allow_missing_files: bool = False) -> ReconcileReport:
     # Files first, rows after: a row is committed before its file or poster lands, so every file listed here has
     # its row in the snapshot read below (an upload during the walk is never taken for an orphan). A guide file
     # lands before its row commits: the age of its folder (renamed into place right before the commit) guards it
@@ -321,11 +347,18 @@ async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Op
     orphan_files = sorted(rel for rel in files if rel not in referenced and PurePosixPath(rel).name not in stored_names)
     returned, missing, guide_named, missing_guides = await asyncio.to_thread(_classify_rows, upload_path, rows, guide_rows)
     packages: tuple[str, ...] = ()
-    if store_dir is not None and await asyncio.to_thread(store_dir.is_dir):
+    named: set[str] = set()
+    packages_missing = 0
+    if store_dir is not None:
         named = {Path(d).as_posix() for d in (await session.exec(
             select(UserCertificate.files_dir).where(col(UserCertificate.files_dir).is_not(None)))).all()
             if d is not None}       # every row the query selects has one
-        packages = tuple(_packages(store_dir, named, now))
+        if await asyncio.to_thread(store_dir.is_dir):
+            packages = tuple(_packages(store_dir, named, now))
+        packages_missing = await asyncio.to_thread(_packages_missing, store_dir, named)
+    absent = () if allow_missing_files else _absent_files(
+        upload_path, store_dir, len(rows), len(missing), len(guide_rows), len(missing_guides), len(named),
+        packages_missing)
     return ReconcileReport(orphan_files=tuple(orphan_files),
                            stale_derived=tuple(rel for rel, media_id in derived if media_id not in ids),
                            returned_originals=tuple(returned), missing_originals=tuple(missing),
@@ -333,7 +366,8 @@ async def plan_reconcile(session: AsyncSession, upload_path: Path, store_dir: Op
                            orphan_guide_files=_guide_orphans(guide_files, guide_rows, guide_named),
                            missing_guide_files=tuple(missing_guides), id_raises=id_raises,
                            unreadable_folders=tuple(found.unreadable),
-                           blocked=blocks(found, id_raises or (), allow_large_id_jump))
+                           blocked=(*blocks(found, id_raises or (), allow_large_id_jump, allow_unreadable),
+                                    *absent))
 
 
 def _make_parents(path: Path, mode: Optional[int]) -> None:

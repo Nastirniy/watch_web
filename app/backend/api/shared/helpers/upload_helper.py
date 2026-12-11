@@ -31,6 +31,7 @@ from app.backend.enums.general import (
     UploadTransport,
 )
 from app.backend.errors.coded import CodedError
+from app.backend.errors.handlers import count_deadlock
 from app.backend.errors.problems import ApiError
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
@@ -243,8 +244,10 @@ async def record_upload(
     A deadlock (1213) of this transaction must not reach the client as 503 database_conflict, which says that
     nothing was stored: the file and its row are. The database rolled back this transaction only, and nothing in it
     acts outside the database, so it is run once more; when that deadlocks too the upload answers as stored (the
-    row as it is: no metadata, no audit row, no media.changed event, the poster hold left to run out, exactly the
-    state described above), with one ERROR line.
+    row as it is: no metadata, the poster hold left to run out, as described above), and only the audit row and the
+    media.changed event are written, in a small transaction of their own that locks no media row
+    (_record_audit_only): every stored file keeps its audit row. When that deadlocks as well, one ERROR line and
+    /health database.deadlocks count the stored file without an audit row.
 
     transport: how the file came (the audit param via)."""
     media_file = (await session.exec(select(MediaFile).where(col(MediaFile.id) == media_file_id))).one()
@@ -270,17 +273,57 @@ async def record_upload(
                                 f"running it once more")
                 continue
             _logger.error(f"Upload of media file {media_file_id}: its last transaction met a deadlock twice. The "
-                          f"file and its row are stored; no metadata, audit row or media.changed event was "
-                          f"written, the poster hold runs out by itself")
-            media_file = (await session.exec(select(MediaFile).where(col(MediaFile.id) == media_file_id))).one()
-            await start_write(session)
-            return media_file
+                          f"file and its row are stored without probed metadata, the poster hold runs out by "
+                          f"itself; writing the audit row alone")
+            return await _record_audit_only(session, user_id, client, media_file_id, observation_id, post_id,
+                                            original_filename, transport, upload_id)
 
     if media_file.is_image and settings.storage.thumbnail.prewarm and settings.storage.enable_nginx:
         warm = thumb_urls.prewarm_url(media_file, ThumbnailSize.MEDIUM.value, ThumbnailFormat.AUTO.value)
         if warm:
             background_tasks.add_task(renderer.prewarm, warm)
     return media_file
+
+
+async def _record_audit_only(session: AsyncSession, user_id: int, client: ClientInfo, media_file_id: int,
+                             observation_id: int, post_id: int, original_filename: str, transport: UploadTransport,
+                             upload_id: Optional[str]) -> MediaFile:
+    """After two deadlocks of the upload's last transaction: the audit row and the media.changed event of the stored
+    file, alone. The media row is read, not locked and not changed (new_values are the row as it is), so this
+    transaction waits for no lock the deadlocks were about. A deadlock here too leaves the stored file without its
+    audit row: an ERROR line with the facts of the row, counted in /health; the upload still answers the file"""
+    try:
+        media_file = (await session.exec(select(MediaFile).where(col(MediaFile.id) == media_file_id))).one()
+        await _audit_and_publish(session, user_id, client, media_file, observation_id, post_id, original_filename,
+                                 transport, upload_id)
+        await session.commit()
+        return media_file
+    except DBAPIError as exc:
+        if not is_deadlock(exc):
+            raise
+        await session.rollback()
+        count_deadlock()
+        _logger.error(f"Upload of media file {media_file_id}: NO AUDIT ROW. The file is stored (observation "
+                      f"{observation_id}, post {post_id}, user {user_id}, via {transport.value}) and the audit "
+                      f"row media.create met a third deadlock")
+    media_file = (await session.exec(select(MediaFile).where(col(MediaFile.id) == media_file_id))).one()
+    await start_write(session)
+    return media_file
+
+
+async def _audit_and_publish(session: AsyncSession, user_id: int, client: ClientInfo, media_file: MediaFile,
+                             observation_id: int, post_id: int, original_filename: str, transport: UploadTransport,
+                             upload_id: Optional[str]) -> None:
+    await create_audit_log(
+        session, AuditEvent.MEDIA_CREATE,
+        params={"observation_id": observation_id, "file_name": original_filename, "media_type": media_file.media_type,
+                "via": transport.value, **({"upload_id": upload_id} if upload_id else {})},
+        scope=Node.post(post_id), resource_id=media_file.id,
+        user_id=user_id, new_values=media_file.model_dump(),
+        **client,
+    )
+    # One event per stored file (any transport), never per chunk: a duplicate of a stored file names that file again
+    publish_media_changed(session, media_file.id, observation_id, post_id, MediaChange.CREATED)
 
 
 async def _record_stored(session: AsyncSession, user_id: int, client: ClientInfo, media_file_id: int,
@@ -308,16 +351,8 @@ async def _record_stored(session: AsyncSession, user_id: int, client: ClientInfo
         await jobs.release_poster_hold(session, media_file.id, commit=False)
         await session.refresh(media_file)
 
-    await create_audit_log(
-        session, AuditEvent.MEDIA_CREATE,
-        params={"observation_id": observation_id, "file_name": original_filename, "media_type": media_file.media_type,
-                "via": transport.value, **({"upload_id": upload_id} if upload_id else {})},
-        scope=Node.post(post_id), resource_id=media_file_id,
-        user_id=user_id, new_values=media_file.model_dump(),
-        **client,
-    )
-    # One event per stored file (any transport), never per chunk: a duplicate of a stored file names that file again
-    publish_media_changed(session, media_file_id, observation_id, post_id, MediaChange.CREATED)
+    await _audit_and_publish(session, user_id, client, media_file, observation_id, post_id, original_filename,
+                             transport, upload_id)
     await session.commit()
     return media_file
 

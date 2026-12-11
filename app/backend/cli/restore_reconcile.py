@@ -19,8 +19,13 @@ out again (after a restore into an empty database, which has no replaced data to
 raises the counter of that table past it, first, before anything is moved. Run it before the service opens to users
 (BACKUPS.md, "Restore into an empty database"). A raise of more than 1 000 000 ids needs --allow-large-id-jump (a
 counter cannot be lowered again: look at the file that carries the id first).
-Exit code 1: something could not be moved (logged). Exit code 3: refused, nothing was changed or moved (the media
-directory or the PKI store cannot be read, a raise is too large, or the database did not raise a counter).
+
+Exit code 1: something could not be moved (logged). Exit code 3: refused, nothing was moved. Before anything is
+changed: the media directory or the PKI store cannot be read; a folder cannot be listed (--allow-unreadable goes on
+with what could be read); the database holds media files, guide files or certificate packages and not one of a kind
+is on disk (a share that is not mounted is an empty folder; --allow-missing-files when they are really lost); a
+raise is too large. Or the database did not raise a counter (it waits 5 s for the table): counters of tables raised
+before that one stay raised, which is harmless (a counter only goes up); run again.
 """
 import argparse
 import asyncio
@@ -83,8 +88,10 @@ def _print(report: ReconcileReport, applied: bool) -> None:
 
 
 async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_dir: Optional[Path],
-              now: datetime, counters: Optional[IdCounters] = None, allow_large_id_jump: bool = False) -> int:
-    report = await plan_reconcile(session, upload_path, store_dir, now, counters, allow_large_id_jump)
+              now: datetime, counters: Optional[IdCounters] = None, allow_large_id_jump: bool = False,
+              allow_unreadable: bool = False, allow_missing_files: bool = False) -> int:
+    report = await plan_reconcile(session, upload_path, store_dir, now, counters, allow_large_id_jump,
+                                  allow_unreadable, allow_missing_files)
     if not apply:
         _print(report, applied=False)
         for line in report.blocked:
@@ -103,7 +110,8 @@ async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_di
             await raise_id_counters(counters, report.id_raises)
         except IdCounterRefused as exc:
             print(f"REFUSED: {exc}")
-            print("nothing was moved; counters raised before this one stay raised (run again)")
+            print("nothing was moved; counters of tables raised before this one stay raised (harmless: a counter "
+                  "only goes up); run again")
             return REFUSED
     done = await asyncio.to_thread(apply_reconcile, report, upload_path, store_dir, now)
     _print(done, applied=True)
@@ -118,7 +126,8 @@ async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_di
     return 1 if done.failed else 0
 
 
-async def _main(apply: bool, allow_large_id_jump: bool = False) -> int:
+async def _main(apply: bool, allow_large_id_jump: bool = False, allow_unreadable: bool = False,
+                allow_missing_files: bool = False) -> int:
     from app.backend.database import close_db, get_session_maker
     session_maker = await get_session_maker()
     try:
@@ -126,7 +135,8 @@ async def _main(apply: bool, allow_large_id_jump: bool = False) -> int:
             store = Path(settings.pki.store_dir) if settings.pki.store_dir else None
             return await run(session, apply=apply, upload_path=Path(settings.storage.upload_path), store_dir=store,
                              now=datetime.now(timezone.utc), counters=counters_of(session),
-                             allow_large_id_jump=allow_large_id_jump)
+                             allow_large_id_jump=allow_large_id_jump, allow_unreadable=allow_unreadable,
+                             allow_missing_files=allow_missing_files)
     finally:
         await close_db()
 
@@ -136,8 +146,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--apply", action="store_true", help="move and delete (default: dry run)")
     parser.add_argument("--allow-large-id-jump", action="store_true",
                         help="raise an id counter by more than 1 000 000 (a counter cannot be lowered again)")
+    parser.add_argument("--allow-unreadable", action="store_true",
+                        help="go on although a folder below the media directory or the store cannot be listed")
+    parser.add_argument("--allow-missing-files", action="store_true",
+                        help="go on although none of the files of a kind the database holds is on disk (really lost)")
     args = parser.parse_args(argv)
-    return asyncio.run(_main(args.apply, args.allow_large_id_jump))
+    return asyncio.run(_main(args.apply, args.allow_large_id_jump, args.allow_unreadable, args.allow_missing_files))
 
 
 if __name__ == "__main__":

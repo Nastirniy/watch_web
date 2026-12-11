@@ -367,7 +367,8 @@ it saw a record (a move, "A move during work") gets the ordinary answer of a sta
 The server does not repeat the request itself (only `POST /observations/create` does, once). Uploads: a chunk
 that answers it was truncated back, ask `GET` for the offset and resend; after `complete` retry `complete` (the
 session is open again or already completed, UPLOADS.md). The response carries `X-Request-ID`, which the server log
-has in one warning line; `/health` counts them per api process (`database.deadlocks`).
+has in one warning line; `/health` counts them per api process (`database.deadlocks`, with the rare stored upload
+whose audit row a deadlock kept from being written).
 
 ## Authorization: pages, buttons, scope
 

@@ -24,15 +24,17 @@ cli/restore_reconcile (the api container: the backup tool's container sees neith
 directory), with --apply, before anything is moved.
 
 What stops it (blocks; the run then moves nothing, so that no new row can meet a file):
-- a folder that cannot be read. The media directory or the PKI store missing or unreadable, or one of the folders
-  directly below that hold the ids (_guides, the poster and storyboard folders, _orphaned, .quarantine) unreadable:
-  a share that is not mounted must not read as "no ids on disk". A folder further down that cannot be listed is
-  one WARNING and a line of the report; the run goes on with what it could read.
+- a folder that cannot be read: a share that is not mounted or not readable must not read as "no ids on disk". The
+  media directory or the PKI store missing or unreadable always; any other folder that cannot be listed (one
+  WARNING each, a line of the report) unless --allow-unreadable says to go on with what could be read. A mount
+  point with nothing mounted is an empty folder and reads fine: that case is caught by the rows (reconcile.py,
+  _absent_files: the database holds files and none of them is on disk).
 - a raise of more than MAX_ID_JUMP ids at once: a counter cannot be lowered again, and one file with a planted
   name (2000000000_<hex>.jpg) would spend the ids of a table. --allow-large-id-jump is the operator saying that
   the files are right. A raise that would leave fewer than two ids (above MAX_ID - 1) is never done.
 - the ALTER TABLE itself (IdCounterRefused): it waits at most LOCK_WAIT_SECONDS for the table (an open transaction
-  of a running api holds it) and is then refused by the database.
+  of a running api holds it) and is then refused by the database. Counters of tables raised before the refused
+  one stay raised (each ALTER commits by itself; a counter only goes up, which costs nothing), nothing is moved.
 """
 import os
 import re
@@ -94,7 +96,8 @@ class IdCounterRefused(Exception):
 @dataclass
 class DiskIds:
     """What the names on disk say: table -> the highest id; the folders that could not be listed (unreadable: each
-    logged once) and those of them that stop the run (blocking: module docstring)"""
+    logged once) and those of them that stop the run whatever the flags (blocking: the media directory, the
+    store)"""
     highest: dict[str, int] = field(default_factory=dict)
     unreadable: list[str] = field(default_factory=list)
     blocking: list[str] = field(default_factory=list)
@@ -124,10 +127,9 @@ def _seen(highest: dict[str, int], table: str, value: Optional[int]) -> None:
         highest[table] = value
 
 
-def _entries(found: DiskIds, folder: Path, required: bool = False, top: bool = False) -> list[os.DirEntry[str]]:
+def _entries(found: DiskIds, folder: Path, required: bool = False) -> list[os.DirEntry[str]]:
     """What is directly in folder, by name. A folder that is not there holds nothing, unless it is required (the
-    media directory, the store). One that cannot be listed is logged once and remembered, and stops the run when
-    it is required or a top folder"""
+    media directory, the store). One that cannot be listed is logged once and remembered"""
     try:
         with os.scandir(folder) as listing:
             return sorted(listing, key=lambda entry: entry.name)
@@ -139,13 +141,13 @@ def _entries(found: DiskIds, folder: Path, required: bool = False, top: bool = F
         reason = type(exc).__name__
     _logger.warning(f"Reconcile: {folder} could not be listed ({reason}): the ids of its files are not known")
     found.unreadable.append(str(folder))
-    if required or top:
+    if required:
         found.blocking.append(str(folder))
     return []
 
 
-def _dirs(found: DiskIds, folder: Path, required: bool = False, top: bool = False) -> list[Path]:
-    return [Path(entry.path) for entry in _entries(found, folder, required, top) if entry.is_dir()]
+def _dirs(found: DiskIds, folder: Path, required: bool = False) -> list[Path]:
+    return [Path(entry.path) for entry in _entries(found, folder, required) if entry.is_dir()]
 
 
 def _files(found: DiskIds, folder: Path) -> list[str]:
@@ -171,12 +173,12 @@ def _originals(found: DiskIds, days: list[Path]) -> None:
 
 def _derived(found: DiskIds, base: Path) -> None:
     """Posters <bucket>/<id>.jpg and storyboard folders <bucket>/<id>/, the bucket being id // 1000"""
-    for bucket in _dirs(found, base / POSTER_DIR, top=True):
+    for bucket in _dirs(found, base / POSTER_DIR):
         for name in _files(found, bucket):
             media_id = _plain_id(name[:-4]) if name.endswith(".jpg") else None
             if media_id is not None and f"{media_id // 1000:03d}" == bucket.name:
                 _seen(found.highest, MEDIA_FILES, media_id)
-    for bucket in _dirs(found, base / STORYBOARD_DIR, top=True):
+    for bucket in _dirs(found, base / STORYBOARD_DIR):
         for folder in _dirs(found, bucket):
             media_id = _plain_id(folder.name)
             if media_id is not None and f"{media_id // 1000:03d}" == bucket.name:
@@ -199,14 +201,14 @@ def disk_ids(upload_path: Path, store_dir: Optional[Path]) -> DiskIds:
     out. Reads names only, changes nothing"""
     found = DiskIds()
     _derived(found, upload_path)
-    bases = [(upload_path, True), *((base, False) for base in _dirs(found, upload_path / ORPHANED_DIR, top=True))]
+    bases = [(upload_path, True), *((base, False) for base in _dirs(found, upload_path / ORPHANED_DIR))]
     for base, required in bases:
         _originals(found, [child for child in _dirs(found, base, required=required)
                            if _DATE_DIRS[0].match(child.name)])
-        _pairs(found, _dirs(found, base / GUIDES_DIR, top=True), USER_GUIDES, USER_GUIDE_FILES)
+        _pairs(found, _dirs(found, base / GUIDES_DIR), USER_GUIDES, USER_GUIDE_FILES)
     if store_dir is not None:
         _pairs(found, _dirs(found, store_dir, required=True), USERS, USER_CERTIFICATES)
-        for base in _dirs(found, store_dir / QUARANTINE_DIR, top=True):
+        for base in _dirs(found, store_dir / QUARANTINE_DIR):
             _pairs(found, _dirs(found, base), USERS, USER_CERTIFICATES)
     return found
 
@@ -218,10 +220,15 @@ def needed_raises(on_disk: Mapping[str, int], next_ids: Mapping[str, int]) -> tu
                  for table in sorted(on_disk) if table in next_ids and on_disk[table] >= next_ids[table])
 
 
-def blocks(found: DiskIds, raises: tuple[IdRaise, ...], allow_large_jump: bool) -> tuple[str, ...]:
+def blocks(found: DiskIds, raises: tuple[IdRaise, ...], allow_large_jump: bool,
+           allow_unreadable: bool = False) -> tuple[str, ...]:
     """Why the run must not go on (module docstring), one line each; empty: it may"""
     lines = [f"{folder} cannot be read: the ids of its files are not known (is the directory mounted?)"
              for folder in found.blocking]
+    if not allow_unreadable:
+        lines += [f"{folder} cannot be listed: the ids of its files are not known; fix its permissions, or run "
+                  f"again with --allow-unreadable to go on with what could be read"
+                  for folder in found.unreadable if folder not in found.blocking]
     for item in raises:
         jump = item.raised_to - item.next_id
         if item.raised_to > MAX_ID - 1:
