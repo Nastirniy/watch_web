@@ -31,6 +31,8 @@ from pathlib import Path
 from typing import Callable, Counter, Iterable, List, Optional, Set, Tuple, Union
 
 import requests
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.backend.api.v1 import V1  # paths from the route enums, CLAUDE.md
@@ -91,14 +93,22 @@ def place_named(name: str) -> List[dict]:
     return [item for item in found if item["name"] == name]
 
 
+async def fresh_session_maker() -> async_sessionmaker[AsyncSession]:
+    """A session maker on the engine of this event loop (get_session_maker caches one across loops; every run here is
+    its own asyncio.run and close_db disposes the engine)"""
+    from app.backend.database import get_engine
+
+    return async_sessionmaker(await get_engine(), class_=AsyncSession, expire_on_commit=False)
+
+
 def unbind(post_id: int) -> None:
     """A post as it was before places (place_id null): the API refuses to make one, the scratch database allows it"""
     from sqlalchemy import text
 
-    from app.backend.database import close_db, get_session_maker
+    from app.backend.database import close_db
 
     async def run() -> None:
-        session_maker = await get_session_maker()
+        session_maker = await fresh_session_maker()
         try:
             async with session_maker() as session:
                 await session.exec(text(f"UPDATE posts SET place_id = NULL WHERE id = {int(post_id)}"))
@@ -111,14 +121,14 @@ def unbind(post_id: int) -> None:
 
 def bind_and(post_id: int, place_id: int, racer: Call) -> Tuple[Union[bool, BaseException], requests.Response]:
     """bind_post of the matcher and the racer request at once: (True or False or the exception, the racer's answer)"""
-    from app.backend.database import close_db, get_session_maker
+    from app.backend.database import close_db
     from app.backend.services.places.matcher import MatchStatus, PostMatch, bind_post
 
     match = PostMatch(post_id, "p", "c", "r", "c", MatchStatus.MATCHED, place_id, 1)
     barrier = threading.Barrier(2)
 
     async def run() -> bool:
-        session_maker = await get_session_maker()
+        session_maker = await fresh_session_maker()
         try:
             barrier.wait()
             return await bind_post(session_maker, match)
