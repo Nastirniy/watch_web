@@ -55,7 +55,7 @@ def export_visibility(auth: AuthContext) -> AuditVisibility:
     if all(auth.has_anywhere(permission) for permission in SYSTEM_EXPORT):
         return EVERYTHING
     view, export = SCOPED_EXPORT
-    named_posts, named_groups = named_workspaces(auth)
+    named_posts, named_groups = named_workspaces(auth, SCOPED_EXPORT)   # the rights of the rows and filters
     return AuditVisibility(everything=False, posts=_both(auth.posts_with(view), auth.posts_with(export)),
                            groups=_both(auth.groups_with(view), auth.groups_with(export)), device_fields=False,
                            named_posts=named_posts, named_groups=named_groups)

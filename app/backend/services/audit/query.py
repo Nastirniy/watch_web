@@ -6,7 +6,7 @@ scope nodes (as they are now). The service returns AuditEntry dataclasses; each 
 """
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from sqlalchemy import false, literal, or_, true
 from sqlalchemy.sql.elements import ColumnElement
@@ -55,18 +55,29 @@ EVERYTHING = AuditVisibility(everything=True, posts=None, groups=None, device_fi
 NOTHING = AuditVisibility(everything=False, posts=frozenset(), groups=frozenset(), device_fields=False)
 
 
-def named_workspaces(auth: AuthContext) -> Tuple[Optional[FrozenSet[int]], Optional[FrozenSet[int]]]:
+def named_workspaces(auth: AuthContext, rights: Sequence[Permissions] = (Permissions.AUDIT_VIEW_SCOPE,),
+                     ) -> Tuple[Optional[FrozenSet[int]], Optional[FrozenSet[int]]]:
     """(posts, groups) a scoped reader may be told of as the workspace of a row: the rule of the scope filters of the
-    list (narrow_scope_filters), so a filter never locates a workspace the entry would hide: a post where
-    audit.view_scope is in effect, a group node_named with audit.view_scope. None is every one (audit.view)."""
+    list (narrow_scope_filters), so a filter never locates a workspace the entry would hide: a post where every one
+    of the rights is in effect, a group node_named with every one of them. rights: audit.view_scope for the list, and
+    for the export (the same rights its rows and its filters use) audit.view_scope with export.create. None is every
+    one (audit.view)."""
     if auth.has_anywhere(Permissions.AUDIT_VIEW):
         return None, None
-    # AccessControlService.node_named for a group (not imported: the web framework stays out of services), kept equal
-    # by tests/audit/test_audit_workspace.py
-    groups = frozenset(group_id for group_id in auth.tree.group_parent
-                       if auth.on_path(Permissions.AUDIT_VIEW_SCOPE, Node.group(group_id))
-                       or auth.covers(Permissions.SCOPE_GROUP_VIEW, Node.group(group_id)))
-    return auth.posts_with(Permissions.AUDIT_VIEW_SCOPE), groups
+    posts: Optional[FrozenSet[int]] = None
+    groups: Optional[FrozenSet[int]] = frozenset(auth.tree.group_parent)
+    for right in rights:
+        posts_of = auth.posts_with(right)
+        if posts_of is not None:
+            posts = posts_of if posts is None else posts & posts_of
+        # AccessControlService.node_named for a group (not imported: the web framework stays out of services), kept
+        # equal by tests/audit/test_audit_workspace.py: on one path with a node holding the right, or inside the
+        # subtree where scope_group.view is held
+        named = frozenset(group_id for group_id in auth.tree.group_parent
+                          if auth.on_path(right, Node.group(group_id))
+                          or auth.covers(Permissions.SCOPE_GROUP_VIEW, Node.group(group_id)))
+        groups = named if groups is None else groups & named
+    return posts, groups
 
 
 def visibility_of(auth: AuthContext) -> AuditVisibility:

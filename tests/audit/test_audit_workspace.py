@@ -141,3 +141,25 @@ async def test_named_groups_agree_with_node_named():
         _, groups = named_workspaces(auth)
         assert groups == frozenset(group_id for group_id in tree.group_parent if AccessControlService.node_named(
             auth, Node.group(group_id), P.AUDIT_VIEW_SCOPE)), node
+
+
+async def test_the_export_names_workspaces_by_the_rights_of_its_rows_and_filters():
+    """audit.view_scope alone is not enough to be told a workspace in the export: export.create must be in effect too
+    (the rights narrow_scope_filters and the rows use), so naming, filters and rows agree"""
+    from app.backend.auth.access_control import AccessControlService
+    from app.backend.auth.context import AuthContext
+    from app.backend.auth.scope import Grant, ScopeTree
+    from app.backend.models.user import User
+    from app.backend.services.audit.export import SCOPED_EXPORT, export_visibility
+    from app.backend.services.audit.query import named_workspaces, visibility_of
+    tree = ScopeTree(group_parent={1: None, 2: 1, 3: 1, 4: None}, archived_groups=frozenset(),
+                     post_group={10: 2, 11: 3, 12: 4}, archived_posts=frozenset())
+    grants = (Grant(1, "r", "R", False, Node.group(1), frozenset({P.AUDIT_VIEW_SCOPE.value}), assignment_id=1),
+              Grant(2, "r2", "R2", False, Node.group(2), frozenset({P.EXPORT_CREATE.value}), assignment_id=2))
+    auth = AuthContext(user=User(), grants=grants, tree=tree)
+    posts, groups = named_workspaces(auth, SCOPED_EXPORT)
+    assert posts == frozenset({10})                       # view_scope at group 1 reaches 10 and 11; export.create only 10
+    assert groups == frozenset(group_id for group_id in tree.group_parent if all(
+        AccessControlService.node_named(auth, Node.group(group_id), right) for right in SCOPED_EXPORT))
+    assert export_visibility(auth).named_posts == posts and export_visibility(auth).named_groups == groups
+    assert visibility_of(auth).named_posts == frozenset({10, 11})        # the list names by view_scope alone

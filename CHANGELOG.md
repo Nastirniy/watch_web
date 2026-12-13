@@ -18,7 +18,9 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `group_kind`, `is_archived`, `is_home`, `has_children`, `permissions` (hints: every request is still checked). The
   envelope has `count_total` and `switcher` (the caller has a choice of workspace). A `parent` that cannot be opened
   (unknown, archived, foreign) is 403 `workspace_access_denied`, one body for every reason; a malformed `parent` is 422
-  `workspace_invalid` (`p:0`, `p:007`, `g:-1`). Names come from two queries per page whatever its size.
+  `workspace_invalid` (`p:0`, `p:007`, `g:-1`). Names come from two queries for the listed nodes (every child of the parent: `q` filters by name, so the page is cut
+  after them), whatever the page size. `parent=root` is the top, the same answer as without `parent`. `permissions`
+  lists tree permissions only (a system grant is not bound to a node).
 - Two optional request headers on every operation behind authentication (not on login, refresh or the event
   stream, which ignore them): `X-Workspace` (`root`, `g:<id>`, `p:<id>`: the node the client works in) and
   `X-Workspace-Mode` (`work`, the default, or `view`). The workspace grants and filters nothing; it is checked with the
@@ -27,10 +29,14 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   opened (unknown, archived without the archive permission, foreign) is 403 `workspace_access_denied`, one body for
   every reason. In view mode a request whose method is not GET, HEAD or OPTIONS is 403 `workspace_read_only` before any
   handler code runs, unless its operation carries `x-workspace-read: true` in the OpenAPI document: `POST
-  /auth/check-permission`, `POST /auth/logout`, `POST /observations/report`, `POST /media/list-all-attached`, `POST
-  /media/{id}/share` and `POST /users/{id}/certificates/{id}/export` (owner 2026-12-13: certificate.export and every
-  other check still run). `GET /moves/{id}` does not run a due move in view mode. Every guarded operation now declares
-  `workspace_access_denied` and `workspace_read_only` among its 403 problems (`GUARDED`).
+  /auth/check-permission`, `POST /auth/logout`, `POST /observations/report`, `POST /media/list-all-attached`
+  and `POST /users/{id}/certificates/{id}/export` (owner 2026-12-13: certificate.export and every
+  other check still run). `POST /media/{id}/share` is not one: it hands out an unauthenticated bearer URL. `GET /moves/{id}` does not run a due move in view mode. Every guarded operation now declares
+  `workspace_access_denied` among its 403 problems, and `workspace_read_only` only where it can be answered (not on a
+  GET / HEAD / OPTIONS operation or one marked `x-workspace-read`). The two header descriptions point to API.md,
+  "Workspaces". Whether a node is openable is decided from a set computed once per request, so the work does not
+  depend on the id (no timing tells an unknown id from a hidden one); a folder group over archived nodes only is
+  listed only with `include_archived`.
 
 ### Changed (API and database: migration 042_audit_workspace, CONTRACT = False)
 

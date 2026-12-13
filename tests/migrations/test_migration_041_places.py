@@ -13,7 +13,7 @@ from alembic.script import ScriptDirectory
 from app.backend.migrations.support.policy import check_revision_source
 from app.backend.models.place import Place, PlaceEdition
 from app.backend.utils.columns import table_of
-from tests.migration_helpers import HEAD, run_downgrade, run_migrate
+from tests.migration_helpers import run_downgrade, run_migrate
 from tests.paths import BACKEND_DIR, PROJECT_ROOT
 
 REVISION = "041_places"
@@ -55,8 +55,7 @@ def insert_place(conn: sqlite3.Connection, name: str, **values: object) -> None:
 def test_041_is_an_expand_migration_and_owns_its_tables():
     scripts = ScriptDirectory(str(PROJECT_ROOT / "app" / "backend" / "migrations"))
     assert scripts.get_revision(REVISION).down_revision == PREVIOUS
-    assert scripts.get_current_head() == HEAD       # 041 is no longer the head (042_audit_workspace follows)
-    assert scripts.get_revision(HEAD).down_revision == REVISION
+    assert scripts.get_revision("042_audit_workspace").down_revision == REVISION    # 041 is followed by 042
     text = (BACKEND_DIR / "migrations" / "versions" / f"{REVISION}.py").read_text(encoding="utf-8")
     assert "\nCONTRACT = False\n" in text
     assert check_revision_source(text) == []
