@@ -1,12 +1,17 @@
 """Helpers of the places tests: the small codifier of tests/fixtures/places and its XLSX form"""
+import hashlib
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from openpyxl import Workbook
+from sqlmodel import col, select
 
 from app.backend.enums.general import PlaceCategory
+from app.backend.models.place import Place
 from app.backend.services.places.codifier import CodifierRow, read_codifier_csv
+from app.backend.services.places.importer import import_edition
 from tests.paths import PLACES_FIXTURES
 
 SMALL_CSV = PLACES_FIXTURES / "codifier-small.csv"
@@ -93,3 +98,30 @@ def write_small_xlsx(rows: List[CodifierRow], path: Path, with_header: bool = Tr
                       row.name + " " if row.category is PlaceCategory.HROMADA else row.name])   # the sheet trails spaces
     sheet.append([None] * 7)
     book.save(path)
+
+
+EDITION = {"order_number": "1321", "file_name": "small.csv"}
+EDITION_DATE = date(2026, 7, 7)
+
+
+async def load_edition(session_maker, rows, name: str = "one", *, dry_run: bool = False):
+    """Run the importer on rows as the file `name` (the hash is made from the name: one name, one file)"""
+    return await import_edition(
+        session_maker, rows, order_number=EDITION["order_number"], edition_date=EDITION_DATE,
+        file_name=f"{name}.csv", file_sha256=hashlib.sha256(name.encode("ascii")).hexdigest(), dry_run=dry_run)
+
+
+async def places_by_code(session_maker) -> Dict[str, Place]:
+    """Every place with a code, by code"""
+    async with session_maker() as session:
+        rows = (await session.exec(select(Place).where(col(Place.code).is_not(None)))).all()
+        await session.commit()
+    return {place.code: place for place in rows if place.code is not None}
+
+
+def ancestor_codes(place: Place, by_id: Dict[int, Place]) -> Dict[str, Optional[str]]:
+    """The codes of a place's four ancestors, for readable assertions"""
+    def code_of(place_id: Optional[int]) -> Optional[str]:
+        return by_id[place_id].code if place_id is not None else None
+    return {"oblast": code_of(place.oblast_id), "raion": code_of(place.raion_id),
+            "hromada": code_of(place.hromada_id), "settlement": code_of(place.settlement_id)}

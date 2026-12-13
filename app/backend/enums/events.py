@@ -21,9 +21,10 @@ class Dictionary(str, Enum):
     TAGS = "tags"
     MEDIA_FORMATS = "media_formats"
     GUIDES = "guides"
+    PLACES = "places"
 
 
-DICTIONARIES = Literal["categories", "signal_types", "tags", "media_formats", "guides"]   # Dictionary (catalog test)
+DICTIONARIES = Literal["categories", "signal_types", "tags", "media_formats", "guides", "places"]   # Dictionary (catalog test)
 
 
 class ObservationChange(str, Enum):

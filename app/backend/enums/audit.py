@@ -236,6 +236,10 @@ class AuditEvent(Enum):
     USER_GUIDE_FILE_UPLOAD = ("user_guide_file.upload", event(_DI, "User guide file uploaded", **_GUIDE_FILE))
     USER_GUIDE_FILE_ARCHIVE = ("user_guide_file.archive", event(_DI, "User guide file archived", **_GUIDE_FILE))
     USER_GUIDE_FILE_RESTORE = ("user_guide_file.restore", event(_DI, "User guide file restored", **_GUIDE_FILE))
+    # one row per real load of a codifier edition (cli places import): what the load changed
+    PLACE_IMPORT = ("place.import", event(
+        _DI, "Places edition loaded", order_number=str, edition_date=str, added=int, renamed=int, moved=int,
+        recategorised=int, archived=int, restored=int))
 
     # reads
     SEARCH_OBSERVATIONS = ("search.observations", event(_R, "Observations searched", **_SEARCH))

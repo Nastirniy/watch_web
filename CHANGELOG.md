@@ -37,6 +37,22 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - `deploy/release.sh deploy` and `rollback` probe the media root inside a container of the target release as
   `MEDIA_UID` (sh and coreutils only, with a timeout; `ok   media root DIR`), not on the host.
 
+## Places
+
+### Added
+
+- The places dictionary: tables `places` (every unit of the administrative-territorial division from an oblast down
+  to a village, and city districts, a tree with the ancestors stored on each row) and `place_editions` (the loaded
+  editions of the KATOTTG codifier), and a nullable `posts.place_id` (migration `041_places`, `CONTRACT = False`:
+  new tables and a nullable column, the previous release runs on it). No route yet.
+- `python -m app.backend.cli.places import <file.csv.gz> --order <n> --date <YYYY-MM-DD> [--dry-run]` loads an
+  edition from a normalised snapshot (upsert by code: a rename or a move keeps the id, a vanished code is archived,
+  a returning one restored, places added by hand stay; the same file twice is a no-op), `places status` lists the
+  editions and the counts. One audit row `place.import` (category `dictionaries`) and one `dictionary.changed`
+  event with `dictionary: "places"` (every stream) per real load.
+- Audit event `place.import` (params `order_number`, `edition_date`, the six counts) and the dictionary name
+  `places` in `dictionary.changed`: the contract (`api-contract/v1/openapi.json`) shows both.
+
 ## Restore into an empty database
 
 ### Fixed

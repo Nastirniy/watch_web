@@ -86,6 +86,7 @@ DICTIONARY_VIEW: Dict[Dictionary, Optional[Permissions]] = {
     Dictionary.TAGS: Permissions.TAG_VIEW,
     Dictionary.MEDIA_FORMATS: Permissions.MEDIA_FORMAT_VIEW,
     Dictionary.GUIDES: None,
+    Dictionary.PLACES: None,          # the places every logged-in user reads
 }
 
 
