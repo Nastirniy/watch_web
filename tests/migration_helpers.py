@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 from tests.paths import PROJECT_ROOT
 
-HEAD = "040_audit_settings"
+HEAD = "041_places"
 
 
 def run_migrate(db_file: Path, cwd: Path = PROJECT_ROOT) -> subprocess.CompletedProcess:

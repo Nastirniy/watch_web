@@ -9,6 +9,7 @@ from .observation import Category, Observation, ObservationFrequency, Observatio
 from .observation_unit import ObservationUnit
 from .outbox_event import OutboxEvent
 from .pending_move import MoveLock, PendingMove
+from .place import Place, PlaceEdition
 from .post import Post
 from .role import Permission, Role, RolePermission
 from .role_assignment import RoleAssignment
@@ -24,7 +25,7 @@ from .worker import WorkerHeartbeat
 __all__ = [
     'User', 'UserSession', 'UserCertificate', 'CertificateAuthorityState',
     'Role', 'Permission', 'RolePermission', 'RoleAssignment', 'SystemRoleAssignment',
-    'Post', 'ScopeGroup',
+    'Post', 'Place', 'PlaceEdition', 'ScopeGroup',
     'SignalType', 'Category',
     'Observation', 'ObservationFrequency', 'Tag', 'ObservationTag', 'MediaFile',
     'AuditLog', 'AuditSetting', 'ExportJob', 'WorkerHeartbeat', 'MediaFormat', 'UploadSession', 'VideoStoryboard',

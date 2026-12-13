@@ -47,6 +47,8 @@ TABLES_OWNED_BY_LATER_REVISIONS = {
     "outbox_events",  # 037_outbox_events
     "idempotency_keys",  # 038_idempotency_keys
     "audit_settings",  # 040_audit_settings
+    "places",  # 041_places
+    "place_editions",  # 041_places
 }
 down_revision = "001_relativize_media_paths"
 branch_labels = None
