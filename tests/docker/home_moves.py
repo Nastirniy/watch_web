@@ -132,7 +132,7 @@ def main() -> int:
 
     def post(name: str) -> int:
         return ok(requests.post(API + V1.path(PostRoutes.ROOT), headers=headers,
-                                json={"name": f"Post {RUN} {name}", "code": f"P{RUN}{name}"}))["id"]
+                                json={"name": f"Post {RUN} {name}", "code": f"P{RUN}{name}", "place_text": f"Place {RUN}"}))["id"]
 
     def new_user(name: str, **home: int) -> Call:
         form = {"username": f"{name}_{RUN}", "username_alias": "New", "user_type": "viewer",
