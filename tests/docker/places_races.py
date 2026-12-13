@@ -16,6 +16,9 @@ snapshot isolation shows as 500 or 503):
   F  the match-posts bind (services/places/matcher.bind_post, in this process, the database of the API's
      settings: MYSETTINGS_* in the environment) against a merge or an archive of the place: no error, and the
      post is never left bound to the archived source                                                          20 pairs
+  G  a PUT with group_id and a new place_text against a POST /places of the same name (the PUT retries once after
+     place_name_taken, the move included): 200 or 202, never a 5xx; the post is bound to the one place of that name
+                                                                                                              20 pairs
 Exit 0 when nothing is wrong; the counts per scenario, method, resource, status and code are printed.
 """
 from __future__ import annotations
@@ -243,6 +246,27 @@ def main() -> int:
             problems.append((scenario, pair, "bind refused but the post has a place", placed))
         if bound and answer.status_code == 200 and pair % 2 and placed != target_place:
             problems.append((scenario, pair, "merged place still holds the post", placed))
+
+    def create_place(name: str) -> Call:
+        url = API + V1.path(PlaceRoutes.ROOT)
+        return lambda session: session.post(url, json={"name": name}, timeout=30)
+
+    for pair in range(20):
+        name = f"Raceville {RUN} {pair}"
+        post_id = ok(requests.post(API + V1.path(PostRoutes.ROOT), headers=headers,
+                                   json={"name": f"Post G{pair}", "code": f"G{RUN}{pair}", "place_id": target_place,
+                                         "group_id": group_a}))["id"]
+        moved, created = together(
+            put_post(post_id, group_id=group_b, expected_group_id=group_a, place_text=name), create_place(name))
+        note("G move+new place_text vs create", pair, [("posts", moved), ("places", created)],
+             {200, 201, 202, (409, "place_name_taken")})
+        found = place_named(name)
+        if len(found) != 1:
+            problems.append(("G move+new place_text vs create", pair, "places named so", len(found)))
+        elif moved.status_code == 200:
+            now = get(V1.path(PostRoutes.POST_BY_ID, post_id=post_id))
+            if now["place"]["id"] != found[0]["id"] or now["group_id"] != group_b:
+                problems.append(("G move+new place_text vs create", pair, "post is at", now["place"], now["group_id"]))
 
     for key in sorted(counts, key=str):
         print(counts[key], *key)

@@ -181,3 +181,29 @@ async def test_latin_text_is_not_transliterated(client, db, headers):
     assert created.status_code == 200, created.text
     assert created.json()["place"]["name"] == "Lviv"
     assert len(await _places_named(db, "Lviv")) == 1
+
+
+async def test_the_retry_after_a_taken_place_name_works_with_a_move(client, db, headers, monkeypatch):
+    """A refused new place name rolls the request back and runs the update once more: the move of the same request is
+    admitted again and nothing reads the expired caller row"""
+    from app.backend.api.v1 import posts as posts_module
+    from app.backend.enums.errors import ErrorCode
+    from app.backend.errors.coded import CodedError
+
+    admin = await make_admin(db)
+    group_a, group_b = await make_group(db), await make_group(db)
+    post = await make_post(db, group_id=group_a.id)
+    real = posts_module.place_for_write
+    calls = []
+
+    async def once_taken(session, target, actor_id):
+        calls.append(1)
+        if len(calls) == 1:
+            raise CodedError(ErrorCode.PLACE_NAME_TAKEN)
+        return await real(session, target, actor_id)
+
+    monkeypatch.setattr(posts_module, "place_for_write", once_taken)
+    response = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=post.id), headers=headers(admin), json={
+        "group_id": group_b.id, "expected_group_id": group_a.id, "place_text": "Retryville"})
+    assert response.status_code == 200, response.text
+    assert len(calls) == 2 and response.json()["group_id"] == group_b.id and response.json()["place"]["name"] == "Retryville"

@@ -387,6 +387,9 @@ async def update_post(
         except CodedError as exc:
             if exc.code is not ErrorCode.PLACE_NAME_TAKEN:
                 raise
+            # The rollback expires what the session holds: the caller's row leaves it first, with the values it has
+            # (the second attempt reads the caller only through user_id and the loaded auth)
+            session.expunge(auth.user)
             await session.rollback()
         return await _update_post(request, post_id, post_data, session, auth, version, user_id)
     except CodedError as exc:
@@ -446,7 +449,7 @@ async def _update_post(request: Request, post_id: int, post_data: PostUpdate, se
         # Last of the checks: a move that has to wait commits its row here, nothing else changed
         changed = changed_fields(post, update_data, "group_id") + (["place_id"] if place_changes else [])
         waiting = await admit_move(request, session, auth, Node.post(post.id), post.group_id, update_data["group_id"],
-                                   move_locks, post_data.force, changed)
+                                   move_locks, post_data.force, changed, user_id)
         if waiting is not None:
             return move_accepted(await moves.view_of(session, waiting, auth.tree), version)
     # The move is decided (none, or it runs now in this transaction): a place that has to be made is made here
