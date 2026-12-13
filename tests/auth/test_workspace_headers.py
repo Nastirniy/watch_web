@@ -268,7 +268,10 @@ def test_every_operation_behind_the_headers_declares_both_403_and_the_header_par
             assert has_headers == guarded, (method, route.path_format)
             if guarded:
                 codes = set(operation_problems(operation).get("403", []))
-                assert {"workspace_access_denied", "workspace_read_only"} <= codes, (method, route.path_format)
+                assert "workspace_access_denied" in codes, (method, route.path_format)
+                # read-only is declared exactly where it can be answered: a write that is not marked a read
+                answers_read_only = method.upper() not in ("GET", "HEAD", "OPTIONS") and not operation.get("x-workspace-read")
+                assert ("workspace_read_only" in codes) == answers_read_only, (method, route.path_format)
     login = document["paths"][V1.path(AuthRoutes.LOGIN)]["post"]
     assert not {WORK, MODE} & {parameter["name"] for parameter in login.get("parameters", [])}
 
@@ -280,5 +283,15 @@ def test_the_read_markers_are_in_the_document():
     assert marked == {
         ("POST", V1.path(AuthRoutes.CHECK_PERMISSION)), ("POST", V1.path(AuthRoutes.LOGOUT)),
         ("POST", V1.path(ObservationRoutes.REPORT)), ("POST", V1.path(MediaRoutes.LIST_ALL_ATTACHED_MEDIA)),
-        ("POST", V1.path(MediaRoutes.MEDIA_SHARE)), ("POST", V1.path(UserRoutes.USER_CERTIFICATE_EXPORT)),
+        ("POST", V1.path(UserRoutes.USER_CERTIFICATE_EXPORT)),
     }
+
+
+async def test_view_mode_refuses_the_share_link(client, db, headers):
+    """a share link is an unauthenticated bearer URL: not a read (owner decision only for the .p12 export)"""
+    admin = await make_admin(db)
+    path = V1.path(MediaRoutes.MEDIA_SHARE, media_id=999999)
+    view = await client.post(path, json={}, headers=_in(headers(admin), **{WORK: "root", MODE: "view"}))
+    assert view.status_code == 403 and view.json()["code"] == "workspace_read_only", view.text
+    work = await client.post(path, json={}, headers=_in(headers(admin), **{WORK: "root", MODE: "work"}))
+    assert work.status_code == 404, work.text

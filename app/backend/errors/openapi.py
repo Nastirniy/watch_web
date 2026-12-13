@@ -234,9 +234,37 @@ def _add_component(schemas: Dict[str, Any], model: Type[BaseModel]) -> None:
     schemas.setdefault(model.__name__, model_schema)
 
 
+_READ_METHODS = ("get", "head", "options")
+
+
+def _drop_read_only_where_unanswerable(operation_method: str, operation: Dict[str, Any]) -> None:
+    """workspace_read_only is answered only to a request that is not a read: a GET / HEAD / OPTIONS operation and one
+    marked x-workspace-read never answer it, so the document does not declare it there (the 403 stays whole for
+    every other operation). Written once here, not on each of the routes."""
+    if operation_method in _READ_METHODS or operation.get("x-workspace-read"):
+        response = operation.get("responses", {}).get("403")
+        if response is None or "content" not in response:
+            return
+        code = AccessErrorCode.WORKSPACE_READ_ONLY
+        ref = "#/components/schemas/" + schema_name(code)
+        media = next(iter(response["content"].values()))
+        body = media.get("schema", {})
+        members = [item for item in body.get("oneOf", []) if item.get("$ref") != ref]
+        if len(members) == len(body.get("oneOf", [])):
+            return
+        mapping = body.get("discriminator", {}).get("mapping", {})
+        mapping.pop(code.value, None)
+        if len(members) == 1:
+            media["schema"] = members[0]
+        else:
+            body["oneOf"] = members
+        parts = [part for part in response.get("description", "").split("; ") if not part.startswith(f"`{code.value}`")]
+        response["description"] = "; ".join(parts)
+
+
 def _finish(schema: Dict[str, Any]) -> None:
     for path_item in schema.get("paths", {}).values():
-        for operation in path_item.values():
+        for method, operation in path_item.items():
             for status, response in operation.get("responses", {}).items():
                 for media_type, media in response.get("content", {}).items():
                     # FastAPI writes {"type": "string"} next to the model of any non-JSON response class, and
@@ -249,6 +277,7 @@ def _finish(schema: Dict[str, Any]) -> None:
                 media = next(iter(response["content"].values()))
                 media.get("schema", {}).pop("title", None)  # FastAPI names each union after the route
                 response["content"] = {PROBLEM_JSON: media}
+            _drop_read_only_where_unanswerable(method, operation)
     schemas = schema.setdefault("components", {}).setdefault("schemas", {})
     for code in FRAMEWORK_PROBLEMS:
         _add_component(schemas, problem_models()[code])

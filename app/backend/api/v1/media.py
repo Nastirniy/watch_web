@@ -770,7 +770,6 @@ async def get_media_storyboard(
 @router.post(
     MediaRoutes.MEDIA_SHARE.value,
     response_model=ShareLinkResponse,
-    openapi_extra={WORKSPACE_READ: True},     # a signed link to a thumbnail: reads, and writes only its audit row
     responses={
         **empty_response(202, "The video poster is not extracted yet; ask again after Retry-After", THUMBNAIL_PENDING_HEADERS),
         **problems(

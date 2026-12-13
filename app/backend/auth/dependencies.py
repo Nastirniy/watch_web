@@ -203,14 +203,10 @@ async def get_auth_context(
         request: Request,
         workspace: Annotated[Optional[str], Header(
             alias=WORKSPACE_HEADER,
-            description="The node the client works in: root, g:<id> or p:<id>. Grants and filters nothing; it is "
-                        "checked against the caller's own permissions (403 workspace_access_denied, one body for "
-                        "every reason) and recorded in the audit rows of the request. Ignored by login, refresh "
-                        "and the event stream")] = None,
+            description="root, g:<id> or p:<id>: see API.md, Workspaces")] = None,
         workspace_mode: Annotated[Optional[str], Header(
             alias=WORKSPACE_MODE_HEADER,
-            description="work (default) or view. In view mode, which needs X-Workspace, a request that changes data is "
-                        "refused with 403 workspace_read_only unless its operation carries x-workspace-read",
+            description="work (default) or view: see API.md, Workspaces",
             json_schema_extra={"enum": [mode.value for mode in WorkspaceMode]})] = None,
 ) -> AuthContext:
     """Authenticated user plus permissions, roles, post scope and the session of the token, loaded once per request,
