@@ -19,14 +19,14 @@ from app.backend.services.places.names import clean_place_name, normalise_place_
 
 # Titles of the sheet (Ukrainian), as ASCII escapes
 CODE_TITLES = (
-    "перший рівень",              # first level
-    "другий рівень",              # second level
-    "третій рівень",              # third level
-    "четвертий рівень",  # fourth level
-    "додатковий рівень",  # additional
+    "\u043f\u0435\u0440\u0448\u0438\u0439 \u0440\u0456\u0432\u0435\u043d\u044c",              # first level
+    "\u0434\u0440\u0443\u0433\u0438\u0439 \u0440\u0456\u0432\u0435\u043d\u044c",              # second level
+    "\u0442\u0440\u0435\u0442\u0456\u0439 \u0440\u0456\u0432\u0435\u043d\u044c",              # third level
+    "\u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438\u0439 \u0440\u0456\u0432\u0435\u043d\u044c",  # fourth level
+    "\u0434\u043e\u0434\u0430\u0442\u043a\u043e\u0432\u0438\u0439 \u0440\u0456\u0432\u0435\u043d\u044c",  # additional
 )
-CATEGORY_TITLE = "категорія об'єкта"  # category of the object
-NAME_TITLE = "назва об'єкта"                            # name of the object
+CATEGORY_TITLE = "\u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0456\u044f \u043e\u0431'\u0454\u043a\u0442\u0430"  # category of the object
+NAME_TITLE = "\u043d\u0430\u0437\u0432\u0430 \u043e\u0431'\u0454\u043a\u0442\u0430"                            # name of the object
 HEADER_SEARCH_ROWS = 30
 
 

@@ -86,7 +86,9 @@ def read_coordinates_csv(path: Path) -> List[CoordinateRow]:
 
 async def merge_coordinates(session_maker: SessionMaker, rows: List[CoordinateRow], file_name: str,
                             dry_run: bool) -> CoordinateCounts:
-    """Set the coordinates of the listed codes; one transaction per chunk, then one with the audit row and the event"""
+    """Set the coordinates of the listed codes. Per chunk the places are read and the read ends, then a transaction of
+    its own writes (a write after a read of the same rows would answer error 1020 when the API changed one meanwhile);
+    last, one transaction with the audit row and the event"""
     updated = unchanged = unknown = ignored = 0
     wanted: Dict[str, CoordinateRow] = {row.code: row for row in rows}
     codes = sorted(wanted)
@@ -108,9 +110,11 @@ async def merge_coordinates(session_maker: SessionMaker, rows: List[CoordinateRo
                     updated += 1
                     changes.append({"id": place_id, "latitude": target.latitude, "longitude": target.longitude})
             unknown += len(chunk) - len(found)
-            if changes and not dry_run:
+            await session.commit()                    # the read ends here: the write below starts its own transaction
+        if changes and not dry_run:
+            async with session_maker() as session:
                 await session.exec(update(Place), params=changes)
-            await session.commit()
+                await session.commit()
     if updated and not dry_run:
         await _record(session_maker, file_name, updated)
     return CoordinateCounts(updated=updated, unchanged=unchanged, unknown=unknown, ignored=ignored)

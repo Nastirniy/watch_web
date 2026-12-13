@@ -6,8 +6,8 @@ Wikidata's property P9435 ("KATOTTH ID") holds the KATOTTG code of an item; P625
 oblast (the first four characters of a code), at the pace the query service allows (it answers 429 with a pause, and
 rate-limits to about one request a minute during an outage): the answers are kept in --cache-dir, so a run that
 stops is continued by running it again. Only the codes of the snapshot that belong to a settlement or a city district
-are kept; a code whose items disagree by more than 0.001 degree is left out (not guessed); a coordinate outside
-Ukraine's bounding box is left out. Needs internet, never runs on a server. No personal data is sent: the
+are kept; a code whose items disagree by more than 0.001 degree is left out (not guessed); a point shared by codes of
+different hromadas is left out (a placeholder); a coordinate outside Ukraine's bounding box is left out. Needs internet, never runs on a server. No personal data is sent: the
 User-Agent names the tool.
 """
 import argparse
@@ -71,16 +71,30 @@ def parse_answer(text: str) -> List[Tuple[str, Decimal, Decimal]]:
     return found
 
 
-def eligible_codes(snapshot: Path) -> Set[str]:
-    return {row.code for row in read_codifier_csv(snapshot)
+def eligible_codes(snapshot: Path) -> Dict[str, Optional[str]]:
+    """The codes of the settlements and city districts of the snapshot, each with the code of the hromada it is in
+    (None: it is in none, like a district of Kyiv)"""
+    rows = {row.code: row for row in read_codifier_csv(snapshot)}
+
+    def hromada_of(code: str) -> Optional[str]:
+        parent = rows[code].parent_code
+        while parent is not None:
+            if rows[parent].level is PlaceLevel.HROMADA:
+                return parent
+            parent = rows[parent].parent_code
+        return None
+
+    return {code: hromada_of(code) for code, row in rows.items()
             if row.level in (PlaceLevel.SETTLEMENT, PlaceLevel.CITY_DISTRICT)}
 
 
-def settle(found: List[Tuple[str, Decimal, Decimal]], codes: Set[str]) -> Tuple[Dict[str, Tuple[Decimal, Decimal]], int, int]:
-    """One coordinate per code: (coordinates, codes dropped because their items disagree, dropped outside Ukraine)"""
+def settle(found: List[Tuple[str, Decimal, Decimal]], hromadas: Dict[str, Optional[str]]
+           ) -> Tuple[Dict[str, Tuple[Decimal, Decimal]], int, int, int]:
+    """One coordinate per code: (coordinates, codes dropped because their items disagree, dropped outside Ukraine,
+    dropped because the point is shared by codes of different hromadas: it is a placeholder, not a place)"""
     by_code: Dict[str, List[Tuple[Decimal, Decimal]]] = {}
     for code, latitude, longitude in found:
-        if code in codes:
+        if code in hromadas:
             by_code.setdefault(code, []).append((latitude, longitude))
     settled: Dict[str, Tuple[Decimal, Decimal]] = {}
     disagree = outside = 0
@@ -92,7 +106,13 @@ def settle(found: List[Tuple[str, Decimal, Decimal]], codes: Set[str]) -> Tuple[
             outside += 1
         else:
             settled[code] = (first[0].quantize(Decimal("0.000001")), first[1].quantize(Decimal("0.000001")))
-    return settled, disagree, outside
+    sharing: Dict[Tuple[Decimal, Decimal], Set[Optional[str]]] = {}
+    for code, point in settled.items():
+        sharing.setdefault(point, set()).add(hromadas[code])
+    shared = {code for code, point in settled.items() if len(sharing[point]) > 1}
+    for code in shared:
+        del settled[code]
+    return settled, disagree, outside, len(shared)
 
 
 def write_coordinates_csv(settled: Dict[str, Tuple[Decimal, Decimal]], path: Path) -> None:
@@ -134,10 +154,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         part = parse_answer(text)
         found.extend(part)
         print(f"{prefix}: {len(part)} answers")
-    settled, disagree, outside = settle(found, codes)
+    settled, disagree, outside, shared = settle(found, codes)
     write_coordinates_csv(settled, args.output)
     print(f"codes in the snapshot with a place level: {len(codes)}; with a coordinate: {len(settled)}; "
-          f"dropped, items disagree: {disagree}; dropped, outside Ukraine: {outside}")
+          f"dropped, items disagree: {disagree}; dropped, outside Ukraine: {outside}; "
+          f"dropped, point shared by hromadas: {shared}")
     return 0
 
 

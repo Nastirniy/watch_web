@@ -41,11 +41,12 @@ sha256 katottg-2026-07-07.csv.gz: bc73522f589cc46db2cec9e7261cadce9befd64aed1f15
   2026-12-13 by `python -m tools.places.wikidata_coordinates` (one query per oblast).
 - Licence: Wikidata data is available under CC0 1.0 (public domain dedication,
   https://creativecommons.org/publicdomain/zero/1.0/); no attribution is required, it is given here anyway.
-- Coverage: 29,543 of the 29,809 settlement and city district codes (99.1 percent) have a coordinate; 177 were left
-  out because their Wikidata items disagree, the rest have none. Kyiv and Sevastopol are oblast-level places and have
+- Coverage: 29,515 of the 29,809 settlement and city district codes (99.0 percent) have a coordinate; 177 were left
+  out because their Wikidata items disagree, 28 because their point is shared by codes of different hromadas (a
+  placeholder point, not the place), the rest have none. Kyiv and Sevastopol are oblast-level places and have
   none of their own.
 - A code is left out when its Wikidata items disagree by more than 0.001 degree or the point lies outside Ukraine's
   bounding box; nothing is guessed.
 - OpenStreetMap `katotth` data is not used (ODbL, share-alike), and neither is the 2021 copy on data.gov.ua.
 
-sha256 coordinates-2026-12.csv.gz: 2ac1ba26d0e7c28eaaf3257517d161eb77df1756641a3d343055d1c5afde8932
+sha256 coordinates-2026-12.csv.gz: 51f75cb9b501874d1a3405108bd4a07eefb999d9f50799a51dd080b7cd5f35d7

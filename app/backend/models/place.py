@@ -2,8 +2,17 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, Optional
 
-from sqlalchemy import Index, Numeric, false
+from sqlalchemy import Index, Numeric, String, false
+from sqlalchemy.dialects import mysql
 from sqlmodel import JSON, Column, Field, SQLModel
+
+
+def exact_text(length: int) -> String:
+    """A VARCHAR the database compares exactly (utf8mb4_bin on MySQL and MariaDB). The database's default collation
+    (utf8mb4_unicode_ci, database.py) would make the letters of the Ukrainian alphabet equal to others (i and the
+    dotted i, i and e with diaeresis, the soft sign...): a wrong match and a wrong unique refusal. name_search is
+    already lower case (normalise_place_name), so exact is what is wanted. Migration 041 declares the same."""
+    return String(length).with_variant(mysql.VARCHAR(length, collation="utf8mb4_bin"), "mysql", "mariadb")
 
 
 class Place(SQLModel, table=True):
@@ -35,7 +44,7 @@ class Place(SQLModel, table=True):
     level: str = Field(max_length=16)
     category: Optional[str] = Field(default=None, max_length=1)
     name: str = Field(max_length=255)
-    name_search: str = Field(max_length=255)
+    name_search: str = Field(sa_column=Column(exact_text(255), nullable=False))
     parent_id: Optional[int] = Field(default=None, foreign_key="places.id")
     oblast_id: Optional[int] = Field(default=None)
     raion_id: Optional[int] = Field(default=None)
@@ -44,7 +53,7 @@ class Place(SQLModel, table=True):
     latitude: Optional[Decimal] = Field(default=None, sa_column=Column(Numeric(9, 6), nullable=True))
     longitude: Optional[Decimal] = Field(default=None, sa_column=Column(Numeric(9, 6), nullable=True))
     source: str = Field(default="codifier", max_length=10)
-    manual_key: Optional[str] = Field(default=None, max_length=300)
+    manual_key: Optional[str] = Field(default=None, sa_column=Column(exact_text(300), nullable=True))
     edition_id: Optional[int] = Field(default=None)
     is_deleted: bool = Field(default=False, sa_column_kwargs={"server_default": false(), "nullable": False})
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -54,7 +63,14 @@ class Place(SQLModel, table=True):
 
 class PlaceEdition(SQLModel, table=True):
     """One load of a codifier edition (cli places import): the order, the date, the source file's hash (the same file
-    twice is a no-op) and what the load changed"""
+    twice is a no-op) and what the load changed.
+
+    loaded_at is null while the load is pending (it is written when the load finishes). A running load holds a lease:
+    claim_token names the run, claimed_until is renewed after every batch; a conditional UPDATE by id and token is how
+    a run claims, renews, counts and finishes, so two runs never share an edition (services/places/importer.py).
+    counts grow batch by batch inside the transaction of the batch, so a load that stopped and was resumed ends with
+    the counts of one run. abandoned_at: an edition given up on purpose (--abandon); its file hash is replaced so the
+    file can be loaded again."""
     __tablename__ = "place_editions"
     __table_args__ = (Index("uq_place_editions_file_sha256", "file_sha256", unique=True),)
 
@@ -63,5 +79,8 @@ class PlaceEdition(SQLModel, table=True):
     edition_date: date
     file_name: str = Field(max_length=255)
     file_sha256: str = Field(max_length=64)
-    loaded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    loaded_at: Optional[datetime] = Field(default=None)
+    claim_token: Optional[str] = Field(default=None, max_length=32)
+    claimed_until: Optional[datetime] = Field(default=None)
+    abandoned_at: Optional[datetime] = Field(default=None)
     counts: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))

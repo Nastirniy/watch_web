@@ -6,7 +6,7 @@ backtick. normalise_place_name makes them equal. It never transliterates: a Lati
 import re
 import unicodedata
 
-APOSTROPHES = "’ʼ'`‘"
+APOSTROPHES = "\u2019\u02bc'`\u2018"
 _APOSTROPHE_TABLE = {ord(char): "'" for char in APOSTROPHES}
 _SPACES = re.compile(r"\s+")
 

@@ -142,13 +142,24 @@ WKT_ANSWER = (
 
 def test_the_tool_keeps_one_reliable_coordinate_per_settlement_code():
     from tests.places.helpers import KYIV_DISTRICT, VYNNYKY_VILLAGE
-    codes = {LVIV_CITY, LVIV_DISTRICT, LVIV_VILLAGE, VYNNYKY_VILLAGE, KYIV_DISTRICT}
+    hromadas = {LVIV_CITY: LVIV_HROMADA, LVIV_DISTRICT: LVIV_HROMADA, LVIV_VILLAGE: LVIV_HROMADA,
+                VYNNYKY_VILLAGE: "UA46060020000067891", KYIV_DISTRICT: None}
     found = tool.parse_answer(WKT_ANSWER)
     assert len(found) == 7, "an answer that is no point is skipped"
-    settled, disagree, outside = tool.settle(found, codes)
-    assert (disagree, outside) == (1, 1)
+    settled, disagree, outside, shared = tool.settle(found, hromadas)
+    assert (disagree, outside, shared) == (1, 1, 0)
     assert settled == {LVIV_CITY: (Decimal("49.839683"), Decimal("24.029717")),
                        LVIV_DISTRICT: (Decimal("49.840000"), Decimal("24.030000"))}
+
+
+def test_the_tool_drops_a_point_that_codes_of_different_hromadas_share():
+    from tests.places.helpers import IVANIVKA_HROMADA, KAMIANKA_ASCII, NOVE_SELYSHCHE
+    hromadas = {LVIV_CITY: LVIV_HROMADA, LVIV_DISTRICT: LVIV_HROMADA,        # the same hromada: kept
+                KAMIANKA_ASCII: IVANIVKA_HROMADA, NOVE_SELYSHCHE: LVIV_HROMADA}
+    found = [(LVIV_CITY, Decimal("49.84"), Decimal("24.03")), (LVIV_DISTRICT, Decimal("49.84"), Decimal("24.03")),
+             (KAMIANKA_ASCII, Decimal("49.0"), Decimal("28.0")), (NOVE_SELYSHCHE, Decimal("49.0"), Decimal("28.0"))]
+    settled, _, _, shared = tool.settle(found, hromadas)
+    assert shared == 2 and sorted(settled) == sorted([LVIV_CITY, LVIV_DISTRICT])
 
 
 def test_the_tool_file_is_read_by_the_server_and_is_the_same_bytes_every_time(tmp_path):

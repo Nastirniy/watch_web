@@ -3,8 +3,10 @@ editions of the codifier that were loaded, plus posts.place_id (nullable foreign
 
 places: a tree (parent_id) with the four ancestors denormalised, the KATOTTG code (unique, null for a place added by
 hand), manual_key (null for codifier rows, "<parent_id or 0>:<name_search>" for a manual one: its unique index stops
-two requests creating the same name; MariaDB has no partial index and a NULL never collides). place_editions: one row
-per loaded file, file_sha256 unique. Existing posts stay unbound (place_id null).
+two requests creating the same name; MariaDB has no partial index and a NULL never collides). name_search and
+manual_key are compared exactly (utf8mb4_bin on MySQL / MariaDB): the database's default collation would equate letters
+of the Ukrainian alphabet. place_editions: one row per loaded file, file_sha256 unique, with the lease of a running load
+(claim_token, claimed_until), loaded_at null while it is pending and abandoned_at. Existing posts stay unbound (place_id null).
 
 CONTRACT = False: new tables and a nullable column. The previous release's code runs on this schema unchanged: it
 never reads or writes them and its post rows simply carry a column it does not know.
@@ -23,6 +25,7 @@ Create Date: 2026-12-13
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import mysql
 
 revision = "041_places"
 down_revision = "040_audit_settings"
@@ -52,6 +55,12 @@ PLACES_INDEXES = (
 EDITIONS_INDEXES = (("uq_place_editions_file_sha256", ["file_sha256"], True),)
 
 
+def _exact(length: int) -> sa.types.TypeEngine:
+    """A VARCHAR compared exactly on MySQL / MariaDB (utf8mb4_bin), like models/place.py exact_text: the default
+    collation of the database (utf8mb4_unicode_ci) equates letters of the Ukrainian alphabet with others"""
+    return sa.String(length).with_variant(mysql.VARCHAR(length, collation="utf8mb4_bin"), "mysql", "mariadb")
+
+
 def _log(message: str) -> None:
     print(f"[041_places] {message}")
 
@@ -77,7 +86,7 @@ def upgrade() -> None:
             sa.Column("level", sa.String(length=16), nullable=False),
             sa.Column("category", sa.String(length=1), nullable=True),
             sa.Column("name", sa.String(length=255), nullable=False),
-            sa.Column("name_search", sa.String(length=255), nullable=False),
+            sa.Column("name_search", _exact(255), nullable=False),
             sa.Column("parent_id", sa.Integer(), sa.ForeignKey("places.id"), nullable=True),
             sa.Column("oblast_id", sa.Integer(), nullable=True),
             sa.Column("raion_id", sa.Integer(), nullable=True),
@@ -86,7 +95,7 @@ def upgrade() -> None:
             sa.Column("latitude", sa.Numeric(9, 6), nullable=True),
             sa.Column("longitude", sa.Numeric(9, 6), nullable=True),
             sa.Column("source", sa.String(length=10), nullable=False),
-            sa.Column("manual_key", sa.String(length=300), nullable=True),
+            sa.Column("manual_key", _exact(300), nullable=True),
             sa.Column("edition_id", sa.Integer(), nullable=True),
             sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("created_at", sa.DateTime(), nullable=False),
@@ -105,7 +114,10 @@ def upgrade() -> None:
             sa.Column("edition_date", sa.Date(), nullable=False),
             sa.Column("file_name", sa.String(length=255), nullable=False),
             sa.Column("file_sha256", sa.String(length=64), nullable=False),
-            sa.Column("loaded_at", sa.DateTime(), nullable=False),
+            sa.Column("loaded_at", sa.DateTime(), nullable=True),
+            sa.Column("claim_token", sa.String(length=32), nullable=True),
+            sa.Column("claimed_until", sa.DateTime(), nullable=True),
+            sa.Column("abandoned_at", sa.DateTime(), nullable=True),
             sa.Column("counts", sa.JSON(), nullable=False),
             mysql_engine="InnoDB",
         )

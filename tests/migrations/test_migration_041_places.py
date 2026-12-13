@@ -66,7 +66,8 @@ def test_041_is_an_expand_migration_and_owns_its_tables():
 def test_the_models_and_the_migration_agree_on_the_indexes():
     assert {index.name for index in table_of(Place).indexes} == PLACE_INDEXES
     assert {column.name for column in table_of(PlaceEdition).columns} == {
-        "id", "order_number", "edition_date", "file_name", "file_sha256", "loaded_at", "counts"}
+        "id", "order_number", "edition_date", "file_name", "file_sha256", "loaded_at", "claim_token", "claimed_until",
+        "abandoned_at", "counts"}
 
 
 def test_fresh_install_down_and_up_again(tmp_path):

@@ -83,7 +83,7 @@ async def test_the_first_load_builds_the_tree(session_maker, monkeypatch):
     assert ancestor_codes(places[KYIV_DISTRICT], by_id) == {"oblast": KYIV, "raion": None, "hromada": None, "settlement": None}
     assert places[NOVE_SELYSHCHE].category == "X"
     # the stored name is the codifier's, trimmed; the search name folds the apostrophe
-    assert places[KAMIANKA_TYPOGRAPHIC].name == "Кам’янка"
+    assert places[KAMIANKA_TYPOGRAPHIC].name == "\u041a\u0430\u043c\u2019\u044f\u043d\u043a\u0430"
     assert places[KAMIANKA_TYPOGRAPHIC].name_search == places[KAMIANKA_ASCII].name_search == \
         normalise_place_name(places[KAMIANKA_ASCII].name)
     assert all(place.source == "codifier" and place.manual_key is None and not place.is_deleted for place in places.values())

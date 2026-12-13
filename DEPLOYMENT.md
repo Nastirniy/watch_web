@@ -760,6 +760,14 @@ docker compose exec -T api python -m app.backend.cli.places status
   <kodifikator.xlsx> katottg-<date>.csv.gz`), copy the `.csv.gz` to the server, run `import --dry-run`, read the
   counts, then `import`. A rename or a move keeps the place (its id and the posts bound to it); a code that vanished is
   archived, never deleted; a code that comes back is restored; places added by hand are left as they are.
+- Safety: two imports never run at once (a run holds a lease on its edition row, renewed after every batch; a second run
+  answers exit 3 `being loaded by another run`; a lease whose run died ends after two minutes and the same file
+  then finishes the edition, its counts being those of one run). Another file is refused (exit 2) while an edition is left
+  half loaded: load its file again, or give it up with `import --abandon <edition id>` (the places it wrote stay, the next
+  edition corrects them). An edition that would archive more than max(50, 1 percent) of the places, or any oblast, is
+  refused (exit 2, nothing written; `--dry-run` prints the number and the refusal): repeat with `--allow-archive N`
+  (N at least that number) only when the file is right. An edition dated before the latest loaded one needs
+  `--allow-older`. The order number is at most 32 characters.
 - `coordinates` sets the latitude and longitude of settlements and city districts and leaves everything else as it is;
   the file is made on a development machine with `python -m tools.places.wikidata_coordinates`.
 - Each real load writes one audit row (`place.import`, `place.coordinates`) and sends one `dictionary.changed` event.
