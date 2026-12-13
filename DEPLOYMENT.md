@@ -776,7 +776,7 @@ places existed. Run it without `--apply` first (a dry run) and read the counts a
 - `coordinates` sets the latitude and longitude of settlements and city districts and leaves everything else as it is;
   the file is made on a development machine with `python -m tools.places.wikidata_coordinates`.
 - `match-posts` binds a post only when its normalised city equals the name of exactly one settlement whose oblast
-  name contains the normalised region (a trailing "область" / "обл." is ignored). Several settlements, none (Kyiv and
+  name contains the normalised region (a trailing "oblast" word, full or abbreviated, in Ukrainian is ignored). Several settlements, none (Kyiv and
   Sevastopol are oblast-level places and have no settlement of their own), or a post without a region or a city are
   never guessed: they are in the `--report` CSV (`post_id, post_name, post_code, region, city, status, place_id,
   candidates`; status `matched`, `ambiguous`, `unknown`, `no_text`) for the owner to bind by hand
