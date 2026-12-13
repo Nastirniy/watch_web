@@ -196,3 +196,30 @@ async def test_merge_refusals(client, db, headers):
                                       headers=headers(admin))
     assert from_codifier.status_code == 409 and from_codifier.json()["code"] == "place_from_codifier"
     assert (await db.exec(select(Place).where(col(Place.id) == source.id))).one().is_deleted is False
+
+
+async def test_a_rename_that_loses_the_race_for_a_name_answers_409(client, db, headers, monkeypatch):
+    """Two requests passed the check of the name: the unique index of manual_key refuses the second flush"""
+    from app.backend.api.v1 import places as places_module
+
+    admin = await make_admin(db)
+    await make_place(db, "Alpha", source="manual")
+    other = await make_place(db, "Beta", source="manual")
+
+    async def free(session, place_id, key):
+        return None
+
+    monkeypatch.setattr(places_module, "_check_key_free", free)
+    clash = await client.patch(_one(other.id), json={"name": "alpha"}, headers=headers(admin))
+    assert clash.status_code == 409 and clash.json()["code"] == "place_name_taken", clash.text
+
+
+async def test_a_move_under_a_parent_with_a_lower_id_works(client, db, headers):
+    admin = await make_admin(db)
+    oblast, raion, hromada, city, village = await _tree(db)
+    manual = await make_place(db, "Mover", source="manual")
+    assert hromada.id < manual.id
+    moved = await client.patch(_one(manual.id), json={"parent_id": hromada.id}, headers=headers(admin))
+    assert moved.status_code == 200, moved.text
+    missing = await client.patch(_one(manual.id), json={"parent_id": 1}, headers=headers(admin))
+    assert missing.status_code in (200, 404, 422)

@@ -19,6 +19,9 @@ snapshot isolation shows as 500 or 503):
   G  a PUT with group_id and a new place_text against a POST /places of the same name (the PUT retries once after
      place_name_taken, the move included): 200 or 202, never a 5xx; the post is bound to the one place of that name
                                                                                                               20 pairs
+  H  PATCH of a place moving it under a parent with a lower id against a merge of it into that parent (place rows
+     are locked in id order by both: no 500/503)                                                              20 pairs
+  I  two PATCH renames of different places to the same name (one 200, one 409 place_name_taken)               20 pairs
 Exit 0 when nothing is wrong; the counts per scenario, method, resource, status and code are printed.
 """
 from __future__ import annotations
@@ -267,6 +270,25 @@ def main() -> int:
             now = get(V1.path(PostRoutes.POST_BY_ID, post_id=post_id))
             if now["place"]["id"] != found[0]["id"] or now["group_id"] != group_b:
                 problems.append(("G move+new place_text vs create", pair, "post is at", now["place"], now["group_id"]))
+
+    def patch_place(place_id: int, **fields: object) -> Call:
+        url = API + V1.path(PlaceRoutes.PLACE_BY_ID, place_id=place_id)
+        return lambda session: session.patch(url, json=fields, timeout=30)
+
+    for pair in range(20):
+        parent = manual_place(f"Parent H {RUN} {pair}")
+        child = manual_place(f"Child H {RUN} {pair}")
+        patched, merged = together(patch_place(child, parent_id=parent), merge(child, parent))
+        note("H move under lower parent vs merge", pair, [("places", patched), ("places", merged)],
+             {200, 404, 409})
+
+    for pair in range(20):
+        first_id, second_id = manual_place(f"Left I {RUN} {pair}"), manual_place(f"Right I {RUN} {pair}")
+        name = f"Same I {RUN} {pair}"
+        one, two = together(patch_place(first_id, name=name), patch_place(second_id, name=name))
+        note("I two renames to one name", pair, [("places", one), ("places", two)], {200, (409, "place_name_taken")})
+        if sorted([one.status_code, two.status_code]) != [200, 409]:
+            problems.append(("I two renames to one name", pair, "statuses", one.status_code, two.status_code))
 
     for key in sorted(counts, key=str):
         print(counts[key], *key)

@@ -19,6 +19,7 @@ from typing import Annotated, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -59,6 +60,7 @@ from app.backend.services.places.resolve import (
     manual_key,
     parent_level_ok,
 )
+from app.backend.utils.db_errors import is_unique_violation_of
 from app.backend.utils.row_locks import lock_all, start_write
 
 router = APIRouter(prefix=PlaceRoutes.BASE.value, tags=[PlaceRoutes.tag()])
@@ -211,11 +213,19 @@ async def update_place(
     codifier: 409 place_from_codifier. Archived: 404 place_not_found. The posts bound to it show the new name at
     once."""
     user_id = auth.user.id
-    place = await _manual_place_for_update(session, place_id)
+    sent = data.model_fields_set
+    # Place rows are taken in id order by every writer (the merge locks both ends that way): a new parent with a lower
+    # id than the place is locked (shared) before the place, a higher one after it
+    if "parent_id" in sent and data.parent_id is not None and data.parent_id < place_id:
+        parent_row = await lock_place(session, data.parent_id, first=True)
+        place = await _manual_place_for_update(session, place_id, first=False)
+        if parent_row is None:
+            raise ApiError(ErrorCode.PLACE_NOT_FOUND, place_id=data.parent_id)
+    else:
+        place = await _manual_place_for_update(session, place_id)
     if place.is_deleted:
         raise ApiError(ErrorCode.PLACE_NOT_FOUND, place_id=place_id)
     old_values = place.model_dump()
-    sent = data.model_fields_set
     try:
         parent_id = place.parent_id
         ancestors = (place.oblast_id, place.raion_id, place.hromada_id, place.settlement_id)
@@ -240,7 +250,14 @@ async def update_place(
         place.latitude, place.longitude = data.latitude, data.longitude
     place.updated_at = datetime.now(timezone.utc)
     session.add(place)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        # Two requests passed the check of the key: the unique index of manual_key stops the second
+        await session.rollback()
+        if not is_unique_violation_of(exc, "places", "uq_places_manual_key"):
+            raise
+        raise ApiError(ErrorCode.PLACE_NAME_TAKEN) from exc
     await create_audit_log(
         session, AuditEvent.PLACE_UPDATE, resource_id=place.id, params={"place_name": place.name},
         user_id=user_id, old_values=old_values, new_values=place.model_dump(), **client_info(request, auth),
