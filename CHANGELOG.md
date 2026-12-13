@@ -91,6 +91,20 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `place.create`, `place.update`, `place.archive`, `place.restore`, `place.merge` (category `dictionaries`, each with
   one `dictionary.changed`). A `place.create` written by a post create or update publishes it in the same transaction.
 
+### Added (routes `/api/v1/places`)
+
+- `GET /places` (any authenticated user): search by `q` (at least 2 characters; prefix matches first, then
+  settlements before hromadas, raions and oblasts, then the name), `level`, `category`, `parent_id`, `place_ids` (these
+  places and everything under them; ids that are not places only narrow); `include_deleted` needs `place.archive`.
+  Every place carries `path` (id and name of the places above it). `GET /places/editions`, `GET /places/{id}` (an
+  archived place too), `GET /places/{id}/children`.
+- `POST /places` (`place.create`, 201), `PATCH /places/{id}` and `POST /places/{id}/merge` (`place.update`),
+  `POST /places/{id}/archive` and `/restore` (`place.archive`): only places added by hand are written (a place of the
+  codifier is 409 `place_from_codifier`). A merge moves the posts bound to the place to `target_id` and archives it
+  (`place.merge` lists the moved post ids). Every write is one audit row and one `dictionary.changed` (`places`).
+- Locks: a write of a place takes its row first; a merge takes the two places in id order, then the posts bound to
+  the source in id order; a post bind or a create under a parent takes the place row shared before anything else.
+
 ## Restore into an empty database
 
 ### Fixed

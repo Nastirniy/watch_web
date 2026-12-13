@@ -18,6 +18,7 @@ from app.backend.api.v1.models.query.guides import GuideFilterParams, GuideSortF
 from app.backend.api.v1.models.query.media import MediaFilterParams, MediaSortField
 from app.backend.api.v1.models.query.media_formats import MediaFormatFilterParams, MediaFormatSortField
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationSortField
+from app.backend.api.v1.models.query.places import PlaceChildrenParams, PlaceFilterParams, PlaceSortField
 from app.backend.api.v1.models.query.posts import PostFilterParams, PostSortField
 from app.backend.api.v1.models.query.roles import RoleFilterParams, RoleSortField
 from app.backend.api.v1.models.query.scope_groups import ScopeGroupFilterParams, ScopeGroupSortField
@@ -32,6 +33,7 @@ from app.backend.filters.media_filter import MediaFilterService
 from app.backend.filters.media_format_filter import MediaFormatFilterService
 from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
+from app.backend.filters.place_filter import PlaceFilterService
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.role_filter import RoleFilterService
 from app.backend.filters.scope_group_filter import ScopeGroupFilterService
@@ -50,6 +52,8 @@ V1_LISTS = [
     (MediaFilterParams, MediaSortField, MediaFilterService),
     (MediaFormatFilterParams, MediaFormatSortField, MediaFormatFilterService),
     (ObservationFilterParams, ObservationSortField, ObservationFilterService),
+    (PlaceChildrenParams, PlaceSortField, PlaceFilterService),
+    (PlaceFilterParams, PlaceSortField, PlaceFilterService),
     (PostFilterParams, PostSortField, PostFilterService),
     (RoleFilterParams, RoleSortField, RoleFilterService),
     (ScopeGroupFilterParams, ScopeGroupSortField, ScopeGroupFilterService),

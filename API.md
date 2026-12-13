@@ -1320,6 +1320,21 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
 - `PostResponse.place` is the place with the names above it; `region` and `city` are derived from it while one is
   bound (the request fields `region` and `city` are deprecated; a post without a place keeps its stored text).
 
+## Places
+
+`GET /places` (search), `GET /places/{id}`, `GET /places/{id}/children` and `GET /places/editions` need only a login.
+Search `q` has at least 2 characters and ranks by prefix, then by level (settlement first); `path` is the list of
+`{id, name}` above a place, from the oblast down. `place_ids` limits the answer to those places and what is under
+them; an unknown id only narrows. Archived places (`is_deleted`) appear only with `include_deleted` (`place.archive`),
+`GET /places/{id}` answers them always (a post keeps its archived place).
+
+Writes touch only places added by hand (`source: "manual"`); a codifier place is 409 `place_from_codifier`.
+`POST /places` creates a settlement under a hromada or a raion (422 `place_parent_level` otherwise), `PATCH` renames or
+moves it or sets `latitude` and `longitude` together, `POST /{id}/archive` and `/restore` switch `is_deleted`, `POST
+/{id}/merge` with `{target_id}` moves the posts to the target and archives the source. Refusals: 404
+`place_not_found`, 409 `place_name_taken` (same name under the parent), `place_archived`, `place_not_archived`,
+`place_merge_target`. `dictionary.changed` with `dictionary: "places"` tells the screens to refetch.
+
 ## User guides
 
 The help section: every authenticated user reads `GET /api/v1/guides/` and `GET /api/v1/guides/{guide_id}`

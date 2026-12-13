@@ -19,6 +19,7 @@ from app.backend.api.v1 import (
     media_uploads,
     moves,
     observations,
+    places,
     posts,
     roles,
     scope_groups,
@@ -39,5 +40,5 @@ V1 = PublishedVersion(
     APIVersionRoutes.V1,
     auth, users, user_certificates, certificates, roles, categories, signal_types, tags, observations, posts,
     scope_groups, corps, brigades, media, media_uploads, media_formats, search, statistics, user_types, database, audit_logs,
-    guides, moves, events,
+    guides, moves, events, places,
 )
