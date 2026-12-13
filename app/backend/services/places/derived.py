@@ -35,12 +35,14 @@ def _name(place: Any, form: NameForm) -> Any:
 
 
 def derived_region(form: NameForm) -> ColumnElement[str]:
-    """The region of a post: the oblast name of its place (the place itself at oblast level), else its stored text"""
+    """The region of a post: the oblast name of its place (the place itself at oblast level), else its stored text (a
+    place with no oblast above it that is no oblast, such as a manual place without a parent, knows no region)"""
     own, oblast = aliased(Place), aliased(Place)
-    bound = (select(func.coalesce(_name(oblast, form), _name(own, form)))
-             .select_from(own).outerjoin(oblast, col(oblast.id) == col(own.oblast_id))
-             .where(col(own.id) == col(Post.place_id)).scalar_subquery())
     stored = col(Post.region) if form == "display" else normalised_sql(col(Post.region))
+    shown = func.coalesce(_name(oblast, form),
+                          case((col(own.level) == PlaceLevel.OBLAST.value, _name(own, form)), else_=stored))
+    bound = (select(shown).select_from(own).outerjoin(oblast, col(oblast.id) == col(own.oblast_id))
+             .where(col(own.id) == col(Post.place_id)).scalar_subquery())
     return case((col(Post.place_id).is_not(None), bound), else_=stored)
 
 

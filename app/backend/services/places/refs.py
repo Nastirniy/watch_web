@@ -33,11 +33,13 @@ class PlaceRef:
     settlement: Optional[PlaceName]
     is_deleted: bool
 
-    @property
-    def region_name(self) -> str:
+    def region_for(self, stored: Optional[str]) -> Optional[str]:
         """What the legacy field region shows for a post bound here: the oblast's name (the place itself at the
-        level of an oblast, Kyiv and Sevastopol included)"""
-        return self.oblast.name if self.oblast is not None else self.name
+        level of an oblast, Kyiv and Sevastopol included); a place that has no oblast above it and is none (a manual
+        place without a parent) knows no region, so the text stored on the post stays, as for a post without a place"""
+        if self.oblast is not None:
+            return self.oblast.name
+        return self.name if self.level == PlaceLevel.OBLAST.value else stored
 
     @property
     def city_name(self) -> Optional[str]:

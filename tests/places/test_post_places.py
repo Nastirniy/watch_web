@@ -207,3 +207,20 @@ async def test_the_retry_after_a_taken_place_name_works_with_a_move(client, db, 
         "group_id": group_b.id, "expected_group_id": group_a.id, "place_text": "Retryville"})
     assert response.status_code == 200, response.text
     assert len(calls) == 2 and response.json()["group_id"] == group_b.id and response.json()["place"]["name"] == "Retryville"
+
+
+async def test_a_manual_place_without_a_parent_keeps_the_stored_region(client, db, headers):
+    """The place's own name is the region only for an oblast (and Kyiv, Sevastopol); otherwise the text on the post,
+    in the response and in the region filter alike (ASCII: SQLite lowers only ASCII)"""
+    admin = await make_admin(db)
+    created = await client.post(POSTS, json=_body("R1", place_text="Neznanka", region="Sumska Oblast"),
+                                headers=headers(admin))
+    assert created.status_code == 200, created.text
+    assert created.json()["region"] == "Sumska Oblast" and created.json()["place"]["name"] == "Neznanka"
+    found = await client.get(POSTS, params={"region": "Sumska Oblast"}, headers=headers(admin))
+    assert [post["code"] for post in found.json()] == ["R1"], found.text
+    by_place_name = await client.get(POSTS, params={"region": "Neznanka"}, headers=headers(admin))
+    assert by_place_name.json() == []
+    oblast = await make_place(db, "Sumska oblast", level="oblast")
+    other = await client.post(POSTS, json=_body("R2", place_id=oblast.id, region="old text"), headers=headers(admin))
+    assert other.json()["region"] == "Sumska oblast"
