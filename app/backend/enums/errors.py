@@ -44,6 +44,14 @@ class UserRef(BaseModel):
     username: str
 
 
+class PlaceCandidate(BaseModel):
+    """A place a typed name could mean (409 place_ambiguous): the client asks the user to pick one and sends its id"""
+    id: int
+    name: str
+    level: str
+    path: List[str] = Field(description="Names of the oblast, raion and hromada above the place, from the top")
+
+
 class ExcessRole(BaseModel):
     id: int
     name: str
@@ -561,6 +569,24 @@ class ErrorCode(ProblemType):
     GUIDE_FILE_NOT_FOUND = ("guide_file_not_found", problem(404, "User guide file not found", file_id=Optional[int]))
     GUIDE_FILE_NOT_ARCHIVED = ("guide_file_not_archived", problem(409, "User guide file is not archived"))
 
+    # ---------------------------------------------------------------- places
+    PLACE_NOT_FOUND = ("place_not_found", problem(404, "Place not found", place_id=Optional[int]))
+    PLACE_ARCHIVED = ("place_archived", problem(
+        409, "Place is archived", "Place {place_id} is archived: it cannot be chosen for new data", place_id=int))
+    PLACE_NOT_ARCHIVED = ("place_not_archived", problem(409, "Place is not archived"))
+    # Several places carry the name typed (place_text): the client picks one and sends place_id
+    PLACE_AMBIGUOUS = ("place_ambiguous", problem(
+        409, "Several places have this name",
+        "Several places match the name; pick one and send its place_id", candidates=List[PlaceCandidate]))
+    # A place of the codifier is owned by the editions loaded from the ministry's file: it is never edited by hand
+    PLACE_FROM_CODIFIER = ("place_from_codifier", problem(
+        409, "Place comes from the codifier", "Places of the official codifier change only with a new edition"))
+    PLACE_NAME_TAKEN = ("place_name_taken", problem(
+        409, "A place with this name already exists", "A place with this name already exists under the parent",
+        place_id=Optional[int]))
+    PLACE_MERGE_TARGET = ("place_merge_target", problem(
+        409, "Cannot merge into this place", "A place is merged into another, live place, never into itself"))
+
     # ---------------------------------------------------------------- resumable uploads
     UPLOAD_SESSION_NOT_FOUND = ("upload_session_not_found", problem(404, "Upload session not found"))
     UPLOAD_SESSION_CLOSED = ("upload_session_closed", problem(
@@ -658,6 +684,11 @@ class FieldErrorCode(FieldCode):
         "before_id pages by itself: use it with page 1 and a descending sort_order"))
     TIME_OUT_OF_RANGE = ("time_out_of_range", field(
         "Time must be between {earliest} and {latest}", earliest=str, latest=str))
+    PLACE_REQUIRED = ("place_required", field("Give place_id or place_text"))
+    PLACE_CONFLICT = ("place_conflict", field("Give place_id or place_text, not both"))
+    PLACE_PARENT_NEEDS_TEXT = ("place_parent_needs_text", field("place_parent_id goes with place_text only"))
+    PLACE_COORDINATES_PAIR = ("place_coordinates_pair", field("Give latitude and longitude together"))
+    PLACE_PARENT_LEVEL = ("place_parent_level", field("The parent of a new place is a hromada or a raion"))
     IDEMPOTENCY_KEY_INVALID = ("idempotency_key_invalid", field(
         "Idempotency-Key must be 16 to 64 characters: letters, digits, - and _"))
 

@@ -101,6 +101,13 @@ class Permissions(Enum):
     GUIDE_UPDATE = "guide.update"
     GUIDE_ARCHIVE = "guide.archive"
 
+    # Places (the dictionary of the places of Ukraine). Reading needs only an authenticated user. place.create is a tree
+    # permission (an administrator adds a missing settlement while creating a post); renaming, archiving and merging
+    # are system permissions
+    PLACE_CREATE = "place.create"
+    PLACE_UPDATE = "place.update"
+    PLACE_ARCHIVE = "place.archive"
+
 
 class PermissionLevel(str, Enum):
     """What a permission acts on: tree at a node of the scope tree and below it, system on the whole system (held only

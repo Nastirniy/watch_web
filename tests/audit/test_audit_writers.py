@@ -41,6 +41,7 @@ from tests.helpers import (
     make_group,
     make_media,
     make_observation,
+    make_place,
     make_post,
     make_user,
     nginx_headers,
@@ -384,7 +385,7 @@ async def test_media_format_writes(client, db, headers):
 
 async def test_post_writes(client, db, headers):
     h = headers(await make_admin(db))
-    created = await client.post(V1.path(PostRoutes.ROOT), headers=h, json={"name": "Alpha", "code": "AUD1"})
+    created = await client.post(V1.path(PostRoutes.ROOT), headers=h, json={"name": "Alpha", "code": "AUD1", "place_id": (await make_place(db)).id})
     assert created.status_code == 200, created.text
     post_id = created.json()["id"]
     node = f"p:{post_id}"

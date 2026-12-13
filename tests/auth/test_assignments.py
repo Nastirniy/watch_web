@@ -481,7 +481,7 @@ async def test_group_grant_reaches_posts_added_later(client, db, headers, tree):
                                 headers=headers(admin))
     assert created.status_code == 201, created.text
 
-    post = await client.post(V1.path(PostRoutes.ROOT), json={"name": "A2", "code": "A2CODE", "group_id": tree.kharkiv.id},
+    post = await client.post(V1.path(PostRoutes.ROOT), json={"name": "A2", "code": "A2CODE", "group_id": tree.kharkiv.id, "place_text": "Testville"},
                              headers=headers(admin))
     assert post.status_code == 200, post.text
     ids = await make_dictionary(db)

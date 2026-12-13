@@ -176,7 +176,7 @@ async def test_an_archived_post_answers_404_on_update_and_is_deleted_is_never_re
 
     response = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=live.id), headers=headers(admin), json={"is_deleted": True})
     assert response.status_code == 200 and response.json()["is_deleted"] is False, response.text
-    response = await client.post(POSTS, headers=headers(admin), json={"name": "Born archived?", "code": "BORN-1", "is_deleted": True})
+    response = await client.post(POSTS, headers=headers(admin), json={"name": "Born archived?", "code": "BORN-1", "is_deleted": True, "place_text": "Testville"})
     assert response.status_code == 200 and response.json()["is_deleted"] is False, response.text
 
 

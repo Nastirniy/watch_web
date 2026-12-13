@@ -53,6 +53,7 @@ from tests.helpers import (
     make_dictionary,
     make_group,
     make_observation,
+    make_place,
     make_post,
     make_role,
     make_user,
@@ -106,7 +107,8 @@ async def _scene(db) -> Dict[str, Any]:
             "post_id": (await make_post(db)).id, "role_id": role.id, "empty_role_id": empty_role.id,
             "view_permission_id": permissions["tag.view"], "create_permission_id": permissions["post.view"],
             "group_id": group.id, "other_group_id": other_group.id, "corps_id": corps.id,
-            "other_corps_id": other_corps.id, "brigade_id": brigade.id, "guide_id": await _guide(db, user)}
+            "other_corps_id": other_corps.id, "brigade_id": brigade.id, "guide_id": await _guide(db, user),
+            "place_id": (await make_place(db)).id}
 
 
 async def _guide(db, user) -> int:
@@ -160,7 +162,8 @@ def _format_update(client, headers, user, ids):
 
 
 def _post_create(client, headers, user, ids):
-    return client.post(V1.path(PostRoutes.ROOT), headers=headers(user), json={"name": "New post", "code": "NEWPOST"})
+    return client.post(V1.path(PostRoutes.ROOT), headers=headers(user), json={"name": "New post", "code": "NEWPOST",
+                                                                                       "place_id": ids["place_id"]})
 
 
 def _post_update(client, headers, user, ids):

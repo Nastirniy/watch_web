@@ -582,7 +582,8 @@ class Sim:
             m.posts[body["id"]] = {"group": gid, "archived": False}
             self.bind(a["new"], body["id"])
         body = await self.step("create_post", "POST", POSTS, self.group_expect(gid), on_ok=ok,
-                               post=lambda: self.ref(a["new"]), json={"name": f"Post {a['code']}", "code": a["code"], "group_id": gid})
+                               post=lambda: self.ref(a["new"]), json={"name": f"Post {a['code']}", "code": a["code"], "group_id": gid,
+                                     "place_text": "Fuzzville"})
         if body is not None and a.get("user"):
             user = await make_user(self.env.db, post_id=body["id"])
             m.users[user.id] = body["id"]

@@ -1297,6 +1297,29 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   read. An unknown, 0 or negative id is outside for every reader: dropped next to a known one, 403
   `filter_outside_scope` alone.
 
+## The place of a post
+
+**BREAKING (v1, owner decision 2026-12-13): `POST /posts` needs a place.** Send exactly one of:
+
+| Field | Meaning |
+|---|---|
+| `place_id` | a place of the dictionary (`GET /places`, a later part of this contract) |
+| `place_text` | a name to look up: apostrophes (`'`, U+2019, U+02BC, a backtick) and case are ignored, nothing is transliterated |
+| `place_parent_id` | with `place_text` only: a hromada or a raion that limits the lookup |
+
+- One live place matches `place_text`: it is bound. Several match (same name under different hromadas): 409
+  `place_ambiguous` with `candidates` (`id`, `name`, `level`, `path`: the names above it); send again with
+  `place_parent_id` of the one you mean (or `place_id`). None matches: a settlement is created and bound (`source`
+  `manual`), which needs `place.create` where the post is (403 `permission_required_for_action`, nothing written).
+  The create is audited (`place.create`) and `dictionary.changed` (`places`) follows.
+- Neither field: 422 `place_required`; both: 422 `place_conflict`; `place_parent_id` alone: 422
+  `place_parent_needs_text`. An archived place: 409 `place_archived` (a post bound to it before keeps it).
+- `PUT /posts/{id}` accepts the same fields, all optional (absent keeps the place; `place_id: null` is 422
+  `value_null`). Send the place alone or with ordinary fields, never together with a move that waits for uploads:
+  422 `move_not_alone` (`changed_fields` names `place_id`).
+- `PostResponse.place` is the place with the names above it; `region` and `city` are derived from it while one is
+  bound (the request fields `region` and `city` are deprecated; a post without a place keeps its stored text).
+
 ## User guides
 
 The help section: every authenticated user reads `GET /api/v1/guides/` and `GET /api/v1/guides/{guide_id}`

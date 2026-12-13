@@ -90,7 +90,7 @@ def test_other_types_match_spec():
         "media.update", "post.create", "post.update", "post.archive", "user.view", "user.create", "user.update",
         "user.archive", "role.view", "scope_group.view", "certificate.view", "certificate.create",
         "certificate.revoke", "scope_group.create", "scope_group.update", "scope_group.archive",
-        "audit.view_scope"}
+        "audit.view_scope", "place.create"}
     assert administrator.allowed_permissions == administrator.base_permissions | {
         "tag.create", "tag.update", "category.create", "category.update", "signal_type.create", "signal_type.update"}
 

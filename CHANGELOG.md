@@ -67,6 +67,30 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   (`file_name`, `updated_count`), and the dictionary name `places` in `dictionary.changed` (delivered to every
   stream): the contract (`api-contract/v1/openapi.json`) shows both.
 
+### Changed (breaking)
+
+- `POST /posts` needs a place: exactly one of `place_id` (a place of the dictionary) and `place_text` (a name; the
+  text is matched against the live places, apostrophe and case insensitive, never transliterated: one match binds it,
+  several are 409 `place_ambiguous` with `candidates` (id, name, level, path) and `place_parent_id` (a hromada or a
+  raion) chooses, none creates a settlement added by hand). Neither is 422 `place_required`, both 422
+  `place_conflict`, `place_parent_id` without `place_text` 422 `place_parent_needs_text`. Creating a place from the
+  text needs `place.create` where the post is (403 `permission_required_for_action`, nothing written).
+- `PUT /posts/{id}` takes the same three fields (all optional: a PUT without them keeps the place; an explicit null
+  `place_id` is 422 `value_null`). A place is a field apart from the move: a request that moves a post and changes
+  its place together with a waiting move is 422 `move_not_alone`.
+
+### Added
+
+- `PostResponse.place` (id, name, level, category and the names above it: oblast, raion, hromada, settlement,
+  `is_deleted`) or null. While a place is bound, `region` and `city` are derived from it (the oblast name; the
+  settlement or the city, null for a hromada or a raion); the request fields `region` and `city` are deprecated.
+- Permissions `place.create` (tree, the administrator types), `place.update` and `place.archive` (system).
+- Problem codes `place_not_found` (404), `place_archived`, `place_not_archived`, `place_ambiguous`,
+  `place_from_codifier`, `place_name_taken`, `place_merge_target` (409), field codes `place_required`,
+  `place_conflict`, `place_parent_needs_text`, `place_coordinates_pair`, `place_parent_level`; audit events
+  `place.create`, `place.update`, `place.archive`, `place.restore`, `place.merge` (category `dictionaries`, each with
+  one `dictionary.changed`). A `place.create` written by a post create or update publishes it in the same transaction.
+
 ## Restore into an empty database
 
 ### Fixed

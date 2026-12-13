@@ -104,7 +104,7 @@ async def test_escaped_rows_are_returned_as_plain_text(client, db, headers):
 @pytest.mark.asyncio
 async def test_new_input_is_stored_without_entities(client, db, headers):
     admin = await make_admin(db)
-    payload = {"name": "Пост 'Північ'", "code": "PN-1", "description": 'Зв\'язок "A" & B'}
+    payload = {"name": "Пост 'Північ'", "code": "PN-1", "place_text": "Testville", "description": 'Зв\'язок "A" & B'}
 
     response = await client.post(POSTS, json=payload, headers=headers(admin))
     assert response.status_code in (200, 201), response.text

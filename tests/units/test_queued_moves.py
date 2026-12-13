@@ -958,9 +958,9 @@ async def test_a_request_with_the_same_value_takes_no_move_lock(client, db, head
     calls = []
     real = moves_service.lock_for_move
 
-    async def counting(*args):
+    async def counting(*args, **kwargs):
         calls.append(args[2])
-        return await real(*args)
+        return await real(*args, **kwargs)
 
     monkeypatch.setattr(moves_service, "lock_for_move", counting)
     for kind in KINDS:
@@ -980,9 +980,9 @@ async def test_a_target_inside_the_node_is_refused_without_the_locks_of_a_move(c
     calls = []
     real = moves_service.lock_for_move
 
-    async def counting(*args):
+    async def counting(*args, **kwargs):
         calls.append(args[2])
-        return await real(*args)
+        return await real(*args, **kwargs)
 
     monkeypatch.setattr(moves_service, "lock_for_move", counting)
     node = await _node(db, "group")

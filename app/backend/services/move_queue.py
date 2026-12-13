@@ -25,7 +25,7 @@ from app.backend.auth.context import load_scope_tree
 from app.backend.auth.scope import Node
 from app.backend.enums.general import MoveNodeKind, MoveStatus
 from app.backend.models.pending_move import MoveLock, PendingMove
-from app.backend.utils.row_locks import lock_all, lock_first
+from app.backend.utils.row_locks import lock, lock_all, lock_first
 
 MOVE_LOCK_ID = 1
 
@@ -39,9 +39,10 @@ def kind_of(node: Node) -> MoveNodeKind:
     return MoveNodeKind.POST if node.kind == "post" else MoveNodeKind.GROUP
 
 
-async def lock_moves(session: AsyncSession) -> None:
-    """The first statement of a write that moves a node: moves run one after another"""
-    await lock_first(session, select(MoveLock.id).where(col(MoveLock.id) == MOVE_LOCK_ID))
+async def lock_moves(session: AsyncSession, started: bool = False) -> None:
+    """The first statement of a write that moves a node: moves run one after another. started: the write has begun
+    already (a place row locked shared before it, api/v1/posts.py), so this lock must not end its transaction"""
+    await (lock if started else lock_first)(session, select(MoveLock.id).where(col(MoveLock.id) == MOVE_LOCK_ID))
 
 
 async def waiting_moves(session: AsyncSession) -> List[PendingMove]:
