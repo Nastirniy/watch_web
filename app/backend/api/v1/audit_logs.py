@@ -92,10 +92,12 @@ def narrow_scope_filters(auth: AuthContext, visibility: AuditVisibility, filters
     every known post and group is within. A scoped reader: a post where audit.view_scope is in effect (the posts
     visibility_of reads), a group when node_named holds with audit.view_scope (inside a subtree where scope_group.view
     is held, or on one path with a node where audit.view_scope is held: a corps above the caller's brigade narrows to
-    the rows of that brigade). The rows stay those of visibility_of whatever is kept. scoped_rights: the rights of a
+    the rows of that brigade). workspace_post_ids and workspace_group_ids follow the same rule. The rows stay those of
+    visibility_of whatever is kept. scoped_rights: the rights of a
     scoped reader when the route needs more than the view (the export: export.create too, each in effect)."""
     rights = SYSTEM_RIGHTS if visibility.everything else tuple(scoped_rights)
-    return AccessControlService.narrow_scope_filters(auth, filters, posts=rights, records=rights)
+    return AccessControlService.narrow_scope_filters(auth, filters, posts=rights, records=rights,
+                                                     workspace_filters=True)
 
 
 @router.get(AuditRoutes.ROOT.value, response_model=List[AuditEntryResponse],

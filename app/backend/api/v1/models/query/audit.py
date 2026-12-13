@@ -66,6 +66,13 @@ class AuditFilterFields(BaseModel):
     brigade_ids: Optional[List[int]] = Field(
         default=None, description="Events in any of these brigades (their posts included); an id of another kind gives "
                                   "nothing." + _GROUP_RIGHTS + _SCOPED)
+    workspace_post_ids: Optional[List[int]] = Field(
+        default=None, description="Events of requests made in any of these posts as the workspace (X-Workspace): "
+                                  "exactly that post, wherever the event happened. The rights of post_ids apply." + _SCOPED)
+    workspace_group_ids: Optional[List[int]] = Field(
+        default=None, description="Events of requests made in any of these groups as the workspace (X-Workspace): "
+                                  "exactly that group, not what lies below it, wherever the event happened. The rights "
+                                  "of group_ids apply." + _GROUP_RIGHTS + _SCOPED)
 
 
 class AuditFilterParams(AuditFilterFields, BaseFilterParams):

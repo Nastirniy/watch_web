@@ -74,7 +74,8 @@ from app.backend.utils.row_locks import lock, lock_all, lock_ids, start_write
 _logger = get_logger("moves")
 
 # No request behind the change (the worker, the end of an upload): create_audit_log's defaults
-NO_CLIENT: ClientInfo = {"session_id": None, "ip_address": None, "user_agent": None, "request_url": None}
+NO_CLIENT: ClientInfo = {"session_id": None, "ip_address": None, "user_agent": None, "request_url": None,
+                         "workspace": None}
 
 
 class MoveStep(Enum):

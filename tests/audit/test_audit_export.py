@@ -141,7 +141,8 @@ async def test_csv_has_a_header_and_one_line_per_entry(client, db, headers, monk
     header, lines = rows[0], rows[1:]
     assert header == ["id", "created_at", "event", "category", "resource_type", "resource_id", "success", "actor_id",
                       "actor_username", "scope_kind", "scope_id", "scope_name", "request_id", "ip_address",
-                      "user_agent", "session_id", "request_url", "params", "old_values", "new_values"]
+                      "user_agent", "session_id", "request_url", "params", "old_values", "new_values",
+                      "workspace_kind", "workspace_id", "workspace_name"]
     assert response.text.count("\r\n") == len(listed) + 1          # RFC 4180 line ends, the header once
     assert [int(line[0]) for line in lines] == [entry["id"] for entry in listed]
     by_id = {int(line[0]): dict(zip(header, line, strict=True)) for line in lines}

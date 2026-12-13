@@ -64,6 +64,10 @@ class AuditEntryBase(AuditModel):
     resource_type: str
     resource_id: Optional[int]
     scope: Optional[AuditScopeResponse] = Field(description="Where the event happened; null for a system-wide event")
+    workspace: Optional[AuditScopeResponse] = Field(
+        description="The node the client was working in when it asked (X-Workspace), independent of where the event "
+                    "happened; null without the header, and for a node outside what you may name: with audit.view_scope a "
+                    "post where it is in effect or a group node_named with it, the root always")
     success: bool
     old_values: Optional[Dict[str, Any]]
     new_values: Optional[Dict[str, Any]]
@@ -204,6 +208,7 @@ def audit_entry_to_response(entry: AuditEntry) -> AuditEntryBase:
         "actor": None if entry.actor is None else dataclasses.asdict(entry.actor),
         "resource_type": entry.resource_type, "resource_id": entry.resource_id,
         "scope": None if entry.scope is None else dataclasses.asdict(entry.scope),
+        "workspace": None if entry.workspace is None else dataclasses.asdict(entry.workspace),
         "success": entry.success, "old_values": entry.old_values, "new_values": entry.new_values,
         "request_id": entry.request_id, "ip_address": entry.ip_address, "user_agent": entry.user_agent,
         "session_id": entry.session_id, "request_url": entry.request_url, "params": params,
@@ -219,7 +224,8 @@ def audit_entries_to_response(entries: List[AuditEntry]) -> List[AuditEntryBase]
 # The columns of the CSV export: the members of an entry, actor and scope flattened, the JSON members as JSON texts
 AUDIT_CSV_COLUMNS = ("id", "created_at", "event", "category", "resource_type", "resource_id", "success", "actor_id",
                      "actor_username", "scope_kind", "scope_id", "scope_name", "request_id", "ip_address",
-                     "user_agent", "session_id", "request_url", "params", "old_values", "new_values")
+                     "user_agent", "session_id", "request_url", "params", "old_values", "new_values", "workspace_kind",
+                     "workspace_id", "workspace_name")
 _JSON_COLUMNS = ("params", "old_values", "new_values")
 # A cell that begins with one of these is run as a formula by a spreadsheet (OWASP, CSV injection): such a text gets
 # a leading apostrophe. Values of the log come from requests (user agents, names): never trust them in a sheet
@@ -251,8 +257,10 @@ def audit_export_csv(entries: List[AuditEntry], *, header: bool = False) -> byte
     for entry in entries:
         served = audit_entry_to_response(entry).model_dump(mode="json")
         actor, scope = served.pop("actor") or {}, served.pop("scope") or {}
+        workspace = served.pop("workspace") or {}
         served.update(actor_id=actor.get("id"), actor_username=actor.get("username"), scope_kind=scope.get("kind"),
-                      scope_id=scope.get("id"), scope_name=scope.get("name"))
+                      scope_id=scope.get("id"), scope_name=scope.get("name"), workspace_kind=workspace.get("kind"),
+                      workspace_id=workspace.get("id"), workspace_name=workspace.get("name"))
         writer.writerow([_csv_cell(served.get(column)) for column in AUDIT_CSV_COLUMNS])
     return buffer.getvalue().encode("utf-8")
 

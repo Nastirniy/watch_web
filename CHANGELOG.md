@@ -32,6 +32,19 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   other check still run). `GET /moves/{id}` does not run a due move in view mode. Every guarded operation now declares
   `workspace_access_denied` and `workspace_read_only` among its 403 problems (`GUARDED`).
 
+### Changed (API and database: migration 042_audit_workspace, CONTRACT = False)
+
+- `audit_logs.workspace_key` (VARCHAR(24) null, indexed): every audit row written in a request with `X-Workspace`
+  records the node, next to the scope (the scope is where the event happened, the workspace where the client was
+  working); null without the header and on older rows. Downgrade drops the column and its index.
+- `GET /audit-logs/`, `GET /audit-logs/{id}` and the export: every entry has `workspace` (`kind`, `id`, `name`; null
+  without one). With `audit.view_scope` it is named only for a post where that permission is in effect, a group the reader
+  may name (`node_named`) or the root; any other workspace of a row the reader may see is null. The CSV export ends with
+  `workspace_kind`, `workspace_id`, `workspace_name`. New filters `workspace_post_ids` and `workspace_group_ids` (the
+  workspace exactly, not what lies below it), narrowed like `post_ids` / `group_ids` (ids outside the reader's rights
+  are dropped, none inside is 403 `filter_outside_scope` with `filter_name` `workspace_post_ids` /
+  `workspace_group_ids`); the root has no filter.
+
 ## Coordinates of the districts of Kyiv
 
 ### Changed (data; no API change, no migration)

@@ -37,15 +37,36 @@ _DESCENDING = (SortOrder.DESCENDING, SortOrder.DESCENDING_NULLS_FIRST, SortOrder
 class AuditVisibility:
     """The rows a caller may read. everything: every row (audit.view). Otherwise rows whose scope post is in posts or
     whose scope group is in groups (None: every post / every group, and the root: a grant at the root); a row without
-    a scope never. device_fields: ip_address, user_agent, session_id and request_url are shown (audit.view only)."""
+    a scope never. device_fields: ip_address, user_agent, session_id and request_url are shown (audit.view only).
+    named_posts / named_groups: the posts and groups the reader may be told of as the workspace of a row (None: every
+    one; the default names none, so a visibility built without them leaks no name). The workspace of a row is where
+    the client was working, independent of where the event happened, so it may be a node the reader cannot see:
+    then the entry carries no workspace (named_workspaces)."""
     everything: bool
     posts: Optional[FrozenSet[int]]
     groups: Optional[FrozenSet[int]]
     device_fields: bool
+    named_posts: Optional[FrozenSet[int]] = frozenset()
+    named_groups: Optional[FrozenSet[int]] = frozenset()
 
 
-EVERYTHING = AuditVisibility(everything=True, posts=None, groups=None, device_fields=True)
+EVERYTHING = AuditVisibility(everything=True, posts=None, groups=None, device_fields=True,
+                             named_posts=None, named_groups=None)
 NOTHING = AuditVisibility(everything=False, posts=frozenset(), groups=frozenset(), device_fields=False)
+
+
+def named_workspaces(auth: AuthContext) -> Tuple[Optional[FrozenSet[int]], Optional[FrozenSet[int]]]:
+    """(posts, groups) a scoped reader may be told of as the workspace of a row: the rule of the scope filters of the
+    list (narrow_scope_filters), so a filter never locates a workspace the entry would hide: a post where
+    audit.view_scope is in effect, a group node_named with audit.view_scope. None is every one (audit.view)."""
+    if auth.has_anywhere(Permissions.AUDIT_VIEW):
+        return None, None
+    # AccessControlService.node_named for a group (not imported: the web framework stays out of services), kept equal
+    # by tests/audit/test_audit_workspace.py
+    groups = frozenset(group_id for group_id in auth.tree.group_parent
+                       if auth.on_path(Permissions.AUDIT_VIEW_SCOPE, Node.group(group_id))
+                       or auth.covers(Permissions.SCOPE_GROUP_VIEW, Node.group(group_id)))
+    return auth.posts_with(Permissions.AUDIT_VIEW_SCOPE), groups
 
 
 def visibility_of(auth: AuthContext) -> AuditVisibility:
@@ -58,8 +79,10 @@ def visibility_of(auth: AuthContext) -> AuditVisibility:
     if auth.has_anywhere(Permissions.AUDIT_VIEW):
         return EVERYTHING
     if auth.has_anywhere(Permissions.AUDIT_VIEW_SCOPE):
+        named_posts, named_groups = named_workspaces(auth)
         return AuditVisibility(everything=False, posts=auth.posts_with(Permissions.AUDIT_VIEW_SCOPE),
-                               groups=auth.groups_with(Permissions.AUDIT_VIEW_SCOPE), device_fields=False)
+                               groups=auth.groups_with(Permissions.AUDIT_VIEW_SCOPE), device_fields=False,
+                               named_posts=named_posts, named_groups=named_groups)
     return NOTHING
 
 
@@ -91,7 +114,8 @@ class AuditCriteria(ListCriteria):
     now (in corps_ids / brigade_ids a group of another kind matches nothing). Several fields given: all must hold.
     The route narrows the scope fields of every reader first (narrow_scope_filters). session_id needs the device
     fields (without them it matches nothing). before_id: rows with a smaller id (the keyset of the default order, id
-    descending)."""
+    descending). workspace_post_ids / workspace_group_ids: rows whose workspace (X-Workspace) is exactly one of these
+    posts / groups; the route narrows them like post_ids / group_ids."""
     sort_order: SortOrder = SortOrder.DESCENDING
     events: Optional[List[str]] = None
     categories: Optional[List[AuditCategory]] = None
@@ -107,6 +131,8 @@ class AuditCriteria(ListCriteria):
     group_ids: Optional[List[int]] = None
     corps_ids: Optional[List[int]] = None
     brigade_ids: Optional[List[int]] = None
+    workspace_post_ids: Optional[List[int]] = None
+    workspace_group_ids: Optional[List[int]] = None
     before_id: Optional[int] = None
 
 
@@ -160,6 +186,9 @@ class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
             if unit_ids:
                 units = [unit_id for unit_id in unit_ids if is_unit(tree, kind, unit_id)]
                 query = query.where(_at_or_below(tree, units) if units else false())
+        for prefix, workspace_ids in (("p", params.workspace_post_ids), ("g", params.workspace_group_ids)):
+            if workspace_ids:
+                query = query.where(col(AuditLog.workspace_key).in_([f"{prefix}:{node_id}" for node_id in workspace_ids]))
         if params.before_id is not None:
             query = query.where(col(AuditLog.id) < params.before_id)
         return query
@@ -209,6 +238,7 @@ class AuditEntry:
     details: Optional[Dict[str, Any]]
     actor: Optional[AuditActor]
     scope: Optional[AuditScope]
+    workspace: Optional[AuditScope]     # where the client worked; None without the header or for a node the reader may not name
     success: bool
     old_values: Optional[Dict[str, Any]]
     new_values: Optional[Dict[str, Any]]
@@ -230,6 +260,20 @@ def _node(row: AuditLog) -> Optional[Node]:
         except ValueError:
             return None
     return None
+
+
+def _named_workspace(row: AuditLog, visibility: AuditVisibility) -> Optional[Node]:
+    """The workspace of the row when the reader may be told of it (AuditVisibility.named_posts / named_groups), else None"""
+    if row.workspace_key is None:
+        return None
+    try:
+        node = Node.parse(row.workspace_key)
+    except ValueError:
+        return None
+    if node.kind == "root":
+        return node             # its name is the application's
+    named = visibility.named_posts if node.kind == "post" else visibility.named_groups
+    return node if named is None or node.entity_id in named else None
 
 
 async def _usernames(session: AsyncSession, user_ids: Iterable[int]) -> Dict[int, str]:
@@ -265,8 +309,9 @@ def _message(details: Optional[Dict[str, Any]]) -> Optional[str]:
 async def entries_of(session: AsyncSession, rows: List[AuditLog], visibility: AuditVisibility) -> List[AuditEntry]:
     """The rows as the reader sees them (two more reads: the actors' usernames and the names of the scope nodes)"""
     nodes = {row.id: _node(row) for row in rows}
+    workspaces = {row.id: _named_workspace(row, visibility) for row in rows}
     usernames = await _usernames(session, (row.user_id for row in rows if row.user_id is not None))
-    names = await _node_names(session, (node for node in nodes.values() if node is not None))
+    names = await _node_names(session, (node for node in (*nodes.values(), *workspaces.values()) if node is not None))
 
     def scope_of(node: Optional[Node]) -> Optional[AuditScope]:
         if node is None:
@@ -281,7 +326,7 @@ async def entries_of(session: AsyncSession, rows: List[AuditLog], visibility: Au
         resource_type=row.resource_type, resource_id=row.resource_id, params=row.params, message=_message(row.details),
         details=row.details if isinstance(row.details, dict) else None,
         actor=None if row.user_id is None else AuditActor(id=row.user_id, username=usernames.get(row.user_id)),
-        scope=scope_of(nodes[row.id]), success=row.success, old_values=row.old_values, new_values=row.new_values,
+        scope=scope_of(nodes[row.id]), workspace=scope_of(workspaces[row.id]), success=row.success, old_values=row.old_values, new_values=row.new_values,
         request_id=row.request_id,
         ip_address=row.ip_address if device else None, user_agent=row.user_agent if device else None,
         session_id=row.session_id if device else None, request_url=row.request_url if device else None,

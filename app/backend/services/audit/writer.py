@@ -22,6 +22,8 @@ class ClientInfo(TypedDict):
     ip_address: Optional[str]
     user_agent: Optional[str]
     request_url: Optional[str]
+    workspace: Optional[Node]   # the node the client worked in (X-Workspace), None without the header
+
 
 # A search event (search.<entity>) keeps action "search" with the singular entity as resource_type; every other
 # event writes its code split at the dot. Search rows written before the catalog keep their stored PLURAL
@@ -110,7 +112,7 @@ async def create_audit_log(
     one passed as None is left out; a required one passed as None: TypeError), snapshotted now. The served-only events
     (SERVED_ONLY: legacy.unknown, legacy.migrate) are refused (TypeError).
     scope: the node the event happened at (None: system-wide). The request id comes from the request's context.
-    workspace is accepted and ignored until its column exists (part 5).
+    workspace: the node the client worked in (AuthContext.workspace), written as workspace_key; independent of scope.
 
     Returns the row (already added to the session), or None when the category of the event is switched off
     (services/audit/settings.py: never for the category audit or an event of ALWAYS_WRITTEN). A caller must not need
@@ -139,6 +141,7 @@ async def create_audit_log(
         user_agent=fit_column(AuditLog.user_agent, user_agent),
         request_url=fit_column(AuditLog.request_url, request_url),
         request_id=fit_column(AuditLog.request_id, request_id_context.get()),
+        workspace_key=workspace.key if workspace is not None else None,
         success=success,
         **(scope_columns(scope) if scope is not None else NO_SCOPE),
     )

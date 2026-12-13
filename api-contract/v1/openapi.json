@@ -43953,6 +43953,48 @@
             "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
           },
           {
+            "name": "workspace_post_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events of requests made in any of these posts as the workspace (X-Workspace): exactly that post, wherever the event happened. The rights of post_ids apply. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Workspace Post Ids"
+            },
+            "description": "Events of requests made in any of these posts as the workspace (X-Workspace): exactly that post, wherever the event happened. The rights of post_ids apply. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
+            "name": "workspace_group_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events of requests made in any of these groups as the workspace (X-Workspace): exactly that group, not what lies below it, wherever the event happened. The rights of group_ids apply. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Workspace Group Ids"
+            },
+            "description": "Events of requests made in any of these groups as the workspace (X-Workspace): exactly that group, not what lies below it, wherever the event happened. The rights of group_ids apply. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
             "name": "before_id",
             "in": "query",
             "required": false,
@@ -45154,6 +45196,48 @@
               "title": "Brigade Ids"
             },
             "description": "Events in any of these brigades (their posts included); an id of another kind gives nothing. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
+            "name": "workspace_post_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events of requests made in any of these posts as the workspace (X-Workspace): exactly that post, wherever the event happened. The rights of post_ids apply. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Workspace Post Ids"
+            },
+            "description": "Events of requests made in any of these posts as the workspace (X-Workspace): exactly that post, wherever the event happened. The rights of post_ids apply. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
+          },
+          {
+            "name": "workspace_group_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Events of requests made in any of these groups as the workspace (X-Workspace): exactly that group, not what lies below it, wherever the event happened. The rights of group_ids apply. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader",
+              "title": "Workspace Group Ids"
+            },
+            "description": "Events of requests made in any of these groups as the workspace (X-Workspace): exactly that group, not what lies below it, wherever the event happened. The rights of group_ids apply. A group is within the rights of audit.view_scope when it lies inside a subtree where you hold scope_group.view, or on one path with a node where you hold audit.view_scope; the rows stay those you may read. Ids outside your rights are dropped; none inside answers 403 filter_outside_scope. With audit.view every known post and group is within; an unknown, 0 or negative id is outside for every reader"
           },
           {
             "name": "sort_order",
@@ -52708,6 +52792,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -52816,6 +52911,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -52913,6 +53009,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -53022,6 +53129,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -53312,6 +53420,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -53420,6 +53539,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -53501,6 +53621,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -53610,6 +53741,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -54907,6 +55039,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -55015,6 +55158,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -55116,6 +55260,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -55225,6 +55380,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -55664,6 +55820,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -55772,6 +55939,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -55884,6 +56052,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -55992,6 +56171,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -58006,6 +58186,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -58114,6 +58305,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -58217,6 +58409,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -58326,6 +58529,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -58692,6 +58896,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -58800,6 +59015,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -61299,6 +61515,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -61407,6 +61634,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -61486,6 +61714,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -61595,6 +61834,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -61949,6 +62189,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -62057,6 +62308,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -62422,6 +62674,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -62530,6 +62793,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -63212,6 +63476,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -63320,6 +63595,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -63629,6 +63905,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -63737,6 +64024,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -64295,6 +64583,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -64403,6 +64702,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -64668,6 +64968,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -64776,6 +65087,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -65213,6 +65525,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -65321,6 +65644,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -65414,6 +65738,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -65523,6 +65858,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -65602,6 +65938,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -65711,6 +66058,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -66125,6 +66473,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -66233,6 +66592,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -66411,6 +66771,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -66519,6 +66890,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -66696,6 +67068,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -66804,6 +67187,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -67202,6 +67586,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -67310,6 +67705,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -67928,6 +68324,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -68036,6 +68443,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -68325,6 +68733,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -68433,6 +68852,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -68521,6 +68941,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -68630,6 +69061,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -68734,6 +69166,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -68843,6 +69286,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -68999,6 +69443,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -69107,6 +69562,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -69271,6 +69727,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -69379,6 +69846,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -69543,6 +70011,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -69651,6 +70130,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -70013,6 +70493,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -70121,6 +70612,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -70688,6 +71180,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -70796,6 +71299,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -71089,6 +71593,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -71197,6 +71712,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -71370,6 +71886,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -71478,6 +72005,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -72514,6 +73042,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -72622,6 +73161,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -72818,6 +73358,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -72926,6 +73477,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -73075,6 +73627,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -73183,6 +73746,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -73387,6 +73951,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -73495,6 +74070,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -73638,6 +74214,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -73746,6 +74333,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -74330,6 +74918,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -74438,6 +75037,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -74595,6 +75195,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -74703,6 +75314,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -74867,6 +75479,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -74975,6 +75598,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -75313,6 +75937,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -75421,6 +76056,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -75885,6 +76521,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -75993,6 +76640,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -76263,6 +76911,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -76371,6 +77030,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -77225,6 +77885,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -77333,6 +78004,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -77428,6 +78100,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -77537,6 +78220,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -77625,6 +78309,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -77734,6 +78429,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -77920,6 +78616,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -78028,6 +78735,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -78179,6 +78887,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -78287,6 +79006,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -78382,6 +79102,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -78491,6 +79222,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -79294,6 +80026,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -79402,6 +80145,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -79561,6 +80305,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -79669,6 +80424,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -79843,6 +80599,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -79951,6 +80718,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -80107,6 +80875,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -80215,6 +80994,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -80456,6 +81236,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -80564,6 +81355,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -80762,6 +81554,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -80870,6 +81673,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -81493,6 +82297,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -81601,6 +82416,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -81754,6 +82570,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -81862,6 +82689,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -82202,6 +83030,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -82310,6 +83149,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -82388,6 +83228,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -82497,6 +83348,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -82575,6 +83427,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -82684,6 +83547,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -82762,6 +83626,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -82871,6 +83746,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -82949,6 +83825,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -83058,6 +83945,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -83515,6 +84403,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -83623,6 +84522,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -83701,6 +84601,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -83810,6 +84721,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -83888,6 +84800,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -83997,6 +84920,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -84075,6 +84999,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -84184,6 +85119,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -84581,6 +85517,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -84689,6 +85636,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -84834,6 +85782,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -84942,6 +85901,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -85177,6 +86137,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -85285,6 +86256,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -85521,6 +86493,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -85629,6 +86612,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -85967,6 +86951,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -86075,6 +87070,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -86491,6 +87487,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -86599,6 +87606,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -86758,6 +87766,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -86866,6 +87885,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -87609,6 +88629,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -87717,6 +88748,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -87800,6 +88832,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -87909,6 +88952,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -87992,6 +89036,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -88101,6 +89156,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -88221,6 +89277,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -88329,6 +89396,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -88711,6 +89779,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -88819,6 +89898,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -88917,6 +89997,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -89026,6 +90117,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -90595,6 +91687,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -90703,6 +91806,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -91056,6 +92160,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -91164,6 +92279,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -91578,6 +92694,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -91686,6 +92813,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -91764,6 +92892,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -91873,6 +93012,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -91985,6 +93125,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -92093,6 +93244,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -92205,6 +93357,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -92313,6 +93476,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -92425,6 +93589,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -92533,6 +93708,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -92706,6 +93882,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -92814,6 +94001,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -92981,6 +94169,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -93089,6 +94288,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -93167,6 +94367,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -93276,6 +94487,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -93354,6 +94566,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -93463,6 +94686,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -93556,6 +94780,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -93665,6 +94900,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -93758,6 +94994,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -93867,6 +95114,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -93960,6 +95208,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -94069,6 +95328,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -94147,6 +95407,17 @@
               }
             ],
             "description": "Where the event happened; null for a system-wide event"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
           },
           "success": {
             "type": "boolean",
@@ -94256,6 +95527,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -94563,6 +95835,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -94671,6 +95954,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -95109,6 +96393,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -95217,6 +96512,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",
@@ -95721,6 +97017,17 @@
             ],
             "description": "Where the event happened; null for a system-wide event"
           },
+          "workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The node the client was working in when it asked (X-Workspace), independent of where the event happened; null without the header, and for a node outside what you may name: with audit.view_scope a post where it is in effect or a group node_named with it, the root always"
+          },
           "success": {
             "type": "boolean",
             "title": "Success"
@@ -95829,6 +97136,7 @@
           "resource_type",
           "resource_id",
           "scope",
+          "workspace",
           "success",
           "old_values",
           "new_values",

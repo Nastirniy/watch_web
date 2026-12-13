@@ -26,6 +26,7 @@ from app.backend.services.audit.query import (
     AuditFilterService,
     AuditVisibility,
     entries_of,
+    named_workspaces,
 )
 
 EXPORT_CHUNK = 1000
@@ -54,8 +55,10 @@ def export_visibility(auth: AuthContext) -> AuditVisibility:
     if all(auth.has_anywhere(permission) for permission in SYSTEM_EXPORT):
         return EVERYTHING
     view, export = SCOPED_EXPORT
+    named_posts, named_groups = named_workspaces(auth)
     return AuditVisibility(everything=False, posts=_both(auth.posts_with(view), auth.posts_with(export)),
-                           groups=_both(auth.groups_with(view), auth.groups_with(export)), device_fields=False)
+                           groups=_both(auth.groups_with(view), auth.groups_with(export)), device_fields=False,
+                           named_posts=named_posts, named_groups=named_groups)
 
 
 def missing_export_permission(auth: AuthContext, visibility: AuditVisibility) -> Optional[Permissions]:

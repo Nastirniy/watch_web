@@ -36,6 +36,9 @@ class AuditLog(SQLModel, table=True):
     scope_key: Optional[str] = Field(default=None, max_length=24)
     scope_post_id: Optional[int] = Field(default=None, index=True)
     scope_group_id: Optional[int] = Field(default=None, index=True)
+    # The node the client worked in (X-Workspace, migration 042), a scope key of the same form as scope_key; independent
+    # of the scope: the scope is where the event happened. Null: no header, or a row from before the column
+    workspace_key: Optional[str] = Field(default=None, max_length=24, index=True)
     request_id: Optional[str] = Field(default=None, max_length=32, index=True)
 
     old_values: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))

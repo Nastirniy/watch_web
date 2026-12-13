@@ -18,6 +18,9 @@ M = TypeVar("M", bound=BaseModel)
 UNIT_FILTERS = {f"{kind.value}_ids": kind for kind in ScopeGroupKind if kind is not ScopeGroupKind.GROUP}
 SCOPE_GROUP_FILTERS = ("group_ids", *UNIT_FILTERS)
 SCOPE_FILTERS = ("post_ids", *SCOPE_GROUP_FILTERS)
+# The filters of a list of audit rows that name the workspace of a row (X-Workspace): a post and a group, exactly
+WORKSPACE_POST_FILTER = "workspace_post_ids"
+WORKSPACE_GROUP_FILTER = "workspace_group_ids"
 
 
 class AccessControlService:
@@ -153,20 +156,33 @@ class AccessControlService:
 
     @staticmethod
     def narrow_scope_filters(auth: AuthContext, params: M, *, posts: Sequence[Union[Permissions, str]] = (),
-                             records: Sequence[Permissions] = (), recorded_units: AbstractSet[int] = frozenset()) -> M:
+                             records: Sequence[Permissions] = (), recorded_units: AbstractSet[int] = frozenset(),
+                             workspace_filters: bool = False) -> M:
         """Every scope filter of a list's query model or report body through the owner rule: post_ids with
         narrow_post_ids (posts: the permissions of the rows, all in effect at the post), group_ids, corps_ids and
         brigade_ids with narrow_group_ids (records; recorded_units: the units of placement recorded the caller's
         history holds, within for the field of their kind). Each field stands alone (one wholly outside answers 403
         even when another is inside: dropping it would widen the list). Returns a copy with the narrowed lists (the
         same object when nothing was dropped), so the dropped ids reach neither the query nor anything that names the
-        filters. Column-value filters (author user_ids, statuses) are no scope filters and never come here."""
+        filters. Column-value filters (author user_ids, statuses) are no scope filters and never come here. workspace_filters (the audit log):
+        workspace_post_ids and workspace_group_ids are narrowed like post_ids and group_ids of the same list, with the
+        same rights, so a filter never locates a workspace the entries would not name."""
         update: Dict[str, List[int]] = {}
         if posts:
             asked = getattr(params, "post_ids", None)
             allowed = AccessControlService.narrow_post_ids(auth, asked, *posts)
             if allowed is not None and allowed != list(asked or ()):     # allowed: asked holds ids
                 update["post_ids"] = allowed
+        if workspace_filters and posts:
+            asked = getattr(params, WORKSPACE_POST_FILTER, None)
+            allowed = AccessControlService.narrow_post_ids(auth, asked, *posts, filter_name=WORKSPACE_POST_FILTER)
+            if allowed is not None and allowed != list(asked or ()):
+                update[WORKSPACE_POST_FILTER] = allowed
+        if workspace_filters and records:
+            asked = getattr(params, WORKSPACE_GROUP_FILTER, None)
+            allowed = AccessControlService.narrow_group_ids(auth, asked, *records, filter_name=WORKSPACE_GROUP_FILTER)
+            if allowed is not None and allowed != list(asked or ()):
+                update[WORKSPACE_GROUP_FILTER] = allowed
         if records:
             for field in SCOPE_GROUP_FILTERS:
                 asked = getattr(params, field, None)

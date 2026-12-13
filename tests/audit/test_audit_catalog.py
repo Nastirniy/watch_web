@@ -150,11 +150,12 @@ async def test_wrong_params_raise_type_error(db):
         await create_audit_log(db, AuditEvent.TAG_CREATE)
     with pytest.raises(TypeError):
         await create_audit_log(db, "tag.create", params={"tag_name": "x"})
-    # Optional params may be left out; values go through serialize_for_audit; workspace is accepted and ignored
+    # Optional params may be left out; values go through serialize_for_audit; workspace is written as workspace_key
     row = await create_audit_log(db, AuditEvent.SESSION_END, workspace=Node.group(2),
                                  params={"username": "ivan", "cause": AuditCategory.ACCESS})
     stored = await _stored(db, row)
     assert stored.params == {"username": "ivan", "cause": "access"}
+    assert stored.workspace_key == "g:2"
 
 
 @pytest.mark.raw_audit_rows
