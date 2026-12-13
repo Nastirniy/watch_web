@@ -45,6 +45,10 @@ from app.backend.api.v1 import V1  # paths from the route enums, CLAUDE.md
 from app.backend.enums.routes import AuthRoutes, CorpsRoutes, PlaceRoutes, PostRoutes
 
 API = os.environ.get("PLACES_RACES_API", "http://127.0.0.1:33118")
+# A live server: PLACES_RACES_TOKEN is an access token the caller got through nginx with a client certificate (the
+# login below is the development one), PLACES_RACES_SKIP=F leaves out what writes to the database itself
+TOKEN = os.environ.get("PLACES_RACES_TOKEN")
+SKIP = set(filter(None, os.environ.get("PLACES_RACES_SKIP", "").split(",")))
 LOGIN = {
     "certificate_cn": "admin@radiomonitoring.local",
     "certificate_serial": "ABC123DEF456",
@@ -155,9 +159,12 @@ def bind_and(post_id: int, place_id: int, racer: Call) -> Tuple[Union[bool, Base
 
 
 def main() -> int:
-    token = requests.post(API + V1.path(AuthRoutes.LOGIN), json=LOGIN, timeout=10)
-    assert token.status_code == 200, token.text
-    headers["Authorization"] = f"Bearer {token.json()['access_token']}"
+    if TOKEN:
+        headers["Authorization"] = f"Bearer {TOKEN}"
+    else:
+        token = requests.post(API + V1.path(AuthRoutes.LOGIN), json=LOGIN, timeout=10)
+        assert token.status_code == 200, token.text
+        headers["Authorization"] = f"Bearer {token.json()['access_token']}"
 
     def new_post(code: str, **fields: object) -> Call:
         body = {"name": f"Post {code}", "code": code, **fields}
@@ -231,7 +238,7 @@ def main() -> int:
         if final not in (one, two):
             problems.append(("E two PUTs with new texts", pair, "final place", final))
 
-    for pair in range(20):
+    for pair in range(0 if "F" in SKIP else 20):
         source = manual_place(f"Source F {RUN} {pair}")
         post_id = ok(requests.post(API + V1.path(PostRoutes.ROOT), headers=headers,
                                    json={"name": f"Post F{pair}", "code": f"F{RUN}{pair}", "place_id": source}))["id"]
