@@ -224,3 +224,18 @@ async def test_a_manual_place_without_a_parent_keeps_the_stored_region(client, d
     oblast = await make_place(db, "Sumska oblast", level="oblast")
     other = await client.post(POSTS, json=_body("R2", place_id=oblast.id, region="old text"), headers=headers(admin))
     assert other.json()["region"] == "Sumska oblast"
+
+
+async def test_a_move_without_rights_answers_403_before_an_archived_place_409(client, db, headers):
+    group_a, group_b = await make_group(db), await make_group(db)
+    post = await make_post(db, group_id=group_a.id)
+    archived = await make_place(db, "Gone", source="manual")
+    archived.is_deleted = True
+    db.add(archived)
+    await db.commit()
+    user = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    role = await make_role(db, [P.POST_VIEW, P.POST_UPDATE])
+    await assign(db, user, role, Node.group(group_a.id))
+    response = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=post.id), headers=headers(user), json={
+        "group_id": group_b.id, "expected_group_id": group_a.id, "place_id": archived.id})
+    assert response.status_code == 403, response.text

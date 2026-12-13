@@ -776,10 +776,13 @@ places existed. Run it without `--apply` first (a dry run) and read the counts a
 - `coordinates` sets the latitude and longitude of settlements and city districts and leaves everything else as it is;
   the file is made on a development machine with `python -m tools.places.wikidata_coordinates`.
 - `match-posts` binds a post only when its normalised city equals the name of exactly one settlement whose oblast
-  name contains the normalised region (a trailing "oblast" word, full or abbreviated, in Ukrainian is ignored). Several settlements, none (Kyiv and
-  Sevastopol are oblast-level places and have no settlement of their own), or a post without a region or a city are
-  never guessed: they are in the `--report` CSV (`post_id, post_name, post_code, region, city, status, place_id,
-  candidates`; status `matched`, `ambiguous`, `unknown`, `no_text`) for the owner to bind by hand
+  name contains the normalised region (a trailing "oblast" word, full or abbreviated, in Ukrainian is ignored), or
+  exactly one special city (Kyiv, Sevastopol) of that name whose region is empty or starts with the city's name
+  (so "Kyivska oblast" with the city Kyiv binds to Kyiv unless a settlement Kyiv also fits: then it is ambiguous);
+  a settlement type before the city ("m.", "s.", "smt", "selo", "misto", "selyshche", in Ukrainian) is ignored.
+  Several candidates, none, or a post without a city are never guessed: they are in the `--report` CSV (`post_id, post_name, post_code, region, city, status, place_id,
+  candidates, note`; status `matched`, `ambiguous`, `unknown`, `no_text`; note `special city` for Kyiv and
+  Sevastopol) for the owner to bind by hand
   (`PUT /posts/{id}` with `place_id`). Every bind is its own transaction with an audit row `post.update` (`via`
   `match_posts`, no user); a post bound meanwhile is skipped; a second run finds nothing left to bind. Safe while the
   API runs. The CSV is written inside the container: copy it out with `docker compose cp` or write it to a mounted

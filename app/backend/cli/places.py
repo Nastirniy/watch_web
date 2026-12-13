@@ -18,9 +18,10 @@ runs (batched transactions). The official XLSX is converted on a development mac
 reads only the snapshot. Run in the api container (DEPLOYMENT.md, "Places").
 
 match-posts binds the posts that only carry the region and city typed before places existed (no place yet) to a
-settlement: a post is bound only when its normalised city equals the name of exactly one settlement whose oblast name
-contains the normalised region. Several candidates, none, or a post without region or city are not guessed: they go
-into the --report CSV (columns post_id, post_name, post_code, region, city, status, place_id, candidates) for the owner.
+settlement (or special city, Kyiv and Sevastopol): a post is bound only when its normalised city (a leading settlement type such
+as "m." or "smt" in Ukrainian is dropped) equals the name of exactly one settlement whose oblast name contains the
+normalised region, or of a special city whose name the region is empty or starts with. Several candidates, none, or a post without region or city are not guessed: they go
+into the --report CSV (columns post_id, post_name, post_code, region, city, status, place_id, candidates, note) for the owner.
 Without --apply nothing is written (a dry run). Every bind is its own transaction with a post.update audit row
 (via match_posts); a second run finds nothing left to bind. Safe while the API runs.
 
@@ -145,7 +146,7 @@ async def load_coordinates(path: Path, dry_run: bool) -> int:
     return 0
 
 
-REPORT_COLUMNS = ["post_id", "post_name", "post_code", "region", "city", "status", "place_id", "candidates"]
+REPORT_COLUMNS = ["post_id", "post_name", "post_code", "region", "city", "status", "place_id", "candidates", "note"]
 
 
 def write_report(path: Path, plan: List[PostMatch]) -> None:
@@ -155,7 +156,7 @@ def write_report(path: Path, plan: List[PostMatch]) -> None:
         writer.writerow(REPORT_COLUMNS)
         for match in plan:
             writer.writerow([match.post_id, match.post_name, match.post_code, match.region or "", match.city or "",
-                             match.status.value, match.place_id or "", match.candidates])
+                             match.status.value, match.place_id or "", match.candidates, match.note])
 
 
 def match_lines(counts: MatchCounts, apply: bool) -> List[str]:

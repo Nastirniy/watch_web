@@ -429,7 +429,6 @@ async def _update_post(request: Request, post_id: int, post_data: PostUpdate, se
         answer = await _post_response(session, auth, post)
         return PostUpdateResponse(**answer.model_dump(), already_there=True)
     update_data = post_data.model_dump(exclude_unset=True, exclude={"force", "expected_group_id", *PLACE_FIELDS})
-    place_changes = _place_changes(target, locked, post)
     is_move = step is moves.MoveStep.MOVE
     if is_move:
         # A move needs post.update and post.view covering the old and the new location, as a group or brigade move
@@ -440,6 +439,8 @@ async def _update_post(request: Request, post_id: int, post_data: PostUpdate, se
         await _check_group(session, update_data["group_id"])
         # What the new location puts in effect at the post, read after the locks above (auth/privileges.py)
         await check_move(session, auth, Node.post(post.id), _location(update_data["group_id"]))
+    # After the move's access checks: scope before existence before state (an archived place answers after a 403)
+    place_changes = _place_changes(target, locked, post)
     # Check code uniqueness if being updated
     if "code" in update_data:
         existing = await session.exec(_code_taken(update_data["code"], exclude_post_id=post_id))

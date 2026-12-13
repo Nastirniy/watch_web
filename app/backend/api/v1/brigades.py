@@ -114,6 +114,8 @@ async def list_brigades(
     items = brigade_list_to_response((await session.exec(query)).all(), auth, viewable)
     await with_unit_places(session, auth, items, viewable)
     return items
+
+
 @router.post(
     BrigadeRoutes.ROOT.value,
     status_code=status.HTTP_201_CREATED,
@@ -155,6 +157,8 @@ async def create_brigade(
     response = brigade_to_response(brigade, auth)
     await with_unit_places(session, auth, [response])
     return response
+
+
 @router.get(
     BrigadeRoutes.BRIGADE_BY_ID.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
@@ -169,6 +173,8 @@ async def get_brigade(
     response = brigade_to_response(await get_unit(session, auth, BRIGADE, brigade_id), auth)
     await with_unit_places(session, auth, [response])
     return response
+
+
 @router.patch(
     BrigadeRoutes.BRIGADE_BY_ID.value,
     response_model=BrigadeUpdateResponse,
@@ -332,6 +338,8 @@ async def archive_brigade(
     response = brigade_to_response(brigade, fresh)
     await with_unit_places(session, fresh, [response])
     return response
+
+
 @router.post(
     BrigadeRoutes.BRIGADE_RESTORE.value,
     responses=problems(
@@ -358,6 +366,8 @@ async def restore_brigade(
     response = brigade_to_response(brigade, fresh)
     await with_unit_places(session, fresh, [response])
     return response
+
+
 @router.get(
     BrigadeRoutes.BRIGADE_POSTS.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.FILTER_OUTSIDE_SCOPE,

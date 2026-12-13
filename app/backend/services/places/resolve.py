@@ -89,8 +89,11 @@ async def lock_place(session: AsyncSession, place_id: int, first: bool = False) 
     """The row of a place locked shared, by id with plain columns: True when it is archived, False when live, None when
     there is no such place. first: the first statement of the write (it ends the read transaction of the request); the
     id comes from the client and may not exist, the stated exception to "never lock a row that may not exist" (the
-    same as the home node of a user): a shared lock of one row by its primary key takes no gap lock that holds up
-    inserts of other ids. Shared: binds run side by side; an archive, a merge or an edit of the place takes it FOR
+    same as the home node of a user): a shared lock by primary key on an id that does not exist takes a gap lock
+    (shared, so lockers of the same gap do not wait for each other), which can hold up an insert into that gap: the
+    writers that insert places (create, merge targets) take no lock of an unchecked id before their own insert except
+    this one, and the verified races (tests/docker/places_races.py) show no deadlock from it.
+    Shared: binds run side by side; an archive, a merge or an edit of the place takes it FOR
     UPDATE and waits for them."""
     take = lock_first if first else lock
     row = await take(session, select(Place.id, Place.is_deleted).where(col(Place.id) == place_id), shared=True)

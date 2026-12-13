@@ -134,6 +134,22 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   settlement their typed region and city name (a dry run without `--apply`). Each bind writes a `post.update` audit
   row with the new optional param `via` (`match_posts`), visible in the contract of `GET /audit-logs/events`.
 
+### Fixed (places, review round)
+
+- `PUT /posts/{id}` that moves the post and names a new place in one request no longer answers 500 when another
+  request creates the same place name first (the update retries once).
+- `PATCH /places/{id}`: a concurrent rename or create of the same name answers 409 `place_name_taken` instead of 500;
+  a move under a parent with a lower id and a merge no longer deadlock (place rows are locked in id order).
+- A manual place with no oblast above it (created without a parent) is no longer the region of its posts: the
+  region text stored on the post stays, in the response and in the `region` filters.
+- `cli places match-posts` binds Kyiv and Sevastopol (an empty region, the city itself, or the oblast named after
+  it, unless a settlement of that name fits too) and ignores a settlement type typed before the city ("m.", "s.",
+  "smt", "selo"...); the CSV report has a `note` column.
+- The report column "Населений пункт" shows the city as `PostResponse.city` does (Kyiv for Kyiv and its districts).
+- `PUT /posts/{id}`: the place checks (archived place 409) run after the move's access checks (403 first).
+
+## Restore into an empty database
+
 ### Fixed
 
 - `db-backup restore` into a live database without tables (disaster recovery: MariaDB installed again, the

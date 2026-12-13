@@ -85,6 +85,8 @@ async def list_corps(
     items = corps_list_to_response((await session.exec(query)).all(), auth, viewable)
     await with_unit_places(session, auth, items, viewable)
     return items
+
+
 @router.post(
     CorpsRoutes.ROOT.value,
     status_code=status.HTTP_201_CREATED,
@@ -119,6 +121,8 @@ async def create_corps(
     response = corps_to_response(corps, auth)
     await with_unit_places(session, auth, [response])
     return response
+
+
 @router.get(
     CorpsRoutes.CORPS_BY_ID.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
@@ -133,6 +137,8 @@ async def get_corps(
     response = corps_to_response(await get_unit(session, auth, CORPS, corps_id), auth)
     await with_unit_places(session, auth, [response])
     return response
+
+
 @router.patch(
     CorpsRoutes.CORPS_BY_ID.value,
     responses=problems(
@@ -178,6 +184,8 @@ async def update_corps(
     response = corps_to_response(corps, auth)
     await with_unit_places(session, auth, [response])
     return response
+
+
 @router.post(
     CorpsRoutes.CORPS_ARCHIVE.value,
     responses=problems(
@@ -215,6 +223,8 @@ async def archive_corps(
     response = corps_to_response(corps, fresh)
     await with_unit_places(session, fresh, [response])
     return response
+
+
 @router.post(
     CorpsRoutes.CORPS_RESTORE.value,
     responses=problems(
@@ -241,6 +251,8 @@ async def restore_corps(
     response = corps_to_response(corps, fresh)
     await with_unit_places(session, fresh, [response])
     return response
+
+
 @router.get(
     CorpsRoutes.CORPS_BRIGADES.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),

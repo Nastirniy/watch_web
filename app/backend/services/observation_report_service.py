@@ -390,7 +390,7 @@ def _place_cells(place: Optional[PlaceRef]) -> Tuple[str, str, str, str]:
     names = [place.oblast.name if place.oblast else own.get("oblast", ""),
              place.raion.name if place.raion else own.get("raion", ""),
              place.hromada.name if place.hromada else own.get("hromada", ""),
-             place.settlement.name if place.settlement else own.get("settlement", own.get("city_district", ""))]
+             place.city_name or ""]       # the city as PostResponse.city shows it (Kyiv and its districts: Kyiv)
     return names[0], names[1], names[2], names[3]
 
 
