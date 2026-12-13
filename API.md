@@ -720,6 +720,90 @@ mover's own rights only.
   datetime parameter or body time whose UTC instant leaves the calendar (`0001-01-01T00:00:00+01:00`) is a field error
   `time_out_of_range` (params `earliest`, `latest`), as for `observed_at` out of its bounds.
 
+## Workspaces
+
+A workspace is the node of the scope tree the web is working in: a post, a scope group (corps, brigade, plain
+group) or the root. It is a convenience of the screen, never a right: it grants nothing and filters nothing.
+Every request is checked by the caller's own permissions exactly as without it.
+
+### The switcher: `GET /api/v1/auth/workspaces`
+
+Needs only an authenticated user. It lists the nodes the caller can open, one level at a time:
+
+- Query: `parent` (`root`, `g:<id>` or `p:<id>`; without it, or with `root`, the top level: both answer the same),
+  `q` (name or code), `kind` (`post`, `group`), `include_archived`, `page`, `page_size` (at most 200), `sort_order`.
+- Answer: `{items, count_total, page, page_size, switcher}`. An item has `key` (`g:<id>` / `p:<id>`, the value for
+  `X-Workspace`), `kind`, `id`, `name`, `code` (posts), `group_kind` (`corps`, `brigade`, `group`; null for a post),
+  `is_archived`, `is_home` (the caller's home post or home group), `has_children` (something openable below it: show
+  an expander) and `permissions`.
+- `switcher` is true when the caller has a choice of workspace (a tree grant at the root, or more than one node with a
+  permission of their own). When it is false, do not show the switcher; the home node is the workspace.
+- Order is by name (case-insensitive), then kind, then id; `q` and the order apply to every child of the parent and the
+  page is cut after them, so `count_total` is the number of matches. A group is listed when `scope_group.view` is
+  covered there, or as a folder when an openable post or group lies below it (a brigade administrator without
+  `scope_group.view` still sees the brigade). An archived node is listed only with `include_archived` and its archive
+  permission in effect there; a folder that leads only to archived nodes is not listed without it.
+- `permissions` are hints for the screen (what to show as enabled): the tree permissions in effect at that node (system
+  permissions are not bound to a node and are not listed). Never decide access from them: the route answers 403 where
+  a permission lacks.
+- A `parent` that cannot be opened (unknown, archived without the archive permission, foreign, out of range) is 403
+  `workspace_access_denied`, one body for every reason; a malformed one (`p:0`, `p:007`, `g:-1`) is 422
+  `workspace_invalid`.
+
+### The headers
+
+Two optional request headers on every operation behind authentication (not on login, refresh or the event stream,
+which ignore them):
+
+| Header | Value | Meaning |
+|--------|-------|---------|
+| `X-Workspace` | `root`, `g:<id>`, `p:<id>` | The node the client works in. Recorded in the audit rows the request writes |
+| `X-Workspace-Mode` | `work` (default), `view` | `view` refuses writes (below); it needs `X-Workspace` |
+
+- A malformed value is 422 `workspace_invalid` / `workspace_mode_invalid` (`location: header`); `view` without
+  `X-Workspace` is 422 `workspace_required`.
+- A node the caller cannot open is 403 `workspace_access_denied`, with one body whatever the reason, so it confirms
+  nothing about a hidden node. `workspace_access_denied` is declared by every operation that takes the headers.
+- Once a stored workspace stops being openable (rights changed, the node archived) every authenticated request answers
+  403 `workspace_access_denied` as long as the header is sent: `GET /auth/me`, `GET /auth/workspaces` and logout
+  included. The web must drop the header (and choose a workspace again from `GET /auth/workspaces`) when it sees that
+  code. Event messages `rights_changed` and `scope.changed` are the hint to check.
+- Never infer a filter from the workspace. The API does not narrow a list, a count or a report by it: a screen that
+  shows one post sends `post_ids` itself (a list filter, checked by the owner rule of "Filters outside your rights"),
+  and a screen that shows everything the caller may see sends nothing.
+- nginx: the `/_stream_auth` check of media streams caches a 200 for 30 s on a key that does not include these
+  headers, so a stream request with a malformed or foreign `X-Workspace` may be served from that cache. It is a GET
+  with the same token; do not build anything on a header being checked there.
+
+### View mode
+
+`X-Workspace-Mode: view` makes the screen read-only: a request whose method is not GET, HEAD or OPTIONS is refused
+with 403 `workspace_read_only` before any handler code runs, so nothing is written (no row, no audit entry), unless
+its operation carries `x-workspace-read: true` in the OpenAPI document (a POST that only reads). The marked ones:
+
+- `POST /auth/check-permission`, `POST /auth/logout`
+- `POST /observations/report` (an export; its audit row is still written)
+- `POST /media/list-all-attached` (a list; the observation id is in the body)
+- `POST /users/{user_id}/certificates/{certificate_id}/export` (the `.p12` package: owner decision, view mode allows
+  it; `certificate.export` and every other check still run, and its audit row is written)
+
+`workspace_read_only` is declared only by the operations that can answer it (not by GET operations or the marked
+ones). A signed share link (`POST /media/{id}/share`) is not a read: it hands out a URL that works without a token, so
+view mode refuses it. `GET /moves/{id}` runs no due move in view mode.
+
+openapi-typescript marks a read POST by the extension on the operation; the web reads the marker from the document
+(for example to keep a button of a marked POST enabled in view mode) and treats `workspace_read_only` as "this screen is
+read-only", not as a missing permission.
+
+### In the audit log
+
+An audit row written in a request with `X-Workspace` records the node as `workspace` (`kind`, `id`, `name`), next to
+`scope` (where the event happened; the workspace is where the client was working). The log filters with
+`workspace_post_ids` and `workspace_group_ids` (the exact node, narrowed like `post_ids` and `group_ids`: 403
+`filter_outside_scope` when none is within the reader's rights). A reader is told of a workspace only where they may
+be told of the node (the rights of the rows of the list; for the export, of its rows and filters); otherwise
+`workspace` is null. The CSV export ends with `workspace_kind`, `workspace_id`, `workspace_name`.
+
 ## Real-time events
 
 `GET /api/v1/events/stream` tells the web client, within about a second, that something it shows has changed. It is a
