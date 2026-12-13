@@ -190,3 +190,29 @@ def test_the_tool_waits_and_asks_again_when_the_service_says_429(monkeypatch):
     monkeypatch.setattr(tool.time, "sleep", waits.append)
     assert tool.fetch("SELECT 1", 65.0) == "code,coord\n"
     assert waits == [7.0]
+
+
+def test_the_tool_reads_codes_linked_by_hand_to_wikidata_items(tmp_path):
+    from tests.places.helpers import KYIV_DISTRICT
+    links_file = tmp_path / "links.csv"
+    links_file.write_text("code,item,note\n" f"{KYIV_DISTRICT},Q2367180,\"Kyiv, a district\"\n"
+                          f"{LVIV_DISTRICT},Q36036,Lviv\n", encoding="utf-8")
+    links = tool.read_links(links_file)
+    assert links == {"Q2367180": [KYIV_DISTRICT], "Q36036": [LVIV_DISTRICT]}
+    answer = ("item,coord\n"
+              "http://www.wikidata.org/entity/Q2367180,Point(30.421 50.531833333)\n"
+              "http://www.wikidata.org/entity/Q999,Point(30.0 50.0)\n"        # not linked: skipped
+              "http://www.wikidata.org/entity/Q36036,not a point\n")
+    found = tool.parse_link_answer(answer, links)
+    assert found == [(KYIV_DISTRICT, Decimal("50.531833333"), Decimal("30.421"))]
+    settled, _, _, _ = tool.settle(found, {KYIV_DISTRICT: None, LVIV_DISTRICT: LVIV_HROMADA})
+    assert settled == {KYIV_DISTRICT: (Decimal("50.531833"), Decimal("30.421000"))}
+
+
+@pytest.mark.parametrize("content", ["code,item\nUA1,Q1\n", "code,item,note\nUA1,1,x\n",
+                                     "code,item,note\nUA1,Q1,x\nUA1,Q2,y\n"])
+def test_the_tool_refuses_a_bad_links_file(tmp_path, content):
+    links_file = tmp_path / "links.csv"
+    links_file.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError):
+        tool.read_links(links_file)

@@ -1,6 +1,7 @@
 """Development tool: settlement coordinates from Wikidata (CC0), for the codes of the codifier snapshot.
 
     python -m tools.places.wikidata_coordinates <snapshot.csv.gz> <out.csv.gz> [--cache-dir DIR] [--property P9435]
+        [--links data/places/wikidata-links.csv] [--base <coordinates.csv.gz>]
 
 Wikidata's property P9435 ("KATOTTH ID") holds the KATOTTG code of an item; P625 is its coordinate. One query per
 oblast (the first four characters of a code), at the pace the query service allows (it answers 429 with a pause, and
@@ -9,6 +10,11 @@ stops is continued by running it again. Only the codes of the snapshot that belo
 are kept; a code whose items disagree by more than 0.001 degree is left out (not guessed); a point shared by codes of
 different hromadas is left out (a placeholder); a coordinate outside Ukraine's bounding box is left out. Needs internet, never runs on a server. No personal data is sent: the
 User-Agent names the tool.
+
+--links: a CSV (code, item, note) that ties a code to a Wikidata item by hand, for items that have a coordinate but
+no P9435 (the districts of Kyiv); the coordinate of the item is read in one query and goes through the same rules.
+--base: start from a coordinates file this tool wrote instead of asking every oblast again (only the links are
+asked), so an earlier file plus the links is reproduced exactly.
 """
 import argparse
 import csv
@@ -25,7 +31,7 @@ import requests
 
 from app.backend.enums.general import PlaceLevel
 from app.backend.services.places.codifier import read_codifier_csv
-from app.backend.services.places.coordinates import CSV_COLUMNS, in_ukraine
+from app.backend.services.places.coordinates import CSV_COLUMNS, in_ukraine, read_coordinates_csv
 
 ENDPOINT = "https://query.wikidata.org/sparql"
 USER_AGENT = "watch-web-places-tool/1.0"
@@ -38,6 +44,13 @@ QUERY = """SELECT ?code ?coord WHERE {{
   FILTER(STRSTARTS(?code, "{prefix}"))
   ?item wdt:P625 ?coord .
 }}"""
+LINK_QUERY = """SELECT ?item ?coord WHERE {{
+  VALUES ?item {{ {items} }}
+  ?item wdt:P625 ?coord .
+}}"""
+ITEM = re.compile(r"^Q[1-9][0-9]*$")
+ENTITY = "http://www.wikidata.org/entity/"
+LINK_COLUMNS = ("code", "item", "note")
 
 
 def fetch(query: str, pause_seconds: float) -> str:
@@ -68,6 +81,36 @@ def parse_answer(text: str) -> List[Tuple[str, Decimal, Decimal]]:
         if match is None:
             continue
         found.append((record["code"], Decimal(match.group(2)), Decimal(match.group(1))))      # Point(lon lat)
+    return found
+
+
+def read_links(path: Path) -> Dict[str, List[str]]:
+    """Wikidata item -> the codes tied to it by hand (one code is tied to one item)"""
+    links: Dict[str, List[str]] = {}
+    seen: Set[str] = set()
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if tuple(reader.fieldnames or ()) != LINK_COLUMNS:
+            raise ValueError(f"{path}: the columns must be {', '.join(LINK_COLUMNS)}")
+        for record in reader:
+            code, item = record["code"], record["item"]
+            if not ITEM.match(item) or code in seen:
+                raise ValueError(f"{path}: a bad or repeated link {code} {item}")
+            seen.add(code)
+            links.setdefault(item, []).append(code)
+    return links
+
+
+def parse_link_answer(text: str, links: Dict[str, List[str]]) -> List[Tuple[str, Decimal, Decimal]]:
+    """The coordinates of the linked items as (code, latitude, longitude), one per code tied to the item"""
+    found: List[Tuple[str, Decimal, Decimal]] = []
+    for record in csv.DictReader(io.StringIO(text)):
+        match = POINT.match(record["coord"])
+        item = record["item"].removeprefix(ENTITY)
+        if match is None or item not in links:
+            continue
+        for code in links[item]:
+            found.append((code, Decimal(match.group(2)), Decimal(match.group(1))))      # Point(lon lat)
     return found
 
 
@@ -132,10 +175,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--cache-dir", type=Path, default=None, help="keep every answer here; a rerun reuses them")
     parser.add_argument("--property", default="P9435", help="the Wikidata property of the KATOTTG code")
     parser.add_argument("--pause", type=float, default=65.0, help="seconds to wait between queries and after a refusal")
+    parser.add_argument("--links", type=Path, default=None, help="codes tied to Wikidata items by hand (code,item,note)")
+    parser.add_argument("--base", type=Path, default=None, help="a coordinates file of this tool to start from")
     args = parser.parse_args(argv)
 
     codes = eligible_codes(args.snapshot)
-    prefixes = sorted({code[:4] for code in codes})
+    prefixes = [] if args.base is not None else sorted({code[:4] for code in codes})
     if args.cache_dir is not None:
         args.cache_dir.mkdir(parents=True, exist_ok=True)
     found: List[Tuple[str, Decimal, Decimal]] = []
@@ -154,6 +199,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         part = parse_answer(text)
         found.extend(part)
         print(f"{prefix}: {len(part)} answers")
+    if args.base is not None:
+        found.extend((row.code, row.latitude, row.longitude) for row in read_coordinates_csv(args.base))
+        print(f"base {args.base.name}: {len(found)} coordinates")
+    if args.links is not None:
+        links = read_links(args.links)
+        unknown = sorted(code for item_codes in links.values() for code in item_codes if code not in codes)
+        if unknown:
+            raise ValueError(f"linked codes that are no settlement or city district of the snapshot: {unknown}")
+        if asked:
+            time.sleep(args.pause)
+        items = " ".join(f"wd:{item}" for item in sorted(links))
+        part = parse_link_answer(fetch(LINK_QUERY.format(items=items), args.pause), links)
+        found.extend(part)
+        print(f"links {args.links.name}: {len(part)} answers for {sum(len(c) for c in links.values())} codes")
     settled, disagree, outside, shared = settle(found, codes)
     write_coordinates_csv(settled, args.output)
     print(f"codes in the snapshot with a place level: {len(codes)}; with a coordinate: {len(settled)}; "

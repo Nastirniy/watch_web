@@ -1,4 +1,5 @@
 """Task 4: the bundled snapshot and the coordinates file (data/places) match what SOURCES.md says"""
+import csv
 import hashlib
 import re
 from collections import Counter, defaultdict
@@ -64,6 +65,19 @@ def test_coordinates_only_on_settlements():
                                       ("UA63120270010096107", 49.99, 36.23)):
         assert abs(float(by_code[code].latitude) - latitude) < 0.1, code
         assert abs(float(by_code[code].longitude) - longitude) < 0.1, code
+
+
+def test_every_district_of_kyiv_has_a_coordinate_and_every_link_is_a_place_with_one():
+    """The nine districts without P9435 in Wikidata are linked by hand (wikidata-links.csv, owner 2026-12-13)"""
+    snapshot = {row.code: row for row in read_codifier_csv(SNAPSHOT)}
+    coordinates = {row.code for row in read_coordinates_csv(sorted(PLACES_DATA.glob("coordinates-*.csv.gz"))[0])}
+    kyiv_districts = {code for code, row in snapshot.items() if row.category.value == "B" and code.startswith("UA80")}
+    assert len(kyiv_districts) == 10 and kyiv_districts <= coordinates
+    with (PLACES_DATA / "wikidata-links.csv").open(encoding="ascii", newline="") as handle:
+        linked = [record["code"] for record in csv.DictReader(handle)]
+    assert len(linked) == len(set(linked)) == 9
+    for code in linked:
+        assert snapshot[code].category.value == "B" and code in coordinates, code
 
 
 def test_the_codifier_has_same_named_settlements_under_one_hromada():

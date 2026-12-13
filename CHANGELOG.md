@@ -5,6 +5,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Coordinates of the districts of Kyiv
+
+### Changed (data; no API change, no migration)
+
+- `data/places/coordinates-2026-12.csv.gz` now has a coordinate for every district of Kyiv (29,524 codes, nine
+  more): their Wikidata items have a coordinate but no KATOTTH ID, so `data/places/wikidata-links.csv` ties each
+  code to its item by hand and `tools/places/wikidata_coordinates.py` reads it (`--links`; `--base` starts from an
+  earlier file without asking every oblast again). Source and licence unchanged (Wikidata, CC0). On a server that
+  loaded the earlier file, run `places coordinates` with the new file once (nine places updated).
+
 ## The media root must be there
 
 ### Changed (operations; no API change, no migration)

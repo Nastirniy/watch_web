@@ -774,7 +774,9 @@ places existed. Run it without `--apply` first (a dry run) and read the counts a
   (N at least that number) only when the file is right. An edition dated before the latest loaded one needs
   `--allow-older`. The order number is at most 32 characters.
 - `coordinates` sets the latitude and longitude of settlements and city districts and leaves everything else as it is;
-  the file is made on a development machine with `python -m tools.places.wikidata_coordinates`.
+  the file is made on a development machine with `python -m tools.places.wikidata_coordinates` (codes Wikidata
+  does not know by their KATOTTH ID are tied to their items by hand in `data/places/wikidata-links.csv`). A newer
+  file is loaded the same way: only the places whose values changed are updated.
 - `match-posts` binds a post only when its normalised city equals the name of exactly one settlement whose oblast
   name contains the normalised region (a trailing "oblast" word, full or abbreviated, in Ukrainian is ignored), or
   exactly one special city (Kyiv, Sevastopol) of that name whose region is empty or starts with the city's name
