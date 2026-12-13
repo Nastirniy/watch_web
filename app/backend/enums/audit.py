@@ -240,6 +240,8 @@ class AuditEvent(Enum):
     PLACE_IMPORT = ("place.import", event(
         _DI, "Places edition loaded", order_number=str, edition_date=str, added=int, renamed=int, moved=int,
         recategorised=int, archived=int, restored=int))
+    # cli places coordinates: coordinates of settlements set from a file
+    PLACE_COORDINATES = ("place.coordinates", event(_DI, "Place coordinates loaded", file_name=str, updated_count=int))
 
     # reads
     SEARCH_OBSERVATIONS = ("search.observations", event(_R, "Observations searched", **_SEARCH))

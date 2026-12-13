@@ -760,7 +760,7 @@ sets it. All are one union, `components["schemas"]["StreamMessage"]`, discrimina
 | `certificate.changed` | A certificate of a user was issued, uploaded or revoked | `data.subject_user_id`, `data.certificate_id` |
 | `session.changed` | A login, a logout or a session ended by the server | `data.subject_user_id` |
 | `role.changed` | A role, its permissions or its state changed | `data.role_id` |
-| `dictionary.changed` | An entry of a dictionary changed | `data.dictionary`: `categories`, `signal_types`, `tags`, `media_formats`, `guides` |
+| `dictionary.changed` | An entry of a dictionary changed | `data.dictionary`: `categories`, `signal_types`, `tags`, `media_formats`, `guides`, `places` |
 | `observation.changed` | An observation was created, updated, archived or restored (see "Observations and media" below) | `data.observation_id`, `data.observation_change`: `created`, `updated`, `archived`, `restored` |
 | `media.changed` | A media file was stored, archived, restored, or its poster or storyboard was processed | `data.media_id`, `data.observation_id`, `data.media_change`: `created`, `archived`, `restored`, `processed` |
 
@@ -784,7 +784,7 @@ user, certificate, role or dictionary waits in its queue.
 | `certificate.changed` | A certificate is issued, uploaded or revoked (by the API or the CLI); never an export | Holders of `certificate.view` covering the user by the home node (as `user.changed`), and the user | `GET /users/{subject_user_id}/certificates` |
 | `session.changed` | A login, a logout, a session ended by an administrator, by a revocation of its certificate, by a deactivation, archive or type change, by a refresh token used again. Never a session that only went idle or expired (computed when read), never a touch | Holders of `user.view` covering the user by the home node (as `user.changed`), and the user (their own devices) | `GET /users/{subject_user_id}/sessions`; the online state and last login of the user record |
 | `role.changed` | A role is created, cloned, updated, archived, restored or deleted permanently, or a permission is added to it or removed from it | Holders of `role.view` at any node in effect (no `scope`) | `GET /roles/{role_id}` and `/permissions` (404 after a permanent delete); assignment lists that show the role |
-| `dictionary.changed` | An entry of a dictionary is created, updated, archived or restored (a guide's files too) | `categories`, `signal_types`, `tags`, `media_formats`: holders of `category.view`, `signal_type.view`, `tag.view`, `media_format.view` at any node in effect; `guides`: every stream (reading the guides needs only a login). No `scope` | The list named, and the pickers that use it |
+| `dictionary.changed` | An entry of a dictionary is created, updated, archived or restored (a guide's files too) | `categories`, `signal_types`, `tags`, `media_formats`: holders of `category.view`, `signal_type.view`, `tag.view`, `media_format.view` at any node in effect; `guides` and `places`: every stream (reading them needs only a login). No `scope` | The list named, and the pickers that use it |
 
 ### Observations and media
 

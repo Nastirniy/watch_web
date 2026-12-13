@@ -35430,6 +35430,7 @@
                       "user_guide_file.archive",
                       "user_guide_file.restore",
                       "place.import",
+                      "place.coordinates",
                       "search.observations",
                       "search.users",
                       "search.posts",
@@ -35986,6 +35987,9 @@
                         "$ref": "#/components/schemas/PlaceImportAuditEntry"
                       },
                       {
+                        "$ref": "#/components/schemas/PlaceCoordinatesAuditEntry"
+                      },
+                      {
                         "$ref": "#/components/schemas/SearchObservationsAuditEntry"
                       },
                       {
@@ -36123,6 +36127,7 @@
                         "user_guide_file.archive": "#/components/schemas/UserGuideFileArchiveAuditEntry",
                         "user_guide_file.restore": "#/components/schemas/UserGuideFileRestoreAuditEntry",
                         "place.import": "#/components/schemas/PlaceImportAuditEntry",
+                        "place.coordinates": "#/components/schemas/PlaceCoordinatesAuditEntry",
                         "search.observations": "#/components/schemas/SearchObservationsAuditEntry",
                         "search.users": "#/components/schemas/SearchUsersAuditEntry",
                         "search.posts": "#/components/schemas/SearchPostsAuditEntry",
@@ -36495,6 +36500,7 @@
                       "user_guide_file.archive",
                       "user_guide_file.restore",
                       "place.import",
+                      "place.coordinates",
                       "search.observations",
                       "search.users",
                       "search.posts",
@@ -37516,6 +37522,9 @@
                       "$ref": "#/components/schemas/PlaceImportAuditEntry"
                     },
                     {
+                      "$ref": "#/components/schemas/PlaceCoordinatesAuditEntry"
+                    },
+                    {
                       "$ref": "#/components/schemas/SearchObservationsAuditEntry"
                     },
                     {
@@ -37653,6 +37662,7 @@
                       "user_guide_file.archive": "#/components/schemas/UserGuideFileArchiveAuditEntry",
                       "user_guide_file.restore": "#/components/schemas/UserGuideFileRestoreAuditEntry",
                       "place.import": "#/components/schemas/PlaceImportAuditEntry",
+                      "place.coordinates": "#/components/schemas/PlaceCoordinatesAuditEntry",
                       "search.observations": "#/components/schemas/SearchObservationsAuditEntry",
                       "search.users": "#/components/schemas/SearchUsersAuditEntry",
                       "search.posts": "#/components/schemas/SearchPostsAuditEntry",
@@ -40751,6 +40761,7 @@
                 "user_guide_file.archive",
                 "user_guide_file.restore",
                 "place.import",
+                "place.coordinates",
                 "search.observations",
                 "search.users",
                 "search.posts",
@@ -41098,6 +41109,7 @@
               "user_guide_file.archive",
               "user_guide_file.restore",
               "place.import",
+              "place.coordinates",
               "search.observations",
               "search.users",
               "search.posts",
@@ -60820,6 +60832,198 @@
         ],
         "title": "PkiHealthModel",
         "description": "Client certificate authority health (only when settings.pki is configured)"
+      },
+      "PlaceCoordinatesAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.coordinates",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceCoordinatesAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceCoordinatesAuditEntry",
+        "description": "Place coordinates loaded (event place.coordinates, category dictionaries)"
+      },
+      "PlaceCoordinatesAuditParams": {
+        "properties": {
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_name",
+          "updated_count"
+        ],
+        "title": "PlaceCoordinatesAuditParams",
+        "description": "Params of place.coordinates (Place coordinates loaded)"
       },
       "PlaceImportAuditEntry": {
         "properties": {

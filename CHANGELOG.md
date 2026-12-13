@@ -50,8 +50,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   a returning one restored, places added by hand stay; the same file twice is a no-op), `places status` lists the
   editions and the counts. One audit row `place.import` (category `dictionaries`) and one `dictionary.changed`
   event with `dictionary: "places"` (every stream) per real load.
-- Audit event `place.import` (params `order_number`, `edition_date`, the six counts) and the dictionary name
-  `places` in `dictionary.changed`: the contract (`api-contract/v1/openapi.json`) shows both.
+- `places coordinates <file.csv.gz>` sets the latitude and longitude of settlements and city districts from a file
+  and leaves every other place as it is (audit row `place.coordinates`, one `dictionary.changed`).
+- The image carries `data/places/`: the snapshot of the codifier edition of 07.07.2026 (order No. 1321, 31,744
+  rows) and the coordinates of 29,543 settlements and city districts (Wikidata, CC0); `SOURCES.md` there has the
+  sources, hashes and licences. The converters (XLSX to snapshot, Wikidata query) are development tools in
+  `tools/places/`; the server reads only the `.csv.gz` (DEPLOYMENT.md "Places").
+- Audit events `place.import` (params `order_number`, `edition_date`, the six counts) and `place.coordinates`
+  (`file_name`, `updated_count`), and the dictionary name `places` in `dictionary.changed` (delivered to every
+  stream): the contract (`api-contract/v1/openapi.json`) shows both.
 
 ## Restore into an empty database
 

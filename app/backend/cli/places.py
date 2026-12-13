@@ -1,6 +1,7 @@
 """Places dictionary commands (the KATOTTG codifier).
 
     python -m app.backend.cli.places import <file.csv.gz> --order <number> --date <YYYY-MM-DD> [--dry-run]
+    python -m app.backend.cli.places coordinates <file.csv.gz> [--dry-run]
     python -m app.backend.cli.places status
 
 import loads a normalised snapshot (columns code, category, name, parent_code; data/places/ holds the one the image
@@ -9,6 +10,9 @@ stay), a code missing from the edition is archived, a code that is back is resto
 they are. The same file twice is a no-op. --dry-run prints the same numbers and writes nothing. Safe while the API
 runs (batched transactions). The official XLSX is converted on a development machine (tools/places/): the server
 reads only the snapshot. Run in the api container (DEPLOYMENT.md, "Places").
+
+coordinates sets the latitude and longitude of the settlements and city districts a file lists (columns code,
+latitude, longitude, data/places/coordinates-*.csv.gz) and leaves every other place as it is.
 """
 import argparse
 import asyncio
@@ -23,6 +27,12 @@ from sqlmodel import col, select
 
 from app.backend.models.place import Place, PlaceEdition
 from app.backend.services.places.codifier import CodifierFormatError, read_codifier_csv
+from app.backend.services.places.coordinates import (
+    CoordinateCounts,
+    CoordinatesFormatError,
+    merge_coordinates,
+    read_coordinates_csv,
+)
 from app.backend.services.places.importer import EditionBusyError, EditionCounts, import_edition
 
 
@@ -67,6 +77,31 @@ async def import_file(path: Path, order_number: str, edition_date: date, dry_run
     return 0
 
 
+def coordinate_lines(counts: CoordinateCounts, dry_run: bool) -> List[str]:
+    lines = ["dry run: nothing written"] if dry_run else []
+    lines.append(f"updated: {counts.updated}, unchanged: {counts.unchanged}, unknown codes: {counts.unknown}, "
+                 f"ignored (no coordinates at that level): {counts.ignored}")
+    return lines
+
+
+async def load_coordinates(path: Path, dry_run: bool) -> int:
+    from app.backend.database import close_db, get_session_maker
+
+    try:
+        rows = read_coordinates_csv(path)
+    except CoordinatesFormatError as exc:
+        print(f"not a coordinates file: {exc}", file=sys.stderr)
+        return 2
+    session_maker = await get_session_maker()
+    try:
+        counts = await merge_coordinates(session_maker, rows, path.name, dry_run)
+    finally:
+        await close_db()
+    for line in coordinate_lines(counts, dry_run):
+        print(line)
+    return 0
+
+
 async def status() -> int:
     from app.backend.database import close_db, get_session_maker
 
@@ -76,6 +111,8 @@ async def status() -> int:
             editions = (await session.exec(select(PlaceEdition).order_by(col(PlaceEdition.id)))).all()
             levels = (await session.exec(select(Place.level, Place.is_deleted, func.count())
                                          .group_by(col(Place.level), col(Place.is_deleted)))).all()
+            located = (await session.exec(select(func.count()).select_from(Place)
+                                          .where(col(Place.latitude).is_not(None)))).one()
             await session.commit()
     finally:
         await close_db()
@@ -86,6 +123,7 @@ async def status() -> int:
               f"file {edition.file_name}, loaded {edition.loaded_at:%Y-%m-%d %H:%M}, counts {edition.counts}")
     for level, archived, total in sorted(levels):
         print(f"{level}{' (archived)' if archived else ''}: {total}")
+    print(f"with coordinates: {located}")
     return 0
 
 
@@ -99,11 +137,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     load.add_argument("--date", required=True, type=date.fromisoformat, help="the date of the edition, YYYY-MM-DD")
     load.add_argument("--dry-run", action="store_true", help="print what would change, write nothing")
 
+    located = sub.add_parser("coordinates", help="set the coordinates of settlements from a .csv.gz file")
+    located.add_argument("file", type=Path)
+    located.add_argument("--dry-run", action="store_true", help="print what would change, write nothing")
+
     sub.add_parser("status", help="the loaded editions and the number of places per level")
 
     args = parser.parse_args(argv)
     if args.command == "import":
         return asyncio.run(import_file(args.file, args.order, args.date, args.dry_run))
+    if args.command == "coordinates":
+        return asyncio.run(load_coordinates(args.file, args.dry_run))
     if args.command == "status":
         return asyncio.run(status())
     return 1
