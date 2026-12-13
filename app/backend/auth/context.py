@@ -71,6 +71,8 @@ class AuthContext:
     # It grants nothing and filters nothing: it is recorded in audit rows, and view mode refuses writes
     workspace: Optional[Node] = None
     workspace_mode: WorkspaceMode = WorkspaceMode.WORK
+    # the openable posts and groups of auth/workspaces._reach, filled at the first can_open of the request
+    workspace_sets: Dict[str, FrozenSet[int]] = field(init=False, repr=False, compare=False, default_factory=dict)
     # every permission of the grants in effect, computed once (require() reads it on every request)
     _held_anywhere: FrozenSet[str] = field(init=False, repr=False, compare=False, default=frozenset())
 

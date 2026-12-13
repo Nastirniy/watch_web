@@ -164,3 +164,33 @@ async def test_a_user_without_rights_gets_an_empty_page_and_no_switcher(client, 
     await make_post(db)
     keys, body = await _keys(client, headers(await make_user(db)))
     assert keys == [] and body["count_total"] == 0 and body["switcher"] is False
+
+
+async def test_every_descending_sort_order_reverses_the_list(client, db, headers):
+    for name in ("Alpha", "Bravo", "Charlie"):
+        await make_post(db, name)
+    h = headers(await _admin(db))
+    for order in ("descending", "descending_nulls_first", "descending_nulls_last"):
+        _, body = await _keys(client, h, sort_order=order)
+        assert [item["name"] for item in body["items"]] == ["Charlie", "Bravo", "Alpha"], order
+    _, body = await _keys(client, h, sort_order="ascending_nulls_last")
+    assert [item["name"] for item in body["items"]] == ["Alpha", "Bravo", "Charlie"]
+
+
+async def test_parent_root_is_the_top_for_everyone(client, db, headers):
+    corps = await make_group(db, "Corps", kind="corps")
+    await make_post(db, "Direct", group_id=corps.id)
+    scoped = headers(await _admin(db, Node.group(corps.id)))
+    top = (await _keys(client, scoped))[1]
+    assert (await _keys(client, scoped, parent="root"))[1] == top
+    root = headers(await _admin(db))
+    assert (await _keys(client, root, parent="root"))[1] == (await _keys(client, root))[1]
+
+
+async def test_permissions_of_an_item_are_tree_permissions_only(client, db, headers):
+    post = await make_post(db, "P")
+    user = await _admin(db)
+    await give(db, user, [Permissions.AUDIT_VIEW], ROOT)
+    _, body = await _keys(client, headers(user))
+    item = next(row for row in body["items"] if row["key"] == f"p:{post.id}")
+    assert Permissions.POST_VIEW.value in item["permissions"] and Permissions.AUDIT_VIEW.value not in item["permissions"]

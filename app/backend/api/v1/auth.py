@@ -447,6 +447,7 @@ async def get_route_access(
 
 
 _NAME_CHUNK = 500   # ids of one IN list
+_DESCENDING = (SortOrder.DESCENDING, SortOrder.DESCENDING_NULLS_FIRST, SortOrder.DESCENDING_NULLS_LAST)
 
 
 async def _names(session: AsyncSession, nodes: List[WorkspaceNode]) -> Dict[str, Tuple[str, Optional[str]]]:
@@ -476,10 +477,12 @@ async def list_workspaces(
 ) -> WorkspaceListResponse:
     """The nodes the caller can open as a workspace: the children of `parent` (the top without it) where their own
     permissions put post.view, or scope_group.view, in effect, and the folders that lead to such a node; one page,
-    by name. Each carries the permissions in effect there as hints. `switcher` says the caller has a choice. A parent
+    by name. Each carries the tree permissions in effect there as hints. `switcher` says the caller has a choice. A parent
     that cannot be opened is 403 workspace_access_denied, one body for an unknown, an archived, a foreign node. The
     workspace never filters anything: lists take their own post_ids / group_ids."""
     parent = Node.parse(filters.parent) if filters.parent is not None else None
+    if parent is not None and parent.kind == "root":
+        parent = None       # the root is the top: the same answer as without a parent
     if parent is not None and not can_open(auth, parent):
         raise workspace_access_denied()
     children = workspace_children(auth, parent, kind=filters.kind, include_archived=filters.include_archived)
@@ -489,7 +492,7 @@ async def list_workspaces(
     if needle is not None:
         shown = [row for row in shown if needle in row[1].casefold() or needle in (row[2] or "").casefold()]
     shown.sort(key=lambda row: (row[1].casefold(), row[0].node.kind, row[0].node.entity_id),
-               reverse=filters.sort_order == SortOrder.DESCENDING)
+               reverse=filters.sort_order in _DESCENDING)
     page = shown[filters.offset:filters.offset + filters.page_size]
     return WorkspaceListResponse(
         items=[WorkspaceResponse(

@@ -12,7 +12,7 @@ scope_group.archive covered at the group); a grant on an archived node grants no
 never widens or narrows anything: every check of a request still runs as without it.
 """
 from dataclasses import dataclass
-from typing import Dict, FrozenSet, List, Optional, Set
+from typing import Dict, FrozenSet, Iterable, List, Optional, Set
 
 from app.backend.auth.context import AuthContext
 from app.backend.auth.scope import PLAIN_GROUP, ROOT, Node, home_node
@@ -21,8 +21,8 @@ from app.backend.enums.general import Permissions
 
 @dataclass(frozen=True)
 class WorkspaceNode:
-    """One openable node in a list. permissions: those in effect there (a post: permissions_at_post; a group: the
-    root's plus group_permissions; the list never carries the root). has_children: some child of it is openable (an
+    """One openable node in a list. permissions: the tree permissions in effect there (a post: permissions_at_post
+    without the system ones; a group: the root's plus group_permissions; the list never carries the root). has_children: some child of it is openable (an
     archived child counts only when the list includes archived ones)."""
     node: Node
     group_kind: Optional[str]
@@ -56,41 +56,48 @@ def _group_direct(auth: AuthContext, group_id: int) -> bool:
         and _archive_ok(auth, node)
 
 
-def can_open(auth: AuthContext, node: Node) -> bool:
-    """The one rule: may the user open the node as a workspace. Reads only the grants and auth.tree, so an unknown
-    node and a foreign one take the same path."""
-    if node.kind == "root":
-        return _tree_root_grant(auth)
-    if node.kind == "post":
-        return _post_direct(auth, node.entity_id)
-    group_id = node.entity_id
-    if group_id not in auth.tree.group_parent or not _archive_ok(auth, node):
-        return False
-    if _group_direct(auth, group_id):
-        return True
-    return (any(_post_direct(auth, post_id) for post_id in auth.tree.posts_under(node))
-            or any(_group_direct(auth, below) for below in auth.tree.groups_under(node)))
+def _folders(auth: AuthContext, starts: Iterable[Node]) -> FrozenSet[int]:
+    """The groups above the starts (archived ones only where scope_group.archive covers them)"""
+    tree = auth.tree
+    folders: Set[int] = set()
+    for start in starts:
+        for above in tree.ancestors(start):
+            if above.kind == "group" and above.entity_id in tree.group_parent and _archive_ok(auth, above):
+                folders.add(above.entity_id)
+    return frozenset(folders)
 
 
 @dataclass(frozen=True)
 class _Reach:
-    """Every openable post and group of the tree, computed once for a list"""
+    """Every openable post and group of the tree, computed once per request (cached on the AuthContext)"""
     posts: FrozenSet[int]
     direct_groups: FrozenSet[int]
     groups: FrozenSet[int]      # direct groups and the folders above an openable node
 
 
 def _reach(auth: AuthContext) -> _Reach:
-    tree = auth.tree
-    posts = frozenset(post_id for post_id in tree.post_group if _post_direct(auth, post_id))
-    direct = frozenset(group_id for group_id in tree.group_parent if _group_direct(auth, group_id))
-    groups: Set[int] = set(direct)
-    starts = [Node.post(post_id) for post_id in posts] + [Node.group(group_id) for group_id in direct]
-    for start in starts:
-        for above in tree.ancestors(start):
-            if above.kind == "group" and above.entity_id in tree.group_parent and _archive_ok(auth, above):
-                groups.add(above.entity_id)
-    return _Reach(posts, direct, frozenset(groups))
+    cached = auth.workspace_sets
+    if not cached:
+        tree = auth.tree
+        posts = frozenset(post_id for post_id in tree.post_group if _post_direct(auth, post_id))
+        direct = frozenset(group_id for group_id in tree.group_parent if _group_direct(auth, group_id))
+        starts = [Node.post(post_id) for post_id in posts] + [Node.group(group_id) for group_id in direct]
+        cached["posts"] = posts
+        cached["direct_groups"] = direct
+        cached["groups"] = direct | _folders(auth, starts)
+    return _Reach(cached["posts"], cached["direct_groups"], cached["groups"])
+
+
+def can_open(auth: AuthContext, node: Node) -> bool:
+    """The one rule: may the user open the node as a workspace. A post or a group is a lookup in the reach of the
+    caller's grants, computed once per request and the same whatever the node, so an unknown id, an archived one
+    and a live foreign one cost the same work (no timing tells them apart)."""
+    if node.kind == "root":
+        return _tree_root_grant(auth)
+    reach = _reach(auth)
+    if node.kind == "post":
+        return node.entity_id in reach.posts
+    return node.entity_id in reach.groups
 
 
 def has_switcher(auth: AuthContext) -> bool:
@@ -124,22 +131,32 @@ def workspace_children(auth: AuthContext, parent: Optional[Node], *, kind: Optio
     def listed(node: Node, openable: bool) -> bool:
         return openable and (include_archived or not tree.is_archived(node))
 
-    # which groups have an openable child, for has_children
+    # the groups a listed node leads to: a folder over archived nodes only is not listed without include_archived
+    listed_posts = [post_id for post_id in reach.posts if listed(Node.post(post_id), True)]
+    listed_direct = [group_id for group_id in reach.direct_groups if listed(Node.group(group_id), True)]
+    if include_archived:
+        shown_groups = reach.groups
+    else:
+        folders = _folders(auth, [Node.post(post_id) for post_id in listed_posts]
+                           + [Node.group(group_id) for group_id in listed_direct])
+        shown_groups = frozenset(group_id for group_id in folders if not tree.is_archived(Node.group(group_id)))
+    shown_posts = frozenset(listed_posts)
+
+    # which groups have a listed child, for has_children
     with_children: Dict[Optional[int], bool] = {}
-    for group_id in reach.groups:
-        if listed(Node.group(group_id), True):
-            with_children[tree.group_parent.get(group_id)] = True
-    for post_id in reach.posts:
-        if listed(Node.post(post_id), True):
-            with_children[tree.post_group.get(post_id)] = True
+    for group_id in shown_groups:
+        with_children[tree.group_parent.get(group_id)] = True
+    for post_id in listed_posts:
+        with_children[tree.post_group.get(post_id)] = True
 
     home = home_node(auth.user.post_id, auth.user.home_group_id)
     group_held = auth.group_permissions()
+    system_held = auth.system_permissions      # not node-bound: never a hint of one node
     nodes: List[WorkspaceNode] = []
     if kind in (None, "group"):
         for group_id in sorted(tree.group_parent):
             node = Node.group(group_id)
-            if under(tree.group_parent[group_id]) and listed(node, group_id in reach.groups):
+            if under(tree.group_parent[group_id]) and group_id in shown_groups:
                 nodes.append(WorkspaceNode(
                     node=node, group_kind=tree.group_kind.get(group_id, PLAIN_GROUP),
                     is_archived=tree.is_archived(node), is_home=node == home,
@@ -148,8 +165,8 @@ def workspace_children(auth: AuthContext, parent: Optional[Node], *, kind: Optio
     if kind in (None, "post"):
         for post_id in sorted(tree.post_group):
             node = Node.post(post_id)
-            if under(tree.post_group[post_id]) and listed(node, post_id in reach.posts):
+            if under(tree.post_group[post_id]) and post_id in shown_posts:
                 nodes.append(WorkspaceNode(
                     node=node, group_kind=None, is_archived=tree.is_archived(node), is_home=node == home,
-                    has_children=False, permissions=auth.permissions_at_post(post_id)))
+                    has_children=False, permissions=auth.permissions_at_post(post_id) - system_held))
     return nodes

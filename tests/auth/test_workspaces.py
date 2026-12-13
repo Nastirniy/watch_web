@@ -203,7 +203,57 @@ def test_children_agree_with_can_open_for_every_parent():
 def test_has_children_follows_the_listed_children():
     tree = replace(TREE, archived_posts=frozenset({10}))
     auth = make_auth(grant(Node.group(2), POST_VIEW, POST_ARCHIVE), tree=tree)
-    brigade = workspace_children(auth, Node.group(1), kind=None, include_archived=False)[0]
-    assert brigade.node == Node.group(2) and not brigade.has_children       # its only post is archived
+    # its only post is archived: the brigade leads to nothing listed, so it is not listed either
+    assert workspace_children(auth, Node.group(1), kind=None, include_archived=False) == []
     brigade = workspace_children(auth, Node.group(1), kind=None, include_archived=True)[0]
     assert brigade.has_children
+
+
+def test_can_open_does_the_same_work_for_every_group_id(monkeypatch):
+    """No timing tells an unknown id, an archived one and a live foreign one apart: the reach of the grants is
+    computed once (the same walk whatever the node), and every later can_open is a lookup"""
+    tree = replace(TREE, archived_groups=frozenset({6}))
+    calls = []
+    original_covers = AuthContext.covers
+    original_at_post = AuthContext.has_at_post
+
+    def covers(self, *args, **kwargs):
+        calls.append("covers")
+        return original_covers(self, *args, **kwargs)
+
+    def at_post(self, *args, **kwargs):
+        calls.append("post")
+        return original_at_post(self, *args, **kwargs)
+
+    monkeypatch.setattr(AuthContext, "covers", covers)
+    monkeypatch.setattr(AuthContext, "has_at_post", at_post)
+    counts = []
+    for node in (Node.group(999999), Node.group(6), Node.group(4), Node.group(1), Node.group(2), Node.post(999999),
+                 Node.post(10), Node.post(12)):
+        auth = make_auth(grant(Node.group(1), POST_VIEW, GROUP_VIEW), tree=tree)
+        calls.clear()
+        can_open(auth, node)
+        counts.append(len(calls))
+        calls.clear()
+        for again in (Node.group(3), Node.group(5), Node.group(777), Node.post(14), Node.post(13)):
+            can_open(auth, again)
+        assert calls == []      # a lookup after the first call
+    assert len(set(counts)) == 1 and counts[0] > 0
+
+
+def test_a_folder_over_archived_nodes_only_is_listed_only_with_include_archived():
+    tree = replace(TREE, archived_posts=frozenset({12}))
+    auth = make_auth(grant(Node.group(4), POST_VIEW, POST_ARCHIVE), tree=tree)
+    assert workspace_children(auth, None, kind=None, include_archived=False) == []
+    assert workspace_children(auth, Node.group(4), kind=None, include_archived=False) == []
+    assert keys(workspace_children(auth, None, kind=None, include_archived=True)) == ["g:4"]
+    assert keys(workspace_children(auth, Node.group(5), kind=None, include_archived=True)) == ["p:12"]
+    live = make_auth(grant(Node.group(4), POST_VIEW, POST_ARCHIVE), tree=TREE)
+    assert keys(workspace_children(live, None, kind=None, include_archived=False)) == ["g:4"]
+
+
+def test_permissions_are_tree_permissions_only_even_where_a_system_grant_is_held():
+    system = replace(grant(ROOT, "audit.view", assignment_id=2), kind="system")
+    auth = make_auth(grant(Node.group(1), POST_VIEW, GROUP_VIEW), system)
+    for item in workspace_children(auth, Node.group(1), kind=None, include_archived=False):
+        assert "audit.view" not in item.permissions and POST_VIEW in item.permissions
