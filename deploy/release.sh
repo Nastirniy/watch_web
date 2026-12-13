@@ -142,13 +142,15 @@ check_token_keys_env() {
     check_own_id JWT_KEYS_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID" "the token keyring" watch-web-jwt "Token keys"
 }
 
-# check_media_root TAG: the media directory (MEDIA_ROOT in .env) is the real one, never an empty mount point (the
+# check_media_root TAG MODE: the media directory (MEDIA_ROOT in .env) is the real one, never an empty mount point (the
 # services refuse to start otherwise, bootstrap/media_root.py). Probed INSIDE a container of release TAG, as MEDIA_UID
 # with the real mount (the host may not be able to read a share: root_squash, a group-only 0750 root), with sh and
 # coreutils only so that an older image works on a rollback. Same rule as the app: a regular marker file, or files
-# other than hidden names, _tmp and lost+found (the api checks them against the database and writes the marker at
-# its start). A hung hard mount ends at the timeout.
-MEDIA_PROBE='d=$1; m=.watch-web-media-root
+# other than hidden names, _tmp and lost+found. MODE deploy: for such files without the marker the database's proof is
+# run with the TARGET image (media_tools check-media-root --prove, read-only) before anything is switched; MODE
+# rollback: an older image has no such mode, the proof is skipped. A hung hard mount ends at the timeout: timeout
+# sends TERM, then KILL after 10 s (-k), and the named probe container is removed whatever the exit code was.
+MEDIA_PROBE='trap "exit 143" TERM INT; d=$1; m=.watch-web-media-root
 [ -d "$d" ] || { echo missing; exit 0; }
 [ -f "$d/$m" ] && { echo marker; exit 0; }
 { [ -e "$d/$m" ] || [ -L "$d/$m" ]; } && { echo notfile; exit 0; }
@@ -157,9 +159,34 @@ x=$(printf "%s\n" "$e" | grep -v -e "^\." -e "^_tmp$" -e "^lost+found$" | head -
 if [ -n "$x" ]; then echo data; else echo empty; fi'
 MEDIA_PROBE_SECONDS=${RELEASE_MEDIA_PROBE_SECONDS:-60}
 
+# media_proof TAG: the database's proof of an unmarked media root, with the target image; skipped for an image that
+# predates the mode
+media_proof() {
+    set +e
+    output=$(WATCH_WEB_TAG="$1" docker $API_PYTHON -m app.backend.cli.media_tools check-media-root --prove </dev/null 2>&1)
+    code=$?
+    set -e
+    if [ "$code" -eq 0 ]; then
+        say "  ok   media root proof: the newest media rows are on disk under $media"
+        return 0
+    fi
+    if printf '%s' "$output" | grep -q -e "invalid choice" -e "unrecognized arguments"; then
+        say "  --   media root proof skipped: watch-web:$1 predates it"
+        return 0
+    fi
+    printf '%s\n' "$output" >&2
+    die "the media directory MEDIA_ROOT=$media has files but no marker, and the database does not prove it is the media root (exit $code)" "read the MEDIA ROOT CHECK FAILED line above: mount the media share first. Only for a new install with an empty database, or after checking that this really is the media root: WATCH_WEB_TAG=$1 docker compose run --rm api python -m app.backend.cli.media_tools init-media-root [--force]"
+}
+
 check_media_root() {
+    mode=${2:-deploy}
     media=$(env_value MEDIA_ROOT)
-    create="Mount the media share FIRST (an init on an unmounted mount point makes the empty folder look real for good); for a new install with an empty database only: WATCH_WEB_TAG=$1 docker compose run --rm api python -m app.backend.cli.media_tools init-media-root (DEPLOYMENT.md, Media storage)"
+    if [ "$mode" = rollback ]; then
+        # watch-web:$1 may predate init-media-root: say what to do on such an image
+        create="Mount the media share FIRST. An older image has no init-media-root: once the share is mounted and holds the files, create the marker with a newer release's tool (WATCH_WEB_TAG=<a newer tag> docker compose run --rm api python -m app.backend.cli.media_tools init-media-root) or by hand as the owner of the directory: install -m 0640 -o <MEDIA_UID> -g <MEDIA_GID> /dev/null $media/.watch-web-media-root (DEPLOYMENT.md, Media storage)"
+    else
+        create="Mount the media share FIRST (an init on an unmounted mount point makes the empty folder look real for good); for a new install with an empty database only: WATCH_WEB_TAG=$1 docker compose run --rm api python -m app.backend.cli.media_tools init-media-root (DEPLOYMENT.md, Media storage)"
+    fi
     [ -n "$media" ] || die "MEDIA_ROOT is not set in .env" "set it to the media directory (DEPLOYMENT.md). $create"
     case "$media" in
         /* | [A-Za-z]:/*) ;;   # a drive path: the tests run this script in Git for Windows
@@ -167,21 +194,36 @@ check_media_root() {
     esac
     limit=""
     if command -v timeout >/dev/null 2>&1; then
-        limit="timeout $MEDIA_PROBE_SECONDS"
+        limit="timeout -k 10 $MEDIA_PROBE_SECONDS"
     fi
+    probe_name="watch-web-media-probe-$$"
+    probe_err=$(mktemp)
     set +e
-    state=$(WATCH_WEB_TAG="$1" $limit docker compose run --rm --no-deps -T --entrypoint sh api -c "$MEDIA_PROBE" sh "$media" </dev/null 2>/dev/null)
+    state=$(WATCH_WEB_TAG="$1" $limit docker compose run --rm --no-deps -T --name "$probe_name" --entrypoint sh api -c "$MEDIA_PROBE" sh "$media" </dev/null 2>"$probe_err")
     code=$?
     set -e
+    if [ "$code" -ne 0 ]; then
+        docker rm -f "$probe_name" >/dev/null 2>&1 || true     # a killed timeout may leave the container behind
+    fi
     case "$code" in
         0) ;;
-        124) die "the media directory MEDIA_ROOT=$media did not answer in $MEDIA_PROBE_SECONDS s (a hung network mount?)" "check the share and its mount, then run release.sh again" ;;
-        *) die "could not read the media directory MEDIA_ROOT=$media from a container of watch-web:$1 (exit $code)" "the directory must exist on the host (compose never creates it: 'bind source path does not exist'): create or mount it. $create" ;;
+        124 | 137) rm -f "$probe_err"
+            die "the media directory MEDIA_ROOT=$media did not answer in $MEDIA_PROBE_SECONDS s (a hung network mount?)" "check the share and its mount, then run release.sh again" ;;
+        *) sed 's/^/  compose: /' "$probe_err" >&2
+            rm -f "$probe_err"
+            die "the media probe in a container of watch-web:$1 failed (exit $code)" "compose's message above says what: a missing bind source (MEDIA_ROOT, but also JWT_KEYS_DIR or PKI_DIR: 'bind source path does not exist' names it), a missing image or a docker error. For a missing media directory: $create" ;;
     esac
+    rm -f "$probe_err"
     state=$(printf '%s\n' "$state" | tail -n 1)
     case "$state" in
         marker) say "  ok   media root $media" ;;
-        data) say "  ok   media root $media (holds files, no marker yet: the api checks them against the database and writes it at its start)" ;;
+        data)
+            say "  ok   media root $media (holds files, no marker yet: the api checks them against the database and writes it at its start)"
+            if [ "$mode" = deploy ]; then
+                media_proof "$1"
+            else
+                say "  --   media root proof skipped on a rollback (an older image has no such mode)"
+            fi ;;
         empty) die "the media directory MEDIA_ROOT=$media is empty and has no .watch-web-media-root file: the share is probably not mounted" "$create" ;;
         missing) die "the media directory MEDIA_ROOT=$media does not exist" "create or mount it (compose never creates it). $create" ;;
         notfile) die "$media/.watch-web-media-root exists and is not a regular file" "remove it and mount the right directory" ;;
@@ -536,7 +578,7 @@ cmd_rollback() {
     check_audit_env
     check_compose_config
     check_image "$target"
-    check_media_root "$target"
+    check_media_root "$target" rollback
     if ! schema_check "$target" api; then
         die "watch-web:$target does not run on the database's schema (a contract migration came after it): a rollback needs the database restore" "RELEASE.md, Restore the database; the backup of that deploy is ${backup_id:-none}" 3
     fi

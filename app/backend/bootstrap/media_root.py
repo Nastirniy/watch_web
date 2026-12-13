@@ -18,9 +18,12 @@ The rule (`inspect_media_root` reads, `verify_media_root` and `enforce_media_roo
 - marker missing, the directory holds data (at least one entry that is not hidden, `_tmp` or `lost+found`; the
   marker's own `.tmp-` files are hidden): an install from before this check, or an unmounted mount point with
   leftovers, or a stale local copy. A SERVICE START (`adopt`) writes the marker (atomically, 0640, one WARNING)
-  only when the database proves it is the real root: media_files or user_guide_files rows exist and the newest
-  live ones (`ROOT_SAMPLE` of each kind) are found at their paths, by the path rule of services/backups/reconcile.
-  Data without proving rows, rows whose files are absent, and no rows at all are refused. Without `adopt` (every
+  only when the database proves it is the real root: of the newest live media_files and user_guide_files rows older
+  than `ROOT_MIN_AGE` (`ROOT_SAMPLE` of each kind; a row is committed before its file is moved into place, so a
+  young one may have no file yet) at least one file is found at its path and more are found than are not (a deploy
+  that stopped an upload mid-copy leaves one row without its file), by the path rule of services/backups/reconcile.
+  An empty or stale folder has none of them and never proves. Data without proving rows, a folder that holds few of
+  the files, and no rows at all (all archived counts too) are refused. Without `adopt` (every
   read-only check: the maintenance commands, `check-media-root` without `--adopt`) an unmarked folder is refused.
 - marker missing and nothing else in the directory: refused. A new install, with an empty database, creates the
   marker once with `media_tools init-media-root` after the directory is mounted.
@@ -156,11 +159,20 @@ def write_marker(root: Path) -> None:
         raise
 
 
+def try_write_marker(root: Path) -> str:
+    """write_marker without raising: "" when written, else the errno name (for with_deadline, whose None is a timeout)"""
+    try:
+        write_marker(root)
+    except OSError as exc:
+        return errno_name(exc)
+    return ""
+
+
 MOUNT_FIRST = ("Mount the media share FIRST: a marker written into an unmounted mount point would make the "
                "empty folder look real for good")
-NEW_INSTALL = ("only for a new install with an empty database, run docker compose run --rm api python -m "
-               "app.backend.cli.media_tools init-media-root once the directory is mounted (--force after checking "
-               "that this really is the media root)")
+NEW_INSTALL = ("init-media-root is only for a new install with an empty database: docker compose run --rm api "
+               "python -m app.backend.cli.media_tools init-media-root once the directory is mounted (--force after "
+               "checking that this really is the media root)")
 
 
 def _fix(role: str, status: MediaRootStatus) -> str:
@@ -210,20 +222,25 @@ def require_media_root(settings: Settings, role: str) -> Optional[MediaRootStatu
 
 def unproven(role: str, upload_path: str, proof: RootProof) -> str:
     if not proof.has_rows:
-        why = ("the database holds no media_files or user_guide_files rows, so nothing proves that this folder is "
-               "the media root")
+        why = ("the database holds no live media_files or user_guide_files rows older than a few minutes (rows that "
+               "are all archived count too), so nothing proves that this folder is the media root")
     else:
-        why = (f"{proof.missing} of the newest {proof.media_rows + proof.guide_rows} media and guide file rows are "
-               f"not on disk under it: it is not the folder those rows were written to")
+        total = proof.media_rows + proof.guide_rows
+        why = (f"only {proof.present} of the newest {total} media and guide file rows have their file under it "
+               f"({proof.missing} do not): either this is not the folder those rows were written to, or most of "
+               f"their files are lost")
+        if proof.denied:
+            why += (f"; {proof.denied} could not be read (a permission problem: the user {role} runs as needs read "
+                    f"access to the whole media root)")
     return (f"MEDIA ROOT CHECK FAILED ({role}): {upload_path} has files but no {MARKER_NAME} file, and {why}. "
             f"Fix: if the media share is not mounted, mount it first and start again. {NEW_INSTALL}")
 
 
 def init_refusal(upload_path: str, proof: RootProof) -> str:
-    return (f"MEDIA ROOT CHECK FAILED (init-media-root): the database holds media rows and {proof.missing} of the "
-            f"newest {proof.media_rows + proof.guide_rows} are not on disk under {upload_path}: this is not the "
-            f"folder they were written to. {MOUNT_FIRST}; init-media-root is for a new install with an empty "
-            f"database, or with --force after checking that this really is the media root")
+    return (f"MEDIA ROOT CHECK FAILED (init-media-root): the database holds media rows and only {proof.present} of "
+            f"the newest {proof.media_rows + proof.guide_rows} have their file under {upload_path}: this is probably "
+            f"not the folder they were written to. {MOUNT_FIRST}; init-media-root is for a new install with an "
+            f"empty database, or with --force after checking that this really is the media root")
 
 
 async def _default_session_maker() -> async_sessionmaker[AsyncSession]:     # replaced in tests
@@ -241,10 +258,10 @@ async def prove_root(upload_path: str, role: str) -> RootProof:
         raise MediaRootError(f"MEDIA ROOT CHECK FAILED ({role}): the database cannot be read ({type(exc).__name__}), so "
                              f"the files under {upload_path} cannot be checked against it. Fix: check MariaDB and the "
                              f"MYSETTINGS_DATABASE__* values, then start again") from exc
-    try:
-        return await asyncio.wait_for(asyncio.to_thread(proof_of, Path(upload_path), media, guides), DEADLINE_SECONDS)
-    except asyncio.TimeoutError as exc:
-        raise MediaRootError(refusal(role, MediaRootStatus(upload_path, MediaRootState.NO_ANSWER))) from exc
+    proof = await asyncio.to_thread(with_deadline, lambda: proof_of(Path(upload_path), media, guides))
+    if proof is None:   # a hung mount: the daemon thread is left behind, nothing waits for it
+        raise MediaRootError(refusal(role, MediaRootStatus(upload_path, MediaRootState.NO_ANSWER)))
+    return proof
 
 
 async def enforce_media_root(upload_path: str, role: str, *, adopt: bool) -> MediaRootStatus:
@@ -258,12 +275,13 @@ async def enforce_media_root(upload_path: str, role: str, *, adopt: bool) -> Med
     proof = await prove_root(upload_path, role)
     if not proof.proven:
         raise MediaRootError(unproven(role, upload_path, proof))
-    try:
-        await asyncio.to_thread(write_marker, Path(upload_path))
-    except OSError as exc:
+    written = await asyncio.to_thread(with_deadline, lambda: try_write_marker(Path(upload_path)))
+    if written is None:
+        raise MediaRootError(refusal(role, MediaRootStatus(upload_path, MediaRootState.NO_ANSWER)))
+    if written:
         raise MediaRootError(f"MEDIA ROOT CHECK FAILED ({role}): {upload_path} is the media root (the database says "
-                             f"so) but the marker {MARKER_NAME} cannot be written there ({errno_name(exc)}). Fix: "
-                             f"write access for the user {role} runs as, or init-media-root --force") from exc
+                             f"so) but the marker {MARKER_NAME} cannot be written there ({written}). Fix: "
+                             f"write access for the user {role} runs as, or init-media-root --force")
     _logger.warning(f"Media root {upload_path}: no {MARKER_NAME} file yet; the newest {proof.media_rows} media and "
                     f"{proof.guide_rows} guide file rows are on disk (an install from before the marker): written")
     return MediaRootStatus(upload_path, MediaRootState.MARKED)
@@ -274,3 +292,18 @@ async def check_media_root(settings: Settings, role: str, *, adopt: bool = True)
     if not is_production(settings):
         return None
     return await enforce_media_root(settings.storage.upload_path, role, adopt=adopt)
+
+
+async def prove_media_root(upload_path: str, role: str) -> MediaRootStatus:
+    """The proof alone (`check-media-root --prove`, release.sh before it switches a release): the same refusals as a
+    start's adoption, nothing written. MARKED passes without the database; an unmarked folder with files needs the
+    database's proof"""
+    status = await asyncio.to_thread(inspect_media_root, upload_path)
+    if status.state is MediaRootState.MARKED:
+        return status
+    if status.state is not MediaRootState.HOLDS_DATA:
+        raise MediaRootError(refusal(role, status))
+    proof = await prove_root(upload_path, role)
+    if not proof.proven:
+        raise MediaRootError(unproven(role, upload_path, proof))
+    return status

@@ -23,7 +23,8 @@ once the directory or share is mounted (idempotent; a missing directory is refus
 database holds media rows whose newest files are not on disk there, unless --force). check-media-root runs the check
 of the services and WRITES NOTHING: exit 0 usable, 3 refused (the MEDIA ROOT CHECK FAILED line). With --adopt it does
 what a service start does and writes the marker into an unmarked folder with files when the database proves it is the
-media root (the api image runs it so before uvicorn). --if-production does nothing in another environment.
+media root (the api image runs it so before uvicorn); with --prove it runs that proof and writes nothing
+(release.sh runs it with the target image before it switches a release). --if-production does nothing in another environment.
 Only a service start (--adopt) and init-media-root ever write the marker. In production the commands that work on the
 media directory (cleanup-legacy-thumbnails, reconcile-*, probe-missing, expire-uploads) refuse (exit 3) on a root
 that is missing or unmarked; they never adopt. sweep-nginx-temp works on nginx's temp directory only.
@@ -257,17 +258,21 @@ async def init_media_root(force: bool) -> int:
     return 0
 
 
-async def check_media_root_command(if_production: bool, adopt: bool) -> int:
+async def check_media_root_command(if_production: bool, adopt: bool, prove: bool = False) -> int:
     """The check of the services, without starting one: read-only unless --adopt (what a service start does: the
-    database proves an unmarked folder with files, then the marker is written)"""
+    database proves an unmarked folder with files, then the marker is written). --prove runs the database's proof
+    alone, writing nothing (release.sh runs it with the target image before it switches a release)"""
     from app.backend.bootstrap import media_root
     from app.backend.database import close_db
 
     try:
-        if if_production:
-            status = await media_root.check_media_root(settings, "api", adopt=adopt)
-            if status is None:
+        if prove:
+            status = await media_root.prove_media_root(settings.storage.upload_path, "api")
+        elif if_production:
+            checked = await media_root.check_media_root(settings, "api", adopt=adopt)
+            if checked is None:
                 return 0
+            status = checked
         else:
             status = await media_root.enforce_media_root(settings.storage.upload_path, "api", adopt=adopt)
     except media_root.MediaRootError as refused:
@@ -334,15 +339,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     check_root = sub.add_parser("check-media-root", help="exit 0 when the media root is usable, 3 when it is refused "
                                                          "(read-only unless --adopt)")
     check_root.add_argument("--if-production", action="store_true", help="check only when app.environment is production")
-    check_root.add_argument("--adopt", action="store_true",
-                            help="as a service start does: write the marker into an unmarked folder with files when "
-                                 "the database proves it is the media root")
+    mode = check_root.add_mutually_exclusive_group()
+    mode.add_argument("--adopt", action="store_true",
+                      help="as a service start does: write the marker into an unmarked folder with files when "
+                           "the database proves it is the media root")
+    mode.add_argument("--prove", action="store_true",
+                      help="only the database's proof for an unmarked folder with files; writes nothing")
 
     args = parser.parse_args(argv)
     if args.command == "init-media-root":
         return asyncio.run(init_media_root(args.force))
     if args.command == "check-media-root":
-        return asyncio.run(check_media_root_command(args.if_production, args.adopt))
+        return asyncio.run(check_media_root_command(args.if_production, args.adopt, args.prove))
     if args.command in NEEDS_MEDIA_ROOT:
         refused = refuse_unmarked_media_root(args.command)
         if refused:

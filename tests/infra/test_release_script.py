@@ -22,7 +22,8 @@ TAG_NEW = "2026.11.24-2a8c1e7"
 IMGPROXY = "ghcr.io/imgproxy/imgproxy:v3.31.4"
 IMGPROXY_ID = "sha256:" + "ab" * 32
 TOKEN_KEYS_CHECK = "compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check"
-MEDIA_PROBE = "compose run --rm --no-deps -T --entrypoint sh api -c"
+MEDIA_PROBE = "compose run --rm --no-deps -T --name watch-web-media-probe-* --entrypoint sh api -c"
+MEDIA_PROOF = "compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.media_tools check-media-root --prove"
 TOKEN_KEYS_GATE = "compose run --rm --no-deps -T --entrypoint python api -c"
 
 STUB = r'''#!/bin/sh
@@ -102,6 +103,7 @@ class Project:
                   "min_code_head=\ncode_head=037_outbox_events\nversion=" + TAG_OLD + "\n")
         self.rule("compose run --rm -T db-backup create --label pre-upgrade", 0, "20261124T101420Z-pre-upgrade\n")
         self.media_probe("marker")
+        self.rule(MEDIA_PROOF, 0, "media root /x: ok\n")
         self.rule(TOKEN_KEYS_GATE + " *", 0, "token_keys_tool=yes\n")
         self.rule(TOKEN_KEYS_CHECK, 0, "")
         self.ps(tag)
@@ -888,7 +890,12 @@ def test_prune_outside_the_project_directory_refuses(project):
 # ---------------------------------------------------------------- the media root
 
 def probes(project, tag: str) -> list[str]:
-    return [line for line in project.calls_with_tag() if line.startswith(f"{tag}|{MEDIA_PROBE}")]
+    return [line for line in project.calls_with_tag()
+            if line.startswith(f"{tag}|compose run --rm --no-deps -T --name watch-web-media-probe-")]
+
+
+def proofs(project, tag: str) -> list[str]:
+    return [line for line in project.calls_with_tag() if line == f"{tag}|{MEDIA_PROOF}"]
 
 
 def test_deploy_probes_the_media_root_in_a_container_of_the_target_release(project):
@@ -897,7 +904,8 @@ def test_deploy_probes_the_media_root_in_a_container_of_the_target_release(proje
     assert f"ok   media root {project.media.as_posix()}\n" in result.stdout
     assert len(probes(project, TAG_NEW)) == 1, "run with the tag being deployed"
     assert not probes(project, TAG_OLD)
-    assert "python" not in probes(project, TAG_NEW)[0].split(" -c")[0], "sh and coreutils only: an old image works"
+    assert "--entrypoint sh api -c" in probes(project, TAG_NEW)[0], "sh and coreutils only: an old image works"
+    assert proofs(project, TAG_NEW) == [], "a marked root needs no proof"
 
 
 def test_the_probe_is_the_marker_rule_in_plain_sh():
@@ -905,7 +913,7 @@ def test_the_probe_is_the_marker_rule_in_plain_sh():
     probe = script[script.index("MEDIA_PROBE='"):script.index("MEDIA_PROBE_SECONDS")]
     for part in ('[ -f "$d/$m" ]', "ls -A", "_tmp", "lost+found", "head -n 1"):
         assert part in probe
-    assert "python" not in probe
+    assert "python" not in probe and "trap" in probe, "the probe ends on TERM"
 
 
 @pytest.mark.parametrize("prepare, answer", [
@@ -932,10 +940,45 @@ def test_the_probe_script_answers_for_each_state(tmp_path, prepare, answer):
     assert done.stdout.strip() == answer, done.stdout + done.stderr
 
 
-def test_deploy_accepts_files_without_the_marker(project):
+def test_deploy_proves_files_without_the_marker_with_the_target_image(project):
     project.media_probe("data")
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 0 and "holds files, no marker yet" in result.stdout
+    assert "ok   media root proof" in result.stdout and len(proofs(project, TAG_NEW)) == 1
+
+
+def test_a_refused_proof_stops_the_deploy_before_the_switch(project):
+    project.media_probe("data")
+    project.rule(MEDIA_PROOF, 3, "MEDIA ROOT CHECK FAILED (api): /x has files but no marker\n")
+    result = project.run("deploy", TAG_NEW, "--yes")
+    assert result.returncode == 2 and "does not prove it is the media root" in fix_line(result)
+    assert "MEDIA ROOT CHECK FAILED (api)" in result.stderr
+    assert project.changing_calls() == [] and f"WATCH_WEB_TAG={TAG_OLD}" in project.env
+
+
+def test_a_target_image_without_the_proof_mode_skips_it(project):
+    project.media_probe("data")
+    project.rule(MEDIA_PROOF, 2, "main: error: argument --prove: unrecognized arguments: --prove\n")
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 0 and "proof skipped" in result.stdout
+
+
+def test_a_hung_probe_container_is_removed(project):
+    project.media_probe("", code=124)
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert "did not answer" in fix_line(result)
+    names = [line.split("--name ")[1].split(" ")[0] for line in probes(project, TAG_NEW)]
+    assert len(names) == 1 and names[0].startswith("watch-web-media-probe-")
+    assert f"rm -f {names[0]}" in project.calls(), "a killed timeout leaves the container: docker rm -f"
+
+
+def test_a_healthy_probe_removes_nothing(project):
+    project.run("deploy", TAG_NEW, "--dry-run")
+    assert not [call for call in project.calls() if call.startswith("rm -f watch-web-media-probe-")]
+
+
+def test_the_timeout_kills_after_ten_seconds():
+    assert 'limit="timeout -k 10 $MEDIA_PROBE_SECONDS"' in SCRIPT.read_text()
 
 
 @pytest.mark.parametrize("state, words", [
@@ -960,8 +1003,8 @@ def test_deploy_refuses_a_probe_that_times_out_or_fails(project):
     assert "did not answer" in fix_line(project.run("deploy", TAG_NEW, "--dry-run"))
     project.media_probe("", code=1)
     result = project.run("deploy", TAG_NEW, "--dry-run")
-    assert result.returncode == 2 and "could not read the media directory" in fix_line(result)
-    assert "bind source path does not exist" in fix_line(result)
+    assert result.returncode == 2 and "the media probe in a container" in fix_line(result)
+    assert "the media probe in a container" in fix_line(result) and "JWT_KEYS_DIR" in fix_line(result)
 
 
 def test_deploy_refuses_a_relative_or_unset_media_root(project):
@@ -984,6 +1027,19 @@ def test_rollback_probes_the_media_root_with_the_target_release(project):
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ok   media root {project.media.as_posix()}" in result.stdout
     assert len(probes(project, TAG_OLD)) == 1
+    assert proofs(project, TAG_OLD) == [] and proofs(project, TAG_NEW) == []
+
+
+def test_rollback_skips_the_proof_and_names_what_to_do_on_an_older_image(project):
+    rolled_back_from_new(project)
+    project.media_probe("data")
+    result = project.run("rollback", "--yes")
+    assert result.returncode == 0 and "proof skipped on a rollback" in result.stdout
+    assert proofs(project, TAG_OLD) == []
+    rolled_back_from_new(project)
+    project.media_probe("empty")
+    fix = fix_line(project.run("rollback", "--yes"))
+    assert "An older image has no init-media-root" in fix and "install -m 0640" in fix and "<a newer tag>" in fix
 
 
 def test_rollback_refuses_an_unmounted_media_root_before_any_change(project):

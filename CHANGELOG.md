@@ -23,6 +23,12 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   directory is mounted; it refuses (exit 3) when the database holds media rows whose newest files are not there,
   unless `--force`. `restore_reconcile --apply` refuses (exit 3, nothing moved) in production while the marker is
   missing. DEPLOYMENT.md recommends `chattr +i` on the mount point before mounting a share.
+- The adoption proof tolerates an upload cut short (a row is committed before its file is moved): at least one of
+  the newest live rows (older than 15 minutes) has its file and more are present than missing; an empty or stale
+  folder never proves. `media_tools check-media-root --prove` runs the proof alone (read-only); `release.sh deploy`
+  runs it with the target image when the probe found files without the marker, before switching. The proof and the
+  marker write run under the 10 s deadline in a daemon thread. The probe container is named and removed with
+  `docker rm -f` when it hangs (`timeout -k 10`). Rows that are all archived count as no rows.
 - After a rollback the older image does not check the media root at its own restarts: the check belongs to the
   release that brought it (`release.sh rollback` still probes it before it switches).
 - `docker-compose.yml` mounts `MEDIA_ROOT` with `create_host_path: false` (api, media-worker, imgproxy read-only):

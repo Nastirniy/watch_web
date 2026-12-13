@@ -266,6 +266,7 @@ Read by `docker compose` and `deploy/release.sh`, not by the application.
 | `IMGPROXY_IMAGE` | none (compose stops) | The pinned imgproxy: `ghcr.io/imgproxy/imgproxy:v3.31.4`, optionally with `@sha256:<digest>` (RELEASE.md, "Pin imgproxy") |
 | `IMGPROXY_IMAGE_ID` | none (`release.sh deploy` refuses) | The image id of `IMGPROXY_IMAGE` (`docker image inspect --format '{{.Id}}'`); `release.sh` compares it before every deploy |
 | `RELEASE_MIN_FREE_MB` | `2048` | Environment of `release.sh` only: free space `BACKUP_DIR` needs before a deploy |
+| `RELEASE_MEDIA_PROBE_SECONDS` | `60` | Environment of `release.sh` only: how long the probe of `MEDIA_ROOT` in a container of the target release may take (`timeout -k 10`; a hung network mount then stops the deploy with "did not answer") |
 | `RELEASE_WAIT_SECONDS` | `1200` | Environment of `release.sh` only: how long a deploy or rollback waits for every service to be healthy |
 
 ---

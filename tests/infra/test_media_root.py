@@ -4,6 +4,7 @@ import json
 import os
 import re
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -63,7 +64,8 @@ def warnings():
     logger.remove(sink)
 
 
-async def add_media(maker, root: Path, count: int, present: int | None = None, archived: bool = False) -> None:
+async def add_media(maker, root: Path, count: int, present: int | None = None, archived: bool = False,
+                    age: timedelta = timedelta(hours=1)) -> None:
     """count media rows (ids 1..count); the files of the newest `present` of them are on disk (all by default)"""
     present = count if present is None else present
     async with maker() as session:
@@ -71,7 +73,8 @@ async def add_media(maker, root: Path, count: int, present: int | None = None, a
             rel = f"2026/12/13/obs_001/{n}_x.jpg"
             session.add(MediaFile(id=n, original_filename=f"f{n}.jpg", stored_filename=f"{n}_x.jpg", file_path=rel,
                                   mime_type="image/jpeg", file_extension="jpg", media_type="image",
-                                  file_hash=f"{n:064d}", file_size=1, is_deleted=archived))
+                                  file_hash=f"{n:064d}", file_size=1, is_deleted=archived,
+                                  uploaded_at=datetime.now(timezone.utc) - age))
             if n > count - present:
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_bytes(b"x")
@@ -188,12 +191,92 @@ async def test_files_that_the_newest_rows_name_are_adopted(production, root, dat
 
 
 async def test_only_the_newest_rows_are_looked_up(production, root, database):
-    """Old files may be gone; the five newest of the kind must be there"""
+    """Old files may be gone: the five newest rows of the kind are the sample"""
     await add_media(database, root, 8, present=5)
     assert await check_media_root(settings, "api") is not None
-    (root / MARKER_NAME).unlink()
-    (root / "2026/12/13/obs_001/8_x.jpg").unlink()
-    assert "not on disk under it" in await refused()
+
+
+async def test_an_upload_cut_short_does_not_stop_the_adoption(production, root, database):
+    """The row is committed before the file is moved: a deploy that stopped the copy leaves the newest row without
+    its file; more files there than missing still proves the folder"""
+    await add_media(database, root, 5)
+    (root / "2026/12/13/obs_001/5_x.jpg").unlink()
+    assert await check_media_root(settings, "api") is not None and (root / MARKER_NAME).is_file()
+
+
+async def test_more_missing_than_present_is_not_proof(production, root, database):
+    await add_media(database, root, 5)
+    for n in (3, 4, 5):
+        (root / f"2026/12/13/obs_001/{n}_x.jpg").unlink()
+    line = await refused()
+    assert "only 2 of the newest 5" in line and "3 do not" in line and not (root / MARKER_NAME).exists()
+
+
+async def test_one_present_and_one_missing_is_not_proof(production, root, database):
+    await add_media(database, root, 2)
+    (root / "2026/12/13/obs_001/2_x.jpg").unlink()
+    assert "only 1 of the newest 2" in await refused()
+
+
+async def test_young_rows_are_left_out(production, root, database):
+    """A row of the last minutes may have no file yet (the copy to a share takes minutes)"""
+    await add_media(database, root, 3, present=0, age=timedelta(minutes=2))
+    (root / "leftover").mkdir()
+    assert "no live media_files" in await refused()
+    async with database() as session:
+        from sqlmodel import select
+        for row in (await session.exec(select(MediaFile))).all():
+            row.uploaded_at = datetime.now(timezone.utc) - timedelta(minutes=30)
+            session.add(row)
+        await session.commit()
+    assert "only 0 of the newest 3" in await refused()
+
+
+def test_a_permission_problem_is_not_a_missing_file(tmp_path, monkeypatch):
+    from app.backend.services.backups import reconcile
+    original = Path.stat
+
+    def stat(self, *args, **kwargs):
+        if self.name == "secret.jpg":
+            raise PermissionError(errno.EACCES, "denied")
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "stat", stat)
+    assert reconcile.file_state(tmp_path / "secret.jpg") == reconcile.FILE_DENIED
+    assert reconcile.file_state(tmp_path / "other.jpg") == reconcile.FILE_MISSING
+    proof = reconcile.proof_of(tmp_path, [(1, "secret.jpg", "secret.jpg")], [])
+    assert proof.denied == 1 and proof.missing == 1 and not proof.proven
+    line = media_root.unproven("api", tmp_path.as_posix(), proof)
+    assert "could not be read" in line and "permission problem" in line
+
+
+async def test_the_proof_of_a_hung_mount_returns_within_the_deadline(production, root, database, monkeypatch):
+    await add_media(database, root, 3)
+    monkeypatch.setattr(media_root, "DEADLINE_SECONDS", 0.3)
+    monkeypatch.setattr(media_root, "proof_of", lambda *args: time.sleep(5))
+    started = time.monotonic()
+    assert "did not answer" in await refused()
+    assert time.monotonic() - started < 3, "no executor thread is waited for (it would be joined at exit)"
+
+
+async def test_the_marker_write_on_a_hung_mount_returns_within_the_deadline(production, root, database, monkeypatch):
+    await add_media(database, root, 3)
+    monkeypatch.setattr(media_root, "DEADLINE_SECONDS", 0.3)
+    monkeypatch.setattr(media_root, "write_marker", lambda path: time.sleep(5))
+    started = time.monotonic()
+    assert "did not answer" in await refused()
+    assert time.monotonic() - started < 3
+
+
+def test_a_hung_call_does_not_keep_the_process_alive():
+    """The thread left behind is a daemon: the interpreter exits without joining it"""
+    import subprocess
+    import sys
+    code = ("import time\nfrom app.backend.bootstrap.media_root import with_deadline\n"
+            "print(with_deadline(lambda: time.sleep(60), 0.2))")
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(PROJECT_ROOT),
+                          timeout=40)
+    assert done.stdout.strip().endswith("None") and time.monotonic() - started < 30
 
 
 async def test_guide_files_prove_the_root_too(production, root, database):
@@ -201,7 +284,8 @@ async def test_guide_files_prove_the_root_too(production, root, database):
         session.add(UserGuide(id=1, title="Guide"))
         session.add(UserGuideFile(id=3, guide_id=1, file_name="a.pdf", stored_name="a.pdf",
                                   file_path="_guides/1/3/a.pdf", content_type="application/pdf", format_id=1,
-                                  size_bytes=1, sha256="0" * 64))
+                                  size_bytes=1, sha256="0" * 64,
+                                  created_at=datetime.now(timezone.utc) - timedelta(hours=1)))
         await session.commit()
     (root / "_guides/1/3").mkdir(parents=True)
     (root / "_guides/1/3/a.pdf").write_bytes(b"x")
@@ -211,7 +295,7 @@ async def test_guide_files_prove_the_root_too(production, root, database):
 async def test_data_without_proving_rows_is_refused(production, root, database):
     (root / "2026").mkdir()
     line = await refused()
-    assert "holds no media_files or user_guide_files rows" in line and "mount it first" in line
+    assert "no live media_files or user_guide_files rows" in line and "mount it first" in line
     assert not (root / MARKER_NAME).exists()
 
 
@@ -219,12 +303,12 @@ async def test_rows_whose_files_are_absent_are_refused(production, root, databas
     await add_media(database, root, 3, present=0)
     (root / "leftover").mkdir()
     line = await refused()
-    assert "3 of the newest 3" in line and "mount it first" in line and not (root / MARKER_NAME).exists()
+    assert "only 0 of the newest 3" in line and "mount it first" in line and not (root / MARKER_NAME).exists()
 
 
 async def test_archived_rows_prove_nothing(production, root, database):
     await add_media(database, root, 3, archived=True)
-    assert "holds no media_files" in await refused()
+    assert "no live media_files" in await refused()
 
 
 async def test_a_database_without_tables_has_no_rows(production, root, tmp_path, monkeypatch):
@@ -238,7 +322,7 @@ async def test_a_database_without_tables_has_no_rows(production, root, tmp_path,
         return maker
     monkeypatch.setattr(media_root, "_default_session_maker", provide)
     (root / "2026").mkdir()
-    assert "holds no media_files" in await refused()
+    assert "no live media_files" in await refused()
     await engine.dispose()
     assert sa  # imported for the engine above
 
@@ -314,7 +398,7 @@ def test_init_media_root_refuses_an_empty_mount_point_of_an_install_with_rows(ro
     asyncio.run(add_media(database, root, 4, present=0))
     assert run("init-media-root") == 3
     out = capsys.readouterr().out
-    assert "4 of the newest 4" in out and "Mount the media share FIRST" in out and "--force" in out
+    assert "only 0 of the newest 4" in out and "Mount the media share FIRST" in out and "--force" in out
     assert not (root / MARKER_NAME).exists()
     assert run("init-media-root", "--force") == 0 and (root / MARKER_NAME).is_file()
 
@@ -343,6 +427,23 @@ def test_check_media_root_writes_nothing(root, database, capsys):
     assert run("check-media-root", "--adopt") == 0 and (root / MARKER_NAME).is_file()
     assert run("check-media-root") == 0
     assert "MEDIA ROOT CHECK FAILED (api)" in capsys.readouterr().out
+
+
+def test_check_media_root_prove_writes_nothing(root, database, capsys):
+    import asyncio
+    (root / "2026").mkdir()
+    assert run("check-media-root", "--prove") == 3, "files and no rows: not proven"
+    asyncio.run(add_media(database, root, 3))
+    assert run("check-media-root", "--prove") == 0
+    assert not (root / MARKER_NAME).exists()
+    assert "MEDIA ROOT CHECK FAILED (api)" in capsys.readouterr().out
+    (root / MARKER_NAME).write_text("x")
+    assert run("check-media-root", "--prove") == 0
+
+
+def test_check_media_root_prove_and_adopt_exclude_each_other(root):
+    with pytest.raises(SystemExit):
+        run("check-media-root", "--prove", "--adopt")
 
 
 def test_check_media_root_if_production_skips_other_environments(root, monkeypatch):
