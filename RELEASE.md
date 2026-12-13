@@ -359,7 +359,7 @@ Removes `watch-web:*` images except the newest N, the one in `.env`, and every t
 | `ok   schema: Schema check: database at H, the head of release T` | nothing to migrate |
 | `ok   schema: Schema check: database at R, newer than this release (H); allowed ...` | rollback: the old release runs on the newer schema |
 | `ok   schema: watch-web:<tag> predates the schema check; ...` | rollback to the build before release.sh: its head is the database revision |
-| `ok   media root DIR` | `MEDIA_ROOT` is an existing directory with the marker file `.watch-web-media-root`, or with files (the api writes the marker at its start); an empty directory without the marker is a share that is not mounted: the deploy stops (DEPLOYMENT.md, "Media storage") |
+| `ok   media root DIR` | probed inside a container of the target release as `MEDIA_UID` (sh and coreutils only, so an older image works on a rollback; timeout `RELEASE_MEDIA_PROBE_SECONDS`, 60): `MEDIA_ROOT` has the marker file `.watch-web-media-root`, or files the api checks against the database and marks at its start; an empty directory without the marker is a share that is not mounted: the deploy stops (DEPLOYMENT.md, "Media storage"). After a rollback the older image does not check the root at its own restarts: it has no such check |
 | `ok   token keys: DIR` | the release reads the token keyring in DIR as its api will (user, group, read-only mount); a release without the token keys tool is not checked |
 | `ok   imgproxy image id matches IMGPROXY_IMAGE_ID` | the pinned imgproxy is the one here |
 | `ok   backup service configured, N MB free in DIR` | the deploy will back up first |

@@ -44,13 +44,22 @@ Any filesystem mounted on the host works: a local disk, an NFS export, an SMB sh
 
 **The media root must be there** (owner decision 2026-12-13). In production (`MYSETTINGS_APP__ENVIRONMENT=production`) the api and the media worker refuse to start on a media directory that is not the real one: one `MEDIA ROOT CHECK FAILED (api|worker): ...` line, exit 3, the restart policy tries again (an unmounted share is mounted later and the service comes up). The rule (`app/backend/bootstrap/media_root.py`):
 
-- `MEDIA_ROOT` (`storage.upload_path`) is an absolute path of an existing directory; the app never creates it in production (development still does).
-- The marker file `MEDIA_ROOT/.watch-web-media-root` lives on the share itself, so an empty mount point never has it. With the marker the start goes on.
-- No marker, but the directory holds files (any entry other than `_tmp`, which the app creates itself, and `lost+found`): an install from before this check. The start writes the marker (0640) and logs one WARNING.
-- No marker and nothing else than `_tmp` / `lost+found`: refused. A new install creates the marker once, after the directory or share is mounted: `docker compose run --rm api python -m app.backend.cli.media_tools init-media-root` (idempotent; a missing directory is refused). `media_tools check-media-root` runs the same check without starting a service (exit 0 or 3).
+- `MEDIA_ROOT` (`storage.upload_path`) is an absolute path of an existing directory; the app never creates it in production (development still does). Reading it has a 10 s deadline: a hung hard NFS mount is refused with "did not answer" instead of hanging the start.
+- The marker `MEDIA_ROOT/.watch-web-media-root` is a regular file that lives on the share itself, so an empty mount point never has it (a directory of that name is refused). With the marker the start goes on and the database is not asked.
+- No marker, but the directory holds data (any entry that is not hidden, `_tmp` or `lost+found`): an install from before this check, or an unmounted mount point with leftovers, or a stale local copy. The start writes the marker (0640, one WARNING) ONLY when the database proves it is the real root: `media_files` or `user_guide_files` rows exist and the newest live ones (5 of each kind) are found on disk at their paths. Data without proving rows, rows whose files are absent, and no rows at all are refused, with the line telling what to do.
+- No marker and nothing but `_tmp` / `lost+found` / hidden names: refused.
 - A directory that cannot be read (permissions, a stale network share) is refused with the errno name.
 
-`deploy/release.sh deploy` and `rollback` run the same rule on the host first (`ok   media root <dir>`), so a release is never switched onto an unmounted share. The marker is data of the share: it is part of a copy or restore of the media files, and `restore_reconcile --apply` refuses in production while it is missing (BACKUPS.md).
+Which command writes the marker (only these two ever do):
+
+- a service start (api, media worker; the api image runs `media_tools check-media-root --if-production --adopt` before uvicorn): adoption as above, only with the database's proof;
+- `init-media-root`, run by a person for a NEW install, after the directory or share is mounted: `docker compose run --rm api python -m app.backend.cli.media_tools init-media-root`. It refuses (exit 3) when the database holds media rows and the newest are not on disk under the directory (mount the share first); `--force` writes it anyway, after you checked that this really is the media root. A new install (no rows) is allowed, empty folder or not.
+
+`media_tools check-media-root` alone is read-only (exit 0 or 3). In production the maintenance commands that work on the media directory (`cleanup-legacy-thumbnails`, `reconcile-posters`, `reconcile-storyboards`, `probe-missing`, `expire-uploads`) run the same read-only check and refuse on a missing or unmarked root; they never adopt. `restore_reconcile --apply` refuses while the marker is missing (BACKUPS.md). A missing marker is a strong sign of an unmounted share, not proof: the marker can also be lost with the files, which is why the cross-check with the rows exists.
+
+**The marker on the mount point itself.** If the share is not mounted and someone (a mistaken `init-media-root --force`, a service running as the mount directory's owner) writes the marker into the empty mount point directory, that local directory looks real for good, and the app would write uploads into it; when the share is mounted later the marker is hidden under the mount, and the files written meanwhile are on the local disk. Protect the mount point before mounting: `chattr +i /path/to/media_root` (as root, on the empty mount point directory, then mount the share on it). An immutable directory cannot be written to or filled while nothing is mounted on it (the mounted share is a different directory and is not affected), so neither the app nor a mistaken init can write into the unmounted directory. Undo with `chattr -i` when you need to change the mount point itself.
+
+`deploy/release.sh deploy` and `rollback` probe the same rule before changing anything, from inside a container of the target release as `MEDIA_UID` with the real mount (the host user may not be able to read a share: `root_squash`, a group-only 0750 root): `ok   media root <dir>`. The probe has a timeout (`RELEASE_MEDIA_PROBE_SECONDS`, 60), uses only `sh` and coreutils, and so works with an older image on a rollback. An older image does not check the root at its own restarts afterwards (the check belongs to the release that brought it).
 
 What the pipeline needs from the filesystem:
 
@@ -426,8 +435,9 @@ cp .env.example .env        # fill: database password, IMGPROXY_KEY/SALT, MEDIA_
                             # and the release lines WATCH_WEB_TAG, IMGPROXY_IMAGE, IMGPROXY_IMAGE_ID (RELEASE.md)
 deploy/release.sh load watch-web-<tag>.tgz    # or deploy/release.sh build on a machine with the source (RELEASE.md)
 docker compose run --rm jwt-keys init         # once: the token keyring ("Token keys" above)
-# new install only: with MEDIA_ROOT created or mounted (never by compose), once: the marker that tells the services
-# the share is mounted ("Media storage"); an install that already holds files gets it at the first start
+# new install only (an empty database): with MEDIA_ROOT created and the share MOUNTED (never created by compose), once:
+# the marker that tells the services the share is mounted ("Media storage"); an existing install gets it at its first
+# start, when the database proves the folder
 docker compose run --rm api python -m app.backend.cli.media_tools init-media-root
 docker compose up -d
 docker compose ps           # api, media-worker, pki-signer and imgproxy report healthy (RELEASE.md, "Verify")
@@ -872,7 +882,8 @@ docker compose exec media-worker python -m app.backend.cli.media_tools storyboar
 | Videos stay `pending` | media-worker container not running, or it cannot connect to MySQL on 127.0.0.1 |
 | Uploads through nginx fail with "temp file not found" | `NGINX_UPLOAD_TEMP` differs from `client_body_temp_path`, or the directory is not mounted into the api container |
 | API cannot connect to MySQL | MySQL not listening on TCP 127.0.0.1, or grants only for the socket user |
-| The api or the worker exits 3 with `MEDIA ROOT CHECK FAILED` | The media share is not mounted (an empty mount point), `MEDIA_ROOT` is missing or not absolute, or a new install without the marker: mount the share, or `media_tools init-media-root` once ("Media storage") |
+| The api or the worker exits 3 with `MEDIA ROOT CHECK FAILED` | The media share is not mounted (an empty mount point), `MEDIA_ROOT` is missing or not absolute, an unmarked folder that the database does not prove, or a new install without the marker: mount the share first; `media_tools init-media-root` only for a new install with an empty database, or `--force` after checking ("Media storage") |
+| `docker compose up` or `run` fails with `bind source path does not exist` for `MEDIA_ROOT` | The media directory is missing on the host and compose no longer creates it (`create_host_path: false`): create or mount it first, then `docker compose up -d`. Whether Docker starts the containers again by itself after a reboot when the share mounts late is NOT verified here (the restart policy `unless-stopped` retries a container that exited, but a bind source missing at the daemon's boot may leave it stopped): order the mount before docker (`RequiresMountsFor=<MEDIA_ROOT>` in a drop-in of `docker.service`) and run `docker compose up -d` after a boot where the share came late |
 | Files written by containers unreadable by nginx | `MEDIA_UID`/`MEDIA_GID` do not match the owner of `MEDIA_ROOT`, or the share was mounted with restrictive `file_mode` |
 | The API stops at start with "unit structure is broken" | A corps sits under a group or a brigade sits outside a corps (no API route creates one; hand-edited or old data). The message names the ids. Move a brigade into a corps: `UPDATE scope_groups SET parent_id = <corps id>, parent_key = <corps id> WHERE id = <brigade id>;` (a corps goes back under the root: `parent_id = NULL, parent_key = 0`), then start again |
 | nginx 400 for a client certificate, browser certificate errors, 503 on issuing a certificate | see `PKI.md`, section 9 |

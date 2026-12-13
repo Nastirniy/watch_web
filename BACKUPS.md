@@ -280,7 +280,10 @@ The media directory comes back with its marker file `.watch-web-media-root`: it 
 the files and the marker are restored or remounted together. After a restore onto a NEW empty disk create the marker
 (`docker compose run --rm api python -m app.backend.cli.media_tools init-media-root`) only once the files are back:
 in production `restore_reconcile --apply` refuses (exit 3, nothing moved) while `MEDIA_ROOT/.watch-web-media-root` is
-missing, which is the exact sign of a share that is not mounted, and so do the api and the worker at their start.
+missing, which is a strong sign of a share that is not mounted (not proof: the marker is lost with the files too),
+and so do the api and the worker at their start. An unmarked folder with files is adopted at a start only when the
+newest media and guide file rows are on disk under it (the cross-check with the restored rows), and `init-media-root`
+refuses when the rows are there and their newest files are not (`--force` after checking).
 
 `docker compose run --rm api python -m ...` starts a one-off container of the api image with the api's mounts
 (the media directory, the PKI store) and runs only that command: no uvicorn, nothing listens, nobody can log in.

@@ -29,11 +29,13 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Iterator, Optional, Sequence
+from typing import Any, Iterator, Optional, Sequence, TypeVar
 
 from loguru import logger
+from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import Select
 
 from app.backend.models.media import POSTER_DIR, MediaFile
 from app.backend.models.storyboard import STORYBOARD_DIR
@@ -49,6 +51,7 @@ from app.backend.services.backups.id_counters import (
     needed_raises,
 )
 from app.backend.services.files.store import GUIDE_DIR_MODE, GUIDES_DIR, ORPHANED_DIR, TEMP_PREFIX, guide_file_path
+from app.backend.utils.columns import not_archived
 
 SKIPPED_TOP = frozenset({"_derived", "_tmp", ORPHANED_DIR, GUIDES_DIR})   # _guides has a walk of its own
 # Never ours at any level: hidden files and in-flight copies (.tmp-...), NAS snapshot / index / recycle folders
@@ -229,6 +232,74 @@ def _relative(file_path: str, root: Path) -> Optional[str]:
     return PurePosixPath(file_path.replace("\\", "/")).as_posix()
 
 
+def media_row_present(upload_path: Path, file_path: str) -> bool:
+    """Whether the file a media row names is on disk: the one path rule of the walk (_relative), also the media
+    root check's proof (bootstrap/media_root.py)"""
+    rel = _relative(file_path, upload_path)
+    return (upload_path / rel).exists() if rel else Path(file_path).exists()
+
+
+def guide_row_present(upload_path: Path, row: GuideRow) -> bool:
+    file_id, guide_id, stored_name, _ = row
+    return (upload_path / guide_file_path(guide_id, file_id, stored_name)).exists()
+
+
+ROOT_SAMPLE = 5     # the newest live rows of each kind that the media root check looks for on disk
+
+
+@dataclass(frozen=True)
+class RootProof:
+    """What the newest live rows say about a media directory: how many were looked for and how many are not there"""
+    media_rows: int = 0
+    guide_rows: int = 0
+    missing: int = 0
+
+    @property
+    def has_rows(self) -> bool:
+        return self.media_rows + self.guide_rows > 0
+
+    @property
+    def proven(self) -> bool:
+        """Rows exist and every sampled file is on disk: this folder is the root those rows were written to"""
+        return self.has_rows and self.missing == 0
+
+
+_Row = TypeVar("_Row", bound=tuple[Any, ...])
+
+
+def _no_table(exc: DBAPIError) -> bool:
+    code = getattr(exc.orig, "args", (None,))[0]
+    return code in (1146, 1049) or "no such table" in str(exc.orig)
+
+
+async def _newest(session: AsyncSession, query: Select[_Row]) -> list[_Row]:
+    """A kind whose table does not exist yet (a database from before it) has no rows"""
+    try:
+        return list((await session.exec(query)).all())
+    except (OperationalError, ProgrammingError) as exc:
+        if not _no_table(exc):
+            raise
+        await session.rollback()
+        return []
+
+
+async def newest_rows(session: AsyncSession, count: int = ROOT_SAMPLE) -> tuple[list[MediaRow], list[GuideRow]]:
+    """The newest live (not archived) media rows and user guide file rows, `count` of each kind"""
+    media = await _newest(session, select(MediaFile.id, MediaFile.file_path, MediaFile.stored_filename)
+                          .where(not_archived(MediaFile)).order_by(col(MediaFile.id).desc()).limit(count))
+    guides = await _newest(session, select(UserGuideFile.id, UserGuideFile.guide_id, UserGuideFile.stored_name,
+                                           UserGuideFile.file_name)
+                           .where(not_archived(UserGuideFile)).order_by(col(UserGuideFile.id).desc()).limit(count))
+    return media, guides
+
+
+def proof_of(upload_path: Path, media: Sequence[MediaRow], guides: Sequence[GuideRow]) -> RootProof:
+    """Look the sampled rows up on disk (blocking: run it in a thread)"""
+    missing = sum(1 for _, file_path, _ in media if not media_row_present(upload_path, file_path))
+    missing += sum(1 for row in guides if not guide_row_present(upload_path, row))
+    return RootProof(media_rows=len(media), guide_rows=len(guides), missing=missing)
+
+
 async def _rows(session: AsyncSession) -> list[MediaRow]:
     return list((await session.exec(select(MediaFile.id, MediaFile.file_path, MediaFile.stored_filename))).all())
 
@@ -265,7 +336,7 @@ def _classify_rows(upload_path: Path, rows: Sequence[MediaRow],
     missing: list[int] = []
     for media_id, file_path, _ in sorted(rows):
         rel = _relative(file_path, upload_path)
-        if (upload_path / rel).exists() if rel else Path(file_path).exists():
+        if media_row_present(upload_path, file_path):
             continue
         if rel is None:
             missing.append(media_id)
@@ -280,7 +351,7 @@ def _classify_rows(upload_path: Path, rows: Sequence[MediaRow],
     for file_id, guide_id, stored_name, file_name in guide_rows:
         rel = guide_file_path(guide_id, file_id, stored_name)
         guide_named.add(rel)
-        if (upload_path / rel).exists():
+        if guide_row_present(upload_path, (file_id, guide_id, stored_name, file_name)):
             continue
         copy = _returned(upload_path, rel)
         if copy:

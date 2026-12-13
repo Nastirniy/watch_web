@@ -12,15 +12,24 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - In production the api and the media worker no longer start on an empty or unmounted media directory. A marker
   file `.watch-web-media-root` lives on `storage.upload_path`; with it the start goes on, without it a directory
   that holds files (more than `_tmp` and `lost+found`: an install from before) gets it written at the start
-  (one WARNING), an empty one is refused with one `MEDIA ROOT CHECK FAILED (<role>)` line and exit 3 (the api
-  image checks before uvicorn, `media_tools check-media-root --if-production`). A relative `upload_path`, a
-  missing or unreadable directory is refused too; production never creates the folder (development does).
-  New install: `media_tools init-media-root` once, after the directory is mounted. `restore_reconcile --apply`
-  refuses (exit 3, nothing moved) in production while the marker is missing.
+  (one WARNING) only when the database proves it: media_files or user_guide_files rows exist and the newest live
+  ones are on disk at their paths; data without proving rows, rows whose files are absent and an empty folder are
+  refused with one `MEDIA ROOT CHECK FAILED (<role>)` line and exit 3 (the api image checks before uvicorn,
+  `media_tools check-media-root --if-production --adopt`). A relative `upload_path`, a missing, unreadable or
+  non-answering (10 s) directory is refused too; production never creates the folder (development does). Only a
+  service start (`--adopt`) and `init-media-root` write the marker: `check-media-root` alone is read-only, and in
+  production `cleanup-legacy-thumbnails`, `reconcile-posters`, `reconcile-storyboards`, `probe-missing` and
+  `expire-uploads` refuse on a missing or unmarked root. New install: `media_tools init-media-root` once, after the
+  directory is mounted; it refuses (exit 3) when the database holds media rows whose newest files are not there,
+  unless `--force`. `restore_reconcile --apply` refuses (exit 3, nothing moved) in production while the marker is
+  missing. DEPLOYMENT.md recommends `chattr +i` on the mount point before mounting a share.
+- After a rollback the older image does not check the media root at its own restarts: the check belongs to the
+  release that brought it (`release.sh rollback` still probes it before it switches).
 - `docker-compose.yml` mounts `MEDIA_ROOT` with `create_host_path: false` (api, media-worker, imgproxy read-only):
   a missing host path stops the start instead of becoming an empty folder. Older releases still start where the
   folder exists.
-- `deploy/release.sh deploy` and `rollback` check the media root on the host (`ok   media root DIR`).
+- `deploy/release.sh deploy` and `rollback` probe the media root inside a container of the target release as
+  `MEDIA_UID` (sh and coreutils only, with a timeout; `ok   media root DIR`), not on the host.
 
 ## Restore into an empty database
 

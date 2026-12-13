@@ -22,6 +22,7 @@ TAG_NEW = "2026.11.24-2a8c1e7"
 IMGPROXY = "ghcr.io/imgproxy/imgproxy:v3.31.4"
 IMGPROXY_ID = "sha256:" + "ab" * 32
 TOKEN_KEYS_CHECK = "compose run --rm --no-deps -T --entrypoint python api -m app.backend.cli.jwt_keys check"
+MEDIA_PROBE = "compose run --rm --no-deps -T --entrypoint sh api -c"
 TOKEN_KEYS_GATE = "compose run --rm --no-deps -T --entrypoint python api -c"
 
 STUB = r'''#!/bin/sh
@@ -53,9 +54,7 @@ class Project:
         self.backups = root / "backups"
         self.keys = root / "jwt"   # the token keyring directory must exist on the host (release.sh refuses otherwise)
         self.keys_dir = self.keys.as_posix()
-        self.media = root / "media"   # the media root must exist and hold the marker (release.sh refuses otherwise)
-        self.media.mkdir()
-        (self.media / ".watch-web-media-root").write_text("marker\n")
+        self.media = root / "media"   # MEDIA_ROOT; the probe runs in a container (the stub), the host never reads it
         for directory in (self.stub / "rules", self.bin, self.root / "deploy", self.backups, self.keys):
             directory.mkdir(parents=True, exist_ok=True)
         for name in ("docker", "git"):
@@ -102,9 +101,14 @@ class Project:
                   "INFO: Loaded configuration for environment: production\ndatabase_revision=037_outbox_events\n"
                   "min_code_head=\ncode_head=037_outbox_events\nversion=" + TAG_OLD + "\n")
         self.rule("compose run --rm -T db-backup create --label pre-upgrade", 0, "20261124T101420Z-pre-upgrade\n")
+        self.media_probe("marker")
         self.rule(TOKEN_KEYS_GATE + " *", 0, "token_keys_tool=yes\n")
         self.rule(TOKEN_KEYS_CHECK, 0, "")
         self.ps(tag)
+
+    def media_probe(self, state: str, code: int = 0) -> None:
+        """What the sh probe inside the release's container answers about MEDIA_ROOT (and how it exits)"""
+        self.rule(MEDIA_PROBE + "*", code, state + "\n")
 
     def ps(self, tag: str, api_health: str = "healthy") -> None:
         self.rule("compose ps *--format*", 0,
@@ -883,35 +887,81 @@ def test_prune_outside_the_project_directory_refuses(project):
 
 # ---------------------------------------------------------------- the media root
 
-def test_deploy_checks_the_media_root(project):
+def probes(project, tag: str) -> list[str]:
+    return [line for line in project.calls_with_tag() if line.startswith(f"{tag}|{MEDIA_PROBE}")]
+
+
+def test_deploy_probes_the_media_root_in_a_container_of_the_target_release(project):
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ok   media root {project.media.as_posix()}\n" in result.stdout
+    assert len(probes(project, TAG_NEW)) == 1, "run with the tag being deployed"
+    assert not probes(project, TAG_OLD)
+    assert "python" not in probes(project, TAG_NEW)[0].split(" -c")[0], "sh and coreutils only: an old image works"
+
+
+def test_the_probe_is_the_marker_rule_in_plain_sh():
+    script = SCRIPT.read_text()
+    probe = script[script.index("MEDIA_PROBE='"):script.index("MEDIA_PROBE_SECONDS")]
+    for part in ('[ -f "$d/$m" ]', "ls -A", "_tmp", "lost+found", "head -n 1"):
+        assert part in probe
+    assert "python" not in probe
+
+
+@pytest.mark.parametrize("prepare, answer", [
+    ("marker", "marker"), ("data", "data"), ("empty", "empty"), ("only_tmp_hidden", "empty"),
+    ("marker_dir", "notfile"), ("missing", "missing")])
+def test_the_probe_script_answers_for_each_state(tmp_path, prepare, answer):
+    script = SCRIPT.read_text()
+    probe = script[script.index("MEDIA_PROBE='") + len("MEDIA_PROBE='"):script.index("'\nMEDIA_PROBE_SECONDS")]
+    root = tmp_path / "media"
+    if prepare != "missing":
+        root.mkdir()
+    if prepare == "marker":
+        (root / ".watch-web-media-root").write_text("x")
+    if prepare == "data":
+        (root / "2026").mkdir()
+    if prepare == "only_tmp_hidden":
+        (root / "_tmp").mkdir()
+        (root / "lost+found").mkdir()
+        (root / ".watch-web-media-root.tmp-1").write_text("x")
+        (root / ".snapshot").mkdir()
+    if prepare == "marker_dir":
+        (root / ".watch-web-media-root").mkdir()
+    done = subprocess.run([SH, "-c", probe, "sh", root.as_posix()], capture_output=True, text=True)
+    assert done.stdout.strip() == answer, done.stdout + done.stderr
 
 
 def test_deploy_accepts_files_without_the_marker(project):
-    (project.media / ".watch-web-media-root").unlink()
-    (project.media / "_tmp").mkdir()
-    (project.media / "2026").mkdir()
+    project.media_probe("data")
     result = project.run("deploy", TAG_NEW, "--dry-run")
     assert result.returncode == 0 and "holds files, no marker yet" in result.stdout
 
 
-@pytest.mark.parametrize("prepare, words", [
+@pytest.mark.parametrize("state, words", [
     ("empty", "empty and has no .watch-web-media-root"),
-    ("only_tmp", "empty and has no .watch-web-media-root"),
     ("missing", "does not exist"),
+    ("notfile", "not a regular file"),
+    ("unreadable", "cannot be read by MEDIA_UID"),
+    ("", "gave no answer"),
 ])
-def test_deploy_refuses_an_unmounted_media_root(project, prepare, words):
-    (project.media / ".watch-web-media-root").unlink()
-    if prepare == "only_tmp":
-        (project.media / "_tmp").mkdir()
-        (project.media / "lost+found").mkdir()
-    if prepare == "missing":
-        project.media.rmdir()
+def test_deploy_refuses_an_unmounted_media_root(project, state, words):
+    project.media_probe(state)
     result = project.run("deploy", TAG_NEW, "--dry-run")
-    assert result.returncode == 2 and words in fix_line(result)
+    fix = fix_line(result)
+    assert result.returncode == 2 and words in fix
     assert project.changing_calls() == []
+    if state in ("empty", "missing"):
+        assert "Mount the media share FIRST" in fix and "init-media-root" in fix
+
+
+def test_deploy_refuses_a_probe_that_times_out_or_fails(project):
+    project.media_probe("", code=124)
+    assert "did not answer" in fix_line(project.run("deploy", TAG_NEW, "--dry-run"))
+    project.media_probe("", code=1)
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2 and "could not read the media directory" in fix_line(result)
+    assert "bind source path does not exist" in fix_line(result)
 
 
 def test_deploy_refuses_a_relative_or_unset_media_root(project):
@@ -920,3 +970,25 @@ def test_deploy_refuses_a_relative_or_unset_media_root(project):
     assert "not an absolute path" in fix_line(project.run("deploy", TAG_NEW, "--dry-run"))
     (project.root / ".env").write_text(text.replace("MEDIA_ROOT=uploads\n", ""), newline="\n")
     assert "MEDIA_ROOT is not set" in fix_line(project.run("deploy", TAG_NEW, "--dry-run"))
+
+
+def rolled_back_from_new(project) -> None:
+    project.add_history(f"2026-11-24T10:00:00Z deploy {TAG_OLD} -> {TAG_NEW} ok backup=b by=x")
+    (project.root / ".env").write_text(project.env_text.replace(TAG_OLD, TAG_NEW), newline="\n")
+    project.ps(TAG_OLD)
+
+
+def test_rollback_probes_the_media_root_with_the_target_release(project):
+    rolled_back_from_new(project)
+    result = project.run("rollback", "--yes")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"ok   media root {project.media.as_posix()}" in result.stdout
+    assert len(probes(project, TAG_OLD)) == 1
+
+
+def test_rollback_refuses_an_unmounted_media_root_before_any_change(project):
+    rolled_back_from_new(project)
+    project.media_probe("empty")
+    result = project.run("rollback", "--yes")
+    assert result.returncode == 2 and "empty and has no .watch-web-media-root" in fix_line(result)
+    assert project.changing_calls() == []

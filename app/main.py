@@ -124,7 +124,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application lifecycle"""
     try:
         check_deployment(settings)
-        check_media_root(settings, "api")   # production: never run on an empty or unmounted media directory
+        await check_media_root(settings, "api")     # production: never run on an empty or unmounted media directory
         token_keyring().current()   # every worker loads the token keyring at start (development: creates it once)
         check_pki_settings(settings.pki)
         check_backup_config(settings.backup)

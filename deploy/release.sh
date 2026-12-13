@@ -142,31 +142,52 @@ check_token_keys_env() {
     check_own_id JWT_KEYS_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID" "the token keyring" watch-web-jwt "Token keys"
 }
 
-# check_media_root: the media directory (MEDIA_ROOT in .env) is the real one, never an empty mount point (the services
-# refuse to start otherwise, bootstrap/media_root.py). Same rule as the app: an absolute path of an existing directory
-# that holds the marker file, or holds files other than _tmp and lost+found (the api writes the marker at its start).
-# Run as root: a share may be unreadable for others
+# check_media_root TAG: the media directory (MEDIA_ROOT in .env) is the real one, never an empty mount point (the
+# services refuse to start otherwise, bootstrap/media_root.py). Probed INSIDE a container of release TAG, as MEDIA_UID
+# with the real mount (the host may not be able to read a share: root_squash, a group-only 0750 root), with sh and
+# coreutils only so that an older image works on a rollback. Same rule as the app: a regular marker file, or files
+# other than hidden names, _tmp and lost+found (the api checks them against the database and writes the marker at
+# its start). A hung hard mount ends at the timeout.
+MEDIA_PROBE='d=$1; m=.watch-web-media-root
+[ -d "$d" ] || { echo missing; exit 0; }
+[ -f "$d/$m" ] && { echo marker; exit 0; }
+{ [ -e "$d/$m" ] || [ -L "$d/$m" ]; } && { echo notfile; exit 0; }
+e=$(ls -A "$d" 2>/dev/null) || { echo unreadable; exit 0; }
+x=$(printf "%s\n" "$e" | grep -v -e "^\." -e "^_tmp$" -e "^lost+found$" | head -n 1)
+if [ -n "$x" ]; then echo data; else echo empty; fi'
+MEDIA_PROBE_SECONDS=${RELEASE_MEDIA_PROBE_SECONDS:-60}
+
 check_media_root() {
     media=$(env_value MEDIA_ROOT)
-    marker=.watch-web-media-root
-    create="once the share is mounted: docker compose run --rm api python -m app.backend.cli.media_tools init-media-root (DEPLOYMENT.md)"
-    [ -n "$media" ] || die "MEDIA_ROOT is not set in .env" "set it to the media directory (DEPLOYMENT.md), then $create"
+    create="Mount the media share FIRST (an init on an unmounted mount point makes the empty folder look real for good); for a new install with an empty database only: WATCH_WEB_TAG=$1 docker compose run --rm api python -m app.backend.cli.media_tools init-media-root (DEPLOYMENT.md, Media storage)"
+    [ -n "$media" ] || die "MEDIA_ROOT is not set in .env" "set it to the media directory (DEPLOYMENT.md). $create"
     case "$media" in
         /* | [A-Za-z]:/*) ;;   # a drive path: the tests run this script in Git for Windows
         *) die "MEDIA_ROOT=$media is not an absolute path" "set it to the absolute path of the media directory" ;;
     esac
-    [ -d "$media" ] ||
-        die "the media directory MEDIA_ROOT=$media does not exist" "create or mount it (compose never creates it), then $create"
-    if [ -e "$media/$marker" ]; then
-        say "  ok   media root $media"
-        return 0
+    limit=""
+    if command -v timeout >/dev/null 2>&1; then
+        limit="timeout $MEDIA_PROBE_SECONDS"
     fi
-    entries=$(ls -A "$media" 2>/dev/null) ||
-        die "the media directory MEDIA_ROOT=$media cannot be read" "check the mount (a stale network share) and the permissions"
-    data=$(printf '%s\n' "$entries" | grep -v -x -e _tmp -e lost+found | head -n 1) || true
-    [ -n "$data" ] ||
-        die "the media directory MEDIA_ROOT=$media is empty and has no $marker file: the share is probably not mounted" "mount the media share; for a new install create the marker $create"
-    say "  ok   media root $media (holds files, no marker yet: the api writes it at its start)"
+    set +e
+    state=$(WATCH_WEB_TAG="$1" $limit docker compose run --rm --no-deps -T --entrypoint sh api -c "$MEDIA_PROBE" sh "$media" </dev/null 2>/dev/null)
+    code=$?
+    set -e
+    case "$code" in
+        0) ;;
+        124) die "the media directory MEDIA_ROOT=$media did not answer in $MEDIA_PROBE_SECONDS s (a hung network mount?)" "check the share and its mount, then run release.sh again" ;;
+        *) die "could not read the media directory MEDIA_ROOT=$media from a container of watch-web:$1 (exit $code)" "the directory must exist on the host (compose never creates it: 'bind source path does not exist'): create or mount it. $create" ;;
+    esac
+    state=$(printf '%s\n' "$state" | tail -n 1)
+    case "$state" in
+        marker) say "  ok   media root $media" ;;
+        data) say "  ok   media root $media (holds files, no marker yet: the api checks them against the database and writes it at its start)" ;;
+        empty) die "the media directory MEDIA_ROOT=$media is empty and has no .watch-web-media-root file: the share is probably not mounted" "$create" ;;
+        missing) die "the media directory MEDIA_ROOT=$media does not exist" "create or mount it (compose never creates it). $create" ;;
+        notfile) die "$media/.watch-web-media-root exists and is not a regular file" "remove it and mount the right directory" ;;
+        unreadable) die "the media directory MEDIA_ROOT=$media cannot be read by MEDIA_UID" "check the mount (a stale network share) and the permissions" ;;
+        *) die "the media directory probe of watch-web:$1 gave no answer (got: ${state:-nothing})" "run the probe by hand: WATCH_WEB_TAG=$1 docker compose run --rm --no-deps --entrypoint sh api -c 'ls -A $media'" ;;
+    esac
 }
 
 # check_audit_env: the audit retention lines of .env and the archive directory, when the audit-purge tool service is
@@ -442,10 +463,10 @@ cmd_deploy() {
     say "Checks:"
     check_docker
     check_token_keys_env "$tag"
-    check_media_root
     check_audit_env
     check_compose_config
     check_image "$tag"
+    check_media_root "$tag"
     schema_check "$tag" migrate || exit 3
     check_token_keys "$tag"
     check_imgproxy
@@ -512,10 +533,10 @@ cmd_rollback() {
     say "Checks:"
     check_docker
     check_token_keys_env "$current"
-    check_media_root
     check_audit_env
     check_compose_config
     check_image "$target"
+    check_media_root "$target"
     if ! schema_check "$target" api; then
         die "watch-web:$target does not run on the database's schema (a contract migration came after it): a rollback needs the database restore" "RELEASE.md, Restore the database; the backup of that deploy is ${backup_id:-none}" 3
     fi

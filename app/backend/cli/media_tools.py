@@ -19,9 +19,14 @@ old pipeline wrote next to the originals. Thumbnails are now rendered on
 demand, so these files are dead weight.
 
 init-media-root writes the marker file (bootstrap/media_root.py) into the existing media directory of a new install,
-once the directory or share is mounted (idempotent; a missing directory is refused, exit 3). check-media-root runs the
-start check of the services: exit 0 usable, 3 refused (the MEDIA ROOT CHECK FAILED line); an unmarked directory with
-files gets its marker. --if-production does nothing in another environment (the api image runs it before uvicorn).
+once the directory or share is mounted (idempotent; a missing directory is refused, exit 3; refused too when the
+database holds media rows whose newest files are not on disk there, unless --force). check-media-root runs the check
+of the services and WRITES NOTHING: exit 0 usable, 3 refused (the MEDIA ROOT CHECK FAILED line). With --adopt it does
+what a service start does and writes the marker into an unmarked folder with files when the database proves it is the
+media root (the api image runs it so before uvicorn). --if-production does nothing in another environment.
+Only a service start (--adopt) and init-media-root ever write the marker. In production the commands that work on the
+media directory (cleanup-legacy-thumbnails, reconcile-*, probe-missing, expire-uploads) refuse (exit 3) on a root
+that is missing or unmarked; they never adopt. sweep-nginx-temp works on nginx's temp directory only.
 """
 import argparse
 import asyncio
@@ -218,21 +223,33 @@ def sweep_nginx_temp(max_age_hours: float) -> int:
     return 0
 
 
-def init_media_root() -> int:
-    """Write the marker into the existing media directory (a new install, after the share is mounted)"""
+async def init_media_root(force: bool) -> int:
+    """Write the marker into the existing media directory (a new install, after the share is mounted). Refused
+    unless --force when the database holds media rows and the newest are not on disk under the directory"""
     from app.backend.bootstrap import media_root
+    from app.backend.database import close_db
 
     path = settings.storage.upload_path
-    status = media_root.inspect_media_root(path)
+    status = await asyncio.to_thread(media_root.inspect_media_root, path)
     if status.state is media_root.MediaRootState.MARKED:
         print(f"{path} already has {media_root.MARKER_NAME}")
         return 0
-    if status.state in (media_root.MediaRootState.NOT_ABSOLUTE, media_root.MediaRootState.MISSING,
-                        media_root.MediaRootState.NOT_DIRECTORY, media_root.MediaRootState.UNREADABLE):
+    if not status.usable and status.state is not media_root.MediaRootState.EMPTY:
         print(media_root.refusal("init-media-root", status))
         return 3
+    if not force:
+        try:
+            proof = await media_root.prove_root(path, "init-media-root")
+        except media_root.MediaRootError as refused:
+            print(str(refused))
+            return 3
+        finally:
+            await close_db()
+        if proof.has_rows and not proof.proven:
+            print(media_root.init_refusal(path, proof))
+            return 3
     try:
-        media_root.write_marker(Path(path))
+        await asyncio.to_thread(media_root.write_marker, Path(path))
     except OSError as exc:
         print(f"cannot write {media_root.MARKER_NAME} in {path} ({media_root.errno_name(exc)})")
         return 3
@@ -240,22 +257,44 @@ def init_media_root() -> int:
     return 0
 
 
-def check_media_root_command(if_production: bool) -> int:
-    """The start check of the services, without starting one"""
+async def check_media_root_command(if_production: bool, adopt: bool) -> int:
+    """The check of the services, without starting one: read-only unless --adopt (what a service start does: the
+    database proves an unmarked folder with files, then the marker is written)"""
     from app.backend.bootstrap import media_root
+    from app.backend.database import close_db
 
     try:
         if if_production:
-            status = media_root.check_media_root(settings, "api")
+            status = await media_root.check_media_root(settings, "api", adopt=adopt)
             if status is None:
                 return 0
         else:
-            status = media_root.enforce_media_root(settings.storage.upload_path, "api")
+            status = await media_root.enforce_media_root(settings.storage.upload_path, "api", adopt=adopt)
     except media_root.MediaRootError as refused:
         print(str(refused))
         return 3
+    finally:
+        await close_db()
     print(f"media root {status.path}: ok")
     return 0
+
+
+def refuse_unmarked_media_root(command: str) -> int:
+    """Production: a command that works on the media directory needs the real one (read-only, never adopts).
+    0 to go on, else the exit code after the MEDIA ROOT CHECK FAILED line"""
+    from app.backend.bootstrap import media_root
+
+    try:
+        media_root.require_media_root(settings, command)
+    except media_root.MediaRootError as refused:
+        print(str(refused))
+        return 3
+    return 0
+
+
+# These work on files under the media root (sweep-nginx-temp only on nginx's temp directory: not listed)
+NEEDS_MEDIA_ROOT = frozenset({"cleanup-legacy-thumbnails", "reconcile-posters", "reconcile-storyboards",
+                              "probe-missing", "expire-uploads"})
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -288,14 +327,26 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     sub.add_parser("init-media-root", help="write the marker file into the existing media directory (new install)")
 
-    check_root = sub.add_parser("check-media-root", help="exit 0 when the media root is usable, 3 when it is refused")
+    sub.choices["init-media-root"].add_argument(
+        "--force", action="store_true",
+        help="write the marker although the database holds media rows that are not on disk here (check first)")
+
+    check_root = sub.add_parser("check-media-root", help="exit 0 when the media root is usable, 3 when it is refused "
+                                                         "(read-only unless --adopt)")
     check_root.add_argument("--if-production", action="store_true", help="check only when app.environment is production")
+    check_root.add_argument("--adopt", action="store_true",
+                            help="as a service start does: write the marker into an unmarked folder with files when "
+                                 "the database proves it is the media root")
 
     args = parser.parse_args(argv)
     if args.command == "init-media-root":
-        return init_media_root()
+        return asyncio.run(init_media_root(args.force))
     if args.command == "check-media-root":
-        return check_media_root_command(args.if_production)
+        return asyncio.run(check_media_root_command(args.if_production, args.adopt))
+    if args.command in NEEDS_MEDIA_ROOT:
+        refused = refuse_unmarked_media_root(args.command)
+        if refused:
+            return refused
     if args.command == "cleanup-legacy-thumbnails":
         return cleanup_legacy_thumbnails(args.dry_run)
     if args.command == "reconcile-posters":
