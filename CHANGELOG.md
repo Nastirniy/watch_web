@@ -5,6 +5,21 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Workspaces
+
+### Added (API, no migration)
+
+- `GET /api/v1/auth/workspaces`: the nodes the caller can open as a workspace, as one page of the children of
+  `parent` (a scope key `root`, `g:<id>`, `p:<id>`; the top without it). A node is openable where their own
+  permissions put `post.view` (a post) or `scope_group.view` (a group) in effect, and a group above such a node is
+  listed as a folder; an archived node only with `include_archived` and its archive permission in effect (a grant on
+  an archived node opens nothing). Query: `parent`, `q` (name or code), `kind` (`post`, `group`),
+  `include_archived`, `page`, `page_size` (at most 200), `sort_order`. Each item: `key`, `kind`, `id`, `name`, `code`,
+  `group_kind`, `is_archived`, `is_home`, `has_children`, `permissions` (hints: every request is still checked). The
+  envelope has `count_total` and `switcher` (the caller has a choice of workspace). A `parent` that cannot be opened
+  (unknown, archived, foreign) is 403 `workspace_access_denied`, one body for every reason; a malformed `parent` is 422
+  `workspace_invalid` (`p:0`, `p:007`, `g:-1`). Names come from two queries per page whatever its size.
+
 ## Coordinates of the districts of Kyiv
 
 ### Changed (data; no API change, no migration)

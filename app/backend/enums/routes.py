@@ -54,6 +54,7 @@ class AuthRoutes(str, Enum):
     SESSIONS = "/sessions"
     CHECK_PERMISSION = "/check-permission"
     ROUTE_ACCESS = "/route-access"
+    WORKSPACES = "/workspaces"
 
     @staticmethod
     def tag() -> str:

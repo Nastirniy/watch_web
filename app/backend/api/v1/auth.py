@@ -1,12 +1,13 @@
 from datetime import datetime, timezone
-from typing import Annotated, Optional, Tuple, TypedDict
+from typing import Annotated, Dict, List, Optional, Tuple, TypedDict
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
+from app.backend.api.v1.models.query.workspaces import WorkspaceFilterParams
 from app.backend.api.v1.models.request.auth import (
     LoginRequest,
     PermissionCheckRequest,
@@ -24,12 +25,15 @@ from app.backend.api.v1.models.response.auth import (
     build_session_response,
     build_user_info,
 )
+from app.backend.api.v1.models.response.workspaces import WorkspaceListResponse, WorkspaceResponse
 from app.backend.api.versioning import PublishedVersion, request_version
+from app.backend.auth.access_errors import workspace_access_denied
 from app.backend.auth.assignments import assignment_views
 from app.backend.auth.certificates import parse_cn
 from app.backend.auth.context import AuthContext, load_auth_context
 from app.backend.auth.require import Require, require
 from app.backend.auth.route_access import route_access_map, routes_allowed_for
+from app.backend.auth.scope import Node
 from app.backend.auth.service import AuthService
 from app.backend.auth.sessions import (
     RefreshReuse,
@@ -42,13 +46,16 @@ from app.backend.auth.sessions import (
     touch,
 )
 from app.backend.auth.system_assignments import system_assignment_views
+from app.backend.auth.workspaces import WorkspaceNode, can_open, has_switcher, workspace_children
 from app.backend.config import settings
-from app.backend.enums.errors import AuthErrorCode, ErrorCode, RequiredPermissions
-from app.backend.enums.general import ActivityHint, AppEnvironment, SessionRevokeCause
+from app.backend.enums.errors import AccessErrorCode, AuthErrorCode, ErrorCode, RequiredPermissions
+from app.backend.enums.general import ActivityHint, AppEnvironment, SessionRevokeCause, SortOrder
 from app.backend.enums.routes import AuthRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import problems
 from app.backend.errors.problems import ApiError
+from app.backend.models.post import Post
+from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.session_liveness import live_clause
 from app.backend.models.user import User, UserSession
 from app.backend.services.certificates import session_certificate
@@ -436,3 +443,56 @@ async def get_route_access(
         )
         for entry in entries
     ])
+
+
+_NAME_CHUNK = 500   # ids of one IN list
+
+
+async def _names(session: AsyncSession, nodes: List[WorkspaceNode]) -> Dict[str, Tuple[str, Optional[str]]]:
+    """scope key -> (name, code): one query for the posts, one for the groups of the nodes (none when there are none)"""
+    names: Dict[str, Tuple[str, Optional[str]]] = {}
+    post_ids = [item.node.entity_id for item in nodes if item.node.kind == "post"]
+    group_ids = [item.node.entity_id for item in nodes if item.node.kind == "group"]
+    for start in range(0, len(post_ids), _NAME_CHUNK):
+        post_rows = (await session.exec(select(Post.id, Post.name, Post.code)
+                                        .where(col(Post.id).in_(post_ids[start:start + _NAME_CHUNK])))).all()
+        names.update({Node.post(post_id).key: (name, code) for post_id, name, code in post_rows})
+    for start in range(0, len(group_ids), _NAME_CHUNK):
+        group_rows = (await session.exec(select(ScopeGroup.id, ScopeGroup.name)
+                                         .where(col(ScopeGroup.id).in_(group_ids[start:start + _NAME_CHUNK])))).all()
+        names.update({Node.group(group_id).key: (name, None) for group_id, name in group_rows})
+    return names
+
+
+@router.get(
+    AuthRoutes.WORKSPACES.value,
+    responses=problems(AccessErrorCode.WORKSPACE_ACCESS_DENIED),
+)
+async def list_workspaces(
+        filters: Annotated[WorkspaceFilterParams, Query()],
+        auth: Annotated[AuthContext, Depends(require())],
+        session: SessionDep,
+) -> WorkspaceListResponse:
+    """The nodes the caller can open as a workspace: the children of `parent` (the top without it) where their own
+    permissions put post.view, or scope_group.view, in effect, and the folders that lead to such a node; one page,
+    by name. Each carries the permissions in effect there as hints. `switcher` says the caller has a choice. A parent
+    that cannot be opened is 403 workspace_access_denied, one body for an unknown, an archived, a foreign node. The
+    workspace never filters anything: lists take their own post_ids / group_ids."""
+    parent = Node.parse(filters.parent) if filters.parent is not None else None
+    if parent is not None and not can_open(auth, parent):
+        raise workspace_access_denied()
+    children = workspace_children(auth, parent, kind=filters.kind, include_archived=filters.include_archived)
+    names = await _names(session, children)
+    needle = filters.q.casefold() if filters.q else None
+    shown = [(item, *names.get(item.node.key, ("", None))) for item in children]
+    if needle is not None:
+        shown = [row for row in shown if needle in row[1].casefold() or needle in (row[2] or "").casefold()]
+    shown.sort(key=lambda row: (row[1].casefold(), row[0].node.kind, row[0].node.entity_id),
+               reverse=filters.sort_order == SortOrder.DESCENDING)
+    page = shown[filters.offset:filters.offset + filters.page_size]
+    return WorkspaceListResponse(
+        items=[WorkspaceResponse(
+            key=item.node.key, kind="post" if item.node.kind == "post" else "group", id=item.node.entity_id, name=name,
+            code=code, group_kind=item.group_kind, is_archived=item.is_archived, is_home=item.is_home,
+            has_children=item.has_children, permissions=sorted(item.permissions)) for item, name, code in page],
+        count_total=len(shown), page=filters.page, page_size=filters.page_size, switcher=has_switcher(auth))

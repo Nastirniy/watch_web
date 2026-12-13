@@ -1010,6 +1010,263 @@
         ]
       }
     },
+    "/api/v1/auth/workspaces": {
+      "get": {
+        "tags": [
+          "AUTHENTICATION"
+        ],
+        "summary": "List Workspaces",
+        "description": "The nodes the caller can open as a workspace: the children of `parent` (the top without it) where their own\npermissions put post.view, or scope_group.view, in effect, and the folders that lead to such a node; one page,\nby name. Each carries the permissions in effect there as hints. `switcher` says the caller has a choice. A parent\nthat cannot be opened is 403 workspace_access_denied, one body for an unknown, an archived, a foreign node. The\nworkspace never filters anything: lists take their own post_ids / group_ids.",
+        "operationId": "list_workspaces",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Items per page",
+              "default": 50,
+              "title": "Page Size"
+            },
+            "description": "Items per page"
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "name",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field to sort by (name, the default)",
+              "title": "Sort By"
+            },
+            "description": "Field to sort by (name, the default)"
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder",
+              "description": "Sort order",
+              "default": "ascending"
+            },
+            "description": "Sort order"
+          },
+          {
+            "name": "parent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scope key of the node whose children are listed: root, g:<id> or p:<id>. Without it, the top (the children of the root). A node that cannot be opened answers 403 workspace_access_denied, one body for every reason",
+              "title": "Parent"
+            },
+            "description": "Scope key of the node whose children are listed: root, g:<id> or p:<id>. Without it, the top (the children of the root). A node that cannot be opened answers 403 workspace_access_denied, one body for every reason"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name or code contains text",
+              "title": "Q"
+            },
+            "description": "Name or code contains text"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "post",
+                    "group"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only posts or only groups",
+              "title": "Kind"
+            },
+            "description": "Only posts or only groups"
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Include archived nodes (listed only where their archive permission is in effect)",
+              "default": false,
+              "title": "Include Archived"
+            },
+            "description": "Include archived nodes (listed only where their archive permission is in effect)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`workspace_access_denied`: This workspace cannot be opened",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAccessDeniedProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/": {
       "get": {
         "tags": [
@@ -50002,6 +50259,7 @@
       "FieldErrorCode": {
         "type": "string",
         "enum": [
+          "workspace_invalid",
           "value_empty",
           "value_null",
           "value_not_string",
@@ -86813,6 +87071,203 @@
           "details"
         ],
         "title": "WorkerInfo"
+      },
+      "WorkspaceAccessDeniedProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "This workspace cannot be opened",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 403,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "This workspace cannot be opened with your permissions"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "workspace_access_denied",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "required": {
+            "$ref": "#/components/schemas/RequiredPermissions"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "WorkspaceAccessDeniedProblem",
+        "description": "This workspace cannot be opened (HTTP 403). Problem type workspace_access_denied.",
+        "examples": [
+          {
+            "code": "workspace_access_denied",
+            "detail": "This workspace cannot be opened with your permissions",
+            "instance": "/api/v1/...",
+            "status": 403,
+            "title": "This workspace cannot be opened",
+            "type": "https://example.org/problems/workspace_access_denied"
+          }
+        ]
+      },
+      "WorkspaceListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "count_total": {
+            "type": "integer",
+            "title": "Count Total",
+            "description": "Children that can be opened, before paging"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "switcher": {
+            "type": "boolean",
+            "title": "Switcher",
+            "description": "The caller has a choice of workspace (a grant at the root, or more than one node of their own): the web decides whether to show a switcher"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "count_total",
+          "page",
+          "page_size",
+          "switcher"
+        ],
+        "title": "WorkspaceListResponse",
+        "description": "One page of the children of a node that can be opened"
+      },
+      "WorkspaceResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Scope key: g:<id> or p:<id>; the value of the X-Workspace header"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "post",
+              "group"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Code of a post; null for a group"
+          },
+          "group_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeGroupKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kind of a group (group, corps, brigade); null for a post"
+          },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived"
+          },
+          "is_home": {
+            "type": "boolean",
+            "title": "Is Home",
+            "description": "The caller's home post or home group"
+          },
+          "has_children": {
+            "type": "boolean",
+            "title": "Has Children",
+            "description": "Some child of it can be opened (archived ones only with include_archived)"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions",
+            "description": "Permissions in effect at the node, sorted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "id",
+          "name",
+          "code",
+          "group_kind",
+          "is_archived",
+          "is_home",
+          "has_children",
+          "permissions"
+        ],
+        "title": "WorkspaceResponse",
+        "description": "A node the caller can open as a workspace, with the permissions in effect there (hints for the web: every\nrequest is still checked by the API)"
       },
       "RouteNotFoundProblem": {
         "additionalProperties": false,
