@@ -66985,6 +66985,10 @@
       },
       "PostUpdateAuditParams": {
         "properties": {
+          "via": {
+            "type": "string",
+            "title": "Via"
+          },
           "post_name": {
             "type": "string",
             "title": "Post Name"

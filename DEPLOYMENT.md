@@ -749,8 +749,13 @@ First load (the api container must be up, the same settings as the API):
 docker compose exec -T api python -m app.backend.cli.places import /srv/app/data/places/katottg-2026-07-07.csv.gz --order 1321 --date 2026-07-07 --dry-run
 docker compose exec -T api python -m app.backend.cli.places import /srv/app/data/places/katottg-2026-07-07.csv.gz --order 1321 --date 2026-07-07
 docker compose exec -T api python -m app.backend.cli.places coordinates /srv/app/data/places/coordinates-2026-12.csv.gz
+docker compose exec -T api python -m app.backend.cli.places match-posts --report /tmp/match-posts.csv
+docker compose exec -T api python -m app.backend.cli.places match-posts --apply --report /tmp/match-posts-applied.csv
 docker compose exec -T api python -m app.backend.cli.places status
 ```
+
+`match-posts` is the last step of the first load: it binds the posts that only carry the region and city typed before
+places existed. Run it without `--apply` first (a dry run) and read the counts and the CSV; then with `--apply`.
 
 - The load takes about 15 seconds on MariaDB (31,744 rows, batches of 2,000 rows, one transaction each) and does not
   block the API. The same file again prints `already loaded` and changes nothing; a load that stopped half way is
@@ -770,6 +775,15 @@ docker compose exec -T api python -m app.backend.cli.places status
   `--allow-older`. The order number is at most 32 characters.
 - `coordinates` sets the latitude and longitude of settlements and city districts and leaves everything else as it is;
   the file is made on a development machine with `python -m tools.places.wikidata_coordinates`.
+- `match-posts` binds a post only when its normalised city equals the name of exactly one settlement whose oblast
+  name contains the normalised region (a trailing "область" / "обл." is ignored). Several settlements, none (Kyiv and
+  Sevastopol are oblast-level places and have no settlement of their own), or a post without a region or a city are
+  never guessed: they are in the `--report` CSV (`post_id, post_name, post_code, region, city, status, place_id,
+  candidates`; status `matched`, `ambiguous`, `unknown`, `no_text`) for the owner to bind by hand
+  (`PUT /posts/{id}` with `place_id`). Every bind is its own transaction with an audit row `post.update` (`via`
+  `match_posts`, no user); a post bound meanwhile is skipped; a second run finds nothing left to bind. Safe while the
+  API runs. The CSV is written inside the container: copy it out with `docker compose cp` or write it to a mounted
+  directory.
 - Each real load writes one audit row (`place.import`, `place.coordinates`) and sends one `dictionary.changed` event.
 
 ## Storyboards (seek previews)

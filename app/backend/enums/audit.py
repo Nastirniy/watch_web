@@ -174,7 +174,7 @@ class AuditEvent(Enum):
 
     # structure
     POST_CREATE = ("post.create", event(_S, "Post created", **_POST))
-    POST_UPDATE = ("post.update", event(_S, "Post updated", **_POST))
+    POST_UPDATE = ("post.update", event(_S, "Post updated", via=Optional[str], **_POST))   # via: "match_posts" (cli/places)
     POST_ARCHIVE = ("post.archive", event(_S, "Post archived", **_POST))
     POST_RESTORE = ("post.restore", event(_S, "Post restored", **_POST))
     SCOPE_GROUP_CREATE = ("scope_group.create", event(_S, "Scope group created", **_GROUP))

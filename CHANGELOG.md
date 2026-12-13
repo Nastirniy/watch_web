@@ -128,7 +128,11 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   place of the post now; empty without one); the filter rows name `place_ids` ("Місця:"). The presets keep their
   layout.
 
-## Restore into an empty database
+### Added (match-posts backfill)
+
+- `python -m app.backend.cli.places match-posts [--apply] [--report out.csv]`: binds posts without a place to the one
+  settlement their typed region and city name (a dry run without `--apply`). Each bind writes a `post.update` audit
+  row with the new optional param `via` (`match_posts`), visible in the contract of `GET /audit-logs/events`.
 
 ### Fixed
 

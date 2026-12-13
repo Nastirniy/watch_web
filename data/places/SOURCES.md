@@ -23,6 +23,8 @@ server never reads the official XLSX and has no internet.
   (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/) unless noted otherwise. Attribution: "Codifier of
   administrative-territorial units and territories of territorial communities, Ministry for Communities and
   Territories Development of Ukraine, order of 07.07.2026 No. 1321".
+- TODO (owner): the licence wording above is taken from the publishing site's general statement; confirm it (or the
+  right attribution) before the data is shipped outside the organisation. The question is open.
 - Conversion: `python -m tools.places.convert_codifier kodifikator-07-07.xlsx katottg-2026-07-07.csv.gz`. Names are
   trimmed; the parent of a row is the nearest code to the left of its own in the sheet; Kyiv and Sevastopol, which
   repeat their code across the levels, are read once. Nothing else is changed: no name is transliterated and no

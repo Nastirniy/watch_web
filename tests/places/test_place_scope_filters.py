@@ -2,7 +2,7 @@
 import io
 
 import openpyxl
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node
@@ -107,7 +107,7 @@ async def test_observations_and_media_follow_the_place_the_post_has_now(client, 
         rows = got.json() if isinstance(got.json(), list) else got.json()["items"]
         assert [r["id"] for r in rows] == [m_odesa.id]
     # the post's place moves: the filter follows the current place
-    post = (await db.exec(select(Post).where(Post.id == s["a1"].id))).one()
+    post = (await db.exec(select(Post).where(col(Post.id) == s["a1"].id))).one()
     post.place_id = s["ocity"].id
     db.add(post)
     await db.commit()

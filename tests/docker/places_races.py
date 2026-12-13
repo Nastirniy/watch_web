@@ -13,17 +13,22 @@ snapshot isolation shows as 500 or 503):
   C  a bind against the archive of that place (200 or 409 place_archived)                                      20 pairs
   D  a PUT that moves the post to another group and binds a place, against a merge of that place              20 pairs
   E  two PUTs of one post, each with a different new place_text (both 200, the post has one of the two places)  20 pairs
+  F  the match-posts bind (services/places/matcher.bind_post, in this process, the database of the API's
+     settings: MYSETTINGS_* in the environment) against a merge or an archive of the place: no error, and the
+     post is never left bound to the archived source                                                          20 pairs
 Exit 0 when nothing is wrong; the counts per scenario, method, resource, status and code are printed.
 """
 from __future__ import annotations
 
+import asyncio
 import collections
 import os
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable, Counter, Iterable, List, Optional, Set, Tuple
+from typing import Callable, Counter, Iterable, List, Optional, Set, Tuple, Union
 
 import requests
 
@@ -84,6 +89,53 @@ def get(path: str, **params: object) -> dict:
 def place_named(name: str) -> List[dict]:
     found = get(V1.path(PlaceRoutes.ROOT), q=name, include_deleted="true", page_size=50)
     return [item for item in found if item["name"] == name]
+
+
+def unbind(post_id: int) -> None:
+    """A post as it was before places (place_id null): the API refuses to make one, the scratch database allows it"""
+    from sqlalchemy import text
+
+    from app.backend.database import close_db, get_session_maker
+
+    async def run() -> None:
+        session_maker = await get_session_maker()
+        try:
+            async with session_maker() as session:
+                await session.exec(text(f"UPDATE posts SET place_id = NULL WHERE id = {int(post_id)}"))
+                await session.commit()
+        finally:
+            await close_db()
+
+    asyncio.run(run())
+
+
+def bind_and(post_id: int, place_id: int, racer: Call) -> Tuple[Union[bool, BaseException], requests.Response]:
+    """bind_post of the matcher and the racer request at once: (True or False or the exception, the racer's answer)"""
+    from app.backend.database import close_db, get_session_maker
+    from app.backend.services.places.matcher import MatchStatus, PostMatch, bind_post
+
+    match = PostMatch(post_id, "p", "c", "r", "c", MatchStatus.MATCHED, place_id, 1)
+    barrier = threading.Barrier(2)
+
+    async def run() -> bool:
+        session_maker = await get_session_maker()
+        try:
+            barrier.wait()
+            return await bind_post(session_maker, match)
+        finally:
+            await close_db()
+
+    def request() -> requests.Response:
+        with requests.Session() as session:
+            session.headers.update(headers)
+            barrier.wait()
+            return racer(session)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        binding = pool.submit(lambda: asyncio.run(run()))
+        asking = pool.submit(request)
+        raised = binding.exception()      # an error of the bind (1020, 1213) is the finding, not a crash
+        return (raised if raised is not None else binding.result()), asking.result()
 
 
 def main() -> int:
@@ -162,6 +214,25 @@ def main() -> int:
         final = get(V1.path(PostRoutes.POST_BY_ID, post_id=post_id))["place"]["name"]
         if final not in (one, two):
             problems.append(("E two PUTs with new texts", pair, "final place", final))
+
+    for pair in range(20):
+        source = manual_place(f"Source F {RUN} {pair}")
+        post_id = ok(requests.post(API + V1.path(PostRoutes.ROOT), headers=headers,
+                                   json={"name": f"Post F{pair}", "code": f"F{RUN}{pair}", "place_id": source}))["id"]
+        unbind(post_id)
+        racer = merge(source, target_place) if pair % 2 else archive(source)
+        bound, answer = bind_and(post_id, source, racer)
+        scenario = "F match-posts bind vs " + ("merge" if pair % 2 else "archive")
+        note(scenario, pair, [("places", answer)], {200, (409, "place_archived")})
+        if isinstance(bound, BaseException):
+            problems.append((scenario, pair, "bind raised", repr(bound)[:300]))
+            continue
+        now = get(V1.path(PostRoutes.POST_BY_ID, post_id=post_id))["place"]
+        placed = now["id"] if now else None
+        if not bound and placed is not None:
+            problems.append((scenario, pair, "bind refused but the post has a place", placed))
+        if bound and answer.status_code == 200 and pair % 2 and placed != target_place:
+            problems.append((scenario, pair, "merged place still holds the post", placed))
 
     for key in sorted(counts, key=str):
         print(counts[key], *key)

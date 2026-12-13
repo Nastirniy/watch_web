@@ -1351,7 +1351,12 @@ report body. It only narrows: an id that is no place, or a place nothing is boun
 `[{id, name, post_count}]`, the oblasts of the posts the caller may read. The `all_fields` export has the four place
 columns.
 
-## User guides
+### The match-posts backfill
+
+Posts created before places existed carry only the typed `region` and `city`. The operator runs
+`cli places match-posts` (DEPLOYMENT.md "Places") to bind each post whose text names exactly one settlement; the
+audit row of each bind is `post.update` with the param `via: "match_posts"` and no user. Posts it leaves (several
+candidates, none, no text) keep `place_id` null and are bound through `PUT /posts/{id}`.
 
 The help section: every authenticated user reads `GET /api/v1/guides/` and `GET /api/v1/guides/{guide_id}`
 (there is no `guide.view`); create, edit, archive and restore need the system permissions `guide.create`,

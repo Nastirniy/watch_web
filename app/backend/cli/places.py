@@ -4,6 +4,7 @@
         [--allow-archive N] [--allow-older]
     python -m app.backend.cli.places import --abandon <edition id>
     python -m app.backend.cli.places coordinates <file.csv.gz> [--dry-run]
+    python -m app.backend.cli.places match-posts [--apply] [--report out.csv]
     python -m app.backend.cli.places status
 
 import loads a normalised snapshot (columns code, category, name, parent_code; data/places/ holds the one the image
@@ -16,11 +17,19 @@ number --dry-run prints) and --allow-older state that the file is right. Exit 3:
 runs (batched transactions). The official XLSX is converted on a development machine (tools/places/): the server
 reads only the snapshot. Run in the api container (DEPLOYMENT.md, "Places").
 
+match-posts binds the posts that only carry the region and city typed before places existed (no place yet) to a
+settlement: a post is bound only when its normalised city equals the name of exactly one settlement whose oblast name
+contains the normalised region. Several candidates, none, or a post without region or city are not guessed: they go
+into the --report CSV (columns post_id, post_name, post_code, region, city, status, place_id, candidates) for the owner.
+Without --apply nothing is written (a dry run). Every bind is its own transaction with a post.update audit row
+(via match_posts); a second run finds nothing left to bind. Safe while the API runs.
+
 coordinates sets the latitude and longitude of the settlements and city districts a file lists (columns code,
 latitude, longitude, data/places/coordinates-*.csv.gz) and leaves every other place as it is.
 """
 import argparse
 import asyncio
+import csv
 import hashlib
 import sys
 from datetime import date
@@ -45,6 +54,7 @@ from app.backend.services.places.importer import (
     abandon_edition,
     import_edition,
 )
+from app.backend.services.places.matcher import MatchCounts, PostMatch, match_posts
 
 
 def file_sha256(path: Path) -> str:
@@ -135,6 +145,41 @@ async def load_coordinates(path: Path, dry_run: bool) -> int:
     return 0
 
 
+REPORT_COLUMNS = ["post_id", "post_name", "post_code", "region", "city", "status", "place_id", "candidates"]
+
+
+def write_report(path: Path, plan: List[PostMatch]) -> None:
+    """The posts not matched (and, with the matched ones, what a run binds) as CSV, one row per post"""
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(REPORT_COLUMNS)
+        for match in plan:
+            writer.writerow([match.post_id, match.post_name, match.post_code, match.region or "", match.city or "",
+                             match.status.value, match.place_id or "", match.candidates])
+
+
+def match_lines(counts: MatchCounts, apply: bool) -> List[str]:
+    lines = [] if apply else ["dry run: nothing written (--apply binds the matched posts)"]
+    lines.append(f"matched: {counts.matched}, bound: {counts.bound}, changed meanwhile: {counts.skipped}, "
+                 f"ambiguous: {counts.ambiguous}, unknown: {counts.unknown}, no region or city: {counts.no_text}")
+    return lines
+
+
+async def match_posts_command(apply: bool, report: Optional[Path]) -> int:
+    from app.backend.database import close_db, get_session_maker
+
+    session_maker = await get_session_maker()
+    try:
+        result = await match_posts(session_maker, apply)
+    finally:
+        await close_db()
+    if report is not None:
+        write_report(report, result.plan)
+    for line in match_lines(result.counts, apply):
+        print(line)
+    return 0
+
+
 async def status() -> int:
     from app.backend.database import close_db, get_session_maker
 
@@ -178,6 +223,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     located.add_argument("file", type=Path)
     located.add_argument("--dry-run", action="store_true", help="print what would change, write nothing")
 
+    matching = sub.add_parser("match-posts", help="bind posts that only have region and city text to a settlement")
+    matching.add_argument("--apply", action="store_true", help="write the binds (default: a dry run)")
+    matching.add_argument("--report", type=Path, default=None, metavar="FILE", help="write every post's decision as CSV")
+
     sub.add_parser("status", help="the loaded editions and the number of places per level")
 
     args = parser.parse_args(argv)
@@ -190,6 +239,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                                        args.allow_older))
     if args.command == "coordinates":
         return asyncio.run(load_coordinates(args.file, args.dry_run))
+    if args.command == "match-posts":
+        return asyncio.run(match_posts_command(args.apply, args.report))
     if args.command == "status":
         return asyncio.run(status())
     return 1
