@@ -276,6 +276,12 @@ docker compose up -d                               # only now: the api and the w
 docker compose exec api python -m app.backend.cli.pki crl                         # with PKI
 ```
 
+The media directory comes back with its marker file `.watch-web-media-root`: it lives on the share (or the disk), so
+the files and the marker are restored or remounted together. After a restore onto a NEW empty disk create the marker
+(`docker compose run --rm api python -m app.backend.cli.media_tools init-media-root`) only once the files are back:
+in production `restore_reconcile --apply` refuses (exit 3, nothing moved) while `MEDIA_ROOT/.watch-web-media-root` is
+missing, which is the exact sign of a share that is not mounted, and so do the api and the worker at their start.
+
 `docker compose run --rm api python -m ...` starts a one-off container of the api image with the api's mounts
 (the media directory, the PKI store) and runs only that command: no uvicorn, nothing listens, nobody can log in.
 

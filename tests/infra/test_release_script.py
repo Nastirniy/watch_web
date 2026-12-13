@@ -53,6 +53,9 @@ class Project:
         self.backups = root / "backups"
         self.keys = root / "jwt"   # the token keyring directory must exist on the host (release.sh refuses otherwise)
         self.keys_dir = self.keys.as_posix()
+        self.media = root / "media"   # the media root must exist and hold the marker (release.sh refuses otherwise)
+        self.media.mkdir()
+        (self.media / ".watch-web-media-root").write_text("marker\n")
         for directory in (self.stub / "rules", self.bin, self.root / "deploy", self.backups, self.keys):
             directory.mkdir(parents=True, exist_ok=True)
         for name in ("docker", "git"):
@@ -67,7 +70,7 @@ class Project:
             f"IMGPROXY_IMAGE={IMGPROXY}\n"
             f"IMGPROXY_IMAGE_ID={IMGPROXY_ID}\n"
             f"BACKUP_DIR={self.backups.as_posix()}\n"
-            "MEDIA_ROOT=/srv/media\n"
+            f"MEDIA_ROOT={self.media.as_posix()}\n"
             f"JWT_KEYS_DIR={self.keys_dir}\n"
             "JWT_KEYS_UID=10002\n"
             "JWT_KEYS_GID=10002\n"
@@ -876,3 +879,44 @@ def test_prune_outside_the_project_directory_refuses(project):
     result = project.run("prune", "--keep", "1", "--yes")
     assert result.returncode == 1
     assert not [call for call in project.calls() if call.startswith("image rm")]
+
+
+# ---------------------------------------------------------------- the media root
+
+def test_deploy_checks_the_media_root(project):
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"ok   media root {project.media.as_posix()}\n" in result.stdout
+
+
+def test_deploy_accepts_files_without_the_marker(project):
+    (project.media / ".watch-web-media-root").unlink()
+    (project.media / "_tmp").mkdir()
+    (project.media / "2026").mkdir()
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 0 and "holds files, no marker yet" in result.stdout
+
+
+@pytest.mark.parametrize("prepare, words", [
+    ("empty", "empty and has no .watch-web-media-root"),
+    ("only_tmp", "empty and has no .watch-web-media-root"),
+    ("missing", "does not exist"),
+])
+def test_deploy_refuses_an_unmounted_media_root(project, prepare, words):
+    (project.media / ".watch-web-media-root").unlink()
+    if prepare == "only_tmp":
+        (project.media / "_tmp").mkdir()
+        (project.media / "lost+found").mkdir()
+    if prepare == "missing":
+        project.media.rmdir()
+    result = project.run("deploy", TAG_NEW, "--dry-run")
+    assert result.returncode == 2 and words in fix_line(result)
+    assert project.changing_calls() == []
+
+
+def test_deploy_refuses_a_relative_or_unset_media_root(project):
+    text = project.env.replace(f"MEDIA_ROOT={project.media.as_posix()}", "MEDIA_ROOT=uploads")
+    (project.root / ".env").write_text(text, newline="\n")
+    assert "not an absolute path" in fix_line(project.run("deploy", TAG_NEW, "--dry-run"))
+    (project.root / ".env").write_text(text.replace("MEDIA_ROOT=uploads\n", ""), newline="\n")
+    assert "MEDIA_ROOT is not set" in fix_line(project.run("deploy", TAG_NEW, "--dry-run"))

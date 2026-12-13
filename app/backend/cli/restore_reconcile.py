@@ -24,11 +24,13 @@ Exit code 1: something could not be moved (logged). Exit code 3: refused, nothin
 changed: the media directory or the PKI store cannot be read; a folder cannot be listed (--allow-unreadable goes on
 with what could be read); the database holds media files, guide files or certificate packages and not one of a kind
 is on disk (a share that is not mounted is an empty folder; --allow-missing-files when they are really lost); a
-raise is too large. Or the database did not raise a counter (it waits 5 s for the table): counters of tables raised
+raise is too large; in production the media directory has no .watch-web-media-root marker (the share is not mounted;
+no flag goes around it). Or the database did not raise a counter (it waits 5 s for the table): counters of tables raised
 before that one stay raised, which is harmless (a counter only goes up); run again.
 """
 import argparse
 import asyncio
+import dataclasses
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,6 +38,8 @@ from typing import List, Optional
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.backend.auth.token_signing import is_production
+from app.backend.bootstrap.media_root import MARKER_NAME, has_marker
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
@@ -89,9 +93,16 @@ def _print(report: ReconcileReport, applied: bool) -> None:
 
 async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_dir: Optional[Path],
               now: datetime, counters: Optional[IdCounters] = None, allow_large_id_jump: bool = False,
-              allow_unreadable: bool = False, allow_missing_files: bool = False) -> int:
+              allow_unreadable: bool = False, allow_missing_files: bool = False,
+              require_marker: bool = False) -> int:
     report = await plan_reconcile(session, upload_path, store_dir, now, counters, allow_large_id_jump,
                                   allow_unreadable, allow_missing_files)
+    if require_marker and not await asyncio.to_thread(has_marker, str(upload_path)):
+        # The precise test for a share that is not mounted (bootstrap/media_root.py); no flag goes around it
+        report = dataclasses.replace(report, blocked=(
+            f"{upload_path} has no {MARKER_NAME} file: the media share is not mounted, or this is a new disk. "
+            f"Mount the share (the marker comes back with its files); create the marker with media_tools "
+            f"init-media-root only once the files are back", *report.blocked))
     if not apply:
         _print(report, applied=False)
         for line in report.blocked:
@@ -136,7 +147,7 @@ async def _main(apply: bool, allow_large_id_jump: bool = False, allow_unreadable
             return await run(session, apply=apply, upload_path=Path(settings.storage.upload_path), store_dir=store,
                              now=datetime.now(timezone.utc), counters=counters_of(session),
                              allow_large_id_jump=allow_large_id_jump, allow_unreadable=allow_unreadable,
-                             allow_missing_files=allow_missing_files)
+                             allow_missing_files=allow_missing_files, require_marker=is_production(settings))
     finally:
         await close_db()
 

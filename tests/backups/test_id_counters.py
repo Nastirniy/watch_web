@@ -298,3 +298,20 @@ async def test_without_counters_the_report_says_they_were_not_checked(db, media,
     assert (await plan_reconcile(db, media, None, NOW)).id_raises is None
     assert await run(db, apply=False, upload_path=media, store_dir=None, now=NOW) == 0
     assert "id counters not checked (the database is not MariaDB)" in capsys.readouterr().out
+
+
+async def test_apply_refuses_in_production_without_the_media_marker(db, media, store, capsys):
+    """The precise sign of a share that is not mounted: no flag goes around it, nothing is moved"""
+    orphan = put(media / "2026/12/09/obs_017" / f"91_{HEX}.jpg")
+    os.utime(orphan, (NOW.timestamp() - 3600,) * 2)
+    code = await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, require_marker=True,
+                     allow_missing_files=True, allow_unreadable=True, allow_large_id_jump=True)
+    out = capsys.readouterr().out
+    assert code == 3 and "REFUSED: " in out and ".watch-web-media-root" in out and orphan.exists()
+    assert await run(db, apply=False, upload_path=media, store_dir=store, now=NOW, require_marker=True) == 0
+    assert "--apply WOULD BE REFUSED" in capsys.readouterr().out
+
+
+async def test_apply_goes_on_with_the_media_marker(db, media, store):
+    put(media / ".watch-web-media-root")
+    assert await run(db, apply=True, upload_path=media, store_dir=store, now=NOW, require_marker=True) == 0

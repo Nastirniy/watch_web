@@ -92,7 +92,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MYSETTINGS_STORAGE__UPLOAD_PATH` | `uploads` | **[REQUIRED in prod]** Absolute path to media storage root. Relative paths in the DB are resolved against this value. Video posters live under `<upload_path>/_derived/posters/`. |
+| `MYSETTINGS_STORAGE__UPLOAD_PATH` | `uploads` | **[REQUIRED in prod]** Absolute path to media storage root; production refuses to start (`MEDIA ROOT CHECK FAILED`, exit 3) on a relative path, a missing directory, or an empty one without the `.watch-web-media-root` marker (DEPLOYMENT.md, "Media storage"; `media_tools init-media-root`). Relative paths in the DB are resolved against this value. Video posters live under `<upload_path>/_derived/posters/`. |
 | `MYSETTINGS_STORAGE__TEMP_PATH` | `temp` | Spool directory for multipart uploads |
 | `MYSETTINGS_STORAGE__MAX_FILE_SIZE_GB` | `10` | Server ceiling for uploads in gigabytes (1-1024). The effective limit is per format (`media_formats.max_file_size_bytes`, managed through `/media-formats`) and cannot exceed this; nginx `client_max_body_size` stays above it (11G for 10), so the API answers an oversized file itself |
 | `MYSETTINGS_STORAGE__FFMPEG_PATH` | `ffmpeg` | ffmpeg binary for the media worker (name on PATH or absolute path; falls back to the `imageio-ffmpeg` package) |

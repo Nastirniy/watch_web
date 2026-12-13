@@ -142,6 +142,33 @@ check_token_keys_env() {
     check_own_id JWT_KEYS_GID "MEDIA_GID PKI_SOCKET_GID BACKUP_GID" "the token keyring" watch-web-jwt "Token keys"
 }
 
+# check_media_root: the media directory (MEDIA_ROOT in .env) is the real one, never an empty mount point (the services
+# refuse to start otherwise, bootstrap/media_root.py). Same rule as the app: an absolute path of an existing directory
+# that holds the marker file, or holds files other than _tmp and lost+found (the api writes the marker at its start).
+# Run as root: a share may be unreadable for others
+check_media_root() {
+    media=$(env_value MEDIA_ROOT)
+    marker=.watch-web-media-root
+    create="once the share is mounted: docker compose run --rm api python -m app.backend.cli.media_tools init-media-root (DEPLOYMENT.md)"
+    [ -n "$media" ] || die "MEDIA_ROOT is not set in .env" "set it to the media directory (DEPLOYMENT.md), then $create"
+    case "$media" in
+        /* | [A-Za-z]:/*) ;;   # a drive path: the tests run this script in Git for Windows
+        *) die "MEDIA_ROOT=$media is not an absolute path" "set it to the absolute path of the media directory" ;;
+    esac
+    [ -d "$media" ] ||
+        die "the media directory MEDIA_ROOT=$media does not exist" "create or mount it (compose never creates it), then $create"
+    if [ -e "$media/$marker" ]; then
+        say "  ok   media root $media"
+        return 0
+    fi
+    entries=$(ls -A "$media" 2>/dev/null) ||
+        die "the media directory MEDIA_ROOT=$media cannot be read" "check the mount (a stale network share) and the permissions"
+    data=$(printf '%s\n' "$entries" | grep -v -x -e _tmp -e lost+found | head -n 1) || true
+    [ -n "$data" ] ||
+        die "the media directory MEDIA_ROOT=$media is empty and has no $marker file: the share is probably not mounted" "mount the media share; for a new install create the marker $create"
+    say "  ok   media root $media (holds files, no marker yet: the api writes it at its start)"
+}
+
 # check_audit_env: the audit retention lines of .env and the archive directory, when the audit-purge tool service is
 # enabled (COMPOSE_FILE names docker-compose.audit.yml, or one of its lines is set). The archives hold what was
 # removed from the audit log: a directory and ids of their own, shared with no other service
@@ -415,6 +442,7 @@ cmd_deploy() {
     say "Checks:"
     check_docker
     check_token_keys_env "$tag"
+    check_media_root
     check_audit_env
     check_compose_config
     check_image "$tag"
@@ -484,6 +512,7 @@ cmd_rollback() {
     say "Checks:"
     check_docker
     check_token_keys_env "$current"
+    check_media_root
     check_audit_env
     check_compose_config
     check_image "$target"

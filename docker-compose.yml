@@ -74,7 +74,11 @@ services:
     group_add:
       - "${JWT_KEYS_GID:?set JWT_KEYS_GID in .env (see DEPLOYMENT.md)}"
     volumes:
-      - ${MEDIA_ROOT}:${MEDIA_ROOT}
+      - type: bind
+        source: ${MEDIA_ROOT}
+        target: ${MEDIA_ROOT}
+        bind:
+          create_host_path: false   # an unmounted share must stop the start, not become an empty folder (DEPLOYMENT.md)
       - ${NGINX_UPLOAD_TEMP}:${NGINX_UPLOAD_TEMP}
       # never created by compose (it would be root's, 0755, and init could not write there): a missing directory
       # stops the start with "bind source path does not exist" (DEPLOYMENT.md, "Token keys")
@@ -114,7 +118,11 @@ services:
       MYSETTINGS_STORAGE__TEMP_PATH: ${MEDIA_ROOT}/_tmp
       MYSETTINGS_EVENTS__ENABLED: ${EVENTS_ENABLED:-false}
     volumes:
-      - ${MEDIA_ROOT}:${MEDIA_ROOT}
+      - type: bind
+        source: ${MEDIA_ROOT}
+        target: ${MEDIA_ROOT}
+        bind:
+          create_host_path: false   # an unmounted share must stop the start, not become an empty folder (DEPLOYMENT.md)
     deploy:
       resources:
         limits:
@@ -193,7 +201,12 @@ services:
       IMGPROXY_PROMETHEUS_BIND: "127.0.0.1:${IMGPROXY_METRICS_PORT:-8081}"
       IMGPROXY_LOG_FORMAT: structured
     volumes:
-      - ${MEDIA_ROOT}:${MEDIA_ROOT}:ro
+      - type: bind
+        source: ${MEDIA_ROOT}
+        target: ${MEDIA_ROOT}
+        read_only: true
+        bind:
+          create_host_path: false   # an unmounted share must stop the start, not become an empty folder (DEPLOYMENT.md)
     deploy:
       resources:
         limits:

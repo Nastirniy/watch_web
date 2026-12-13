@@ -609,6 +609,18 @@ async def check_schema_or_exit() -> Optional[int]:
     return None
 
 
+def check_media_root_or_exit() -> Optional[int]:
+    """None when the media root is usable (or not production), else 3 after the one MEDIA ROOT CHECK FAILED line (the
+    restart policy starts the worker again once the share is mounted)"""
+    from app.backend.bootstrap.media_root import MediaRootError, check_media_root
+    try:
+        check_media_root(settings, "worker")
+    except MediaRootError as refused:
+        _logger.error(str(refused))
+        return 3
+    return None
+
+
 def _prepare_storage_root() -> Path:
     storage_root = Path(settings.storage.upload_path)
     if not storage_root.is_absolute():
@@ -621,6 +633,10 @@ async def main() -> int:
     from app.backend.database import close_db, get_session_maker
 
     refused = await check_schema_or_exit()
+    if refused is not None:
+        await close_db()
+        return refused
+    refused = await asyncio.to_thread(check_media_root_or_exit)
     if refused is not None:
         await close_db()
         return refused

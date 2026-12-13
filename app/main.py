@@ -11,6 +11,7 @@ from app.backend.api.v1.models.response.events import render_v1
 from app.backend.auth.token_signing import token_keyring
 from app.backend.bootstrap.backups import check_backup_config
 from app.backend.bootstrap.deployment import check_deployment
+from app.backend.bootstrap.media_root import MediaRootError, check_media_root
 from app.backend.bootstrap.pki import check_pki_settings, publish_crl_at_startup
 from app.backend.bootstrap.schema_range import SchemaOutOfRange
 from app.backend.bootstrap.startup import initialize_database_with_migrations
@@ -123,6 +124,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application lifecycle"""
     try:
         check_deployment(settings)
+        check_media_root(settings, "api")   # production: never run on an empty or unmounted media directory
         token_keyring().current()   # every worker loads the token keyring at start (development: creates it once)
         check_pki_settings(settings.pki)
         check_backup_config(settings.backup)
@@ -137,6 +139,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await stop_event_hub(app)
     except SchemaOutOfRange:
         raise  # its one line is logged already (bootstrap/startup.py); a traceback would only bury it
+    except MediaRootError as refused:
+        _logger.error(str(refused))
+        raise  # the one line, no traceback
     except Exception as e:
         _logger.error(f"Startup failed: {e}")
         import traceback

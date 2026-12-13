@@ -5,6 +5,23 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The media root must be there
+
+### Changed (operations; no API change, no migration)
+
+- In production the api and the media worker no longer start on an empty or unmounted media directory. A marker
+  file `.watch-web-media-root` lives on `storage.upload_path`; with it the start goes on, without it a directory
+  that holds files (more than `_tmp` and `lost+found`: an install from before) gets it written at the start
+  (one WARNING), an empty one is refused with one `MEDIA ROOT CHECK FAILED (<role>)` line and exit 3 (the api
+  image checks before uvicorn, `media_tools check-media-root --if-production`). A relative `upload_path`, a
+  missing or unreadable directory is refused too; production never creates the folder (development does).
+  New install: `media_tools init-media-root` once, after the directory is mounted. `restore_reconcile --apply`
+  refuses (exit 3, nothing moved) in production while the marker is missing.
+- `docker-compose.yml` mounts `MEDIA_ROOT` with `create_host_path: false` (api, media-worker, imgproxy read-only):
+  a missing host path stops the start instead of becoming an empty folder. Older releases still start where the
+  folder exists.
+- `deploy/release.sh deploy` and `rollback` check the media root on the host (`ok   media root DIR`).
+
 ## Restore into an empty database
 
 ### Fixed

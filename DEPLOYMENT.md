@@ -40,7 +40,17 @@ use `/var/www/radio_monitoring/uploads` and `/var/www/nginx_uploads`, the paths 
 
 ## Media storage
 
-Any filesystem mounted on the host works: a local disk, an NFS export, an SMB share, or a block volume from the cloud. Mount it on the host, point `MEDIA_ROOT` at it, and give the mount to the containers through `docker-compose.yml` (already done with `${MEDIA_ROOT}:${MEDIA_ROOT}`).
+Any filesystem mounted on the host works: a local disk, an NFS export, an SMB share, or a block volume from the cloud. Mount it on the host, point `MEDIA_ROOT` at it, and give the mount to the containers through `docker-compose.yml` (already done: a bind mount at the same path with `create_host_path: false`, so Docker never creates a missing `MEDIA_ROOT` as an empty folder).
+
+**The media root must be there** (owner decision 2026-12-13). In production (`MYSETTINGS_APP__ENVIRONMENT=production`) the api and the media worker refuse to start on a media directory that is not the real one: one `MEDIA ROOT CHECK FAILED (api|worker): ...` line, exit 3, the restart policy tries again (an unmounted share is mounted later and the service comes up). The rule (`app/backend/bootstrap/media_root.py`):
+
+- `MEDIA_ROOT` (`storage.upload_path`) is an absolute path of an existing directory; the app never creates it in production (development still does).
+- The marker file `MEDIA_ROOT/.watch-web-media-root` lives on the share itself, so an empty mount point never has it. With the marker the start goes on.
+- No marker, but the directory holds files (any entry other than `_tmp`, which the app creates itself, and `lost+found`): an install from before this check. The start writes the marker (0640) and logs one WARNING.
+- No marker and nothing else than `_tmp` / `lost+found`: refused. A new install creates the marker once, after the directory or share is mounted: `docker compose run --rm api python -m app.backend.cli.media_tools init-media-root` (idempotent; a missing directory is refused). `media_tools check-media-root` runs the same check without starting a service (exit 0 or 3).
+- A directory that cannot be read (permissions, a stale network share) is refused with the errno name.
+
+`deploy/release.sh deploy` and `rollback` run the same rule on the host first (`ok   media root <dir>`), so a release is never switched onto an unmounted share. The marker is data of the share: it is part of a copy or restore of the media files, and `restore_reconcile --apply` refuses in production while it is missing (BACKUPS.md).
 
 What the pipeline needs from the filesystem:
 
@@ -416,6 +426,9 @@ cp .env.example .env        # fill: database password, IMGPROXY_KEY/SALT, MEDIA_
                             # and the release lines WATCH_WEB_TAG, IMGPROXY_IMAGE, IMGPROXY_IMAGE_ID (RELEASE.md)
 deploy/release.sh load watch-web-<tag>.tgz    # or deploy/release.sh build on a machine with the source (RELEASE.md)
 docker compose run --rm jwt-keys init         # once: the token keyring ("Token keys" above)
+# new install only: with MEDIA_ROOT created or mounted (never by compose), once: the marker that tells the services
+# the share is mounted ("Media storage"); an install that already holds files gets it at the first start
+docker compose run --rm api python -m app.backend.cli.media_tools init-media-root
 docker compose up -d
 docker compose ps           # api, media-worker, pki-signer and imgproxy report healthy (RELEASE.md, "Verify")
 docker compose logs -f media-worker
@@ -859,6 +872,7 @@ docker compose exec media-worker python -m app.backend.cli.media_tools storyboar
 | Videos stay `pending` | media-worker container not running, or it cannot connect to MySQL on 127.0.0.1 |
 | Uploads through nginx fail with "temp file not found" | `NGINX_UPLOAD_TEMP` differs from `client_body_temp_path`, or the directory is not mounted into the api container |
 | API cannot connect to MySQL | MySQL not listening on TCP 127.0.0.1, or grants only for the socket user |
+| The api or the worker exits 3 with `MEDIA ROOT CHECK FAILED` | The media share is not mounted (an empty mount point), `MEDIA_ROOT` is missing or not absolute, or a new install without the marker: mount the share, or `media_tools init-media-root` once ("Media storage") |
 | Files written by containers unreadable by nginx | `MEDIA_UID`/`MEDIA_GID` do not match the owner of `MEDIA_ROOT`, or the share was mounted with restrictive `file_mode` |
 | The API stops at start with "unit structure is broken" | A corps sits under a group or a brigade sits outside a corps (no API route creates one; hand-edited or old data). The message names the ids. Move a brigade into a corps: `UPDATE scope_groups SET parent_id = <corps id>, parent_key = <corps id> WHERE id = <brigade id>;` (a corps goes back under the root: `parent_id = NULL, parent_key = 0`), then start again |
 | nginx 400 for a client certificate, browser certificate errors, 503 on issuing a certificate | see `PKI.md`, section 9 |

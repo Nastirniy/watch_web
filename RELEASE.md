@@ -207,6 +207,7 @@ Example:
 ```
 Checks:
   ok   docker 27.3.1, docker compose 2.29.7
+  ok   media root /srv/media
   ok   docker compose config
   ok   image watch-web:2026.11.24-2a8c1e7 (revision 2a8c1e7..., created 2026-11-24T09:12:00Z)
   ok   schema: Schema check: database at 037_outbox_events; release 2026.11.24-2a8c1e7 migrates it to 038_x
@@ -358,6 +359,7 @@ Removes `watch-web:*` images except the newest N, the one in `.env`, and every t
 | `ok   schema: Schema check: database at H, the head of release T` | nothing to migrate |
 | `ok   schema: Schema check: database at R, newer than this release (H); allowed ...` | rollback: the old release runs on the newer schema |
 | `ok   schema: watch-web:<tag> predates the schema check; ...` | rollback to the build before release.sh: its head is the database revision |
+| `ok   media root DIR` | `MEDIA_ROOT` is an existing directory with the marker file `.watch-web-media-root`, or with files (the api writes the marker at its start); an empty directory without the marker is a share that is not mounted: the deploy stops (DEPLOYMENT.md, "Media storage") |
 | `ok   token keys: DIR` | the release reads the token keyring in DIR as its api will (user, group, read-only mount); a release without the token keys tool is not checked |
 | `ok   imgproxy image id matches IMGPROXY_IMAGE_ID` | the pinned imgproxy is the one here |
 | `ok   backup service configured, N MB free in DIR` | the deploy will back up first |

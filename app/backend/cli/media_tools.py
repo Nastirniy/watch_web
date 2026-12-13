@@ -11,10 +11,17 @@ Usage:
     python -m app.backend.cli.media_tools probe-missing [--limit N] [--all]
     python -m app.backend.cli.media_tools expire-uploads
     python -m app.backend.cli.media_tools sweep-nginx-temp [--max-age-hours N]
+    python -m app.backend.cli.media_tools init-media-root
+    python -m app.backend.cli.media_tools check-media-root [--if-production]
 
 cleanup-legacy-thumbnails removes the *_thumb_small|medium|large.jpg files the
 old pipeline wrote next to the originals. Thumbnails are now rendered on
 demand, so these files are dead weight.
+
+init-media-root writes the marker file (bootstrap/media_root.py) into the existing media directory of a new install,
+once the directory or share is mounted (idempotent; a missing directory is refused, exit 3). check-media-root runs the
+start check of the services: exit 0 usable, 3 refused (the MEDIA ROOT CHECK FAILED line); an unmarked directory with
+files gets its marker. --if-production does nothing in another environment (the api image runs it before uvicorn).
 """
 import argparse
 import asyncio
@@ -211,6 +218,46 @@ def sweep_nginx_temp(max_age_hours: float) -> int:
     return 0
 
 
+def init_media_root() -> int:
+    """Write the marker into the existing media directory (a new install, after the share is mounted)"""
+    from app.backend.bootstrap import media_root
+
+    path = settings.storage.upload_path
+    status = media_root.inspect_media_root(path)
+    if status.state is media_root.MediaRootState.MARKED:
+        print(f"{path} already has {media_root.MARKER_NAME}")
+        return 0
+    if status.state in (media_root.MediaRootState.NOT_ABSOLUTE, media_root.MediaRootState.MISSING,
+                        media_root.MediaRootState.NOT_DIRECTORY, media_root.MediaRootState.UNREADABLE):
+        print(media_root.refusal("init-media-root", status))
+        return 3
+    try:
+        media_root.write_marker(Path(path))
+    except OSError as exc:
+        print(f"cannot write {media_root.MARKER_NAME} in {path} ({media_root.errno_name(exc)})")
+        return 3
+    print(f"wrote {media_root.MARKER_NAME} in {path}")
+    return 0
+
+
+def check_media_root_command(if_production: bool) -> int:
+    """The start check of the services, without starting one"""
+    from app.backend.bootstrap import media_root
+
+    try:
+        if if_production:
+            status = media_root.check_media_root(settings, "api")
+            if status is None:
+                return 0
+        else:
+            status = media_root.enforce_media_root(settings.storage.upload_path, "api")
+    except media_root.MediaRootError as refused:
+        print(str(refused))
+        return 3
+    print(f"media root {status.path}: ok")
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Media maintenance commands")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -239,7 +286,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     sweep_temp.add_argument("--max-age-hours", type=float, default=None,
                             help="age of a leftover (default: storage.nginx_upload_temp_max_age_hours)")
 
+    sub.add_parser("init-media-root", help="write the marker file into the existing media directory (new install)")
+
+    check_root = sub.add_parser("check-media-root", help="exit 0 when the media root is usable, 3 when it is refused")
+    check_root.add_argument("--if-production", action="store_true", help="check only when app.environment is production")
+
     args = parser.parse_args(argv)
+    if args.command == "init-media-root":
+        return init_media_root()
+    if args.command == "check-media-root":
+        return check_media_root_command(args.if_production)
     if args.command == "cleanup-legacy-thumbnails":
         return cleanup_legacy_thumbnails(args.dry_run)
     if args.command == "reconcile-posters":
