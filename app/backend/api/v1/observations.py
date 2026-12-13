@@ -67,6 +67,7 @@ from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_report_filter import ObservationReportFilter
 from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
+from app.backend.models.place import Place
 from app.backend.models.post import Post
 from app.backend.models.user import User
 from app.backend.services import idempotency
@@ -75,6 +76,7 @@ from app.backend.services.events import publish_observation_changed
 from app.backend.services.files.serve import file_headers
 from app.backend.services.media import uploads
 from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage, archived_name
+from app.backend.services.places.refs import place_refs
 from app.backend.services.units import (
     asked_unit_ids,
     coverage_units,
@@ -568,6 +570,11 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
         if named_tags:
             tag_rows = await session.exec(select(Tag.id, Tag.name, Tag.is_deleted).where(col(Tag.id).in_(named_tags)))
             names["tags"] = {tag_id: archived_name(name, archived) for tag_id, name, archived in tag_rows.all()}
+    if params.place_ids:
+        # Places are a dictionary every logged-in user reads: any id may be named
+        place_rows = await session.exec(select(Place.id, Place.name, Place.is_deleted)
+                                        .where(col(Place.id).in_(params.place_ids)))
+        names["places"] = {place_id: archived_name(name, archived) for place_id, name, archived in place_rows.all()}
     asked_users = set(params.user_ids or ()) | set(params.disappeared_by_ids or ())
     if asked_users:
         users_in_rows: Set[Optional[int]] = {observation.user_id for observation in observations}
@@ -684,13 +691,17 @@ async def generate_observation_report(
             all_posts=False, post_count=len(covered_posts),
             units=tuple((await unit_labels(session, coverage_units(auth.tree, covered_posts))).values()))
     names = await _report_filter_names(session, auth, params, frequencies)
+    places = {}
+    if params.report_type == ObservationReportType.ALL_FIELDS:      # the only report with place columns
+        places = await place_refs(session, {band.observation.post.place_id for band in frequencies
+                                            if band.observation.post is not None and band.observation.post.place_id})
     export_id = request_id_context.get()
     # The build takes seconds for a large report: a worker thread, so the loop serves other requests meanwhile. It
     # reads only what is loaded (the rows with the relations of loader_options, the names and labels above) and never
     # the session, which this request does not touch until the thread is done.
     excel_bytes = await run_in_threadpool(ObservationReportService.generate_excel, frequencies, params,
                                           units=units, unit_filters=unit_filters,
-                                          export_id=export_id, coverage=coverage, names=names)
+                                          export_id=export_id, coverage=coverage, names=names, places=places)
 
     # The audit row: the read of the report ended its transaction first (start_write), the file is made already
     post_ids = sorted({band.observation.post_id for band in frequencies})

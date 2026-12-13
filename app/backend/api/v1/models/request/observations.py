@@ -234,6 +234,11 @@ class ObservationReportParams(BaseModel):
         default=None, min_length=1,
         description="Include only observations of these brigades (see placement). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; an empty list answers "
                     "422 too_short")
+    place_ids: Optional[List[int]] = Field(
+        default=None, min_length=1,
+        description="Include only observations of posts bound to any of these places or to a place under them (an "
+                    "oblast stands for its settlements), by the place the post has now. Ids that are not places only "
+                    "narrow the report; an empty list answers 422 too_short")
     placement: UnitPlacement = Field(
         default=UnitPlacement.RECORDED,
         description="Which unit corps_ids / brigade_ids match and the corps and brigade columns show: recorded (where "

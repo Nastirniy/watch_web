@@ -1,7 +1,8 @@
-from typing import FrozenSet, Iterable, List, Optional
+from typing import FrozenSet, Iterable, List, Literal, Optional, Union
 
 from pydantic import Field
 
+from app.backend.api.v1.models.response.unit_places import UnitPlaceResponse
 from app.backend.auth.context import AuthContext
 from app.backend.enums.general import Permissions
 from app.backend.models.scope_group import ScopeGroup
@@ -18,6 +19,7 @@ class BrigadeResponse(SecureBaseModel):
     created_at: ResponseDatetime
     updated_at: ResponseDatetime
     post_count: int = Field(description="Active posts of the brigade where the caller has post.view")
+    places: List[UnitPlaceResponse] = Field(default_factory=list, description="The oblasts of the unit's active posts the caller sees (post.view), the most posts first; filled on the lists and the single answers, empty when the unit has no post with a place")
 
 
 class BrigadeUpdateResponse(BrigadeResponse):
@@ -38,7 +40,9 @@ def brigade_to_response(brigade: ScopeGroup, auth: AuthContext) -> BrigadeRespon
     return _brigade_response(brigade, auth, auth.posts_with(Permissions.POST_VIEW))
 
 
-def brigade_list_to_response(rows: Iterable[ScopeGroup], auth: AuthContext) -> List[BrigadeResponse]:
+def brigade_list_to_response(rows: Iterable[ScopeGroup], auth: AuthContext,
+                              viewable: Union[FrozenSet[int], None, Literal["read"]] = "read") -> List[BrigadeResponse]:
     """brigade_to_response of each row, with the post.view scope of the caller read once for the list"""
-    viewable = auth.posts_with(Permissions.POST_VIEW)
+    if viewable == "read":
+        viewable = auth.posts_with(Permissions.POST_VIEW)
     return [_brigade_response(brigade, auth, viewable) for brigade in rows]

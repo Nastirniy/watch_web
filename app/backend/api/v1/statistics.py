@@ -5,7 +5,7 @@ scope, users statistics.view covers by their home node (a home post in the scope
 group or above it), observations and media of those posts.
 """
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Optional
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, true
@@ -38,6 +38,7 @@ from app.backend.models.observation import Observation
 from app.backend.models.post import Post
 from app.backend.models.user import User
 from app.backend.services.media.jobs import poster_counts
+from app.backend.services.places.area import posts_in_area
 from app.backend.utils.columns import not_archived
 from app.backend.utils.validators import UtcDatetime
 
@@ -65,6 +66,13 @@ async def get_statistics(
             Optional[UtcDatetime],
             Query(description="Period end, observations by created_at (default: now)"),
         ] = None,
+        place_ids: Annotated[
+            Optional[List[int]],
+            Query(description="Only the posts bound to these places or to a place under them (an oblast stands for "
+                              "its settlements), within the posts statistics.view covers: the post, user (home post), "
+                              "observation and media figures follow. Ids that are not places only narrow: never an "
+                              "error, an empty result is zeros"),
+        ] = None,
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.STATISTICS_VIEW]))]
 ) -> StatisticsResponse:
@@ -83,6 +91,10 @@ async def get_statistics(
 
     scope = AccessControlService.scope_for(auth, Permissions.STATISTICS_VIEW)
     post_ids = sorted(scope) if scope is not None else None
+    if place_ids:
+        # A column filter: it narrows the posts the scope gave, never answers 403 (the scope is applied first)
+        in_area = {post_id for post_id in (await session.exec(select(Post.id).where(posts_in_area(place_ids)))).all()}
+        post_ids = sorted(in_area if scope is None else in_area & scope)
     # Scope conditions; an empty scope matches nothing
     in_posts = (col(Post.id).in_(post_ids),) if post_ids is not None else ()
     # An archived post is neither active nor online: post counts cover live posts only
@@ -90,6 +102,9 @@ async def get_statistics(
     # Users by home node: where statistics.view covers them (a home post, a home group, none only at the root)
     users_covered = home_in(auth.user_scope(Permissions.STATISTICS_VIEW))
     in_user_posts = (users_covered,) if users_covered is not None else ()
+    if place_ids:
+        # Users of the posts in the area: by their home post (a home group is no post)
+        in_user_posts = (*in_user_posts, col(User.post_id).in_(post_ids or []))
     in_observation_posts = (col(Observation.post_id).in_(post_ids),) if post_ids is not None else ()
 
     posts = PostStatistics(

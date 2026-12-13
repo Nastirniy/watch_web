@@ -114,6 +114,20 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   apostrophe forms (U+2019, U+02BC, backtick, U+2018 equal U+0027). The `city` sort follows the same value; a post
   without a place sorts by its stored text, a bound post whose place has no city (a hromada, a raion, an oblast) is null.
 
+### Added (units, observations, media, statistics, export by place)
+
+- `place_ids` on `GET /corps`, `GET /brigades`, `GET /corps/{id}/brigades` (units with at least one active post in
+  the area that the caller sees, `post.view` in effect), `GET /observations/list-all`, `GET /search/observations`,
+  `GET /media`, `GET /search/media` (the place the post has now, not `placement`), `GET /statistics` (the post, user
+  by home post, observation and media figures; `post_ids` of the answer is the posts the figures cover) and the body
+  of `POST /observations/report`. A place filter is a column filter: it only narrows and never answers
+  `filter_outside_scope`; the scope narrowing runs first and is unchanged.
+- `CorpsResponse.places`, `BrigadeResponse.places` (and `BrigadeUpdateResponse`): `[{id, name, post_count}]`, the
+  oblasts of the unit's active posts the caller sees, the most posts first.
+- The report `all_fields` has four columns after the unit columns: Область, Район, Громада, Населений пункт (the
+  place of the post now; empty without one); the filter rows name `place_ids` ("Місця:"). The presets keep their
+  layout.
+
 ## Restore into an empty database
 
 ### Fixed

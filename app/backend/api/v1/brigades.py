@@ -39,6 +39,7 @@ from app.backend.api.v1.models.response.brigades import (
 from app.backend.api.v1.models.response.corps import UnitObservationStatsResponse
 from app.backend.api.v1.models.response.moves import MOVE_ACCEPTED, move_accepted
 from app.backend.api.v1.models.response.posts import PostResponse, posts_to_response
+from app.backend.api.v1.models.response.unit_places import with_unit_places
 from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext, load_scope_tree
@@ -60,6 +61,7 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.services import moves
 from app.backend.services import scope_groups as groups_service
 from app.backend.services.events import publish_scope_changed
+from app.backend.services.places.unit_places import units_with_posts_in_area
 from app.backend.services.scope_groups import name_taken
 from app.backend.services.units import posts_within
 from app.backend.utils.validators import UtcDatetime
@@ -103,12 +105,15 @@ async def list_brigades(
     held); the others are dropped, 403 filter_outside_scope when none is inside."""
     archived = AccessControlService.archived_group_scope(auth, filters, Permissions.SCOPE_GROUP_ARCHIVE)
     filters = AccessControlService.narrow_scope_filters(auth, filters, records=[Permissions.SCOPE_GROUP_VIEW])
+    in_area = await units_with_posts_in_area(session, auth, filters.place_ids) if filters.place_ids else None
     query = UnitFilterService.apply_filters(
         select(ScopeGroup), filters, BRIGADE, auth.groups_with(Permissions.SCOPE_GROUP_VIEW), archived_ids=archived,
+        place_unit_ids=in_area,
     )
-    return brigade_list_to_response((await session.exec(query)).all(), auth)
-
-
+    viewable = auth.posts_with(Permissions.POST_VIEW)
+    items = brigade_list_to_response((await session.exec(query)).all(), auth, viewable)
+    await with_unit_places(session, auth, items, viewable)
+    return items
 @router.post(
     BrigadeRoutes.ROOT.value,
     status_code=status.HTTP_201_CREATED,
@@ -147,9 +152,9 @@ async def create_brigade(
         await audit_group(request, session, auth, "create", brigade, None)
         publish_scope_changed(session, (Node.group(data.corps_id),))     # at its corps (posts.create_post)
         await session.commit()
-    return brigade_to_response(brigade, auth)
-
-
+    response = brigade_to_response(brigade, auth)
+    await with_unit_places(session, auth, [response])
+    return response
 @router.get(
     BrigadeRoutes.BRIGADE_BY_ID.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
@@ -161,9 +166,9 @@ async def get_brigade(
 ) -> BrigadeResponse:
     """Get a brigade by ID. Archived, another kind of group, or outside the caller's scope_group.view: 404 like an
     unknown one."""
-    return brigade_to_response(await get_unit(session, auth, BRIGADE, brigade_id), auth)
-
-
+    response = brigade_to_response(await get_unit(session, auth, BRIGADE, brigade_id), auth)
+    await with_unit_places(session, auth, [response])
+    return response
 @router.patch(
     BrigadeRoutes.BRIGADE_BY_ID.value,
     response_model=BrigadeUpdateResponse,
@@ -252,7 +257,9 @@ async def update_brigade(
         if step is moves.MoveStep.CONFLICT:
             raise move_conflict(auth, brigade.parent_id)
         if step is moves.MoveStep.ALREADY_THERE:
-            return BrigadeUpdateResponse(**brigade_to_response(brigade, auth).model_dump(), already_there=True)
+            there = brigade_to_response(brigade, auth)
+            await with_unit_places(session, auth, [there])
+            return BrigadeUpdateResponse(**there.model_dump(), already_there=True)
     if "name" in update_data and not moving:
         # The name is checked against the brigades of the corps (409): scope_group.view at the corps as well
         AccessControlService.check_covers(auth, Permissions.SCOPE_GROUP_VIEW, parent_location(brigade.parent_id),
@@ -286,7 +293,10 @@ async def update_brigade(
         if moving:      # an immediate move: to the new corps and the old one
             publish_scope_changed(session, (Node.group(brigade.id), parent_location(old_values["parent_id"])))
         await session.commit()
-    return brigade_to_response(brigade, await _fresh(session, auth))   # a move changed what the brigade holds
+    fresh = await _fresh(session, auth)
+    response = brigade_to_response(brigade, fresh)
+    await with_unit_places(session, fresh, [response])
+    return response
 
 
 @router.post(
@@ -318,9 +328,10 @@ async def archive_brigade(
     Missing permissions: 403 permission_required_for_action, nothing changes. Holders of a role at the brigade lose its posts. Archived,
     unknown, another kind or outside scope_group.view: 404. Undo with POST /{brigade_id}/restore (the brigade only)"""
     brigade = await archive_unit(request, session, auth, BRIGADE, brigade_id, cascade)
-    return brigade_to_response(brigade, await _fresh(session, auth))
-
-
+    fresh = await _fresh(session, auth)
+    response = brigade_to_response(brigade, fresh)
+    await with_unit_places(session, fresh, [response])
+    return response
 @router.post(
     BrigadeRoutes.BRIGADE_RESTORE.value,
     responses=problems(
@@ -343,9 +354,10 @@ async def restore_brigade(
     scope_group.view: 404. The role assignments made at the brigade apply again: the caller must hold every
     permission of each of their roles at the brigade (403 grant_exceeds_own_permissions)."""
     brigade = await restore_unit(request, session, auth, BRIGADE, brigade_id)
-    return brigade_to_response(brigade, await _fresh(session, auth))
-
-
+    fresh = await _fresh(session, auth)
+    response = brigade_to_response(brigade, fresh)
+    await with_unit_places(session, fresh, [response])
+    return response
 @router.get(
     BrigadeRoutes.BRIGADE_POSTS.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.FILTER_OUTSIDE_SCOPE,

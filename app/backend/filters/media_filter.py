@@ -10,14 +10,16 @@ from pydantic import BaseModel
 from sqlalchemy import and_, case
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import col
+from sqlmodel import col, select
 
 from app.backend.config import settings
 from app.backend.enums.general import MediaType, PosterStatus, ThumbnailStatus, UnitPlacement
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
+from app.backend.models.post import Post
 from app.backend.services.files.formats import canonical_essence, normalise_content_type
+from app.backend.services.places.area import posts_in_area
 from app.backend.utils.columns import QueryT, mapped_attribute, not_archived
 
 
@@ -30,6 +32,7 @@ class MediaCriteria(ListCriteria):
     user_ids: Optional[List[int]] = None
     corps_ids: Optional[List[int]] = None   # the route turns units into unit_condition (services/units.py)
     brigade_ids: Optional[List[int]] = None
+    place_ids: Optional[List[int]] = None   # the place of the observation's post now (services/places/area.py)
     placement: UnitPlacement = UnitPlacement.RECORDED
     original_filename_contains: Optional[str] = None
     media_type: Optional[MediaType] = None
@@ -130,6 +133,8 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
             query = query.where(col(Observation.post_id).in_(list(access_post_ids)))
         if unit_condition is not None:   # corps_ids / brigade_ids with placement, on the observation
             query = query.where(unit_condition)
+        if params.place_ids:
+            query = query.where(col(Observation.post_id).in_(select(Post.id).where(posts_in_area(params.place_ids))))
         return query
 
     @classmethod

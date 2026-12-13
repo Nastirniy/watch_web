@@ -32,6 +32,7 @@ from app.backend.api.v1.models.response.corps import (
     corps_to_response,
 )
 from app.backend.api.v1.models.response.posts import PostResponse, posts_to_response
+from app.backend.api.v1.models.response.unit_places import with_unit_places
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext, load_scope_tree
 from app.backend.auth.require import require
@@ -47,6 +48,7 @@ from app.backend.filters.unit_filter import UnitFilterService
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.events import publish_scope_changed
+from app.backend.services.places.unit_places import units_with_posts_in_area
 from app.backend.services.scope_groups import name_taken
 from app.backend.services.units import posts_within
 from app.backend.utils.validators import UtcDatetime
@@ -74,12 +76,15 @@ async def list_corps(
     with it at the root). Archived ones only with include_deleted (requires scope_group.archive), and only where
     scope_group.archive is in effect."""
     archived = AccessControlService.archived_group_scope(auth, filters, Permissions.SCOPE_GROUP_ARCHIVE)
+    in_area = await units_with_posts_in_area(session, auth, filters.place_ids) if filters.place_ids else None
     query = UnitFilterService.apply_filters(
         select(ScopeGroup), filters, CORPS, auth.groups_with(Permissions.SCOPE_GROUP_VIEW), archived_ids=archived,
+        place_unit_ids=in_area,
     )
-    return corps_list_to_response((await session.exec(query)).all(), auth)
-
-
+    viewable = auth.posts_with(Permissions.POST_VIEW)
+    items = corps_list_to_response((await session.exec(query)).all(), auth, viewable)
+    await with_unit_places(session, auth, items, viewable)
+    return items
 @router.post(
     CorpsRoutes.ROOT.value,
     status_code=status.HTTP_201_CREATED,
@@ -111,9 +116,9 @@ async def create_corps(
         await audit_group(request, session, auth, "create", corps, None)
         publish_scope_changed(session, (ROOT,))         # a corps sits under the root (posts.create_post)
         await session.commit()
-    return corps_to_response(corps, auth)
-
-
+    response = corps_to_response(corps, auth)
+    await with_unit_places(session, auth, [response])
+    return response
 @router.get(
     CorpsRoutes.CORPS_BY_ID.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, *GUARDED),
@@ -125,9 +130,9 @@ async def get_corps(
 ) -> CorpsResponse:
     """Get a corps by ID. Archived, another kind of group, or outside the caller's scope_group.view: 404 like an
     unknown one."""
-    return corps_to_response(await get_unit(session, auth, CORPS, corps_id), auth)
-
-
+    response = corps_to_response(await get_unit(session, auth, CORPS, corps_id), auth)
+    await with_unit_places(session, auth, [response])
+    return response
 @router.patch(
     CorpsRoutes.CORPS_BY_ID.value,
     responses=problems(
@@ -170,9 +175,9 @@ async def update_corps(
         await session.refresh(corps)
         await audit_group(request, session, auth, "update", corps, old_values)
         await session.commit()
-    return corps_to_response(corps, auth)
-
-
+    response = corps_to_response(corps, auth)
+    await with_unit_places(session, auth, [response])
+    return response
 @router.post(
     CorpsRoutes.CORPS_ARCHIVE.value,
     responses=problems(
@@ -206,9 +211,10 @@ async def archive_corps(
     corps lose the posts that left it. Archived, unknown, another kind or outside scope_group.view: 404. Undo with
     POST /{corps_id}/restore (the corps only)"""
     corps = await archive_unit(request, session, auth, CORPS, corps_id, cascade)
-    return corps_to_response(corps, await _fresh(session, auth))
-
-
+    fresh = await _fresh(session, auth)
+    response = corps_to_response(corps, fresh)
+    await with_unit_places(session, fresh, [response])
+    return response
 @router.post(
     CorpsRoutes.CORPS_RESTORE.value,
     responses=problems(
@@ -231,9 +237,10 @@ async def restore_corps(
     scope_group.view: 404. The role assignments made at the corps apply again: the caller must hold every permission
     of each of their roles at the corps (403 grant_exceeds_own_permissions)."""
     corps = await restore_unit(request, session, auth, CORPS, corps_id)
-    return corps_to_response(corps, await _fresh(session, auth))
-
-
+    fresh = await _fresh(session, auth)
+    response = corps_to_response(corps, fresh)
+    await with_unit_places(session, fresh, [response])
+    return response
 @router.get(
     CorpsRoutes.CORPS_BRIGADES.value,
     responses=problems(ErrorCode.SCOPE_GROUP_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *GUARDED),
@@ -250,10 +257,15 @@ async def list_corps_brigades(
     archived = AccessControlService.archived_group_scope(auth, filters, Permissions.SCOPE_GROUP_ARCHIVE)
     corps = await get_unit(session, auth, CORPS, corps_id)
     criteria = replace(UnitFilterService.criteria(filters), corps_ids=[corps.id])
+    in_area = await units_with_posts_in_area(session, auth, filters.place_ids) if filters.place_ids else None
     query = UnitFilterService.apply_filters(
         select(ScopeGroup), criteria, ScopeGroupKind.BRIGADE, auth.groups_with(Permissions.SCOPE_GROUP_VIEW), archived_ids=archived,
+        place_unit_ids=in_area,
     )
-    return brigade_list_to_response((await session.exec(query)).all(), auth)
+    viewable = auth.posts_with(Permissions.POST_VIEW)
+    brigades = brigade_list_to_response((await session.exec(query)).all(), auth, viewable)
+    await with_unit_places(session, auth, brigades, viewable)
+    return brigades
 
 
 @router.get(

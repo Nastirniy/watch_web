@@ -1342,6 +1342,15 @@ hromada its villages, Kyiv its districts (archived places count: a post keeps it
 only narrow the answer. `region*` and `city*` compare what the response shows (the place's names while a place is
 bound), ignoring case and apostrophe forms; the `city` sort does the same.
 
+### Places on units, observations, media, statistics and the export
+
+`place_ids` (same meaning as on the post lists) is accepted by the unit lists (units with a visible active post
+in the area), the observation and media lists and searches (the current place of the post), `GET /statistics` and the
+report body. It only narrows: an id that is no place, or a place nothing is bound to, gives an empty answer, never
+403; rights are applied first, so a statistics reader still sees only its own posts. Units show `places`:
+`[{id, name, post_count}]`, the oblasts of the posts the caller may read. The `all_fields` export has the four place
+columns.
+
 ## User guides
 
 The help section: every authenticated user reads `GET /api/v1/guides/` and `GET /api/v1/guides/{guide_id}`
