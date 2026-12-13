@@ -1335,6 +1335,13 @@ moves it or sets `latitude` and `longitude` together, `POST /{id}/archive` and `
 `place_not_found`, 409 `place_name_taken` (same name under the parent), `place_archived`, `place_not_archived`,
 `place_merge_target`. `dictionary.changed` with `dictionary: "places"` tells the screens to refetch.
 
+### Post lists by place
+
+`place_ids` and `has_place` narrow `GET /posts` and `GET /search/posts`: an oblast id gives every post in it, a
+hromada its villages, Kyiv its districts (archived places count: a post keeps its place). Ids that are not places
+only narrow the answer. `region*` and `city*` compare what the response shows (the place's names while a place is
+bound), ignoring case and apostrophe forms; the `city` sort does the same.
+
 ## User guides
 
 The help section: every authenticated user reads `GET /api/v1/guides/` and `GET /api/v1/guides/{guide_id}`

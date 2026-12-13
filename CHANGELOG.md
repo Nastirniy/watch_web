@@ -105,6 +105,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - Locks: a write of a place takes its row first; a merge takes the two places in id order, then the posts bound to
   the source in id order; a post bind or a create under a parent takes the place row shared before anything else.
 
+### Added (post filters)
+
+- `GET /posts` and `GET /search/posts`: `place_ids` (posts bound to these places or to any place under them; an
+  unknown id only narrows, never 403) and `has_place` (true / false).
+- The legacy `region`, `region_contains`, `city` and `city_contains` read the value the response shows: the place's
+  region and city for a bound post, the stored text for an unbound one, compared without regard to case and
+  apostrophe forms (U+2019, U+02BC, backtick, U+2018 equal U+0027). The `city` sort follows the same value; a post
+  without a place sorts by its stored text, a bound post whose place has no city (a hromada, a raion, an oblast) is null.
+
 ## Restore into an empty database
 
 ### Fixed

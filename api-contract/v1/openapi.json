@@ -15658,10 +15658,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -15695,10 +15695,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -15818,6 +15818,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
@@ -20435,10 +20474,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -20472,10 +20511,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -20595,6 +20634,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
@@ -22564,10 +22642,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -22601,10 +22679,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -22724,6 +22802,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
@@ -31800,10 +31917,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -31837,10 +31954,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -31960,6 +32077,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
