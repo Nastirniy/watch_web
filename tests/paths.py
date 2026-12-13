@@ -6,3 +6,5 @@ PROJECT_ROOT = TESTS_DIR.parent
 APP_DIR = PROJECT_ROOT / "app"
 BACKEND_DIR = APP_DIR / "backend"
 FIXTURE_FILES = TESTS_DIR / "fixtures" / "files"
+PLACES_FIXTURES = TESTS_DIR / "fixtures" / "places"
+PLACES_DATA = PROJECT_ROOT / "data" / "places"

@@ -167,6 +167,33 @@ class ScopeGroupKind(str, Enum):
     BRIGADE = "brigade"
 
 
+class PlaceLevel(str, Enum):
+    """Level of a place in the tree (places.level). The database column has no CHECK on it."""
+    OBLAST = "oblast"
+    RAION = "raion"
+    HROMADA = "hromada"
+    SETTLEMENT = "settlement"
+    CITY_DISTRICT = "city_district"
+
+
+class PlaceCategory(str, Enum):
+    """Category letter of the KATOTTG codifier (places.category; null for a place added by hand)"""
+    OBLAST = "O"             # oblast, and the Autonomous Republic of Crimea
+    SPECIAL_CITY = "K"       # a city with special status: Kyiv, Sevastopol (the level of an oblast)
+    RAION = "P"
+    HROMADA = "H"
+    CITY_DISTRICT = "B"
+    CITY = "M"
+    URBAN_SETTLEMENT = "X"   # selyshche
+    VILLAGE = "C"
+
+
+class PlaceSource(str, Enum):
+    """Where a place row comes from (places.source)"""
+    CODIFIER = "codifier"
+    MANUAL = "manual"
+
+
 class MoveNodeKind(str, Enum):
     """What a queued move moves: a post, or a scope group of any kind with everything below it"""
     POST = "post"
