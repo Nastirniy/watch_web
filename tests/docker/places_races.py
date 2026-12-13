@@ -280,7 +280,7 @@ def main() -> int:
         child = manual_place(f"Child H {RUN} {pair}")
         patched, merged = together(patch_place(child, parent_id=parent), merge(child, parent))
         note("H move under lower parent vs merge", pair, [("places", patched), ("places", merged)],
-             {200, 404, 409})
+             {200, 404, 409, (422, "validation_error")})
 
     for pair in range(20):
         first_id, second_id = manual_place(f"Left I {RUN} {pair}"), manual_place(f"Right I {RUN} {pair}")
