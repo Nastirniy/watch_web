@@ -355,6 +355,12 @@ class ActivityHint(str, Enum):
     BACKGROUND = "background"
 
 
+class WorkspaceMode(str, Enum):
+    """X-Workspace-Mode: work (the default) or view, where a request that is not a declared read is refused (API.md)"""
+    WORK = "work"
+    VIEW = "view"
+
+
 class SessionRevokeCause(str, Enum):
     """What made the server revoke a session; the account itself may stay as it is"""
     ACCOUNT_DEACTIVATED = "account_deactivated"

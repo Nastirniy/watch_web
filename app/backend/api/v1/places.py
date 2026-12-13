@@ -42,7 +42,7 @@ from app.backend.enums.events import Dictionary
 from app.backend.enums.general import Permissions, PlaceSource
 from app.backend.enums.routes import PlaceRoutes
 from app.backend.errors.coded import CodedError
-from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.openapi import GUARDED, WORKSPACE_PROBLEMS, problems
 from app.backend.errors.problems import ApiError, field_problem
 from app.backend.filters.place_filter import PlaceFilterService
 from app.backend.models.place import Place, PlaceEdition
@@ -96,7 +96,7 @@ async def _manual_place_for_update(session: AsyncSession, place_id: int, first: 
 
 @router.get(
     PlaceRoutes.ROOT.value,
-    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION),
+    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS),
 )
 async def list_places(
         filters: Annotated[PlaceFilterParams, Query()],
@@ -150,7 +150,7 @@ async def create_place(
     return (await _responses(session, [place]))[0]
 
 
-@router.get(PlaceRoutes.EDITIONS.value, responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION))
+@router.get(PlaceRoutes.EDITIONS.value, responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS))
 async def list_editions(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require())],
@@ -161,7 +161,7 @@ async def list_editions(
     return [edition_to_response(row) for row in rows]
 
 
-@router.get(PlaceRoutes.PLACE_BY_ID.value, responses=problems(ErrorCode.PLACE_NOT_FOUND))
+@router.get(PlaceRoutes.PLACE_BY_ID.value, responses=problems(ErrorCode.PLACE_NOT_FOUND, *WORKSPACE_PROBLEMS))
 async def get_place(
         place_id: int,
         session: SessionDep,
@@ -176,7 +176,7 @@ async def get_place(
 
 @router.get(
     PlaceRoutes.PLACE_CHILDREN.value,
-    responses=problems(ErrorCode.PLACE_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION),
+    responses=problems(ErrorCode.PLACE_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS),
 )
 async def list_children(
         place_id: int,

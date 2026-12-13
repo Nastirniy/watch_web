@@ -62,6 +62,7 @@ from app.backend.api.v1.models.response.media import (
 )
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
+from app.backend.auth.dependencies import WORKSPACE_READ
 from app.backend.auth.require import require
 from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
@@ -543,6 +544,7 @@ async def nginx_upload_file(
 
 @router.post(
     MediaRoutes.LIST_ALL_ATTACHED_MEDIA.value,
+    openapi_extra={WORKSPACE_READ: True},     # a list: the observation id is in the body
     responses=problems(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, ErrorCode.OBSERVATION_NOT_FOUND, *GUARDED,
     ),
@@ -768,6 +770,7 @@ async def get_media_storyboard(
 @router.post(
     MediaRoutes.MEDIA_SHARE.value,
     response_model=ShareLinkResponse,
+    openapi_extra={WORKSPACE_READ: True},     # a signed link to a thumbnail: reads, and writes only its audit row
     responses={
         **empty_response(202, "The video poster is not extracted yet; ask again after Retry-After", THUMBNAIL_PENDING_HEADERS),
         **problems(

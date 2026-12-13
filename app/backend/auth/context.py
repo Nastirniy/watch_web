@@ -22,7 +22,7 @@ from sqlmodel.sql.expression import Select
 
 from app.backend.auth.integrity import effective_permissions
 from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree, home_node
-from app.backend.enums.general import Permissions
+from app.backend.enums.general import Permissions, WorkspaceMode
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment, node_of
@@ -67,6 +67,10 @@ class AuthContext:
     grants: Tuple[Grant, ...] = ()      # what the user holds where: one per role assignment of a role not archived
     tree: ScopeTree = field(default_factory=ScopeTree.empty)
     session_id: Optional[str] = None    # user_sessions.id of the access token (audit, logout)
+    # The node the web works in (X-Workspace, validated by auth/workspaces.can_open) and the mode (X-Workspace-Mode).
+    # It grants nothing and filters nothing: it is recorded in audit rows, and view mode refuses writes
+    workspace: Optional[Node] = None
+    workspace_mode: WorkspaceMode = WorkspaceMode.WORK
     # every permission of the grants in effect, computed once (require() reads it on every request)
     _held_anywhere: FrozenSet[str] = field(init=False, repr=False, compare=False, default=frozenset())
 

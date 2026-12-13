@@ -230,6 +230,10 @@ class AccessErrorCode(ProblemType):
     # param of its own, required / missing a fixed pair (owner 2026-12-08), so it confirms no existence
     WORKSPACE_ACCESS_DENIED = ("workspace_access_denied", problem(
         403, "This workspace cannot be opened", "This workspace cannot be opened with your permissions", **_ACCESS))
+    # In view mode (X-Workspace-Mode: view) a request that is not a read: refused before any handler code, nothing is
+    # written. Declared by every route behind require() (the generic 403 of a workspace, GUARDED)
+    WORKSPACE_READ_ONLY = ("workspace_read_only", problem(
+        403, "This workspace is open for viewing only", "A request that changes data is refused in view mode", **_ACCESS))
     HEALTH_HOST_NOT_ALLOWED = ("health_host_not_allowed", problem(403, "This host is not allowed to access the health endpoint", **_ACCESS))
     # An audit entry that exists outside the nodes where the caller's audit.view_scope is in effect (a system row, a
     # row at the root without the permission held there, a row of another post or group); a missing one is 404
@@ -627,6 +631,8 @@ class ErrorCode(ProblemType):
 class FieldErrorCode(FieldCode):
     """Rules of the API on single values. Built-in checks keep pydantic's codes (missing, string_too_short, ...)."""
     WORKSPACE_INVALID = ("workspace_invalid", field("Not a workspace key: root, g:<id> or p:<id>, ids from 1 without leading zeros"))
+    WORKSPACE_MODE_INVALID = ("workspace_mode_invalid", field("Not a workspace mode: work or view"))
+    WORKSPACE_REQUIRED = ("workspace_required", field("The view mode needs a workspace: send X-Workspace too"))
     VALUE_EMPTY = ("value_empty", field("Value cannot be empty"))
     VALUE_NULL = ("value_null", field("Value cannot be null, omit the field to keep the current value"))
     VALUE_NOT_STRING = ("value_not_string", field("Input must be a string"))

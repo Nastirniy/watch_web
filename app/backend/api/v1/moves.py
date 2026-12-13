@@ -19,10 +19,10 @@ from app.backend.auth.move_access import move_requirements, view_requirements
 from app.backend.auth.require import require
 from app.backend.auth.scope import Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
-from app.backend.enums.general import MoveNodeKind, MoveStatus
+from app.backend.enums.general import MoveNodeKind, MoveStatus, WorkspaceMode
 from app.backend.enums.routes import MoveRoutes
 from app.backend.errors.coded import CodedError
-from app.backend.errors.openapi import problems
+from app.backend.errors.openapi import WORKSPACE_PROBLEMS, problems
 from app.backend.errors.problems import ApiError
 from app.backend.models.pending_move import PendingMove
 from app.backend.services import moves
@@ -48,7 +48,7 @@ async def _visible_move(session: AsyncSession, auth: AuthContext, move_id: int) 
     return move
 
 
-@router.get(MoveRoutes.MOVE_BY_ID.value, responses=problems(ErrorCode.MOVE_NOT_FOUND))
+@router.get(MoveRoutes.MOVE_BY_ID.value, responses=problems(ErrorCode.MOVE_NOT_FOUND, *WORKSPACE_PROBLEMS))
 async def get_move(
         move_id: int,
         session: SessionDep,
@@ -66,7 +66,9 @@ async def get_move(
     who asked and to readers who see that group (scope_group.view); for anyone else target_group_id is null and
     target_visible false."""
     move = await _visible_move(session, auth, move_id)
-    if move.status == MoveStatus.WAITING.value and await run_due_move(session, move_id):
+    # view mode only looks: a move that is due is left to a request that may make it (X-Workspace-Mode, API.md)
+    if (move.status == MoveStatus.WAITING.value and auth.workspace_mode is not WorkspaceMode.VIEW
+            and await run_due_move(session, move_id)):
         reread = await moves.get_move(session, move_id)
         if reread is None:
             raise RuntimeError(f"unreachable: move {move_id}, found above, is gone (pending_moves rows are never deleted)")
@@ -78,7 +80,7 @@ async def get_move(
 @router.post(
     MoveRoutes.MOVE_CANCEL.value,
     responses=problems(
-        ErrorCode.MOVE_NOT_FOUND, ErrorCode.MOVE_NOT_WAITING, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
+        ErrorCode.MOVE_NOT_FOUND, ErrorCode.MOVE_NOT_WAITING, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS
     ),
 )
 async def cancel_move(

@@ -44,7 +44,7 @@ def test_there_is_no_admin_gate():
     assert set(PermissionCheckResult.__dataclass_fields__) == {"allowed", "missing"}
     assert set(Require.__dataclass_fields__) == {"all", "any", "at_root"}
     assert "admin_required" not in {code.value for code in AccessErrorCode}
-    assert not hasattr(openapi, "ADMIN") and openapi.GUARDED == (AccessErrorCode.PERMISSION_DENIED,)
+    assert not hasattr(openapi, "ADMIN") and openapi.GUARDED == (AccessErrorCode.PERMISSION_DENIED, *openapi.WORKSPACE_PROBLEMS)
     assert set(RequiredPermissions.model_fields) == {"all", "any", "at_root"}
 
     spec = Require.of(all=[Permissions.TAG_ARCHIVE])

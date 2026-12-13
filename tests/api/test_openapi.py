@@ -307,7 +307,8 @@ async def test_real_bodies_validate_against_their_problem_schema(client, db, hea
 
 def test_openapi_is_json_serialisable_and_compact(schema):
     size = len(json.dumps(schema, separators=(",", ":")))
-    assert size < 2_000_000, f"openapi.json is {size} bytes"
+    # 2.2 MB since the two workspace 403 codes joined every guarded operation (about 70 KB)
+    assert size < 2_200_000, f"openapi.json is {size} bytes"
 
 
 def test_the_stream_of_events_is_one_named_message_schema(schema):

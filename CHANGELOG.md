@@ -19,6 +19,18 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   envelope has `count_total` and `switcher` (the caller has a choice of workspace). A `parent` that cannot be opened
   (unknown, archived, foreign) is 403 `workspace_access_denied`, one body for every reason; a malformed `parent` is 422
   `workspace_invalid` (`p:0`, `p:007`, `g:-1`). Names come from two queries per page whatever its size.
+- Two optional request headers on every operation behind authentication (not on login, refresh or the event
+  stream, which ignore them): `X-Workspace` (`root`, `g:<id>`, `p:<id>`: the node the client works in) and
+  `X-Workspace-Mode` (`work`, the default, or `view`). The workspace grants and filters nothing; it is checked with the
+  same rule as the list: a malformed value is 422 `workspace_invalid` / `workspace_mode_invalid` (`location: header`,
+  `p:0`, `p:007`, `g:-1` included), `view` without `X-Workspace` is 422 `workspace_required`, a node that cannot be
+  opened (unknown, archived without the archive permission, foreign) is 403 `workspace_access_denied`, one body for
+  every reason. In view mode a request whose method is not GET, HEAD or OPTIONS is 403 `workspace_read_only` before any
+  handler code runs, unless its operation carries `x-workspace-read: true` in the OpenAPI document: `POST
+  /auth/check-permission`, `POST /auth/logout`, `POST /observations/report`, `POST /media/list-all-attached`, `POST
+  /media/{id}/share` and `POST /users/{id}/certificates/{id}/export` (owner 2026-12-13: certificate.export and every
+  other check still run). `GET /moves/{id}` does not run a due move in view mode. Every guarded operation now declares
+  `workspace_access_denied` and `workspace_read_only` among its 403 problems (`GUARDED`).
 
 ## Coordinates of the districts of Kyiv
 

@@ -9,7 +9,7 @@ from app.backend.auth.context import AuthContext
 from app.backend.auth.require import require
 from app.backend.auth.user_types import USER_TYPES
 from app.backend.enums.routes import UserTypeRoutes
-from app.backend.errors.openapi import problems
+from app.backend.errors.openapi import WORKSPACE_PROBLEMS, problems
 from app.backend.models.role import Role
 
 router = APIRouter(prefix=UserTypeRoutes.BASE.value, tags=[UserTypeRoutes.tag()])
@@ -17,7 +17,7 @@ router = APIRouter(prefix=UserTypeRoutes.BASE.value, tags=[UserTypeRoutes.tag()]
 
 @router.get(
     UserTypeRoutes.ROOT.value,
-    responses=problems(),
+    responses=problems(*WORKSPACE_PROBLEMS),
 )
 async def list_user_types(
         session: SessionDep,

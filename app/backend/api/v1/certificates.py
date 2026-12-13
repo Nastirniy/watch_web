@@ -19,7 +19,7 @@ from app.backend.config import settings
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import CertificateRoutes
-from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.openapi import GUARDED, WORKSPACE_PROBLEMS, problems
 from app.backend.errors.problems import ApiError
 from app.backend.filters.certificate_filter import CertificateFilterService
 from app.backend.models.user_certificate import UserCertificate
@@ -59,7 +59,7 @@ async def list_certificates(
 
 @router.get(
     CertificateRoutes.AUTHORITY.value,
-    responses=problems(ErrorCode.CERTIFICATE_AUTHORITY_NOT_CONFIGURED),
+    responses=problems(ErrorCode.CERTIFICATE_AUTHORITY_NOT_CONFIGURED, *WORKSPACE_PROBLEMS),
 )
 async def get_certificate_authority(
         session: SessionDep,

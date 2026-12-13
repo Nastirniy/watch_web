@@ -160,8 +160,11 @@ Responses = Dict[Union[int, str], Dict[str, Any]]
 AUTHENTICATED = (AuthErrorCode.CREDENTIALS_REQUIRED, AuthErrorCode.INVALID_TOKEN, AuthErrorCode.SESSION_EXPIRED,
                  AuthErrorCode.TOKEN_CERTIFICATE_MISMATCH, AuthErrorCode.ACCOUNT_NOT_FOUND,
                  AuthErrorCode.ACCOUNT_DEACTIVATED, AuthErrorCode.ACCOUNT_DELETED)
-# 403 of require(all=[...], any=[...])
-GUARDED = (AccessErrorCode.PERMISSION_DENIED,)
+# 403 of every route behind require() that reads a workspace header: the node cannot be opened, or the view mode
+# refuses a request that is not a declared read (auth/dependencies.py, get_auth_context)
+WORKSPACE_PROBLEMS = (AccessErrorCode.WORKSPACE_ACCESS_DENIED, AccessErrorCode.WORKSPACE_READ_ONLY)
+# 403 of require(all=[...], any=[...]), and of the workspace headers
+GUARDED = (AccessErrorCode.PERMISSION_DENIED, *WORKSPACE_PROBLEMS)
 
 # FastAPI merges responses per status by replacement (app, version router, route): a route that declares
 # its own 500, 503 or 422 keeps the generic members of that status

@@ -72,7 +72,7 @@ from app.backend.enums.general import Permissions
 from app.backend.enums.media_types import ContentType, Disposition
 from app.backend.enums.routes import GuideRoutes
 from app.backend.errors.coded import CodedError
-from app.backend.errors.openapi import GUARDED, problems
+from app.backend.errors.openapi import GUARDED, WORKSPACE_PROBLEMS, problems
 from app.backend.errors.problems import ApiError
 from app.backend.models.user_guide import UserGuide, UserGuideFile
 from app.backend.services import guides as guides_service
@@ -112,7 +112,7 @@ async def _audience_key(session: AsyncSession, audience: GuideAudienceRef) -> st
 
 @router.get(
     GuideRoutes.ROOT.value,
-    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION),
+    responses=problems(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS),
 )
 async def list_guides(
         filters: Annotated[GuideFilterParams, Query()],
@@ -167,7 +167,7 @@ async def create_guide(
 
 @router.get(
     GuideRoutes.GUIDE_BY_ID.value,
-    responses=problems(ErrorCode.GUIDE_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION),
+    responses=problems(ErrorCode.GUIDE_NOT_FOUND, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS),
 )
 async def get_guide(
         guide_id: int,
@@ -390,7 +390,7 @@ async def upload_guide_file(
         **empty_response(304, FILE_NOT_MODIFIED, FILE_NOT_MODIFIED_HEADERS),
         **problems(
             ErrorCode.GUIDE_NOT_FOUND, ErrorCode.GUIDE_FILE_NOT_FOUND, ErrorCode.MEDIA_PATH_UNRESOLVED,
-            ErrorCode.RANGE_NOT_SATISFIABLE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
+            ErrorCode.RANGE_NOT_SATISFIABLE, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS
         ),
     },
 )

@@ -51,6 +51,7 @@ from app.backend.api.v1.models.response.observations import (
 )
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
+from app.backend.auth.dependencies import WORKSPACE_READ
 from app.backend.auth.require import require
 from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
@@ -593,6 +594,7 @@ async def _report_filter_names(session: AsyncSession, auth: AuthContext, params:
 @router.post(
     ObservationRoutes.REPORT.value,
     response_class=Response,
+    openapi_extra={WORKSPACE_READ: True},     # an export: reads and writes only its audit row
     responses={
         **file_response("Excel report", [ContentType.XLSX],
                             {"Content-Disposition": disposition_header(Disposition.ATTACHMENT.value, "report.xlsx"),

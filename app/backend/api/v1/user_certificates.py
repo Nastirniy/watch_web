@@ -37,6 +37,7 @@ from app.backend.api.v1.models.response.certificates import (
 )
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
+from app.backend.auth.dependencies import WORKSPACE_READ
 from app.backend.auth.privileges import check_target_user
 from app.backend.auth.require import require
 from app.backend.config import settings
@@ -233,6 +234,8 @@ async def get_user_certificate_by_id(
 
 @router.post(
     UserRoutes.USER_CERTIFICATE_EXPORT.value,
+    # owner 2026-12-13 (Q14): view mode allows the package export; certificate.export and every other check still run
+    openapi_extra={WORKSPACE_READ: True},
     responses={
         **with_headers(200, "The certificate and its stored package", PACKAGE_HEADERS),
         **problems(
