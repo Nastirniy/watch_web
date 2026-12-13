@@ -13,10 +13,18 @@ from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_unique_violation
 from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
+from app.backend.api.shared.helpers.place_helper import (
+    LockedTarget,
+    PlaceTarget,
+    check_place_create,
+    lock_target,
+    place_for_write,
+    place_target,
+)
 from app.backend.api.shared.helpers.scope_group_helper import lock_groups
 from app.backend.api.shared.helpers.upload_helper import cancel_pending_uploads, remove_cancelled_parts
 from app.backend.api.v1.models.query.posts import PostFilterParams
-from app.backend.api.v1.models.request.posts import PostCreate, PostUpdate
+from app.backend.api.v1.models.request.posts import PLACE_FIELDS, PostCreate, PostUpdate
 from app.backend.api.v1.models.response.moves import MOVE_ACCEPTED, move_accepted
 from app.backend.api.v1.models.response.posts import (
     PostObservationStatsResponse,
@@ -34,16 +42,18 @@ from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
+from app.backend.enums.events import Dictionary
 from app.backend.enums.general import MoveCancelCause, MoveNodeKind, Permissions, StatsGroupBy
 from app.backend.enums.routes import PostRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
 from app.backend.filters.post_filter import PostFilterService
+from app.backend.models.place import Place
 from app.backend.models.post import Post
 from app.backend.services import move_queue, moves
 from app.backend.services.audit import create_audit_log
-from app.backend.services.events import publish_scope_changed
+from app.backend.services.events import publish_dictionary_changed, publish_scope_changed
 from app.backend.services.media import uploads
 from app.backend.services.observation_counts import post_observation_stats
 from app.backend.services.scope_groups import get_group
@@ -128,6 +138,7 @@ def _location(group_id: Optional[int]) -> Node:
 @router.post(
     PostRoutes.ROOT.value, responses=problems(
         AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, ErrorCode.POST_CODE_TAKEN, ErrorCode.SCOPE_GROUP_NOT_FOUND,
+        ErrorCode.PLACE_NOT_FOUND, ErrorCode.PLACE_ARCHIVED, ErrorCode.PLACE_AMBIGUOUS, ErrorCode.PLACE_NAME_TAKEN,
         *GUARDED,
     ),
 )
@@ -138,29 +149,69 @@ async def create_post(
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.POST_VIEW, Permissions.POST_CREATE]))]
 ) -> PostResponse:
     """Create new post. post.view and post.create must be held at the target group (or above it); a post directly
-    under the root needs both at the root (403 permission_required_for_action, action create_post)."""
-    current_user = auth.user
+    under the root needs both at the root (403 permission_required_for_action, action create_post).
+
+    The place is required: exactly one of place_id and place_text (422 place_required, place_conflict). An unknown
+    place_id is 404 place_not_found, an archived place 409 place_archived. place_text names a place: one live place
+    with that name (case and apostrophe variants do not matter) is used, several answer 409 place_ambiguous with the
+    candidates (send the chosen id as place_id; place_parent_id narrows the match), none creates a settlement under
+    place_parent_id (a hromada or a raion: 422 place_parent_level) or without a parent, which needs place.create
+    where the post is created (403 permission_required_for_action, action create_place; nothing is written). Two
+    requests creating the same new name produce one place.
+    """
+    user_id = auth.user.id
     for permission in (Permissions.POST_CREATE, Permissions.POST_VIEW):
         AccessControlService.check_covers(auth, permission, _location(post_data.group_id), "create_post")
+    try:
+        # The write is the whole transaction: a concurrent create of the same new place name makes the unique index
+        # refuse the second place, which rolls back and runs again once (its lookup then finds the first)
+        try:
+            return await _create_post(request, post_data, session, auth, user_id)
+        except CodedError as exc:
+            if exc.code is not ErrorCode.PLACE_NAME_TAKEN:
+                raise
+            await session.rollback()
+        return await _create_post(request, post_data, session, auth, user_id)
+    except CodedError as exc:
+        raise ApiError.from_coded(exc) from exc
+
+
+async def _create_post(request: Request, post_data: PostCreate, session: AsyncSession, auth: AuthContext,
+                       user_id: int) -> PostResponse:
+    """One attempt of the create (create_post): the place first (lookup, the 403, the row locked shared), then the
+    group, then the post"""
+    target = await place_target(session, post_data.place_id, post_data.place_text, post_data.place_parent_id)
+    if target is None:
+        raise RuntimeError("unreachable: PostCreate carries a place")
+    check_place_create(auth, target, _location(post_data.group_id), "create_place")
+    # The place row (the parent of a place to create) is locked shared before everything else of the write: a merge or
+    # an archive of it waits, and the group lock that follows is the write's next statement, not its first
+    locked = await lock_target(session, target)
+    if locked.archived and target.place_id is not None:
+        raise ApiError(ErrorCode.PLACE_ARCHIVED, place_id=target.place_id)
     # The group is locked first: an archive of the group waits, so no post appears inside an archived group
-    await lock_groups(session, auth.tree, [post_data.group_id])
+    await lock_groups(session, auth.tree, [post_data.group_id], started=locked.started)
     await _check_group(session, post_data.group_id)
     # Check if post with code exists
     result = await session.exec(_code_taken(post_data.code))
     if result.first():
         raise ApiError(ErrorCode.POST_CODE_TAKEN)
 
-    post = Post(**post_data.model_dump())
+    place_id, new_place = await place_for_write(session, target, user_id)
+    post = Post(**post_data.model_dump(exclude=set(PLACE_FIELDS)), place_id=place_id)
     session.add(post)
 
     async def audit() -> None:
+        await _audit_new_place(request, session, auth, user_id, new_place)
         await create_audit_log(
             session, AuditEvent.POST_CREATE, scope=Node.post(post.id), resource_id=post.id,
             params={"post_name": post.name, "post_code": post.code},
-            user_id=current_user.id,
+            user_id=user_id,
             new_values=post.model_dump(),
             **client_info(request, auth)
         )
+        if new_place is not None:
+            publish_dictionary_changed(session, Dictionary.PLACES)
         # At its group: the holders who see the new post are told, and every hub reloads its tree on it, so the
         # post's own events reach its holders at once (a post the tree does not know sits under the root only)
         publish_scope_changed(session, (_location(post.group_id),))
@@ -168,6 +219,18 @@ async def create_post(
     await _store_post(session, post, audit=audit)
 
     return await _post_response(session, auth, post)
+
+
+async def _audit_new_place(request: Request, session: AsyncSession, auth: AuthContext, user_id: int,
+                           place: Optional[Place]) -> None:
+    """The audit row of a place made from place_text; its event (dictionary.changed) is the caller's, after its own rows"""
+    if place is None:
+        return
+    await create_audit_log(
+        session, AuditEvent.PLACE_CREATE, resource_id=place.id,
+        params={"place_name": place.name, "parent_id": place.parent_id, "via": "post"},
+        user_id=user_id, new_values=place.model_dump(), **client_info(request, auth),
+    )
 
 
 @router.get(
@@ -264,7 +327,9 @@ async def get_post_observation_stats(
         AccessErrorCode.NO_POST_ASSIGNED, AccessErrorCode.POST_ACCESS_DENIED, AccessErrorCode.POST_WRITE_DENIED,
         AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS,
         ErrorCode.POST_CODE_TAKEN, ErrorCode.POST_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_FOUND,
-        ErrorCode.MOVE_PENDING, ErrorCode.MOVE_CONFLICT, ErrorCode.MOVE_NOT_ALONE, *GUARDED,
+        ErrorCode.MOVE_PENDING, ErrorCode.MOVE_CONFLICT, ErrorCode.MOVE_NOT_ALONE,
+        ErrorCode.PLACE_NOT_FOUND, ErrorCode.PLACE_ARCHIVED, ErrorCode.PLACE_AMBIGUOUS, ErrorCode.PLACE_NAME_TAKEN,
+        *GUARDED,
     )},
 )
 async def update_post(
@@ -308,17 +373,51 @@ async def update_post(
     have to wait and changes anything besides the move answers 422 move_not_alone with changed_fields and nothing
     happens: send a move as its own request. Sessions and tokens stay valid; rights at the new place apply from the
     next request (API.md, "A move during work").
+
+    The place: place_id or place_text (at most one; as in POST /posts, with place_parent_id), none leaves the place as
+    it is; null is refused. A place that differs from the post's own must be live (409 place_archived); a post keeps
+    the archived place it has. A place that has to be created needs place.create where the post sits, or goes (403
+    permission_required_for_action, action create_place_update). The place is locked before the post, and it counts as
+    another change for a move that has to wait (422 move_not_alone).
     """
-    current_user = auth.user
+    user_id = auth.user.id
+    try:
+        try:
+            return await _update_post(request, post_id, post_data, session, auth, version, user_id)
+        except CodedError as exc:
+            if exc.code is not ErrorCode.PLACE_NAME_TAKEN:
+                raise
+            # The rollback expires what the session holds: the caller's row leaves it first, with the values it has
+            # (the second attempt reads the caller only through user_id and the loaded auth)
+            session.expunge(auth.user)
+            await session.rollback()
+        return await _update_post(request, post_id, post_data, session, auth, version, user_id)
+    except CodedError as exc:
+        raise ApiError.from_coded(exc) from exc
+
+
+async def _update_post(request: Request, post_id: int, post_data: PostUpdate, session: AsyncSession, auth: AuthContext,
+                       version: PublishedVersion, user_id: int) -> Union[PostResponse, JSONResponse]:
+    """One attempt of the update (update_post)"""
     AccessControlService.check_post(auth, Permissions.POST_VIEW, post_id)
     AccessControlService.check_post(auth, Permissions.POST_UPDATE, post_id)
+    # The place the request names is looked up first (no write, before the move is decided: the place fields are no
+    # Post attributes and never reach the row or the move check), then its row is locked shared, before everything else
+    # of the write
+    target = await place_target(session, post_data.place_id, post_data.place_text, post_data.place_parent_id)
+    if target is not None:
+        sits_at = post_data.group_id if "group_id" in post_data.model_fields_set else auth.tree.post_group.get(post_id)
+        check_place_create(auth, target, _location(sits_at), "create_place_update")
+    locked = await lock_target(session, target)
     # A request that changes the group takes the locks of a move: the moves lock, the old and the new group, the post by
     # id and its pending uploads (services/moves.py), all before the first plain read; the Post entity after them. The
     # current value sent back takes none: the row, under its lock, decides what the request is
     move_locks = None
     if "group_id" in post_data.model_fields_set and moves.takes_move_locks(auth.tree, Node.post(post_id), post_data.group_id):
-        move_locks = await moves.lock_for_move(session, auth.tree, Node.post(post_id), post_data.group_id)
-    post = await (lock if move_locks else lock_first)(session, select(Post).where(col(Post.id) == post_id))
+        move_locks = await moves.lock_for_move(session, auth.tree, Node.post(post_id), post_data.group_id,
+                                               started=locked.started)
+    post = await (lock if move_locks or locked.started else lock_first)(
+        session, select(Post).where(col(Post.id) == post_id))
 
     if not post or post.is_deleted:
         raise ApiError(ErrorCode.POST_NOT_FOUND)
@@ -329,7 +428,7 @@ async def update_post(
     if step is moves.MoveStep.ALREADY_THERE:
         answer = await _post_response(session, auth, post)
         return PostUpdateResponse(**answer.model_dump(), already_there=True)
-    update_data = post_data.model_dump(exclude_unset=True, exclude={"force", "expected_group_id"})
+    update_data = post_data.model_dump(exclude_unset=True, exclude={"force", "expected_group_id", *PLACE_FIELDS})
     is_move = step is moves.MoveStep.MOVE
     if is_move:
         # A move needs post.update and post.view covering the old and the new location, as a group or brigade move
@@ -340,6 +439,8 @@ async def update_post(
         await _check_group(session, update_data["group_id"])
         # What the new location puts in effect at the post, read after the locks above (auth/privileges.py)
         await check_move(session, auth, Node.post(post.id), _location(update_data["group_id"]))
+    # After the move's access checks: scope before existence before state (an archived place answers after a 403)
+    place_changes = _place_changes(target, locked, post)
     # Check code uniqueness if being updated
     if "code" in update_data:
         existing = await session.exec(_code_taken(update_data["code"], exclude_post_id=post_id))
@@ -347,10 +448,15 @@ async def update_post(
             raise ApiError(ErrorCode.POST_CODE_TAKEN)
     if is_move:
         # Last of the checks: a move that has to wait commits its row here, nothing else changed
+        changed = changed_fields(post, update_data, "group_id") + (["place_id"] if place_changes else [])
         waiting = await admit_move(request, session, auth, Node.post(post.id), post.group_id, update_data["group_id"],
-                                   move_locks, post_data.force, changed_fields(post, update_data, "group_id"))
+                                   move_locks, post_data.force, changed, user_id)
         if waiting is not None:
             return move_accepted(await moves.view_of(session, waiting, auth.tree), version)
+    # The move is decided (none, or it runs now in this transaction): a place that has to be made is made here
+    new_place = None
+    if target is not None and place_changes:
+        update_data["place_id"], new_place = await place_for_write(session, target, user_id)
 
     # Store old values for auditing
     old_values = post.model_dump()
@@ -362,20 +468,37 @@ async def update_post(
     session.add(post)
 
     async def audit() -> None:
+        await _audit_new_place(request, session, auth, user_id, new_place)
         await create_audit_log(
             session, AuditEvent.POST_UPDATE, scope=Node.post(post.id), resource_id=post.id,
             params={"post_name": post.name, "post_code": post.code},
-            user_id=current_user.id,
+            user_id=user_id,
             old_values=old_values,
             new_values=post.model_dump(),
             **client_info(request, auth)
         )
+        if new_place is not None:
+            publish_dictionary_changed(session, Dictionary.PLACES)
         if is_move:     # an immediate move (nothing held it, or force): to the new place and the old one
             publish_scope_changed(session, (Node.post(post.id), _location(old_values["group_id"])))
 
     await _store_post(session, post, audit=audit)
 
     return await _post_response(session, auth, post)
+
+
+def _place_changes(target: Optional[PlaceTarget], locked: LockedTarget, post: Post) -> bool:
+    """The request changes the post's place (a place to create always does; naming the place the post has changes
+    nothing, archived or not). A different place that is archived: 409 place_archived"""
+    if target is None:
+        return False
+    if target.creates:
+        return True
+    if target.place_id == post.place_id:
+        return False
+    if locked.archived:
+        raise ApiError(ErrorCode.PLACE_ARCHIVED, place_id=target.place_id)
+    return True
 
 
 async def _set_post_archived(

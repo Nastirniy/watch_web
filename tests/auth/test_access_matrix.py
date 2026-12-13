@@ -91,6 +91,7 @@ async def test_route_gate(client, db, headers, entry, persona):
         "guide_id": 1,
         "file_id": 1,
         "move_id": 1,
+        "place_id": 1,
     })
 
     path = entry.path.format(**ids)

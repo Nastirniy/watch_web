@@ -63,15 +63,16 @@ def changed_fields(row: Any, update_data: Dict[str, Any], move_field: str) -> Li
 
 async def admit_move(request: Request, session: AsyncSession, auth: AuthContext, node: Node, current: Optional[int],
                      target_group_id: Optional[int], locks: Optional[moves.MoveLocks], force: bool,
-                     changed: List[str]) -> Optional[PendingMove]:
+                     changed: List[str], user_id: Optional[int] = None) -> Optional[PendingMove]:
     """moves.admit for the route: None when the move runs now in the route's transaction, the row when it waits. A
     waiting move in the way gets its look first: it runs when it is due, and the request tries again. No locks: the
     request's tree saw no move and the row shows one (moves.takes_move_locks); the locks of a move come first or not
-    at all, so it answers as the stale request it is."""
+    at all, so it answers as the stale request it is. user_id: the caller's id read once by a route that may run
+    twice (a rollback expires the caller's row); none reads it from auth."""
     if locks is None:
         raise move_conflict(auth, current)
     try:
-        return await moves.admit(session, node, target_group_id, auth.user.id, locks, force, changed,
+        return await moves.admit(session, node, target_group_id, auth.user.id if user_id is None else user_id, locks, force, changed,
                                  client_info(request, auth))
     except CodedError as exc:
         if exc.code is not ErrorCode.MOVE_PENDING:

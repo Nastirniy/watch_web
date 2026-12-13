@@ -185,10 +185,13 @@ async def _lock_groups_below(session: AsyncSession, tree: ScopeTree, group_id: i
     return sorted(found)
 
 
-async def lock_for_move(session: AsyncSession, tree: ScopeTree, node: Node, new_parent: Optional[int]) -> MoveLocks:
+async def lock_for_move(session: AsyncSession, tree: ScopeTree, node: Node, new_parent: Optional[int],
+                        started: bool = False) -> MoveLocks:
     """The locks of a move, the first statements of its write (the module docstring has the order and why). tree
-    gives the order of the groups: the request's tree in a route. A plain read comes only after this."""
-    await lock_moves(session)
+    gives the order of the groups: the request's tree in a route. A plain read comes only after this. started: the
+    write began with a lock the move comes after (the place row of a post, which a request that moves and binds a place
+    locks before everything: api/v1/posts.py)."""
+    await lock_moves(session, started=started)
     node_id = node.entity_id
     if node.kind == "post":
         await groups_service.lock_groups(session, tree, [tree.post_group.get(node_id), new_parent], started=True)

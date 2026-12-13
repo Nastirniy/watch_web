@@ -33,6 +33,8 @@ COPY requirements.txt ./
 RUN pip install -r requirements.txt
 
 COPY app ./app
+# Places snapshots (data/places): cli places import / coordinates read them from /srv/app/data/places
+COPY data ./data
 COPY alembic.ini ./
 
 # Build info (RELEASE.md): deploy/release.sh build passes the release tag, the commit and the commit time, so two

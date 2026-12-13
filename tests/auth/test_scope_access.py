@@ -50,6 +50,7 @@ from tests.helpers import (
     make_dictionary,
     make_media,
     make_observation,
+    make_place,
     make_post,
     make_user,
     observation_payload,
@@ -232,11 +233,13 @@ async def test_create_and_move_need_the_permission_at_the_target(client, db, hea
     in_east, in_west = await make_post(db, group_id=east.id), await make_post(db, group_id=west.id)
     manager = await make_user(db, perms=[P.POST_VIEW, P.POST_CREATE, P.POST_UPDATE])
     await with_grants(manager, grant(Node.group(east.id), P.POST_VIEW, P.POST_CREATE, P.POST_UPDATE))
+    place = await make_place(db)
 
-    created = await client.post(POSTS, json={"name": "A", "code": "EAST-1", "group_id": sector.id}, headers=headers(manager))
+    created = await client.post(POSTS, json={"name": "A", "code": "EAST-1", "group_id": sector.id, "place_id": place.id},
+                                headers=headers(manager))
     assert created.status_code == 200 and created.json()["group_id"] == sector.id, created.text
     for group_id, code in ((None, "ROOT-1"), (west.id, "WEST-1")):
-        body = _denied(await client.post(POSTS, json={"name": "B", "code": code, "group_id": group_id}, headers=headers(manager)),
+        body = _denied(await client.post(POSTS, json={"name": "B", "code": code, "group_id": group_id, "place_id": place.id}, headers=headers(manager)),
                        "permission_required_for_action", ["post.create"])
         assert body["permission"] == "post.create" and body["action"] == "create_post"
     assert (await db.exec(select(Post).where(Post.code.in_(["ROOT-1", "WEST-1"])))).all() == []

@@ -26,6 +26,9 @@ class Post(SQLModel, table=True):
     is_deleted: bool = Field(default=False, index=True, sa_column_kwargs={"server_default": false(), "nullable": False})
     # Place in the scope tree (scope_groups); null: directly under the root
     group_id: Optional[int] = Field(default=None, foreign_key="scope_groups.id", index=True)
+    # The place of the post in the places dictionary (migration 041); null: not bound yet. region and city stay the
+    # text typed before places existed
+    place_id: Optional[int] = Field(default=None, foreign_key="places.id", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

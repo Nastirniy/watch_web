@@ -312,6 +312,22 @@ class GuideRoutes(str, Enum):
         return "GUIDES"
 
 
+class PlaceRoutes(str, Enum):
+    """Places of Ukraine: the dictionary of administrative units and settlements (api/v1/places.py)"""
+    BASE = "/places"
+    ROOT = "/"  # collection: search and create
+    EDITIONS = "/editions"
+    PLACE_BY_ID = "/{place_id}"
+    PLACE_CHILDREN = "/{place_id}/children"
+    PLACE_ARCHIVE = "/{place_id}/archive"
+    PLACE_RESTORE = "/{place_id}/restore"
+    PLACE_MERGE = "/{place_id}/merge"
+
+    @staticmethod
+    def tag() -> str:
+        return "PLACES"
+
+
 class SearchRoutes(str, Enum):
     """Unified search routes"""
     BASE = "/search"
@@ -417,6 +433,7 @@ class Routes:
     SIGNAL_TYPES = SignalTypeRoutes
     TAGS = TagRoutes
     GUIDES = GuideRoutes
+    PLACES = PlaceRoutes
     SEARCH = SearchRoutes
     DATABASE = DatabaseRoutes
     AUDIT = AuditRoutes

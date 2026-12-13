@@ -51,6 +51,7 @@ from app.backend.enums.general import (
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
 from app.backend.models.observation import ObservationFrequency
+from app.backend.services.places.refs import PlaceRef
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import UnitLabel, asked_unit_ids
 
@@ -87,6 +88,10 @@ _HEADERS_ALL_FIELDS = [
     "Код поста",
     "Корпус",       # one column per unit kind (_UNIT_COLUMNS), in UNIT_KINDS order
     "Бригада",
+    "Область",      # the place of the post now (PlaceRef), after the unit columns
+    "Район",
+    "Громада",
+    "Населений пункт",
     "Тип сигналу",
     "Категорія",
     "Статус",
@@ -110,7 +115,7 @@ _HEADERS_ALL_FIELDS = [
 
 # One width per header, in header order
 _COLUMN_WIDTHS_PARTIAL = [16, 12, 16, 28, 22, 22, 4, 40]
-_COLUMN_WIDTHS_ALL     = [20, 20, 12, 20, 20, 28, 20, 12, 14, 12, 8, 20, 20, 20, 14, 16, 18, 18, 16, 20, 40, 16, 30, 8]
+_COLUMN_WIDTHS_ALL     = [20, 20, 12, 20, 20, 22, 22, 22, 22, 28, 20, 12, 14, 12, 8, 20, 20, 20, 14, 16, 18, 18, 16, 20, 40, 16, 30, 8]
 
 # The emitter group of a grouped preset (the all_fields column of the same name and width), inserted at the spacer
 # column the presets share: after "Частота макс", before the spacer
@@ -376,6 +381,19 @@ def _unit_label(unit: Optional[UnitLabel]) -> str:
     return archived_name(unit.name, unit.archived)
 
 
+def _place_cells(place: Optional[PlaceRef]) -> Tuple[str, str, str, str]:
+    """The oblast, raion, hromada and settlement of the post's place now (the place itself counts at its own level);
+    empty cells for a post without a place"""
+    if place is None:
+        return "", "", "", ""
+    own = {place.level: place.name}
+    names = [place.oblast.name if place.oblast else own.get("oblast", ""),
+             place.raion.name if place.raion else own.get("raion", ""),
+             place.hromada.name if place.hromada else own.get("hromada", ""),
+             place.city_name or ""]       # the city as PostResponse.city shows it (Kyiv and its districts: Kyiv)
+    return names[0], names[1], names[2], names[3]
+
+
 def _unit_filter_label(unit_id: int, units: Optional[Dict[int, UnitLabel]]) -> str:
     if units and unit_id in units:
         return f"{_unit_label(units[unit_id])} (#{unit_id})"
@@ -431,6 +449,8 @@ def _build_filter_rows(params: ObservationReportCriteria,
             rows.append((_UNIT_FILTER_LABELS[kind], ", ".join(_unit_filter_label(i, units) for i in ids)))
     if any(asked.values()):
         rows.append(("Належність:", _PLACEMENT_LABELS[UnitPlacement(params.placement)]))
+    if params.place_ids:
+        rows.append(("Місця:", _named_ids(params.place_ids, names.get("places"))))
     if params.signal_type_ids:
         rows.append(("Типи сигналів:", _named_ids(params.signal_type_ids, names.get("signal_types"))))
     if params.statuses:
@@ -507,6 +527,7 @@ class ObservationReportService:
         export_id: Optional[str] = None,
         coverage: Optional[ReportCoverage] = None,
         names: Optional[Dict[str, Dict[int, str]]] = None,
+        places: Optional[Mapping[int, PlaceRef]] = None,
     ) -> bytes:
         """units: observation id -> unit kind -> label for the unit columns of all_fields, as the placement says
         (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
@@ -524,7 +545,7 @@ class ObservationReportService:
         with tempfile.TemporaryDirectory(prefix="watch-web-report-") as tmpdir:
             workbook = Workbook(buf, {**_WORKBOOK_OPTIONS, "tmpdir": tmpdir})
             try:
-                cls._write_report(workbook, frequencies, params, units, unit_filters, export_id, coverage, names)
+                cls._write_report(workbook, frequencies, params, units, unit_filters, export_id, coverage, names, places)
             except BaseException as failure:
                 # Cleanup and re-raise: close() is XlsxWriter's public way to close its row file, which Windows
                 # cannot remove while it is open; the half file it writes into buf is dropped. The original error is
@@ -548,6 +569,7 @@ class ObservationReportService:
         export_id: Optional[str],
         coverage: Optional[ReportCoverage],
         names: Optional[Dict[str, Dict[int, str]]],
+        places: Optional[Mapping[int, PlaceRef]],
     ) -> None:
         rtype = ObservationReportType(params.report_type)
         layout = _LAYOUTS[rtype]
@@ -651,6 +673,7 @@ class ObservationReportService:
                     post.name if post else f"#{obs.post_id}",
                     post.code if post else "",
                     *(_unit_label(observation_units.get(kind.value)) for kind in UNIT_KINDS),
+                    *_place_cells((places or {}).get(post.place_id) if post and post.place_id else None),
                     signal_name,
                     _archived_label(category) if category is not None else "",
                     _status_label(obs.status),

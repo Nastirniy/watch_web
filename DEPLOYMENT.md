@@ -736,6 +736,59 @@ directory that holds `docker-compose.yml`):
   `MEDIA_UID` = the nginx worker user; `PKI_DIR/issued/` then stays out of its reach, PKI.md section 3).
 - The api container must be running; the command runs in it, so it has the same settings (`MYSETTINGS_*` from `.env` through compose) as the API.
 
+## Places (the KATOTTG codifier)
+
+The places dictionary (oblast down to village, and city districts) is loaded by a command in the api container from a
+normalised snapshot the image carries: `/srv/app/data/places/` (`katottg-<edition date>.csv.gz`, optionally
+`coordinates-<month>.csv.gz`; sources, order numbers, hashes and licences in `data/places/SOURCES.md`). The server has
+no internet and never reads the official XLSX. Migration 041 creates the empty tables; nothing is loaded by itself.
+
+First load (the api container must be up, the same settings as the API):
+
+```bash
+docker compose exec -T api python -m app.backend.cli.places import /srv/app/data/places/katottg-2026-07-07.csv.gz --order 1321 --date 2026-07-07 --dry-run
+docker compose exec -T api python -m app.backend.cli.places import /srv/app/data/places/katottg-2026-07-07.csv.gz --order 1321 --date 2026-07-07
+docker compose exec -T api python -m app.backend.cli.places coordinates /srv/app/data/places/coordinates-2026-12.csv.gz
+docker compose exec -T api python -m app.backend.cli.places match-posts --report /tmp/match-posts.csv
+docker compose exec -T api python -m app.backend.cli.places match-posts --apply --report /tmp/match-posts-applied.csv
+docker compose exec -T api python -m app.backend.cli.places status
+```
+
+`match-posts` is the last step of the first load: it binds the posts that only carry the region and city typed before
+places existed. Run it without `--apply` first (a dry run) and read the counts and the CSV; then with `--apply`.
+
+- The load takes about 15 seconds on MariaDB (31,744 rows, batches of 2,000 rows, one transaction each) and does not
+  block the API. The same file again prints `already loaded` and changes nothing; a load that stopped half way is
+  finished by running the same command again.
+- A new edition (the ministry republishes the codifier several times a year): on a machine with internet download the
+  XLSX, convert it (`pip install -r requirements-dev.txt`, then `python -m tools.places.convert_codifier
+  <kodifikator.xlsx> katottg-<date>.csv.gz`), copy the `.csv.gz` to the server, run `import --dry-run`, read the
+  counts, then `import`. A rename or a move keeps the place (its id and the posts bound to it); a code that vanished is
+  archived, never deleted; a code that comes back is restored; places added by hand are left as they are.
+- Safety: two imports never run at once (a run holds a lease on its edition row, renewed after every batch; a second run
+  answers exit 3 `being loaded by another run`; a lease whose run died ends after two minutes and the same file
+  then finishes the edition, its counts being those of one run). Another file is refused (exit 2) while an edition is left
+  half loaded: load its file again, or give it up with `import --abandon <edition id>` (the places it wrote stay, the next
+  edition corrects them). An edition that would archive more than max(50, 1 percent) of the places, or any oblast, is
+  refused (exit 2, nothing written; `--dry-run` prints the number and the refusal): repeat with `--allow-archive N`
+  (N at least that number) only when the file is right. An edition dated before the latest loaded one needs
+  `--allow-older`. The order number is at most 32 characters.
+- `coordinates` sets the latitude and longitude of settlements and city districts and leaves everything else as it is;
+  the file is made on a development machine with `python -m tools.places.wikidata_coordinates`.
+- `match-posts` binds a post only when its normalised city equals the name of exactly one settlement whose oblast
+  name contains the normalised region (a trailing "oblast" word, full or abbreviated, in Ukrainian is ignored), or
+  exactly one special city (Kyiv, Sevastopol) of that name whose region is empty or starts with the city's name
+  (so "Kyivska oblast" with the city Kyiv binds to Kyiv unless a settlement Kyiv also fits: then it is ambiguous);
+  a settlement type before the city ("m.", "s.", "smt", "selo", "misto", "selyshche", in Ukrainian) is ignored.
+  Several candidates, none, or a post without a city are never guessed: they are in the `--report` CSV (`post_id, post_name, post_code, region, city, status, place_id,
+  candidates, note`; status `matched`, `ambiguous`, `unknown`, `no_text`; note `special city` for Kyiv and
+  Sevastopol) for the owner to bind by hand
+  (`PUT /posts/{id}` with `place_id`). Every bind is its own transaction with an audit row `post.update` (`via`
+  `match_posts`, no user); a post bound meanwhile is skipped; a second run finds nothing left to bind. Safe while the
+  API runs. The CSV is written inside the container: copy it out with `docker compose cp` or write it to a mounted
+  directory.
+- Each real load writes one audit row (`place.import`, `place.coordinates`) and sends one `dictionary.changed` event.
+
 ## Storyboards (seek previews)
 
 The media worker also builds a storyboard (sprite sheets, one ffmpeg pass over the keyframes with the last frame

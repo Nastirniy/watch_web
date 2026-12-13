@@ -206,7 +206,7 @@ async def test_post_create_and_move_into_an_archived_brigade_are_404(client, db,
     h = headers(await make_admin(db))
     corps, brigade, (_, _, _, p4) = await _structure(db)
     assert (await client.post(_archive_brigade(brigade.id), params={"cascade": "true"}, headers=h)).status_code == 200
-    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "N-1", "group_id": brigade.id}, headers=h)
+    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "N-1", "group_id": brigade.id, "place_text": "Testville"}, headers=h)
     assert r.status_code == 404 and r.json()["code"] == "scope_group_not_found"
     r = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=p4.id), json={"group_id": brigade.id}, headers=h)
     assert r.status_code == 404 and r.json()["code"] == "scope_group_not_found"
@@ -219,5 +219,5 @@ async def test_post_moves_between_units_still_work(client, db, headers):
     for target in (brigade.id, other.id, None, corps.id):
         r = await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=p4.id), json={"group_id": target}, headers=h)
         assert r.status_code == 200 and r.json()["group_id"] == target, r.text
-    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "N-2", "group_id": brigade.id}, headers=h)
+    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "N-2", "group_id": brigade.id, "place_text": "Testville"}, headers=h)
     assert r.status_code == 200 and r.json()["brigade"]["id"] == brigade.id

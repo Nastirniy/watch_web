@@ -131,7 +131,7 @@ class ObservationReportFilter:
             return [observation.selectinload(mapped_attribute(Observation.signal_type))]
         user_columns = (mapped_attribute(User.id), mapped_attribute(User.username), mapped_attribute(User.username_alias))
         post_columns = (mapped_attribute(Post.id), mapped_attribute(Post.name), mapped_attribute(Post.code),
-                        mapped_attribute(Post.group_id))
+                        mapped_attribute(Post.group_id), mapped_attribute(Post.place_id))
         return [
             observation.selectinload(mapped_attribute(Observation.user)).load_only(*user_columns),
             observation.selectinload(mapped_attribute(Observation.disappeared_by_user)).load_only(*user_columns),

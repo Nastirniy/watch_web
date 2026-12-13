@@ -760,7 +760,7 @@ sets it. All are one union, `components["schemas"]["StreamMessage"]`, discrimina
 | `certificate.changed` | A certificate of a user was issued, uploaded or revoked | `data.subject_user_id`, `data.certificate_id` |
 | `session.changed` | A login, a logout or a session ended by the server | `data.subject_user_id` |
 | `role.changed` | A role, its permissions or its state changed | `data.role_id` |
-| `dictionary.changed` | An entry of a dictionary changed | `data.dictionary`: `categories`, `signal_types`, `tags`, `media_formats`, `guides` |
+| `dictionary.changed` | An entry of a dictionary changed | `data.dictionary`: `categories`, `signal_types`, `tags`, `media_formats`, `guides`, `places` |
 | `observation.changed` | An observation was created, updated, archived or restored (see "Observations and media" below) | `data.observation_id`, `data.observation_change`: `created`, `updated`, `archived`, `restored` |
 | `media.changed` | A media file was stored, archived, restored, or its poster or storyboard was processed | `data.media_id`, `data.observation_id`, `data.media_change`: `created`, `archived`, `restored`, `processed` |
 
@@ -784,7 +784,7 @@ user, certificate, role or dictionary waits in its queue.
 | `certificate.changed` | A certificate is issued, uploaded or revoked (by the API or the CLI); never an export | Holders of `certificate.view` covering the user by the home node (as `user.changed`), and the user | `GET /users/{subject_user_id}/certificates` |
 | `session.changed` | A login, a logout, a session ended by an administrator, by a revocation of its certificate, by a deactivation, archive or type change, by a refresh token used again. Never a session that only went idle or expired (computed when read), never a touch | Holders of `user.view` covering the user by the home node (as `user.changed`), and the user (their own devices) | `GET /users/{subject_user_id}/sessions`; the online state and last login of the user record |
 | `role.changed` | A role is created, cloned, updated, archived, restored or deleted permanently, or a permission is added to it or removed from it | Holders of `role.view` at any node in effect (no `scope`) | `GET /roles/{role_id}` and `/permissions` (404 after a permanent delete); assignment lists that show the role |
-| `dictionary.changed` | An entry of a dictionary is created, updated, archived or restored (a guide's files too) | `categories`, `signal_types`, `tags`, `media_formats`: holders of `category.view`, `signal_type.view`, `tag.view`, `media_format.view` at any node in effect; `guides`: every stream (reading the guides needs only a login). No `scope` | The list named, and the pickers that use it |
+| `dictionary.changed` | An entry of a dictionary is created, updated, archived or restored (a guide's files too) | `categories`, `signal_types`, `tags`, `media_formats`: holders of `category.view`, `signal_type.view`, `tag.view`, `media_format.view` at any node in effect; `guides` and `places`: every stream (reading them needs only a login). No `scope` | The list named, and the pickers that use it |
 
 ### Observations and media
 
@@ -1297,7 +1297,66 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   read. An unknown, 0 or negative id is outside for every reader: dropped next to a known one, 403
   `filter_outside_scope` alone.
 
-## User guides
+## The place of a post
+
+**BREAKING (v1, owner decision 2026-12-13): `POST /posts` needs a place.** Send exactly one of:
+
+| Field | Meaning |
+|---|---|
+| `place_id` | a place of the dictionary (`GET /places`, a later part of this contract) |
+| `place_text` | a name to look up: apostrophes (`'`, U+2019, U+02BC, a backtick) and case are ignored, nothing is transliterated |
+| `place_parent_id` | with `place_text` only: a hromada or a raion that limits the lookup |
+
+- One live place matches `place_text`: it is bound. Several match (same name under different hromadas): 409
+  `place_ambiguous` with `candidates` (`id`, `name`, `level`, `path`: the names above it); send again with
+  `place_parent_id` of the one you mean (or `place_id`). None matches: a settlement is created and bound (`source`
+  `manual`), which needs `place.create` where the post is (403 `permission_required_for_action`, nothing written).
+  The create is audited (`place.create`) and `dictionary.changed` (`places`) follows.
+- Neither field: 422 `place_required`; both: 422 `place_conflict`; `place_parent_id` alone: 422
+  `place_parent_needs_text`. An archived place: 409 `place_archived` (a post bound to it before keeps it).
+- `PUT /posts/{id}` accepts the same fields, all optional (absent keeps the place; `place_id: null` is 422
+  `value_null`). Send the place alone or with ordinary fields, never together with a move that waits for uploads:
+  422 `move_not_alone` (`changed_fields` names `place_id`).
+- `PostResponse.place` is the place with the names above it; `region` and `city` are derived from it while one is
+  bound (the request fields `region` and `city` are deprecated; a post without a place keeps its stored text).
+
+## Places
+
+`GET /places` (search), `GET /places/{id}`, `GET /places/{id}/children` and `GET /places/editions` need only a login.
+Search `q` has at least 2 characters and ranks by prefix, then by level (settlement first); `path` is the list of
+`{id, name}` above a place, from the oblast down. `place_ids` limits the answer to those places and what is under
+them; an unknown id only narrows. Archived places (`is_deleted`) appear only with `include_deleted` (`place.archive`),
+`GET /places/{id}` answers them always (a post keeps its archived place).
+
+Writes touch only places added by hand (`source: "manual"`); a codifier place is 409 `place_from_codifier`.
+`POST /places` creates a settlement under a hromada or a raion (422 `place_parent_level` otherwise), `PATCH` renames or
+moves it or sets `latitude` and `longitude` together, `POST /{id}/archive` and `/restore` switch `is_deleted`, `POST
+/{id}/merge` with `{target_id}` moves the posts to the target and archives the source. Refusals: 404
+`place_not_found`, 409 `place_name_taken` (same name under the parent), `place_archived`, `place_not_archived`,
+`place_merge_target`. `dictionary.changed` with `dictionary: "places"` tells the screens to refetch.
+
+### Post lists by place
+
+`place_ids` and `has_place` narrow `GET /posts` and `GET /search/posts`: an oblast id gives every post in it, a
+hromada its villages, Kyiv its districts (archived places count: a post keeps its place). Ids that are not places
+only narrow the answer. `region*` and `city*` compare what the response shows (the place's names while a place is
+bound), ignoring case and apostrophe forms; the `city` sort does the same.
+
+### Places on units, observations, media, statistics and the export
+
+`place_ids` (same meaning as on the post lists) is accepted by the unit lists (units with a visible active post
+in the area), the observation and media lists and searches (the current place of the post), `GET /statistics` and the
+report body. It only narrows: an id that is no place, or a place nothing is bound to, gives an empty answer, never
+403; rights are applied first, so a statistics reader still sees only its own posts. Units show `places`:
+`[{id, name, post_count}]`, the oblasts of the posts the caller may read. The `all_fields` export has the four place
+columns.
+
+### The match-posts backfill
+
+Posts created before places existed carry only the typed `region` and `city`. The operator runs
+`cli places match-posts` (DEPLOYMENT.md "Places") to bind each post whose text names exactly one settlement; the
+audit row of each bind is `post.update` with the param `via: "match_posts"` and no user. Posts it leaves (several
+candidates, none, no text) keep `place_id` null and are bound through `PUT /posts/{id}`.
 
 The help section: every authenticated user reads `GET /api/v1/guides/` and `GET /api/v1/guides/{guide_id}`
 (there is no `guide.view`); create, edit, archive and restore need the system permissions `guide.create`,

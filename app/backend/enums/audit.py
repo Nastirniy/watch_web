@@ -174,7 +174,7 @@ class AuditEvent(Enum):
 
     # structure
     POST_CREATE = ("post.create", event(_S, "Post created", **_POST))
-    POST_UPDATE = ("post.update", event(_S, "Post updated", **_POST))
+    POST_UPDATE = ("post.update", event(_S, "Post updated", via=Optional[str], **_POST))   # via: "match_posts" (cli/places)
     POST_ARCHIVE = ("post.archive", event(_S, "Post archived", **_POST))
     POST_RESTORE = ("post.restore", event(_S, "Post restored", **_POST))
     SCOPE_GROUP_CREATE = ("scope_group.create", event(_S, "Scope group created", **_GROUP))
@@ -236,6 +236,19 @@ class AuditEvent(Enum):
     USER_GUIDE_FILE_UPLOAD = ("user_guide_file.upload", event(_DI, "User guide file uploaded", **_GUIDE_FILE))
     USER_GUIDE_FILE_ARCHIVE = ("user_guide_file.archive", event(_DI, "User guide file archived", **_GUIDE_FILE))
     USER_GUIDE_FILE_RESTORE = ("user_guide_file.restore", event(_DI, "User guide file restored", **_GUIDE_FILE))
+    # one row per real load of a codifier edition (cli places import): what the load changed
+    PLACE_IMPORT = ("place.import", event(
+        _DI, "Places edition loaded", order_number=str, edition_date=str, added=int, renamed=int, moved=int,
+        recategorised=int, archived=int, restored=int))
+    # A place added by hand (POST /places, or place_text of a post: via post), and what is done to it
+    PLACE_CREATE = ("place.create", event(_DI, "Place created", place_name=str, parent_id=Optional[int], via=Optional[str]))
+    PLACE_UPDATE = ("place.update", event(_DI, "Place updated", place_name=str))
+    PLACE_ARCHIVE = ("place.archive", event(_DI, "Place archived", place_name=str))
+    PLACE_RESTORE = ("place.restore", event(_DI, "Place restored", place_name=str))
+    PLACE_MERGE = ("place.merge", event(
+        _DI, "Place merged into another", place_name=str, target_id=int, target_name=str, moved_post_ids=List[int]))
+    # cli places coordinates: coordinates of settlements set from a file
+    PLACE_COORDINATES = ("place.coordinates", event(_DI, "Place coordinates loaded", file_name=str, updated_count=int))
 
     # reads
     SEARCH_OBSERVATIONS = ("search.observations", event(_R, "Observations searched", **_SEARCH))

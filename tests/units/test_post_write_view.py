@@ -8,7 +8,7 @@ from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import PostRoutes
-from tests.helpers import assign, make_group, make_post, make_role, make_user
+from tests.helpers import assign, make_group, make_place, make_post, make_role, make_user
 
 P = Permissions
 
@@ -120,11 +120,14 @@ async def test_create_needs_post_view_where_it_creates(client, db, headers):
     corps = await make_group(db, kind="corps")
     other = await make_post(db)
     blind = await _user(db, [([P.POST_CREATE], Node.group(corps.id)), ([P.POST_VIEW], Node.post(other.id))])
-    _denied(await client.post(V1.path(PostRoutes.ROOT), json={"name": "x", "code": "PWV1", "group_id": corps.id},
+    place = await make_place(db)
+    _denied(await client.post(V1.path(PostRoutes.ROOT), json={"name": "x", "code": "PWV1", "group_id": corps.id,
+                                                              "place_id": place.id},
                               headers=headers(blind)), "permission_required_for_action", "create_post")
 
     sighted = await _user(db, [([P.POST_CREATE, P.POST_VIEW], Node.group(corps.id))])
-    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "x", "code": "PWV1", "group_id": corps.id},
+    place = await make_place(db)
+    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "x", "code": "PWV1", "group_id": corps.id, "place_id": place.id},
                           headers=headers(sighted))
     assert r.status_code == 200 and r.json()["group_id"] == corps.id, r.text
 
@@ -132,7 +135,9 @@ async def test_create_needs_post_view_where_it_creates(client, db, headers):
 async def test_create_at_the_root_needs_post_view_at_the_root(client, db, headers):
     other = await make_post(db)
     blind = await _user(db, [([P.POST_CREATE], ROOT), ([P.POST_VIEW], Node.post(other.id))])
-    _denied(await client.post(V1.path(PostRoutes.ROOT), json={"name": "x", "code": "PWV2"}, headers=headers(blind)),
+    place = await make_place(db)
+    _denied(await client.post(V1.path(PostRoutes.ROOT), json={"name": "x", "code": "PWV2", "place_id": place.id},
+                              headers=headers(blind)),
             "permission_required_for_action", "create_post")
 
 

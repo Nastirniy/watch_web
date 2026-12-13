@@ -66,7 +66,7 @@ async def test_every_post_operation_fills_the_units(client, db, headers):
     corps, brigade, _, (a, _, _, _) = await _structure(db)
     expected = (_ref(corps), _ref(brigade))
 
-    created = await client.post(POSTS, json={"name": "New", "code": "NEW-1", "group_id": brigade.id}, headers=h)
+    created = await client.post(POSTS, json={"name": "New", "code": "NEW-1", "group_id": brigade.id, "place_text": "Testville"}, headers=h)
     assert created.status_code == 200, created.text
     assert (created.json()["corps"], created.json()["brigade"]) == expected
     new_id = created.json()["id"]

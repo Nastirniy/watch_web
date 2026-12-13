@@ -11,13 +11,15 @@ from typing import FrozenSet, Iterable, List, Optional, Union
 from pydantic import BaseModel
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import col
+from sqlmodel import col, select
 
 from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
 from app.backend.filters.observation_tag_filter import ObservationTagFilter
 from app.backend.filters.simple_engine import Column, ListCriteria, SimpleFilterEngine, stored_value
 from app.backend.models.observation import Observation
+from app.backend.models.post import Post
+from app.backend.services.places.area import posts_in_area
 from app.backend.utils.columns import QueryT, mapped_attribute
 
 
@@ -30,6 +32,7 @@ class ObservationMatch:
     signal_type_ids: Optional[List[int]] = None
     corps_ids: Optional[List[int]] = None
     brigade_ids: Optional[List[int]] = None
+    place_ids: Optional[List[int]] = None   # the post's place now, any level (services/places/area.py); only narrows
     placement: UnitPlacement = UnitPlacement.RECORDED
     statuses: Optional[List[ObservationStatus]] = None
     confidence_level: Optional[ConfidenceLevel] = None
@@ -110,6 +113,8 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
             conditions.append(col(Observation.user_id).in_(params.user_ids))
         if params.post_ids:
             conditions.append(col(Observation.post_id).in_(params.post_ids))
+        if params.place_ids:
+            conditions.append(col(Observation.post_id).in_(select(Post.id).where(posts_in_area(params.place_ids))))
         if params.signal_type_ids:
             conditions.append(col(Observation.signal_type_id).in_(params.signal_type_ids))
         if params.statuses is not None:   # None: no filter, an empty list: matches nothing

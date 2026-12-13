@@ -81,7 +81,8 @@ def test_no_file_of_this_checkout_with_key_material_reaches_the_build_context():
 
 def test_the_matcher_keeps_what_the_image_needs():
     rules = _rules()
-    for relative in ("app/backend/main.py", "app/config.toml", "requirements.txt", "alembic.ini"):
+    for relative in ("app/backend/main.py", "app/config.toml", "requirements.txt", "alembic.ini", "data/places/SOURCES.md",
+                     "data/places/katottg-2026-07-07.csv.gz"):
         assert not _excluded(relative, rules), relative
 
 

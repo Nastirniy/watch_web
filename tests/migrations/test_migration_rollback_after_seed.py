@@ -24,7 +24,7 @@ from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 LEGACY_REVISION = "020_post_archive"
 STAMP = "2026-01-01 00:00:00"
 ADDED_BY_V2 = {"scope_group.view", "scope_group.create", "scope_group.update", "scope_group.archive", "media.monitor"}
-SEEDED_LATER = {"audit.view_scope"}
+SEEDED_LATER = {"audit.view_scope", "place.create", "place.update", "place.archive"}
 LEGACY_PERMISSIONS = sorted(({p.value for p in Permissions} - ADDED_BY_V2 - SEEDED_LATER)
                             | {"admin.true", "post.access_all"})
 PERMISSION_IDS = {name: index for index, name in enumerate(LEGACY_PERMISSIONS, start=1)}
@@ -87,6 +87,7 @@ def snapshot(db_file: Path) -> Dict[str, List[dict]]:
     rows = {table: [dict(row) for row in conn.execute(f"select * from {table} order by id")] for table in TABLES}
     later = {row["id"] for row in rows["permissions"] if row["name"] in SEEDED_LATER}
     rows["permissions"] = [row for row in rows["permissions"] if row["id"] not in later]
+    rows["role_permissions"] = [row for row in rows["role_permissions"] if row["permission_id"] not in later]
     conn.close()
     return rows
 

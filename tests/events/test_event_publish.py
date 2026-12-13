@@ -15,7 +15,7 @@ from app.backend.models.outbox_event import OutboxEvent
 from app.backend.services.events import publish
 from app.backend.services.events.hub import EventHub
 from tests.events.helpers import TextRenderer, an_hour_ahead, make_auth_context, make_grant, queued_messages
-from tests.helpers import make_admin, make_group, make_post, make_user
+from tests.helpers import make_admin, make_group, make_place, make_post, make_user
 from tests.media_helpers import (
     DATA,
     make_move_body,
@@ -194,7 +194,8 @@ async def test_a_post_create_publishes_its_group(client, db, headers, events_on,
     admin = await make_admin(db)
     group = await make_group(db) if in_group else None
     created = await client.post(V1.path(PostRoutes.ROOT), headers=headers(admin), json={
-        "name": "New", "code": f"NEW-{in_group}", "group_id": group.id if group else None})
+        "name": "New", "code": f"NEW-{in_group}", "group_id": group.id if group else None,
+        "place_id": (await make_place(db)).id})
     assert created.status_code == 200, created.text
     assert _summary(await _rows(db)) == [("scope.changed", f"g:{group.id}" if group else "root", "post.view", None, {})]
 
@@ -225,14 +226,15 @@ async def test_a_refused_create_publishes_nothing(client, db, headers, events_on
     admin = await make_admin(db)
     taken = await make_post(db)
     group = await make_group(db)
-    for path, body in ((V1.path(PostRoutes.ROOT), {"name": "Again", "code": taken.code}),
+    place = await make_place(db)
+    for path, body in ((V1.path(PostRoutes.ROOT), {"name": "Again", "code": taken.code, "place_id": place.id}),
                        (V1.path(ScopeGroupRoutes.ROOT), {"name": group.name}),
                        (V1.path(CorpsRoutes.ROOT), {"name": group.name})):
         refused = await client.post(path, headers=headers(admin), json=body)
         assert refused.status_code in (400, 409), refused.text      # post_code_taken is 400, a name taken 409
     clerk = await make_user(db, [Permissions.POST_VIEW, Permissions.POST_CREATE], post_id=taken.id)
     forbidden = await client.post(V1.path(PostRoutes.ROOT), headers=headers(clerk),
-                                  json={"name": "Mine", "code": "MINE", "group_id": group.id})
+                                  json={"name": "Mine", "code": "MINE", "group_id": group.id, "place_id": place.id})
     assert forbidden.status_code == 403, forbidden.text
     assert await _rows(db) == []
 
@@ -250,7 +252,8 @@ async def test_the_create_event_lets_the_hub_deliver_events_of_the_new_post_at_o
     at_other = hub.attach(make_auth_context(2, make_grant(Node.group(other.id), Permissions.POST_VIEW, Permissions.POST_UPDATE)),
                           an_hour_ahead(), None)
     created = await client.post(V1.path(PostRoutes.ROOT), headers=headers(admin),
-                                json={"name": "Fresh", "code": "FRESH", "group_id": group.id})
+                                json={"name": "Fresh", "code": "FRESH", "group_id": group.id,
+                                      "place_id": (await make_place(db)).id})
     assert created.status_code == 200, created.text
     assert await hub.tick() == 1
     assert [event for _, _, event, _ in queued_messages(at_group)] == ["ready", "scope.changed", "rights_changed"], \

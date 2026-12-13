@@ -144,9 +144,9 @@ async def test_post_group_id(client, db, headers):
     r = await client.put(url, json={"group_id": None}, headers=h)
     assert r.status_code == 200 and r.json()["group_id"] is None
 
-    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "NEWG", "group_id": 9999}, headers=h)
+    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "NEWG", "group_id": 9999, "place_text": "Testville"}, headers=h)
     assert r.status_code == 404 and r.json()["code"] == "scope_group_not_found"
-    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "NEWG", "group_id": live["id"]}, headers=h)
+    r = await client.post(V1.path(PostRoutes.ROOT), json={"name": "N", "code": "NEWG", "group_id": live["id"], "place_text": "Testville"}, headers=h)
     assert r.status_code == 200
     assert r.json()["group_id"] == live["id"]
 

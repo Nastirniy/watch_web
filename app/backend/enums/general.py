@@ -101,6 +101,13 @@ class Permissions(Enum):
     GUIDE_UPDATE = "guide.update"
     GUIDE_ARCHIVE = "guide.archive"
 
+    # Places (the dictionary of the places of Ukraine). Reading needs only an authenticated user. place.create is a tree
+    # permission (an administrator adds a missing settlement while creating a post); renaming, archiving and merging
+    # are system permissions
+    PLACE_CREATE = "place.create"
+    PLACE_UPDATE = "place.update"
+    PLACE_ARCHIVE = "place.archive"
+
 
 class PermissionLevel(str, Enum):
     """What a permission acts on: tree at a node of the scope tree and below it, system on the whole system (held only
@@ -165,6 +172,33 @@ class ScopeGroupKind(str, Enum):
     GROUP = "group"
     CORPS = "corps"
     BRIGADE = "brigade"
+
+
+class PlaceLevel(str, Enum):
+    """Level of a place in the tree (places.level). The database column has no CHECK on it."""
+    OBLAST = "oblast"
+    RAION = "raion"
+    HROMADA = "hromada"
+    SETTLEMENT = "settlement"
+    CITY_DISTRICT = "city_district"
+
+
+class PlaceCategory(str, Enum):
+    """Category letter of the KATOTTG codifier (places.category; null for a place added by hand)"""
+    OBLAST = "O"             # oblast, and the Autonomous Republic of Crimea
+    SPECIAL_CITY = "K"       # a city with special status: Kyiv, Sevastopol (the level of an oblast)
+    RAION = "P"
+    HROMADA = "H"
+    CITY_DISTRICT = "B"
+    CITY = "M"
+    URBAN_SETTLEMENT = "X"   # selyshche
+    VILLAGE = "C"
+
+
+class PlaceSource(str, Enum):
+    """Where a place row comes from (places.source)"""
+    CODIFIER = "codifier"
+    MANUAL = "manual"
 
 
 class MoveNodeKind(str, Enum):

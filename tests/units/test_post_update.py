@@ -58,7 +58,7 @@ async def test_spaces_only_are_refused(client, db, headers, field):
     response = await client.put(POST.format(post_id=post.id), headers=headers(admin), json={field: "   "})
     assert field_error(response, field)["code"] == "value_empty"
 
-    payload = {"name": "Name", "code": "CODE-1", field: "   "}
+    payload = {"name": "Name", "code": "CODE-1", "place_text": "Testville", field: "   "}
     response = await client.post(CREATE, headers=headers(admin), json=payload)
     assert field_error(response, field)["code"] == "value_empty"
 
@@ -73,7 +73,7 @@ async def test_code_uniqueness_ignores_case(client, db, headers):
     assert response.status_code == 400
     assert response.json()["code"] == "post_code_taken"
 
-    response = await client.post(CREATE, headers=headers(admin), json={"name": "Name", "code": taken.code.lower()})
+    response = await client.post(CREATE, headers=headers(admin), json={"name": "Name", "code": taken.code.lower(), "place_text": "Testville"})
     assert response.status_code == 400
 
 
@@ -99,5 +99,5 @@ async def test_code_race_answers_400(client, db, headers, monkeypatch):
     assert response.status_code == 400, response.text
     assert response.json()["code"] == "post_code_taken"
 
-    response = await client.post(CREATE, headers=headers(admin), json={"name": "Name", "code": taken.code})
+    response = await client.post(CREATE, headers=headers(admin), json={"name": "Name", "code": taken.code, "place_text": "Testville"})
     assert response.status_code == 400, response.text

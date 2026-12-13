@@ -12467,6 +12467,27 @@
             "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Observations of posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Observations of posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error"
+          },
+          {
             "name": "placement",
             "in": "query",
             "required": false,
@@ -15658,10 +15679,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -15695,10 +15716,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -15818,6 +15839,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
@@ -16102,7 +16162,7 @@
           "POSTS"
         ],
         "summary": "Create Post",
-        "description": "Create new post. post.view and post.create must be held at the target group (or above it); a post directly\nunder the root needs both at the root (403 permission_required_for_action, action create_post).",
+        "description": "Create new post. post.view and post.create must be held at the target group (or above it); a post directly\nunder the root needs both at the root (403 permission_required_for_action, action create_post).\n\nThe place is required: exactly one of place_id and place_text (422 place_required, place_conflict). An unknown\nplace_id is 404 place_not_found, an archived place 409 place_archived. place_text names a place: one live place\nwith that name (case and apostrophe variants do not matter) is used, several answer 409 place_ambiguous with the\ncandidates (send the chosen id as place_id; place_parent_id narrows the match), none creates a settlement under\nplace_parent_id (a hromada or a raion: 422 place_parent_level) or without a parent, which needs place.create\nwhere the post is created (403 permission_required_for_action, action create_place; nothing is written). Two\nrequests creating the same new name produce one place.",
         "operationId": "create_post",
         "security": [
           {
@@ -16253,11 +16313,53 @@
             }
           },
           "404": {
-            "description": "`scope_group_not_found`: Scope group not found",
+            "description": "`place_not_found`: Place not found; `scope_group_not_found`: Scope group not found",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScopeGroupNotFoundProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ScopeGroupNotFoundProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "place_not_found": "#/components/schemas/PlaceNotFoundProblem",
+                      "scope_group_not_found": "#/components/schemas/ScopeGroupNotFoundProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`place_ambiguous`: Several places have this name; `place_archived`: Place is archived; `place_name_taken`: A place with this name already exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceAmbiguousProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceArchivedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceNameTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "place_ambiguous": "#/components/schemas/PlaceAmbiguousProblem",
+                      "place_archived": "#/components/schemas/PlaceArchivedProblem",
+                      "place_name_taken": "#/components/schemas/PlaceNameTakenProblem"
+                    }
+                  }
                 }
               }
             }
@@ -16433,7 +16535,7 @@
           "POSTS"
         ],
         "summary": "Update Post",
-        "description": "Update post by ID. post.view (403 post_access_denied) and post.update (403 post_write_denied) must be in effect\nat the post; a move (group_id) also needs post.update and post.view covering both the old and the new location\n(the group or above it; the root for a post directly under it; 403 permission_required_for_action, move_post).\nEvery role assignment at the new location and above it that does not already apply at the post comes into\neffect there with the move: the caller must be able to grant each of them at the post, holding every permission\nof its role there before the move, the grants of other users included (403 grant_exceeds_own_permissions with\nthe permissions missing; answered after the new group's existence).\n\nOnly the fields sent are changed; null is refused for name, code and is_active (omit them instead).\nArchived posts answer 404 until restored (POST /{post_id}/restore); is_deleted is never read from the body.\n\nA move states where it thinks the node is: with group_id send expected_group_id, the value the client read (null: directly under the root; presence counts).\nChecked under the move lock, force or not, in this order. The post already at group_id: 200 with already_there true,\nnothing written, the other fields sent included, no audit row. expected_group_id missing or other than where\nthe post sits: 409 move_conflict with the current place (current_place root; group with current_group_id; hidden for a\ngroup outside the caller's scope_group.view) and nothing moves: read the record and decide again. So a client that\nsends the whole record from an old form is refused, not obeyed. group_id sent with the current value is no move: an\nordinary edit, with no expected_group_id or with the same value there.\n\nA move during work: with uploads receiving bytes below the node (upload sessions open or completing) the move\nwaits. The answer is 202 with the move operation, Location and Retry-After; nothing moves yet, and new uploads\nbelow the node answer 409 move_pending; chunks, completes and every other write go on. The move runs when nothing\nholds it any more: an upload that ended (finished, aborted, archived, expired) holds nothing, nor does one with no\nbytes for moves.upload_stale_seconds, 300 by default, which is left alone and may go on at the new place after the\nmove. The first request that meets the move then runs it, or the worker. The permission checks run again at that\nmoment: a move the caller may no longer make ends failed and nothing moves. Follow it at GET /moves/{move_id}; POST\n/moves/{move_id}/cancel cancels it. force true runs it at once and the uploads continue at the new place. The same\nmove repeated while it waits answers 202 with that move, from anyone allowed to make it. A node on the way is busy:\nmoving a waiting node, anything below it or above it, moving anything into it, or moving its target (or a group\nholding the target) answers 409 move_pending with move_id, force too; cancel that move first. A request that would\nhave to wait and changes anything besides the move answers 422 move_not_alone with changed_fields and nothing\nhappens: send a move as its own request. Sessions and tokens stay valid; rights at the new place apply from the\nnext request (API.md, \"A move during work\").",
+        "description": "Update post by ID. post.view (403 post_access_denied) and post.update (403 post_write_denied) must be in effect\nat the post; a move (group_id) also needs post.update and post.view covering both the old and the new location\n(the group or above it; the root for a post directly under it; 403 permission_required_for_action, move_post).\nEvery role assignment at the new location and above it that does not already apply at the post comes into\neffect there with the move: the caller must be able to grant each of them at the post, holding every permission\nof its role there before the move, the grants of other users included (403 grant_exceeds_own_permissions with\nthe permissions missing; answered after the new group's existence).\n\nOnly the fields sent are changed; null is refused for name, code and is_active (omit them instead).\nArchived posts answer 404 until restored (POST /{post_id}/restore); is_deleted is never read from the body.\n\nA move states where it thinks the node is: with group_id send expected_group_id, the value the client read (null: directly under the root; presence counts).\nChecked under the move lock, force or not, in this order. The post already at group_id: 200 with already_there true,\nnothing written, the other fields sent included, no audit row. expected_group_id missing or other than where\nthe post sits: 409 move_conflict with the current place (current_place root; group with current_group_id; hidden for a\ngroup outside the caller's scope_group.view) and nothing moves: read the record and decide again. So a client that\nsends the whole record from an old form is refused, not obeyed. group_id sent with the current value is no move: an\nordinary edit, with no expected_group_id or with the same value there.\n\nA move during work: with uploads receiving bytes below the node (upload sessions open or completing) the move\nwaits. The answer is 202 with the move operation, Location and Retry-After; nothing moves yet, and new uploads\nbelow the node answer 409 move_pending; chunks, completes and every other write go on. The move runs when nothing\nholds it any more: an upload that ended (finished, aborted, archived, expired) holds nothing, nor does one with no\nbytes for moves.upload_stale_seconds, 300 by default, which is left alone and may go on at the new place after the\nmove. The first request that meets the move then runs it, or the worker. The permission checks run again at that\nmoment: a move the caller may no longer make ends failed and nothing moves. Follow it at GET /moves/{move_id}; POST\n/moves/{move_id}/cancel cancels it. force true runs it at once and the uploads continue at the new place. The same\nmove repeated while it waits answers 202 with that move, from anyone allowed to make it. A node on the way is busy:\nmoving a waiting node, anything below it or above it, moving anything into it, or moving its target (or a group\nholding the target) answers 409 move_pending with move_id, force too; cancel that move first. A request that would\nhave to wait and changes anything besides the move answers 422 move_not_alone with changed_fields and nothing\nhappens: send a move as its own request. Sessions and tokens stay valid; rights at the new place apply from the\nnext request (API.md, \"A move during work\").\n\nThe place: place_id or place_text (at most one; as in POST /posts, with place_parent_id), none leaves the place as\nit is; null is refused. A place that differs from the post's own must be live (409 place_archived); a post keeps\nthe archived place it has. A place that has to be created needs place.create where the post sits, or goes (403\npermission_required_for_action, action create_place_update). The place is locked before the post, and it counts as\nanother change for a move that has to wait (422 move_not_alone).",
         "operationId": "update_post",
         "security": [
           {
@@ -16649,11 +16751,14 @@
             }
           },
           "404": {
-            "description": "`post_not_found`: Post not found; `scope_group_not_found`: Scope group not found",
+            "description": "`place_not_found`: Place not found; `post_not_found`: Post not found; `scope_group_not_found`: Scope group not found",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/PostNotFoundProblem"
                     },
@@ -16664,6 +16769,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "place_not_found": "#/components/schemas/PlaceNotFoundProblem",
                       "post_not_found": "#/components/schemas/PostNotFoundProblem",
                       "scope_group_not_found": "#/components/schemas/ScopeGroupNotFoundProblem"
                     }
@@ -16673,7 +16779,7 @@
             }
           },
           "409": {
-            "description": "`move_conflict`: The node is not where this request expected; `move_pending`: A move is waiting here",
+            "description": "`move_conflict`: The node is not where this request expected; `move_pending`: A move is waiting here; `place_ambiguous`: Several places have this name; `place_archived`: Place is archived; `place_name_taken`: A place with this name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16683,13 +16789,25 @@
                     },
                     {
                       "$ref": "#/components/schemas/MovePendingProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceAmbiguousProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceArchivedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceNameTakenProblem"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
                       "move_conflict": "#/components/schemas/MoveConflictProblem",
-                      "move_pending": "#/components/schemas/MovePendingProblem"
+                      "move_pending": "#/components/schemas/MovePendingProblem",
+                      "place_ambiguous": "#/components/schemas/PlaceAmbiguousProblem",
+                      "place_archived": "#/components/schemas/PlaceArchivedProblem",
+                      "place_name_taken": "#/components/schemas/PlaceNameTakenProblem"
                     }
                   }
                 }
@@ -18919,6 +19037,27 @@
             "description": "Name contains text"
           },
           {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Units with at least one active post in any of these places or under them that you see (post.view in effect). Ids that are not places only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Units with at least one active post in any of these places or under them that you see (post.view in effect). Ids that are not places only narrow the answer: never an error"
+          },
+          {
             "name": "include_deleted",
             "in": "query",
             "required": false,
@@ -20027,6 +20166,27 @@
             "description": "Name contains text"
           },
           {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Units with at least one active post in any of these places or under them that you see (post.view in effect). Ids that are not places only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Units with at least one active post in any of these places or under them that you see (post.view in effect). Ids that are not places only narrow the answer: never an error"
+          },
+          {
             "name": "include_deleted",
             "in": "query",
             "required": false,
@@ -20377,10 +20537,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -20414,10 +20574,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -20537,6 +20697,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
@@ -21220,6 +21419,27 @@
               "title": "Name Contains"
             },
             "description": "Name contains text"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Units with at least one active post in any of these places or under them that you see (post.view in effect). Ids that are not places only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Units with at least one active post in any of these places or under them that you see (post.view in effect). Ids that are not places only narrow the answer: never an error"
           },
           {
             "name": "include_deleted",
@@ -22506,10 +22726,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -22543,10 +22763,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -22666,6 +22886,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
@@ -23563,6 +23822,27 @@
               "title": "Brigade Ids"
             },
             "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Media of observations of posts bound to any of these places or to a place under them, by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Media of observations of posts bound to any of these places or to a place under them, by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error"
           },
           {
             "name": "placement",
@@ -30354,6 +30634,27 @@
             "description": "Observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Observations of posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Observations of posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error"
+          },
+          {
             "name": "placement",
             "in": "query",
             "required": false,
@@ -31742,10 +32043,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact region",
+              "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "Region"
             },
-            "description": "Exact region"
+            "description": "Exact region: the oblast name of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "region_contains",
@@ -31779,10 +32080,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Exact city",
+              "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike",
               "title": "City"
             },
-            "description": "Exact city"
+            "description": "Exact city: the city of the post's place (its stored text without a place), case and apostrophe forms alike"
           },
           {
             "name": "city_contains",
@@ -31902,6 +32203,45 @@
               "title": "Brigade Ids"
             },
             "description": "Posts in any of these brigades now; an id of another kind gives nothing. A group the caller may not be told of (neither inside a subtree where it holds scope_group.view nor on one path with a node where post.view is in effect) is outside your rights. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Posts bound to any of these places or to a place under them (an oblast stands for its settlements, Kyiv for its districts), archived places included. Ids that are not places, or that the post list cannot name, only narrow the answer: never an error"
+          },
+          {
+            "name": "has_place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: posts bound to a place; false: posts without one",
+              "title": "Has Place"
+            },
+            "description": "true: posts bound to a place; false: posts without one"
           },
           {
             "name": "has_online_users",
@@ -33864,6 +34204,27 @@
             "description": "Media of observations of any of these brigades (see placement); an id of another kind gives nothing. Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope"
           },
           {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Media of observations of posts bound to any of these places or to a place under them, by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error",
+              "title": "Place Ids"
+            },
+            "description": "Media of observations of posts bound to any of these places or to a place under them, by the place the post has now (not placement). Ids that are not places only narrow the answer: never an error"
+          },
+          {
             "name": "placement",
             "in": "query",
             "required": false,
@@ -34756,6 +35117,27 @@
               "title": "Date To"
             },
             "description": "Period end, observations by created_at (default: now)"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the posts bound to these places or to a place under them (an oblast stands for its settlements), within the posts statistics.view covers: the post, user (home post), observation and media figures follow. Ids that are not places only narrow: never an error, an empty result is zeros",
+              "title": "Place Ids"
+            },
+            "description": "Only the posts bound to these places or to a place under them (an oblast stands for its settlements), within the posts statistics.view covers: the post, user (home post), observation and media figures follow. Ids that are not places only narrow: never an error, an empty result is zeros"
           }
         ],
         "responses": {
@@ -35429,6 +35811,13 @@
                       "user_guide_file.upload",
                       "user_guide_file.archive",
                       "user_guide_file.restore",
+                      "place.import",
+                      "place.create",
+                      "place.update",
+                      "place.archive",
+                      "place.restore",
+                      "place.merge",
+                      "place.coordinates",
                       "search.observations",
                       "search.users",
                       "search.posts",
@@ -35982,6 +36371,27 @@
                         "$ref": "#/components/schemas/UserGuideFileRestoreAuditEntry"
                       },
                       {
+                        "$ref": "#/components/schemas/PlaceImportAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PlaceCreateAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PlaceUpdateAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PlaceArchiveAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PlaceRestoreAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PlaceMergeAuditEntry"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PlaceCoordinatesAuditEntry"
+                      },
+                      {
                         "$ref": "#/components/schemas/SearchObservationsAuditEntry"
                       },
                       {
@@ -36118,6 +36528,13 @@
                         "user_guide_file.upload": "#/components/schemas/UserGuideFileUploadAuditEntry",
                         "user_guide_file.archive": "#/components/schemas/UserGuideFileArchiveAuditEntry",
                         "user_guide_file.restore": "#/components/schemas/UserGuideFileRestoreAuditEntry",
+                        "place.import": "#/components/schemas/PlaceImportAuditEntry",
+                        "place.create": "#/components/schemas/PlaceCreateAuditEntry",
+                        "place.update": "#/components/schemas/PlaceUpdateAuditEntry",
+                        "place.archive": "#/components/schemas/PlaceArchiveAuditEntry",
+                        "place.restore": "#/components/schemas/PlaceRestoreAuditEntry",
+                        "place.merge": "#/components/schemas/PlaceMergeAuditEntry",
+                        "place.coordinates": "#/components/schemas/PlaceCoordinatesAuditEntry",
                         "search.observations": "#/components/schemas/SearchObservationsAuditEntry",
                         "search.users": "#/components/schemas/SearchUsersAuditEntry",
                         "search.posts": "#/components/schemas/SearchPostsAuditEntry",
@@ -36489,6 +36906,13 @@
                       "user_guide_file.upload",
                       "user_guide_file.archive",
                       "user_guide_file.restore",
+                      "place.import",
+                      "place.create",
+                      "place.update",
+                      "place.archive",
+                      "place.restore",
+                      "place.merge",
+                      "place.coordinates",
                       "search.observations",
                       "search.users",
                       "search.posts",
@@ -37507,6 +37931,27 @@
                       "$ref": "#/components/schemas/UserGuideFileRestoreAuditEntry"
                     },
                     {
+                      "$ref": "#/components/schemas/PlaceImportAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceCreateAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceUpdateAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceArchiveAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceRestoreAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceMergeAuditEntry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceCoordinatesAuditEntry"
+                    },
+                    {
                       "$ref": "#/components/schemas/SearchObservationsAuditEntry"
                     },
                     {
@@ -37643,6 +38088,13 @@
                       "user_guide_file.upload": "#/components/schemas/UserGuideFileUploadAuditEntry",
                       "user_guide_file.archive": "#/components/schemas/UserGuideFileArchiveAuditEntry",
                       "user_guide_file.restore": "#/components/schemas/UserGuideFileRestoreAuditEntry",
+                      "place.import": "#/components/schemas/PlaceImportAuditEntry",
+                      "place.create": "#/components/schemas/PlaceCreateAuditEntry",
+                      "place.update": "#/components/schemas/PlaceUpdateAuditEntry",
+                      "place.archive": "#/components/schemas/PlaceArchiveAuditEntry",
+                      "place.restore": "#/components/schemas/PlaceRestoreAuditEntry",
+                      "place.merge": "#/components/schemas/PlaceMergeAuditEntry",
+                      "place.coordinates": "#/components/schemas/PlaceCoordinatesAuditEntry",
                       "search.observations": "#/components/schemas/SearchObservationsAuditEntry",
                       "search.users": "#/components/schemas/SearchUsersAuditEntry",
                       "search.posts": "#/components/schemas/SearchPostsAuditEntry",
@@ -40115,6 +40567,1658 @@
           }
         }
       }
+    },
+    "/api/v1/places/": {
+      "get": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "List Places",
+        "description": "Search the places: q (at least 2 characters) matches the name as a prefix first, then anywhere, settlements\nbefore hromadas, raions and oblasts; level, category, parent_id (the children) and place_ids (these places and\neverything under them) narrow it, never an error. Every place carries the names above it (path). Archived places\nonly with include_deleted (requires place.archive).",
+        "operationId": "list_places",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Items per page",
+              "default": 50,
+              "title": "Page Size"
+            },
+            "description": "Items per page"
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "id",
+                    "name",
+                    "level",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field to sort by (default: name)",
+              "title": "Sort By"
+            },
+            "description": "Field to sort by (default: name)"
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder",
+              "description": "Sort order",
+              "default": "ascending"
+            },
+            "description": "Sort order"
+          },
+          {
+            "name": "include_deleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Include archived places (requires place.archive held anywhere)",
+              "default": false,
+              "title": "Include Deleted"
+            },
+            "description": "Include archived places (requires place.archive held anywhere)"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name search, at least 2 characters: the case and the apostrophe variants do not matter. Without sort_by the places whose name starts with it come first, then the rest, settlements before hromadas, raions and oblasts. Latin names are never transliterated",
+              "title": "Q"
+            },
+            "description": "Name search, at least 2 characters: the case and the apostrophe variants do not matter. Without sort_by the places whose name starts with it come first, then the rest, settlements before hromadas, raions and oblasts. Latin names are never transliterated"
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PlaceLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact level",
+              "title": "Level"
+            },
+            "description": "Exact level"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PlaceCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact category letter of the codifier",
+              "title": "Category"
+            },
+            "description": "Exact category letter of the codifier"
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The children of this place",
+              "title": "Parent Id"
+            },
+            "description": "The children of this place"
+          },
+          {
+            "name": "place_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "These places and everything under them (any level)",
+              "title": "Place Ids"
+            },
+            "description": "These places and everything under them (any level)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceResponse"
+                  },
+                  "title": "Response List Places"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_required_for_action`: Permission required for this action",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "Create Place",
+        "description": "Add a settlement that the codifier does not have, under a hromada or a raion (422 place_parent_level) or with\nno parent. place.create must be held at some node (the built-in administrators). A name that exists under the\nparent: 409 place_name_taken (archived: place_archived: restore it).",
+        "operationId": "create_place",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`place_not_found`: Place not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`place_archived`: Place is archived; `place_name_taken`: A place with this name already exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceArchivedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceNameTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "place_archived": "#/components/schemas/PlaceArchivedProblem",
+                      "place_name_taken": "#/components/schemas/PlaceNameTakenProblem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/places/editions": {
+      "get": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "List Editions",
+        "description": "The editions of the codifier loaded so far, the latest first (cli places import); a load left half done shows\nwith loaded_at null",
+        "operationId": "list_editions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceEditionResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List Editions"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_required_for_action`: Permission required for this action",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/places/{place_id}": {
+      "get": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "Get Place",
+        "description": "A place with the names above it. An archived place is answered too (is_deleted true): the posts bound to it keep it.",
+        "operationId": "get_place",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`place_not_found`: Place not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "Update Place",
+        "description": "Rename or move a place added by hand, or set its coordinates (only the fields sent change). A place of the\ncodifier: 409 place_from_codifier. Archived: 404 place_not_found. The posts bound to it show the new name at\nonce.",
+        "operationId": "update_place",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`place_not_found`: Place not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`place_archived`: Place is archived; `place_from_codifier`: Place comes from the codifier; `place_name_taken`: A place with this name already exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceArchivedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceFromCodifierProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceNameTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "place_archived": "#/components/schemas/PlaceArchivedProblem",
+                      "place_from_codifier": "#/components/schemas/PlaceFromCodifierProblem",
+                      "place_name_taken": "#/components/schemas/PlaceNameTakenProblem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/places/{place_id}/children": {
+      "get": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "List Children",
+        "description": "The places directly under a place, by name; archived ones only with include_deleted (requires place.archive)",
+        "operationId": "list_children",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Place Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "description": "Page number",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Items per page",
+              "default": 50,
+              "title": "Page Size"
+            },
+            "description": "Items per page"
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "id",
+                    "name",
+                    "level",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field to sort by (default: name)",
+              "title": "Sort By"
+            },
+            "description": "Field to sort by (default: name)"
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder",
+              "description": "Sort order",
+              "default": "ascending"
+            },
+            "description": "Sort order"
+          },
+          {
+            "name": "include_deleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Include archived places (requires place.archive held anywhere)",
+              "default": false,
+              "title": "Include Deleted"
+            },
+            "description": "Include archived places (requires place.archive held anywhere)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceResponse"
+                  },
+                  "title": "Response List Children"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_required_for_action`: Permission required for this action",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredForActionProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`place_not_found`: Place not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/places/{place_id}/archive": {
+      "post": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "Archive Place",
+        "description": "Archive a place added by hand (is_deleted=true). The posts bound to it stay bound and keep answering their\nfilters; a new binding to it is 409 place_archived. A place of the codifier: 409 place_from_codifier (a new\nedition archives those). Already archived or unknown: 404. Undo with POST /{place_id}/restore.",
+        "operationId": "archive_place",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`place_not_found`: Place not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`place_from_codifier`: Place comes from the codifier",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceFromCodifierProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/places/{place_id}/restore": {
+      "post": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "Restore Place",
+        "description": "Restore an archived place added by hand (is_deleted=false). Not archived: 409 place_not_archived.",
+        "operationId": "restore_place",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`place_not_found`: Place not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`place_from_codifier`: Place comes from the codifier; `place_not_archived`: Place is not archived",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceFromCodifierProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceNotArchivedProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "place_from_codifier": "#/components/schemas/PlaceFromCodifierProblem",
+                      "place_not_archived": "#/components/schemas/PlaceNotArchivedProblem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/places/{place_id}/merge": {
+      "post": {
+        "tags": [
+          "PLACES"
+        ],
+        "summary": "Merge Place",
+        "description": "Merge a place added by hand into another place: the posts bound to it are bound to target_id and the place is\narchived (the answer is the target). The target is live (409 place_archived) and another place (409\nplace_merge_target); a source of the codifier is 409 place_from_codifier. The audit row lists the moved posts.\nThe two places are locked in id order, then the posts bound to the source in id order, so a bind or an archive of\neither waits and sees the merge whole.",
+        "operationId": "merge_place",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceMerge"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`database_busy`: Database busy; `database_conflict`: Database write conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DatabaseBusyProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "database_busy": "#/components/schemas/DatabaseBusyProblem",
+                      "database_conflict": "#/components/schemas/DatabaseConflictProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`account_deactivated`: Account deactivated; `account_deleted`: Account deleted; `account_not_found`: Account not found; `credentials_required`: Authentication credentials required; `invalid_token`: Invalid authentication token; `session_expired`: Session expired or invalidated; `token_certificate_mismatch`: Token belongs to another client certificate",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountDeactivatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountDeletedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CredentialsRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidTokenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "account_deactivated": "#/components/schemas/AccountDeactivatedProblem",
+                      "account_deleted": "#/components/schemas/AccountDeletedProblem",
+                      "account_not_found": "#/components/schemas/AccountNotFoundProblem",
+                      "credentials_required": "#/components/schemas/CredentialsRequiredProblem",
+                      "invalid_token": "#/components/schemas/InvalidTokenProblem",
+                      "session_expired": "#/components/schemas/SessionExpiredProblem",
+                      "token_certificate_mismatch": "#/components/schemas/TokenCertificateMismatchProblem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`: Request validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`: Insufficient permissions",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`place_not_found`: Place not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNotFoundProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`place_archived`: Place is archived; `place_from_codifier`: Place comes from the codifier; `place_merge_target`: Cannot merge into this place",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceArchivedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceFromCodifierProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaceMergeTargetProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "place_archived": "#/components/schemas/PlaceArchivedProblem",
+                      "place_from_codifier": "#/components/schemas/PlaceFromCodifierProblem",
+                      "place_merge_target": "#/components/schemas/PlaceMergeTargetProblem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -40740,6 +42844,13 @@
                 "user_guide_file.upload",
                 "user_guide_file.archive",
                 "user_guide_file.restore",
+                "place.import",
+                "place.create",
+                "place.update",
+                "place.archive",
+                "place.restore",
+                "place.merge",
+                "place.coordinates",
                 "search.observations",
                 "search.users",
                 "search.posts",
@@ -41086,6 +43197,13 @@
               "user_guide_file.upload",
               "user_guide_file.archive",
               "user_guide_file.restore",
+              "place.import",
+              "place.create",
+              "place.update",
+              "place.archive",
+              "place.restore",
+              "place.merge",
+              "place.coordinates",
               "search.observations",
               "search.users",
               "search.posts",
@@ -42731,6 +44849,14 @@
             "type": "integer",
             "title": "Post Count",
             "description": "Active posts of the brigade where the caller has post.view"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/UnitPlaceResponse"
+            },
+            "type": "array",
+            "title": "Places",
+            "description": "The oblasts of the unit's active posts the caller sees (post.view), the most posts first; filled on the lists and the single answers, empty when the unit has no post with a place"
           }
         },
         "additionalProperties": false,
@@ -42743,7 +44869,8 @@
           "is_deleted",
           "created_at",
           "updated_at",
-          "post_count"
+          "post_count",
+          "places"
         ],
         "title": "BrigadeResponse"
       },
@@ -42857,6 +44984,14 @@
             "title": "Post Count",
             "description": "Active posts of the brigade where the caller has post.view"
           },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/UnitPlaceResponse"
+            },
+            "type": "array",
+            "title": "Places",
+            "description": "The oblasts of the unit's active posts the caller sees (post.view), the most posts first; filled on the lists and the single answers, empty when the unit has no post with a place"
+          },
           "already_there": {
             "type": "boolean",
             "title": "Already There",
@@ -42875,6 +45010,7 @@
           "created_at",
           "updated_at",
           "post_count",
+          "places",
           "already_there"
         ],
         "title": "BrigadeUpdateResponse",
@@ -46008,6 +48144,14 @@
             "type": "integer",
             "title": "Post Count",
             "description": "Active posts of the corps, its brigades included, where the caller has post.view"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/UnitPlaceResponse"
+            },
+            "type": "array",
+            "title": "Places",
+            "description": "The oblasts of the unit's active posts the caller sees (post.view), the most posts first; filled on the lists and the single answers, empty when the unit has no post with a place"
           }
         },
         "additionalProperties": false,
@@ -46020,7 +48164,8 @@
           "created_at",
           "updated_at",
           "brigade_count",
-          "post_count"
+          "post_count",
+          "places"
         ],
         "title": "CorpsResponse"
       },
@@ -47334,7 +49479,8 @@
           "signal_types",
           "tags",
           "media_formats",
-          "guides"
+          "guides",
+          "places"
         ],
         "title": "Dictionary",
         "description": "The dictionaries dictionary.changed names: the list pages of the administration and the pickers"
@@ -47907,6 +50053,11 @@
           "observed_after_disappeared",
           "before_id_needs_first_page_newest_first",
           "time_out_of_range",
+          "place_required",
+          "place_conflict",
+          "place_parent_needs_text",
+          "place_coordinates_pair",
+          "place_parent_level",
           "idempotency_key_invalid"
         ],
         "title": "FieldErrorCode",
@@ -58707,6 +60858,22 @@
             "title": "Brigade Ids",
             "description": "Include only observations of these brigades (see placement). Ids outside your rights (unknown ones alike) are dropped; none inside answers 403 filter_outside_scope; an empty list answers 422 too_short"
           },
+          "place_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Ids",
+            "description": "Include only observations of posts bound to any of these places or to a place under them (an oblast stands for its settlements), by the place the post has now. Ids that are not places only narrow the report; an empty list answers 422 too_short"
+          },
           "placement": {
             "$ref": "#/components/schemas/UnitPlacement",
             "description": "Which unit corps_ids / brigade_ids match and the corps and brigade columns show: recorded (where the post was when the observation was created) or current (where the post is now, archived posts left out of the unit filters). Not a time filter. With recorded, a unit is also within the report's rights when it is recorded on an observation the report can include (a unit your post has left)",
@@ -60757,7 +62924,10 @@
           "backup.view",
           "guide.create",
           "guide.update",
-          "guide.archive"
+          "guide.archive",
+          "place.create",
+          "place.update",
+          "place.archive"
         ],
         "title": "Permissions",
         "description": "A permission name. X.archive archives a record and restores it (nothing is removed); role.delete is the one\npermanent delete: an archived role with its assignments. Display names and levels: GET /roles/list-all-permissions."
@@ -60807,6 +62977,2357 @@
         ],
         "title": "PkiHealthModel",
         "description": "Client certificate authority health (only when settings.pki is configured)"
+      },
+      "PlaceAmbiguousProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Several places have this name",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "Several places match the name; pick one and send its place_id"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "place_ambiguous",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "candidates"
+        ],
+        "title": "PlaceAmbiguousProblem",
+        "description": "Several places have this name (HTTP 409). Problem type place_ambiguous.",
+        "examples": [
+          {
+            "candidates": [
+              {
+                "id": 14,
+                "level": "settlement",
+                "name": "Kamianka",
+                "path": [
+                  "Vinnytsia oblast",
+                  "Vinnytskyi",
+                  "Ivanivska"
+                ]
+              }
+            ],
+            "code": "place_ambiguous",
+            "detail": "Several places match the name; pick one and send its place_id",
+            "instance": "/api/v1/...",
+            "status": 409,
+            "title": "Several places have this name",
+            "type": "https://example.org/problems/place_ambiguous"
+          }
+        ]
+      },
+      "PlaceArchiveAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.archive",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceArchiveAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceArchiveAuditEntry",
+        "description": "Place archived (event place.archive, category dictionaries)"
+      },
+      "PlaceArchiveAuditParams": {
+        "properties": {
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_name"
+        ],
+        "title": "PlaceArchiveAuditParams",
+        "description": "Params of place.archive (Place archived)"
+      },
+      "PlaceArchivedProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Place is archived",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "Place {place_id} is archived: it cannot be chosen for new data"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "place_archived",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "place_id"
+        ],
+        "title": "PlaceArchivedProblem",
+        "description": "Place is archived (HTTP 409). Problem type place_archived.",
+        "examples": [
+          {
+            "code": "place_archived",
+            "detail": "Place 1024 is archived: it cannot be chosen for new data",
+            "instance": "/api/v1/...",
+            "place_id": 1024,
+            "status": 409,
+            "title": "Place is archived",
+            "type": "https://example.org/problems/place_archived"
+          }
+        ]
+      },
+      "PlaceCandidate": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path",
+            "description": "Names of the oblast, raion and hromada above the place, from the top"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "level",
+          "path"
+        ],
+        "title": "PlaceCandidate",
+        "description": "A place a typed name could mean (409 place_ambiguous): the client asks the user to pick one and sends its id"
+      },
+      "PlaceCategory": {
+        "type": "string",
+        "enum": [
+          "O",
+          "K",
+          "P",
+          "H",
+          "B",
+          "M",
+          "X",
+          "C"
+        ],
+        "title": "PlaceCategory",
+        "description": "Category letter of the KATOTTG codifier (places.category; null for a place added by hand)"
+      },
+      "PlaceCoordinatesAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.coordinates",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceCoordinatesAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceCoordinatesAuditEntry",
+        "description": "Place coordinates loaded (event place.coordinates, category dictionaries)"
+      },
+      "PlaceCoordinatesAuditParams": {
+        "properties": {
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_name",
+          "updated_count"
+        ],
+        "title": "PlaceCoordinatesAuditParams",
+        "description": "Params of place.coordinates (Place coordinates loaded)"
+      },
+      "PlaceCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Name of the settlement"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "The hromada or raion it lies in (422 place_parent_level for another level); null: no parent"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 53.0,
+                "minimum": 43.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "Latitude of the settlement, 43 to 53 (with longitude)"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 41.0,
+                "minimum": 21.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "Longitude of the settlement, 21 to 41 (with latitude)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PlaceCreate",
+        "description": "A settlement added by hand"
+      },
+      "PlaceCreateAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.create",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceCreateAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceCreateAuditEntry",
+        "description": "Place created (event place.create, category dictionaries)"
+      },
+      "PlaceCreateAuditParams": {
+        "properties": {
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          },
+          "parent_id": {
+            "type": "integer",
+            "title": "Parent Id"
+          },
+          "via": {
+            "type": "string",
+            "title": "Via"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_name"
+        ],
+        "title": "PlaceCreateAuditParams",
+        "description": "Params of place.create (Place created)"
+      },
+      "PlaceEditionResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "order_number": {
+            "type": "string",
+            "title": "Order Number",
+            "description": "Number of the ministry's order the edition was published with"
+          },
+          "edition_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Edition Date"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "loaded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loaded At",
+            "description": "When the load finished; null while it is running or was left half done"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts",
+            "description": "What the load changed: added, renamed, moved, recategorised, archived, restored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "order_number",
+          "edition_date",
+          "file_name",
+          "loaded_at",
+          "counts"
+        ],
+        "title": "PlaceEditionResponse",
+        "description": "A loaded edition of the codifier (cli places import)"
+      },
+      "PlaceFromCodifierProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Place comes from the codifier",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "Places of the official codifier change only with a new edition"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "place_from_codifier",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "PlaceFromCodifierProblem",
+        "description": "Place comes from the codifier (HTTP 409). Problem type place_from_codifier.",
+        "examples": [
+          {
+            "code": "place_from_codifier",
+            "detail": "Places of the official codifier change only with a new edition",
+            "instance": "/api/v1/...",
+            "status": 409,
+            "title": "Place comes from the codifier",
+            "type": "https://example.org/problems/place_from_codifier"
+          }
+        ]
+      },
+      "PlaceImportAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.import",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceImportAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceImportAuditEntry",
+        "description": "Places edition loaded (event place.import, category dictionaries)"
+      },
+      "PlaceImportAuditParams": {
+        "properties": {
+          "order_number": {
+            "type": "string",
+            "title": "Order Number"
+          },
+          "edition_date": {
+            "type": "string",
+            "title": "Edition Date"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "renamed": {
+            "type": "integer",
+            "title": "Renamed"
+          },
+          "moved": {
+            "type": "integer",
+            "title": "Moved"
+          },
+          "recategorised": {
+            "type": "integer",
+            "title": "Recategorised"
+          },
+          "archived": {
+            "type": "integer",
+            "title": "Archived"
+          },
+          "restored": {
+            "type": "integer",
+            "title": "Restored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_number",
+          "edition_date",
+          "added",
+          "renamed",
+          "moved",
+          "recategorised",
+          "archived",
+          "restored"
+        ],
+        "title": "PlaceImportAuditParams",
+        "description": "Params of place.import (Places edition loaded)"
+      },
+      "PlaceLevel": {
+        "type": "string",
+        "enum": [
+          "oblast",
+          "raion",
+          "hromada",
+          "settlement",
+          "city_district"
+        ],
+        "title": "PlaceLevel",
+        "description": "Level of a place in the tree (places.level). The database column has no CHECK on it."
+      },
+      "PlaceMerge": {
+        "properties": {
+          "target_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Target Id",
+            "description": "The place that takes the posts of this one"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_id"
+        ],
+        "title": "PlaceMerge",
+        "description": "Merge of a place added by hand into another place"
+      },
+      "PlaceMergeAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.merge",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceMergeAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceMergeAuditEntry",
+        "description": "Place merged into another (event place.merge, category dictionaries)"
+      },
+      "PlaceMergeAuditParams": {
+        "properties": {
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          },
+          "target_id": {
+            "type": "integer",
+            "title": "Target Id"
+          },
+          "target_name": {
+            "type": "string",
+            "title": "Target Name"
+          },
+          "moved_post_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Moved Post Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_name",
+          "target_id",
+          "target_name",
+          "moved_post_ids"
+        ],
+        "title": "PlaceMergeAuditParams",
+        "description": "Params of place.merge (Place merged into another)"
+      },
+      "PlaceMergeTargetProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Cannot merge into this place",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "A place is merged into another, live place, never into itself"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "place_merge_target",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "PlaceMergeTargetProblem",
+        "description": "Cannot merge into this place (HTTP 409). Problem type place_merge_target.",
+        "examples": [
+          {
+            "code": "place_merge_target",
+            "detail": "A place is merged into another, live place, never into itself",
+            "instance": "/api/v1/...",
+            "status": 409,
+            "title": "Cannot merge into this place",
+            "type": "https://example.org/problems/place_merge_target"
+          }
+        ]
+      },
+      "PlaceNameResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PlaceNameResponse",
+        "description": "A unit above a place: its id and today's name"
+      },
+      "PlaceNameTakenProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "A place with this name already exists",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "A place with this name already exists under the parent"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "place_name_taken",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "PlaceNameTakenProblem",
+        "description": "A place with this name already exists (HTTP 409). Problem type place_name_taken.",
+        "examples": [
+          {
+            "code": "place_name_taken",
+            "detail": "A place with this name already exists under the parent",
+            "instance": "/api/v1/...",
+            "status": 409,
+            "title": "A place with this name already exists",
+            "type": "https://example.org/problems/place_name_taken"
+          }
+        ]
+      },
+      "PlaceNotArchivedProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Place is not archived",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "Place is not archived"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "place_not_archived",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "PlaceNotArchivedProblem",
+        "description": "Place is not archived (HTTP 409). Problem type place_not_archived.",
+        "examples": [
+          {
+            "code": "place_not_archived",
+            "detail": "Place is not archived",
+            "instance": "/api/v1/...",
+            "status": 409,
+            "title": "Place is not archived",
+            "type": "https://example.org/problems/place_not_archived"
+          }
+        ]
+      },
+      "PlaceNotFoundProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "title": "Type",
+            "description": "URI of the problem type; dereference it for its documentation"
+          },
+          "title": {
+            "type": "string",
+            "const": "Place not found",
+            "title": "Title",
+            "description": "Summary of the problem type"
+          },
+          "status": {
+            "type": "integer",
+            "const": 404,
+            "title": "Status",
+            "description": "HTTP status code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Explanation of this occurrence",
+            "examples": [
+              "Place not found"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "title": "Instance",
+            "description": "Path of the request that failed"
+          },
+          "code": {
+            "type": "string",
+            "const": "place_not_found",
+            "title": "Code",
+            "description": "Key of exactly this problem in the localization package"
+          },
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code"
+        ],
+        "title": "PlaceNotFoundProblem",
+        "description": "Place not found (HTTP 404). Problem type place_not_found.",
+        "examples": [
+          {
+            "code": "place_not_found",
+            "detail": "Place not found",
+            "instance": "/api/v1/...",
+            "status": 404,
+            "title": "Place not found",
+            "type": "https://example.org/problems/place_not_found"
+          }
+        ]
+      },
+      "PlaceRefResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "level": {
+            "$ref": "#/components/schemas/PlaceLevel"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Category letter of the codifier; null for a place added by hand"
+          },
+          "oblast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceNameResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oblast above the place (the oblast of Kyiv and Sevastopol is the city itself); null for an oblast"
+          },
+          "raion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceNameResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The raion above the place; null when there is none"
+          },
+          "hromada": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceNameResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hromada above the place; null when there is none"
+          },
+          "settlement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceNameResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settlement above a city district; null otherwise"
+          },
+          "is_deleted": {
+            "type": "boolean",
+            "title": "Is Deleted",
+            "description": "Archived: a post keeps it, a new binding to it is refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "level",
+          "category",
+          "oblast",
+          "raion",
+          "hromada",
+          "settlement",
+          "is_deleted"
+        ],
+        "title": "PlaceRefResponse",
+        "description": "The place of a post (and the short form of a place): its name and the units above it, as they are today"
+      },
+      "PlaceResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "KATOTTG code (UA and 17 digits); null for a place added by hand"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "level": {
+            "$ref": "#/components/schemas/PlaceLevel"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Category letter of the codifier; null for a place added by hand"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "The place above; null for an oblast, a special-status city and a place added by hand without a parent"
+          },
+          "path": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceNameResponse"
+            },
+            "type": "array",
+            "title": "Path",
+            "description": "The units above the place from the top: oblast, raion, hromada, settlement"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "Settlement-level coordinate, when known"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "Settlement-level coordinate, when known"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PlaceSource",
+            "description": "codifier: loaded from the official file; manual: added by hand"
+          },
+          "is_deleted": {
+            "type": "boolean",
+            "title": "Is Deleted",
+            "description": "Archived: hidden from search unless include_deleted; bound posts keep it"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "level",
+          "category",
+          "parent_id",
+          "path",
+          "latitude",
+          "longitude",
+          "source",
+          "is_deleted",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PlaceResponse",
+        "description": "A place of the dictionary with its path"
+      },
+      "PlaceRestoreAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.restore",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceRestoreAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceRestoreAuditEntry",
+        "description": "Place restored (event place.restore, category dictionaries)"
+      },
+      "PlaceRestoreAuditParams": {
+        "properties": {
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_name"
+        ],
+        "title": "PlaceRestoreAuditParams",
+        "description": "Params of place.restore (Place restored)"
+      },
+      "PlaceSource": {
+        "type": "string",
+        "enum": [
+          "codifier",
+          "manual"
+        ],
+        "title": "PlaceSource",
+        "description": "Where a place row comes from (places.source)"
+      },
+      "PlaceUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "New name"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "New parent (a hromada or raion); null: no parent"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 53.0,
+                "minimum": 43.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "New latitude, with longitude; null with null longitude clears both"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 41.0,
+                "minimum": 21.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "New longitude, with latitude"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlaceUpdate",
+        "description": "Change of a place added by hand: only the fields sent are changed"
+      },
+      "PlaceUpdateAuditEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who acted; null for the system or an anonymous caller"
+          },
+          "resource_type": {
+            "type": "string",
+            "title": "Resource Type"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditScopeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the event happened; null for a system-wide event"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "old_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Values"
+          },
+          "new_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Values"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "X-Request-ID of the request that wrote the row"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "request_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Url",
+            "description": "null without audit.view (it identifies a device)"
+          },
+          "event": {
+            "type": "string",
+            "const": "place.update",
+            "title": "Event",
+            "description": "Key of exactly this message in the localization package"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PlaceUpdateAuditParams"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "category",
+          "actor",
+          "resource_type",
+          "resource_id",
+          "scope",
+          "success",
+          "old_values",
+          "new_values",
+          "request_id",
+          "ip_address",
+          "user_agent",
+          "session_id",
+          "request_url",
+          "event",
+          "params"
+        ],
+        "title": "PlaceUpdateAuditEntry",
+        "description": "Place updated (event place.update, category dictionaries)"
+      },
+      "PlaceUpdateAuditParams": {
+        "properties": {
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_name"
+        ],
+        "title": "PlaceUpdateAuditParams",
+        "description": "Params of place.update (Place updated)"
       },
       "PostAccessDeniedProblem": {
         "properties": {
@@ -61261,7 +65782,8 @@
               }
             ],
             "title": "Region",
-            "description": "Post region"
+            "description": "Post region: text only, stored as sent and never used for the place; use place_id or place_text",
+            "deprecated": true
           },
           "city": {
             "anyOf": [
@@ -61274,7 +65796,8 @@
               }
             ],
             "title": "City",
-            "description": "Post city"
+            "description": "Post city: text only, stored as sent and never used for the place; use place_id or place_text",
+            "deprecated": true
           },
           "group_id": {
             "anyOf": [
@@ -61288,6 +65811,45 @@
             ],
             "title": "Group Id",
             "description": "Scope group the post sits in; null: directly under the root"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id",
+            "description": "The place of the post (GET /places). Exactly one of place_id and place_text is required (422 place_required, place_conflict). An archived place answers 409 place_archived"
+          },
+          "place_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Text",
+            "description": "The place typed by name: one live place with this name (the apostrophe variants and the case do not matter) is used, several answer 409 place_ambiguous with the candidates, none creates a settlement (needs place.create where the post is created, 403 permission_required_for_action) and binds the post to it. Latin names are never transliterated"
+          },
+          "place_parent_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Parent Id",
+            "description": "With place_text only: a hromada or raion that narrows the match and is the parent of a place created from the text (422 place_parent_level for another level)"
           }
         },
         "type": "object",
@@ -61741,7 +66303,8 @@
                 "type": "null"
               }
             ],
-            "title": "Region"
+            "title": "Region",
+            "description": "The oblast's name when the post is bound to a place (place), else the text stored before places existed. Deprecated: read place"
           },
           "city": {
             "anyOf": [
@@ -61752,7 +66315,19 @@
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "City",
+            "description": "The settlement's name when the post is bound to a place (the settlement above a city district; null for a hromada, a raion or an oblast), else the text stored before places existed. Deprecated: read place"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The place of the post and the units above it, as they are today; null for a post not bound yet (posts made before places existed)"
           },
           "is_active": {
             "type": "boolean",
@@ -61842,6 +66417,7 @@
           "description",
           "region",
           "city",
+          "place",
           "is_active",
           "group_id",
           "corps",
@@ -62130,7 +66706,8 @@
               }
             ],
             "title": "Region",
-            "description": "Post region"
+            "description": "Post region: text only, stored as sent and never used for the place; use place_id or place_text",
+            "deprecated": true
           },
           "city": {
             "anyOf": [
@@ -62143,7 +66720,8 @@
               }
             ],
             "title": "City",
-            "description": "Post city"
+            "description": "Post city: text only, stored as sent and never used for the place; use place_id or place_text",
+            "deprecated": true
           },
           "is_active": {
             "anyOf": [
@@ -62181,6 +66759,45 @@
             ],
             "title": "Expected Group Id",
             "description": "With group_id: the group the post sits in as the client read it; null: directly under the root. Presence counts. Required for a move: missing or out of date answers 409 move_conflict. Without group_id it is not read"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id",
+            "description": "Bind the post to this place (null is refused: a post keeps a place). At most one of place_id and place_text; neither leaves the place as it is. An archived place answers 409 place_archived when it would change the place. With a move that has to wait, the place counts as another change: 422 move_not_alone"
+          },
+          "place_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Text",
+            "description": "The place typed by name, as in POST /posts"
+          },
+          "place_parent_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Parent Id",
+            "description": "With place_text only, as in POST /posts"
           },
           "force": {
             "type": "boolean",
@@ -62368,6 +66985,10 @@
       },
       "PostUpdateAuditParams": {
         "properties": {
+          "via": {
+            "type": "string",
+            "title": "Via"
+          },
           "post_name": {
             "type": "string",
             "title": "Post Name"
@@ -62423,7 +67044,8 @@
                 "type": "null"
               }
             ],
-            "title": "Region"
+            "title": "Region",
+            "description": "The oblast's name when the post is bound to a place (place), else the text stored before places existed. Deprecated: read place"
           },
           "city": {
             "anyOf": [
@@ -62434,7 +67056,19 @@
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "City",
+            "description": "The settlement's name when the post is bound to a place (the settlement above a city district; null for a hromada, a raion or an oblast), else the text stored before places existed. Deprecated: read place"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The place of the post and the units above it, as they are today; null for a post not bound yet (posts made before places existed)"
           },
           "is_active": {
             "type": "boolean",
@@ -62530,6 +67164,7 @@
           "description",
           "region",
           "city",
+          "place",
           "is_active",
           "group_id",
           "corps",
@@ -75587,6 +80222,30 @@
         ],
         "title": "UnitObservationStatsResponse",
         "description": "Observation counters of a corps or brigade (GET /corps/{id}/observation-stats, /brigades/{id}/...)"
+      },
+      "UnitPlaceResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "post_count": {
+            "type": "integer",
+            "title": "Post Count",
+            "description": "Active posts of the unit in this oblast where the caller has post.view"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "post_count"
+        ],
+        "title": "UnitPlaceResponse"
       },
       "UnitPlacement": {
         "type": "string",

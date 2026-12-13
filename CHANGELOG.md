@@ -37,6 +37,117 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - `deploy/release.sh deploy` and `rollback` probe the media root inside a container of the target release as
   `MEDIA_UID` (sh and coreutils only, with a timeout; `ok   media root DIR`), not on the host.
 
+## Places
+
+### Added
+
+- The places dictionary: tables `places` (every unit of the administrative-territorial division from an oblast down
+  to a village, and city districts, a tree with the ancestors stored on each row) and `place_editions` (the loaded
+  editions of the KATOTTG codifier), and a nullable `posts.place_id` (migration `041_places`, `CONTRACT = False`:
+  new tables and a nullable column, the previous release runs on it). No route yet.
+- `python -m app.backend.cli.places import <file.csv.gz> --order <n> --date <YYYY-MM-DD> [--dry-run]` loads an
+  edition from a normalised snapshot (upsert by code: a rename or a move keeps the id, a vanished code is archived,
+  a returning one restored, places added by hand stay; the same file twice is a no-op), `places status` lists the
+  editions and the counts. One audit row `place.import` (category `dictionaries`) and one `dictionary.changed`
+  event with `dictionary: "places"` (every stream) per real load.
+- `places coordinates <file.csv.gz>` sets the latitude and longitude of settlements and city districts from a file
+  and leaves every other place as it is (audit row `place.coordinates`, one `dictionary.changed`).
+- The image carries `data/places/`: the snapshot of the codifier edition of 07.07.2026 (order No. 1321, 31,744
+  rows) and the coordinates of 29,515 settlements and city districts (Wikidata, CC0); `SOURCES.md` there has the
+  sources, hashes and licences. The converters (XLSX to snapshot, Wikidata query) are development tools in
+  `tools/places/`; the server reads only the `.csv.gz` (DEPLOYMENT.md "Places").
+- `places import` is safe against a second run and a truncated file (no API change): a lease on the edition
+  (`place_editions.claim_token`, `claimed_until`, `abandoned_at`; `loaded_at` is null until the load finishes), exit 3
+  while another run holds it, exit 2 for another half loaded edition (`--abandon <id>`), an edition that archives more
+  than max(50, 1 percent) of the places or an oblast (`--allow-archive N`), or one dated before the latest
+  (`--allow-older`); a resumed load ends with the counts of one run. `places.name_search` and `places.manual_key` are
+  compared exactly (utf8mb4_bin) so that i and the dotted i are different names. The coordinates file drops points
+  shared by codes of different hromadas (28; 29,515 coordinates remain).
+- Audit events `place.import` (params `order_number`, `edition_date`, the six counts) and `place.coordinates`
+  (`file_name`, `updated_count`), and the dictionary name `places` in `dictionary.changed` (delivered to every
+  stream): the contract (`api-contract/v1/openapi.json`) shows both.
+
+### Changed (breaking)
+
+- `POST /posts` needs a place: exactly one of `place_id` (a place of the dictionary) and `place_text` (a name; the
+  text is matched against the live places, apostrophe and case insensitive, never transliterated: one match binds it,
+  several are 409 `place_ambiguous` with `candidates` (id, name, level, path) and `place_parent_id` (a hromada or a
+  raion) chooses, none creates a settlement added by hand). Neither is 422 `place_required`, both 422
+  `place_conflict`, `place_parent_id` without `place_text` 422 `place_parent_needs_text`. Creating a place from the
+  text needs `place.create` where the post is (403 `permission_required_for_action`, nothing written).
+- `PUT /posts/{id}` takes the same three fields (all optional: a PUT without them keeps the place; an explicit null
+  `place_id` is 422 `value_null`). A place is a field apart from the move: a request that moves a post and changes
+  its place together with a waiting move is 422 `move_not_alone`.
+
+### Added
+
+- `PostResponse.place` (id, name, level, category and the names above it: oblast, raion, hromada, settlement,
+  `is_deleted`) or null. While a place is bound, `region` and `city` are derived from it (the oblast name; the
+  settlement or the city, null for a hromada or a raion); the request fields `region` and `city` are deprecated.
+- Permissions `place.create` (tree, the administrator types), `place.update` and `place.archive` (system).
+- Problem codes `place_not_found` (404), `place_archived`, `place_not_archived`, `place_ambiguous`,
+  `place_from_codifier`, `place_name_taken`, `place_merge_target` (409), field codes `place_required`,
+  `place_conflict`, `place_parent_needs_text`, `place_coordinates_pair`, `place_parent_level`; audit events
+  `place.create`, `place.update`, `place.archive`, `place.restore`, `place.merge` (category `dictionaries`, each with
+  one `dictionary.changed`). A `place.create` written by a post create or update publishes it in the same transaction.
+
+### Added (routes `/api/v1/places`)
+
+- `GET /places` (any authenticated user): search by `q` (at least 2 characters; prefix matches first, then
+  settlements before hromadas, raions and oblasts, then the name), `level`, `category`, `parent_id`, `place_ids` (these
+  places and everything under them; ids that are not places only narrow); `include_deleted` needs `place.archive`.
+  Every place carries `path` (id and name of the places above it). `GET /places/editions`, `GET /places/{id}` (an
+  archived place too), `GET /places/{id}/children`.
+- `POST /places` (`place.create`, 201), `PATCH /places/{id}` and `POST /places/{id}/merge` (`place.update`),
+  `POST /places/{id}/archive` and `/restore` (`place.archive`): only places added by hand are written (a place of the
+  codifier is 409 `place_from_codifier`). A merge moves the posts bound to the place to `target_id` and archives it
+  (`place.merge` lists the moved post ids). Every write is one audit row and one `dictionary.changed` (`places`).
+- Locks: a write of a place takes its row first; a merge takes the two places in id order, then the posts bound to
+  the source in id order; a post bind or a create under a parent takes the place row shared before anything else.
+
+### Added (post filters)
+
+- `GET /posts` and `GET /search/posts`: `place_ids` (posts bound to these places or to any place under them; an
+  unknown id only narrows, never 403) and `has_place` (true / false).
+- The legacy `region`, `region_contains`, `city` and `city_contains` read the value the response shows: the place's
+  region and city for a bound post, the stored text for an unbound one, compared without regard to case and
+  apostrophe forms (U+2019, U+02BC, backtick, U+2018 equal U+0027). The `city` sort follows the same value; a post
+  without a place sorts by its stored text, a bound post whose place has no city (a hromada, a raion, an oblast) is null.
+
+### Added (units, observations, media, statistics, export by place)
+
+- `place_ids` on `GET /corps`, `GET /brigades`, `GET /corps/{id}/brigades` (units with at least one active post in
+  the area that the caller sees, `post.view` in effect), `GET /observations/list-all`, `GET /search/observations`,
+  `GET /media`, `GET /search/media` (the place the post has now, not `placement`), `GET /statistics` (the post, user
+  by home post, observation and media figures; `post_ids` of the answer is the posts the figures cover) and the body
+  of `POST /observations/report`. A place filter is a column filter: it only narrows and never answers
+  `filter_outside_scope`; the scope narrowing runs first and is unchanged.
+- `CorpsResponse.places`, `BrigadeResponse.places` (and `BrigadeUpdateResponse`): `[{id, name, post_count}]`, the
+  oblasts of the unit's active posts the caller sees, the most posts first.
+- The report `all_fields` has four columns after the unit columns: Область, Район, Громада, Населений пункт (the
+  place of the post now; empty without one); the filter rows name `place_ids` ("Місця:"). The presets keep their
+  layout.
+
+### Added (match-posts backfill)
+
+- `python -m app.backend.cli.places match-posts [--apply] [--report out.csv]`: binds posts without a place to the one
+  settlement their typed region and city name (a dry run without `--apply`). Each bind writes a `post.update` audit
+  row with the new optional param `via` (`match_posts`), visible in the contract of `GET /audit-logs/events`.
+
+### Fixed (places, review round)
+
+- `PUT /posts/{id}` that moves the post and names a new place in one request no longer answers 500 when another
+  request creates the same place name first (the update retries once).
+- `PATCH /places/{id}`: a concurrent rename or create of the same name answers 409 `place_name_taken` instead of 500;
+  a move under a parent with a lower id and a merge no longer deadlock (place rows are locked in id order).
+- A manual place with no oblast above it (created without a parent) is no longer the region of its posts: the
+  region text stored on the post stays, in the response and in the `region` filters.
+- `cli places match-posts` binds Kyiv and Sevastopol (an empty region, the city itself, or the oblast named after
+  it, unless a settlement of that name fits too) and ignores a settlement type typed before the city ("m.", "s.",
+  "smt", "selo"...); the CSV report has a `note` column.
+- The report column "Населений пункт" shows the city as `PostResponse.city` does (Kyiv for Kyiv and its districts).
+- `PUT /posts/{id}`: the place checks (archived place 409) run after the move's access checks (403 first).
+
 ## Restore into an empty database
 
 ### Fixed

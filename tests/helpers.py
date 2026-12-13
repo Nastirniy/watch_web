@@ -30,6 +30,7 @@ from app.backend.migrations.support.authz_v2 import REMOVED, LegacyRole, LegacyU
 from app.backend.migrations.support.authz_v3 import V2Assignment, V2Role, V2User, plan_v3
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
+from app.backend.models.place import Place
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
@@ -131,6 +132,26 @@ async def make_post(db: AsyncSession, name: Optional[str] = None, group_id: Opti
     await db.commit()
     await db.refresh(post)
     return post
+
+
+async def make_place(db: AsyncSession, name: Optional[str] = None, level: str = "settlement",
+                     parent: Optional[Place] = None, source: str = "codifier") -> Place:
+    """A place of the dictionary, with the ancestors of its parent (a codifier row with a made-up code, or a manual one)"""
+    from app.backend.services.places.names import normalise_place_name
+    from app.backend.services.places.resolve import ancestors_under, manual_key
+    n = _next()
+    name = name or f"Place {n}"
+    oblast_id, raion_id, hromada_id, settlement_id = ancestors_under(parent)
+    manual = source == "manual"
+    place = Place(
+        code=None if manual else f"UA99{n:015d}", level=level, category=None if manual else "C", name=name,
+        name_search=normalise_place_name(name), parent_id=parent.id if parent else None, oblast_id=oblast_id,
+        raion_id=raion_id, hromada_id=hromada_id, settlement_id=settlement_id, source=source,
+        manual_key=manual_key(parent.id if parent else None, normalise_place_name(name)) if manual else None)
+    db.add(place)
+    await db.commit()
+    await db.refresh(place)
+    return place
 
 
 async def make_group(db: AsyncSession, name: Optional[str] = None, parent_id: Optional[int] = None, kind: str = "group") -> ScopeGroup:

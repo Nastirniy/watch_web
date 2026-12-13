@@ -24,7 +24,7 @@ MULTILINE = "Select the post.\nThen create\tthe observation and drop the band."
 
 # (model, base body, single-line text fields, multi-line text fields)
 MODELS = [
-    (PostCreate, {"name": "n", "code": "c"}, ["name", "code", "region", "city"], ["description"]),
+    (PostCreate, {"name": "n", "code": "c", "place_text": "Testville"}, ["name", "code", "region", "city"], ["description"]),
     (PostUpdate, {}, ["name", "code", "region", "city"], ["description"]),
     (TagCreate, {"name": "n"}, ["name"], []),
     (TagUpdate, {}, ["name"], []),

@@ -349,6 +349,11 @@ refuses when the rows are there and their newest files are not (`--force` after 
   (they are rebuilt from the original), moves back an original a row names again (an undo after an `--apply`), and
   lists rows whose original is missing (only after manual deletion: archiving never removes files). Files younger
   than 10 minutes and `_tmp` are never touched. One audit row (`reconcile`) per `--apply`.
+- **Places:** the places dictionary and the posts bound to it (`posts.place_id`) are in the same database, so a restore
+  brings both back to the backup. A place added by hand after the backup disappears with the restore, and so does the
+  post that was bound to it: nothing dangles and no carry-over rule is needed. Editions of the codifier loaded after the
+  backup are gone with the rows they wrote; load them again (`cli places import`, DEPLOYMENT.md "Places"), an edition
+  that is recorded as loaded but whose places are missing cannot happen, the two come back together.
 - **User guide files:** they live under `MEDIA_ROOT/_guides/<guide_id>/<file_id>/<stored name>` and are not media:
   the media walk skips `_guides`, and `restore_reconcile` compares them with the `user_guide_files` rows, live or
   archived (archiving a file never removes it). A file no row names by its guide, file id and stored name (uploaded
