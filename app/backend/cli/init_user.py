@@ -25,6 +25,7 @@ from sqlmodel import col, select
 
 from app.backend.auth.scope import ROOT
 from app.backend.auth.user_types import USER_TYPES
+from app.backend.bootstrap.schema_range import SchemaOutOfRange, check_server
 from app.backend.database import close_db, create_database_if_not_exists, get_session_maker
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import CertificateSource, RoleKind, UserType
@@ -59,6 +60,11 @@ async def create_user(
 
     Mirrors the logic from app/backend/api/v1/users.py create_user route (without a home post).
     """
+    try:
+        await check_server("migrate")  # before a database is created on a server this release refuses
+    except SchemaOutOfRange as refused:
+        logger.error(str(refused))
+        sys.exit(3)
     await create_database_if_not_exists()
     session_maker = await get_session_maker()
 

@@ -21,8 +21,6 @@ from app.backend.bootstrap import schema_range
 from app.backend.build_info import build_info
 from app.backend.utils.alembic_history import code_head
 
-UNKNOWN_DATABASE = 1049  # MariaDB / MySQL: the database does not exist yet; the api creates it at its start
-
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.backend.cli.schema_check", description=__doc__.split("\n")[0])
@@ -38,7 +36,7 @@ async def _state() -> tuple[Optional[str], Optional[str]]:
         return await schema_range.read_state()
     except OperationalError as exc:
         code = getattr(exc.orig, "args", (None,))[0]
-        if code == UNKNOWN_DATABASE:
+        if code == schema_range.UNKNOWN_DATABASE:
             return None, None
         raise
 

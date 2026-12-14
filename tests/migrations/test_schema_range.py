@@ -528,3 +528,54 @@ async def test_schema_check_cli_refuses_another_server(monkeypatch, capsys):
     monkeypatch.setattr(schema_range, "read_state", read_state)
     assert await schema_check.run(["check", "--role", "api"]) == 3
     assert capsys.readouterr().out.startswith("SCHEMA CHECK FAILED (api): the database server is not MariaDB")
+
+
+class _NoDatabaseServer(_FakeServer):
+    """A MariaDB server on a fresh host: connecting to the named database answers 1049 (unknown database)"""
+
+    def connect(self):
+        from sqlalchemy.exc import OperationalError
+        raise OperationalError("SELECT VERSION()", {}, Exception(1049, "Unknown database 'radio_monitoring'"))
+
+
+async def test_check_server_works_before_the_database_exists(monkeypatch):
+    async def server_version():
+        return "11.8.6-MariaDB"
+
+    monkeypatch.setattr(schema_range, "read_server_version", server_version)
+    await schema_range.check_server("api", _NoDatabaseServer("-"))
+
+    async def old_server_version():
+        return "10.11.6-MariaDB"
+
+    monkeypatch.setattr(schema_range, "read_server_version", old_server_version)
+    with pytest.raises(SchemaOutOfRange, match="older than 11.6"):
+        await schema_range.check_server("api", _NoDatabaseServer("-"))
+
+
+async def test_check_server_lets_other_connection_errors_through():
+    from sqlalchemy.exc import OperationalError
+
+    class Down(_FakeServer):
+        def connect(self):
+            raise OperationalError("SELECT VERSION()", {}, Exception(2003, "Can't connect"))
+
+    with pytest.raises(OperationalError):
+        await schema_range.check_server("api", Down("-"))
+
+
+async def test_the_start_refuses_an_old_server_before_it_creates_a_database(monkeypatch, caplog_loguru):
+    created = []
+
+    async def get_engine():
+        return _FakeServer("8.0.36")
+
+    async def create():
+        created.append(True)
+
+    monkeypatch.setattr(startup, "get_engine", get_engine)
+    monkeypatch.setattr(startup, "create_database_if_not_exists", create)
+    with pytest.raises(SchemaOutOfRange):
+        await startup.run_locked_start("api")
+    assert created == [], "no database is created on a server the release refuses"
+    assert "SCHEMA CHECK FAILED (api): the database server is not MariaDB" in caplog_loguru.text

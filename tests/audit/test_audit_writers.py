@@ -226,6 +226,7 @@ async def test_cli_rows(db, session_maker, monkeypatch, tmp_path, pki):
         return session_maker
 
     monkeypatch.setattr(init_user, "create_database_if_not_exists", nothing)
+    monkeypatch.setattr(init_user, "check_server", lambda role: nothing())
     monkeypatch.setattr(init_user, "get_session_maker", maker)
     await init_user.create_user("cli_admin", "CLI Admin", None, UserType.SYSTEM_ADMINISTRATOR)
     (created,) = await rows_of_event(db, AuditEvent.USER_CREATE)

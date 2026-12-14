@@ -22,10 +22,11 @@ from dataclasses import dataclass
 from typing import Literal, Optional
 
 import sqlalchemy as sa
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.backend.build_info import build_info
-from app.backend.database import get_engine
+from app.backend.database import get_engine, read_server_version
 from app.backend.migrations.support.compat import read_min_code_head
 from app.backend.utils.alembic_history import History, history
 
@@ -37,6 +38,8 @@ EMPTY = "no revision (empty)"
 # locks of the routes are written for (CLAUDE.md, "Errors"). SQLite (tests, development) is allowed.
 MIN_MARIADB = (11, 6)
 _MARIADB_VERSION = re.compile(r"^(?:5\.5\.5-)?(\d+)\.(\d+)\.(\d+)[^ ]*-MariaDB", re.IGNORECASE)
+
+UNKNOWN_DATABASE = 1049  # MariaDB / MySQL: the database does not exist yet
 
 Role = Literal["api", "migrate", "worker", "audit-purge"]
 MIGRATING_ROLES = ("api", "migrate")
@@ -153,8 +156,14 @@ async def check_server(role: str, engine: Optional[AsyncEngine] = None) -> None:
     dialect = engine.dialect.name
     version: Optional[str] = None
     if dialect == "mysql":
-        async with engine.connect() as conn:
-            version = (await conn.execute(sa.text("SELECT VERSION()"))).scalar()
+        try:
+            async with engine.connect() as conn:
+                version = (await conn.execute(sa.text("SELECT VERSION()"))).scalar()
+        except OperationalError as exc:
+            if getattr(exc.orig, "args", (None,))[0] != UNKNOWN_DATABASE:
+                raise
+            # A fresh install: the database does not exist yet (the api creates it after this check)
+            version = await read_server_version()
     line = server_refusal(role, dialect, version)
     if line is not None:
         raise SchemaOutOfRange(SchemaVerdict(role=role, revision=None, min_code_head=None, code_head=history().head,

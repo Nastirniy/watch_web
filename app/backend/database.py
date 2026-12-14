@@ -13,15 +13,31 @@ from app.backend.utils.logging_config import get_database_logger
 # Get database logger
 _logger = get_database_logger()
 
-async def create_database_if_not_exists() -> None:
-    """Create database if it doesn't exist"""
-    # Connect without database to create it if needed
+def _engine_without_database() -> AsyncEngine:
+    """An engine on the server alone: works before the database exists"""
     db_config = settings.database
-    engine_without_db = create_async_engine(
+    return create_async_engine(
         f"mysql+aiomysql://{db_config.user}:{db_config.password}@{db_config.host}:{db_config.port}/",
         echo=False,
         connect_args={}
     )
+
+
+async def read_server_version() -> Optional[str]:
+    """SELECT VERSION() over a connection without a database name (a fresh install has none yet)"""
+    engine_without_db = _engine_without_database()
+    try:
+        async with engine_without_db.connect() as conn:
+            return (await conn.execute(text("SELECT VERSION()"))).scalar()
+    finally:
+        await engine_without_db.dispose()
+
+
+async def create_database_if_not_exists() -> None:
+    """Create database if it doesn't exist"""
+    # Connect without database to create it if needed
+    db_config = settings.database
+    engine_without_db = _engine_without_database()
 
     async with engine_without_db.begin() as conn:
         # Check if database exists

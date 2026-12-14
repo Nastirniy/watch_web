@@ -49,7 +49,13 @@ async def init_migrations() -> None:
     """Initialize migrations - create first migration from current models"""
     _logger.info("Initializing migrations...")
 
-    # Ensure database exists
+    # The server first (MariaDB 11.6+), then the database
+    from app.backend.bootstrap.schema_range import SchemaOutOfRange, check_server
+    try:
+        await check_server("migrate")
+    except SchemaOutOfRange as refused:
+        _logger.error(str(refused))
+        raise
     await create_database_if_not_exists()
 
     alembic_cfg = get_alembic_config()
@@ -203,7 +209,11 @@ def main() -> None:
 
     try:
         if args.command == "init":
-            asyncio.run(init_migrations())
+            from app.backend.bootstrap.schema_range import SchemaOutOfRange
+            try:
+                asyncio.run(init_migrations())
+            except SchemaOutOfRange:
+                sys.exit(3)  # the one line is logged already
         elif args.command == "migrate":
             migrate()
         elif args.command == "revision":

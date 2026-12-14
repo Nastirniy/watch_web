@@ -287,6 +287,7 @@ async def test_init_user_with_and_without_a_certificate(db, session_maker, monke
         return session_maker
 
     monkeypatch.setattr(init_user, "create_database_if_not_exists", nothing)
+    monkeypatch.setattr(init_user, "check_server", lambda role: nothing())
     monkeypatch.setattr(init_user, "get_session_maker", maker)
 
     await init_user.create_user("cli_admin", "CLI Admin", None, UserType.SYSTEM_ADMINISTRATOR)

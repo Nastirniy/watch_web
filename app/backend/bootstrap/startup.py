@@ -6,7 +6,7 @@ from typing import Optional, Self
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from app.backend.bootstrap.schema_range import Role, SchemaOutOfRange, SchemaVerdict, check_schema
+from app.backend.bootstrap.schema_range import Role, SchemaOutOfRange, SchemaVerdict, check_schema, check_server
 from app.backend.bootstrap.seed import seed_database
 from app.backend.database import create_database_if_not_exists, get_engine, get_session_maker
 from app.backend.utils.alembic_history import ALEMBIC_INI
@@ -97,8 +97,14 @@ async def run_locked_start(role: Role) -> SchemaVerdict:
     while this one waited), then what the verdict allows: upgrade, seeding, the start checks. Shared by the api's
     lifespan and `migrations_manager migrate`, so the two never run alembic at once. SchemaOutOfRange: the one line
     is logged and raised."""
-    await create_database_if_not_exists()
     engine = await get_engine()
+    # The server first: MySQL or MariaDB older than 11.6 is refused before a database is created on it
+    try:
+        await check_server(role, engine)
+    except SchemaOutOfRange as refused:
+        _logger.error(str(refused))
+        raise
+    await create_database_if_not_exists()
     await _checked(role, engine)
     async with _SchemaLock():
         verdict = await _checked(role, engine)
