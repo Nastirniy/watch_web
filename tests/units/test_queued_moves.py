@@ -1206,6 +1206,38 @@ async def test_anyone_who_could_make_the_same_move_cancels(client, db, headers, 
     assert cancelled.status_code == 200, cancelled.text
 
 
+async def _administrator_at_target(db, scene) -> None:
+    """An administrator of the destination appears while the move waits: the move would now put in effect at the post
+    permissions a holder of MOVER alone could not grant there (the H1 rule, auth/move_access.py)"""
+    administrator = await make_user(db, user_type=UserType.ADMINISTRATOR)
+    role = await builtin_role(db, BuiltinRole.ADMINISTRATOR)
+    db.add(RoleAssignment(user_id=administrator.id, role_id=role.id, **scope_columns(Node.group(scene.there.id))))
+    await db.commit()
+
+
+async def test_a_colleague_who_could_not_make_the_move_cannot_cancel_it(client, db, headers, storage):
+    """K3: anyone but the requester cancels only a move they could make now, the H1 rule included"""
+    scene = await make_move_scene(client, db, headers)
+    move_id = await make_waiting_move(client, headers, scene)
+    await _administrator_at_target(db, scene)
+    colleague = await _mover_at_root(db)
+    refused = await client.post(_cancel_url(move_id), headers=headers(colleague))
+    assert refused.status_code == 403 and refused.json()["code"] == "grant_exceeds_own_permissions", refused.text
+    assert P.USER_UPDATE.value in refused.json()["missing"], refused.text
+    assert (await _move(db, move_id)).status == "waiting"
+    assert await _events(db, AuditEvent.MOVE_CANCELLED) == []
+
+
+async def test_the_requester_cancels_a_move_they_could_no_longer_make(client, db, headers, storage):
+    scene = await make_move_scene(client, db, headers)
+    mover = await _mover_at_root(db)
+    answer = await client.put(move_post_url(scene.post), json=make_move_body(scene), headers=headers(mover))
+    assert answer.status_code == 202, answer.text
+    await _administrator_at_target(db, scene)
+    cancelled = await client.post(_cancel_url(answer.json()["id"]), headers=headers(mover))
+    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled", cancelled.text
+
+
 async def test_a_holder_at_the_node_only_sees_the_move_but_cannot_cancel_it(client, db, headers, storage):
     scene = await make_move_scene(client, db, headers)
     move_id = await make_waiting_move(client, headers, scene)

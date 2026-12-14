@@ -7,6 +7,7 @@ asked (they must learn how it ended, whatever they lost meanwhile). Anyone else 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from loguru import logger
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
@@ -15,7 +16,7 @@ from app.backend.api.shared.helpers.move_helper import run_due_move
 from app.backend.api.v1.models.response.moves import MoveResponse, move_response
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
-from app.backend.auth.move_access import move_requirements, view_requirements
+from app.backend.auth.move_access import check_could_move, view_requirements
 from app.backend.auth.require import require
 from app.backend.auth.scope import Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
@@ -80,7 +81,8 @@ async def get_move(
 @router.post(
     MoveRoutes.MOVE_CANCEL.value,
     responses=problems(
-        ErrorCode.MOVE_NOT_FOUND, ErrorCode.MOVE_NOT_WAITING, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION, *WORKSPACE_PROBLEMS
+        ErrorCode.MOVE_NOT_FOUND, ErrorCode.MOVE_NOT_WAITING, AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION,
+        AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS, *WORKSPACE_PROBLEMS
     ),
 )
 async def cancel_move(
@@ -90,15 +92,20 @@ async def cancel_move(
         auth: Annotated[AuthContext, Depends(require())],
 ) -> MoveResponse:
     """Cancel a waiting move: nothing moves, new uploads below the node are accepted at once, running uploads go on
-    undisturbed. The user who asked, or anyone who could make the same move (the permissions of the move covering
-    where the node sits and where it goes; otherwise 403 permission_required_for_action, action cancel_move, for a
-    caller who sees the move). A move that has ended: 409 move_not_waiting with move_status. Visibility as
-    GET /moves/{move_id}: 404 move_not_found."""
+    undisturbed. The user who asked, or anyone who could make the same move now, for a caller who sees the move: the
+    permissions of the move covering where the node sits and where it goes (otherwise 403
+    permission_required_for_action, action cancel_move), and what the destination would put in effect at the node
+    granted by the caller there (otherwise 403 grant_exceeds_own_permissions with missing), as making the move asks.
+    A move that has ended: 409 move_not_waiting with move_status. Visibility as GET /moves/{move_id}: 404
+    move_not_found."""
     move = await _visible_move(session, auth, move_id)
     if move.requested_by != auth.user.id:
         old, new = moves.locations(auth.tree, move)
-        for permission, location in move_requirements(MoveNodeKind(move.node_kind), old, new):
-            AccessControlService.check_covers(auth, permission, location, "cancel_move")
+        try:
+            await check_could_move(session, auth, MoveNodeKind(move.node_kind), old, new, node_of(move), "cancel_move")
+        except CodedError as exc:
+            logger.warning(f"User {auth.user.username} may not cancel move {move_id}: {exc.code.value}")
+            raise ApiError.from_coded(exc) from exc
     try:
         move = await moves.cancel(session, move_id, auth.user.id, client_info(request, auth))
     except CodedError as exc:

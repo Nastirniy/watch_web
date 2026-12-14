@@ -1108,8 +1108,9 @@ who see that group: for anyone else `target_group_id` is null and `target_visibl
 move to the root. Anyone else, and an unknown id, gets 404 `move_not_found`: an operator refused with `move_pending`
 cannot poll the move and simply tries again after `Retry-After`, which runs the move too when it is due.
 
-`POST /moves/{id}/cancel`: the user who asked, or anyone who could make the same move (else 403
-`permission_required_for_action`). The block lifts at once; running uploads are untouched. A move that has ended: 409
+`POST /moves/{id}/cancel`: the user who asked, or anyone who could make the same move now (else 403
+`permission_required_for_action`, or `grant_exceeds_own_permissions` with `missing` when the destination would put in
+effect at the node what the caller could not grant there, as the move itself answers). The block lifts at once; running uploads are untouched. A move that has ended: 409
 `move_not_waiting` with `move_status`. An archive of the node (or of a unit with it) cancels its waiting move; an
 archive of the target fails the move when it runs (`scope_group_not_found`). A restore of the database cancels every
 move that was waiting in the backup.

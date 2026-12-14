@@ -5,6 +5,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Stage 7 cleanups
+
+### Changed (API, no migration)
+
+- `POST /api/v1/moves/{id}/cancel` by anyone but the user who asked now applies the whole rule of making the same
+  move: besides the permissions of the move covering where the node sits and where it goes, what the destination
+  would put in effect at the node must be grantable by the caller there (the rule a move already applies), otherwise
+  403 `grant_exceeds_own_permissions` with `missing`; the operation declares that problem. The user who asked still
+  cancels always. One function (`auth/move_access.check_could_move`) decides a cancel and the run of a queued move.
+
 ## Workspaces
 
 ### Added (API, no migration)
