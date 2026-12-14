@@ -43,6 +43,7 @@ def _public_key(pem: str) -> rsa.RSAPublicKey:
     try:
         key = serialization.load_pem_public_key(pem.encode("utf-8"))
     except (ValueError, TypeError):
+        # from None on purpose: the key comes from the request: the cause is not passed on
         raise SigningRefused("public_key") from None
     if not isinstance(key, rsa.RSAPublicKey) or not MIN_KEY_BITS <= key.key_size <= MAX_KEY_BITS:
         raise SigningRefused("public_key")

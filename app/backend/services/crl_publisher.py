@@ -87,7 +87,7 @@ def _extra_crls() -> bytes:
         try:
             crls = split_pem_crls(Path(path).read_bytes())
         except (OSError, ValueError) as exc:
-            raise ExtraCrlError(f"{path} is not a readable CRL file ({type(exc).__name__})") from None
+            raise ExtraCrlError(f"{path} is not a readable CRL file ({type(exc).__name__})") from exc
         if not crls:
             raise ExtraCrlError(f"{path} holds no PEM CRL")
         parts += [crl.public_bytes(serialization.Encoding.PEM) for crl in crls]

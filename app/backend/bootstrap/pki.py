@@ -37,7 +37,7 @@ def check_pki_settings(pki: PkiConfig) -> None:
     try:
         load_ca_certificate(pki.ca_cert_path)
     except CaCheckError as exc:
-        raise PkiSettingsError(f"pki.ca_cert_path is not a usable CA certificate ({exc.reason})") from None
+        raise PkiSettingsError(f"pki.ca_cert_path is not a usable CA certificate ({exc.reason})") from exc
     if not _writable_directory(pki.store_dir):
         raise PkiSettingsError("pki.store_dir is not a writable directory")
     if not _writable_directory(str(Path(pki.crl_path).parent)):
@@ -46,8 +46,8 @@ def check_pki_settings(pki: PkiConfig) -> None:
         try:
             data = Path(path).read_bytes()
             parsed = split_pem_crls(data)
-        except (OSError, ValueError):
-            raise PkiSettingsError(f"pki.extra_crl_paths: {path} is not a readable CRL file") from None
+        except (OSError, ValueError) as exc:
+            raise PkiSettingsError(f"pki.extra_crl_paths: {path} is not a readable CRL file") from exc
         if not parsed:
             raise PkiSettingsError(f"pki.extra_crl_paths: {path} holds no PEM CRL")
 

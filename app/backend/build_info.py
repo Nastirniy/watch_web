@@ -43,7 +43,7 @@ def build_info() -> BuildInfo:
     try:
         data = json.loads(text)
     except ValueError as exc:
-        raise ValueError(f"{BUILD_INFO_PATH} is not JSON: {exc}") from None
+        raise ValueError(f"{BUILD_INFO_PATH} is not JSON: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"{BUILD_INFO_PATH} must hold an object")
     version = data.get("version")

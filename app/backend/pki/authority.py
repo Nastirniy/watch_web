@@ -20,8 +20,8 @@ def check_ca(cert: x509.Certificate, key: Optional[rsa.RSAPrivateKey] = None) ->
     """Raise CaCheckError unless `cert` is a CA that may sign certificates and CRLs (and matches `key` if given)"""
     try:
         basic = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
-    except x509.ExtensionNotFound:
-        raise CaCheckError("not_a_ca") from None
+    except x509.ExtensionNotFound as exc:
+        raise CaCheckError("not_a_ca") from exc
     if not basic.ca:
         raise CaCheckError("not_a_ca")
     try:
@@ -44,8 +44,8 @@ def load_ca_certificate(path: str) -> x509.Certificate:
     try:
         with open(path, "rb") as handle:
             cert = x509.load_pem_x509_certificate(handle.read())
-    except (OSError, ValueError):
-        raise CaCheckError("unreadable") from None
+    except (OSError, ValueError) as exc:
+        raise CaCheckError("unreadable") from exc
     check_ca(cert)
     return cert
 
@@ -56,12 +56,13 @@ def load_ca(cert_path: str, key_path: str, password: str = "") -> tuple[x509.Cer
     try:
         with open(key_path, "rb") as handle:
             data = handle.read()
-    except OSError:
-        raise CaCheckError("unreadable") from None
+    except OSError as exc:
+        raise CaCheckError("unreadable") from exc
     try:
         key = serialization.load_pem_private_key(data, password.encode("utf-8") if password else None)
     except (TypeError, ValueError):
         # An encrypted key without or with a wrong password (cryptography raises these for both)
+        # from None on purpose: key or password parsing: the cause could carry key material
         raise CaCheckError("key_password") from None
     if not isinstance(key, rsa.RSAPrivateKey):
         raise CaCheckError("unreadable")

@@ -73,8 +73,8 @@ def read_coordinates_csv(path: Path) -> List[CoordinateRow]:
             try:
                 latitude = Decimal(record["latitude"]).quantize(SIX_PLACES)
                 longitude = Decimal(record["longitude"]).quantize(SIX_PLACES)
-            except InvalidOperation:
-                raise CoordinatesFormatError(f"code {code}: not a number") from None
+            except InvalidOperation as exc:
+                raise CoordinatesFormatError(f"code {code}: not a number") from exc
             if code in seen:
                 raise CoordinatesFormatError(f"code {code} appears twice")
             if not in_ukraine(latitude, longitude):

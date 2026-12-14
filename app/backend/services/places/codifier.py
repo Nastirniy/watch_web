@@ -76,8 +76,8 @@ def read_codifier_csv(path: Path) -> List[CodifierRow]:
         for record in reader:
             try:
                 category = PlaceCategory(record["category"])
-            except ValueError:
-                raise CodifierFormatError(f"unknown category {record['category']!r} at {record['code']!r}") from None
+            except ValueError as exc:
+                raise CodifierFormatError(f"unknown category {record['category']!r} at {record['code']!r}") from exc
             rows.append(CodifierRow(code=record["code"], category=category, name=clean_place_name(record["name"]),
                                     parent_code=record["parent_code"] or None))
     return check_codifier_rows(rows)

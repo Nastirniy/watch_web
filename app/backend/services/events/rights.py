@@ -53,8 +53,8 @@ def parse_scope_key(scope_key: str) -> Tuple[Node, bool]:
         group_key = "g:" + scope_key[len(COVERS_PREFIX):]
         try:
             node = Node.parse(group_key)
-        except ValueError:
-            raise ValueError(f"not a scope key: {scope_key!r}") from None
+        except ValueError as exc:
+            raise ValueError(f"not a scope key: {scope_key!r}") from exc
         return node, True
     return Node.parse(scope_key), False
 
