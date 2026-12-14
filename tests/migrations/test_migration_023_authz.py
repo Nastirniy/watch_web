@@ -12,13 +12,13 @@ import pytest
 
 from app.backend.migrations.support.authz_v2 import _DISPLAY_SUFFIX, _VIEW_PART
 from tests.migration_helpers import (
-    HEAD,
+    BEFORE_LEGACY_DROP,
     LEGACY_USERS,
     PRE_AUTHZ_REVISION,
     PRE_AUTHZ_STAMP,
     make_pre_authz_database,
     run_downgrade,
-    run_migrate,
+    run_migrate_before_drop,
     snapshot_tables,
 )
 from tests.paths import PROJECT_ROOT
@@ -39,10 +39,10 @@ def assignments(conn) -> set:
 @pytest.mark.slow
 def test_conversion_writes_assignments_types_and_log(tmp_path):
     db_file = make_pre_authz_database(tmp_path)
-    result = run_migrate(db_file)
+    result = run_migrate_before_drop(db_file)
     assert result.returncode == 0, result.stdout + result.stderr
     conn = sqlite3.connect(db_file)
-    assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
+    assert conn.execute("select version_num from alembic_version").fetchone()[0] == BEFORE_LEGACY_DROP
     conn.close()
     # The v2 result as 023 wrote it: 030 (authorization v3) converts it further, and its downgrade restores it exactly
     down = run_downgrade(db_file, V3_SCHEMA)
@@ -110,10 +110,10 @@ def rerun_023(db_file: Path) -> str:
     conn.execute("update alembic_version set version_num = ?", (PRE_AUTHZ_REVISION,))
     conn.commit()
     conn.close()
-    result = run_migrate(db_file)
+    result = run_migrate_before_drop(db_file)
     assert result.returncode == 0, result.stdout + result.stderr
     conn = sqlite3.connect(db_file)
-    assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
+    assert conn.execute("select version_num from alembic_version").fetchone()[0] == BEFORE_LEGACY_DROP
     conn.close()
     return result.stdout + result.stderr
 
@@ -130,7 +130,7 @@ def test_a_rerun_finishes_the_renames_without_converting_again(tmp_path):
     the two renames leaves converted data under legacy table names: the converted marker in the log, not the *_v1
     tables, tells a rerun that the data is converted, and each legacy table still under its old name is renamed"""
     db_file = make_pre_authz_database(tmp_path)
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
     assert run_downgrade(db_file, V3_SCHEMA).returncode == 0      # the v2 result, as 023 wrote it
     conn = sqlite3.connect(db_file)
     converted = assignments(conn)
@@ -169,7 +169,7 @@ def test_a_rerun_finishes_the_renames_without_converting_again(tmp_path):
 def test_downgrade_restores_exactly(tmp_path):
     db_file = make_pre_authz_database(tmp_path)
     before = snapshot_tables(db_file)
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
 
     down = run_downgrade(db_file, PRE_AUTHZ_REVISION)
     assert down.returncode == 0, down.stdout + down.stderr
@@ -180,7 +180,7 @@ def test_downgrade_restores_exactly(tmp_path):
     conn.close()
 
     # and up again: the same conversion
-    again = run_migrate(db_file)
+    again = run_migrate_before_drop(db_file)
     assert again.returncode == 0, again.stdout + again.stderr
     conn = sqlite3.connect(db_file)
     assert len(assignments(conn)) == 7
@@ -190,7 +190,7 @@ def test_downgrade_restores_exactly(tmp_path):
 @pytest.mark.slow
 def test_fresh_install_chain(tmp_path):
     db_file = tmp_path / "fresh.db"
-    result = run_migrate(db_file)
+    result = run_migrate_before_drop(db_file)
     assert result.returncode == 0, result.stdout + result.stderr
     conn = sqlite3.connect(db_file)
     present = tables(conn)
@@ -211,11 +211,11 @@ def test_fresh_install_chain(tmp_path):
     conn.close()
 
     # 023 again on a converted database: nothing to convert, nothing renamed
-    again = run_migrate(db_file)
+    again = run_migrate_before_drop(db_file)
     assert again.returncode == 0, again.stdout + again.stderr
     assert "already converted" in again.stdout + again.stderr
     conn = sqlite3.connect(db_file)
-    assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
+    assert conn.execute("select version_num from alembic_version").fetchone()[0] == BEFORE_LEGACY_DROP
     conn.close()
 
 

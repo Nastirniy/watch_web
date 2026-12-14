@@ -7,6 +7,22 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## Stage 7 cleanups
 
+### Removed (database, migration 043, contract)
+
+- Migration `043_drop_legacy_tables` (`CONTRACT = True`, `min_code_head` stays `039_user_home_group`: every release
+  the schema admits reads `user_roles_v1` only when it exists and never reads the others) drops `user_roles_v1`,
+  `user_post_access_v1`, `authz_v2_migration_log`, `authz_v3_migration_log`, `builtin_roles_migration_log` and
+  `export_jobs`, each only when present. Before each drop a full copy of the table's rows goes into the audit log:
+  the new event `migration.table_drop` (category `system`, always written; `params` `table_name`, `revision`,
+  `row_count`, `part`, `part_count`; `old_values` `{columns, rows}`), one entry per table, several when a copy would
+  pass about 1 MB of JSON. The downgrade creates the tables again, empty: a downgrade below 043 restores none of the
+  legacy data that 022, 023 and 030 kept for their downgrades (use the pre-upgrade backup).
+- `DELETE /api/v1/roles/{id}` no longer looks for `user_roles_v1` rows; its audit row has no `user_roles_v1` member
+  in `old_values` any more. The model `ExportJob` (never used) and the enums `ExportJobType` / `ExportJobStatus` are
+  removed; a fresh install never creates `export_jobs`.
+- The audit event catalog has `migration.table_drop` (`GET /audit-logs/events`, the typed params of the OpenAPI
+  document; the web needs a message for it).
+
 ### Changed (API, no migration)
 
 - `POST /api/v1/moves/{id}/cancel` by anyone but the user who asked now applies the whole rule of making the same

@@ -536,7 +536,10 @@ user: roles, home post and access rows become role assignments (a role at the ro
    post-access routes are gone (CHANGELOG.md, "Migration guide for the web client").
 
 Downgrade (with the new code, before the old one starts): `python -m alembic downgrade 020_post_archive`. It undoes
-what the migrations 021 - 023 and the seeding of the new version changed, and nothing else:
+what the migrations 021 - 023 and the seeding of the new version changed, and nothing else. This holds only for a
+database that has not reached `043_drop_legacy_tables`: 043 drops `user_roles_v1`, `user_post_access_v1` and the logs
+below after copying their rows into `migration.table_drop` audit rows, and its downgrade creates them again empty,
+so a downgrade below 043 restores none of the legacy data (use the pre-upgrade backup, BACKUPS.md):
 
 - 023, from the kept tables and its log: `user_roles` and `user_post_access` come back from `user_roles_v1` /
   `user_post_access_v1`, `admin.true`, `post.access_all` and their grants are inserted again with their ids, the
@@ -557,8 +560,8 @@ What was done through the API since the upgrade is not undone, it stays as it is
 - changes to roles and grants (permission sets of legacy roles, renames, archives and restores) and to users (home
   post, deactivation, archive, certificates, new users);
 - a legacy role deleted permanently (`DELETE /roles/{role_id}`, an archived role) does not come back, and neither do
-  its `user_roles` rows: the delete removes its rows of `user_roles_v1` too (the audit row of the delete keeps a full
-  copy of them);
+  its `user_roles` rows: the delete removed its rows of `user_roles_v1` too, before 043 (the audit row of the delete
+  keeps a full copy of them);
 - roles created through the API stay, as roles without holders;
 - what lived only in the new model is lost with it: assignments, type changes, scope groups. Users created after the
   upgrade have no legacy roles and lose access on a downgrade.
@@ -601,7 +604,9 @@ Rollback: `alembic downgrade 028_no_actor_foreign_keys` (with the new version: t
 restores the v2 data exactly from the log and drops the v3 columns and tables, then deploy the previous version.
 Users created or retyped after the upgrade get their v2 type back (`administrator` -> `post_admin`,
 `system_administrator` -> `admin`, holders of `system_administrator` get the `admin` role at the root); other system
-assignments made after the upgrade are lost, and the built-in roles seeding added are deleted.
+assignments made after the upgrade are lost, and the built-in roles seeding added are deleted. Not from a database
+that reached `043_drop_legacy_tables`: 043 dropped the log (its rows are in a `migration.table_drop` audit row) and
+its downgrade gives it back empty, so 030 then restores nothing; restore the pre-upgrade backup instead.
 
 The database is changed only by the API, migrations, seeding and the restore tool: never fix authorization rows with
 hand-written SQL on a server (the start report and `/health` show what to fix through the API).

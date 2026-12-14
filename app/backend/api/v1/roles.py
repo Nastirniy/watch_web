@@ -13,10 +13,8 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_unique_violation, unique_violation_as
 from app.backend.api.shared.helpers.roles_helper import (
     check_role_name_exists,
-    delete_legacy_holder_rows,
     get_permission_or_404,
     get_role_or_404,
-    legacy_holder_rows,
     permission_names_by_role,
 )
 from app.backend.api.v1.models.query.roles import RoleFilterParams
@@ -437,13 +435,12 @@ async def delete_role(
     """PERMANENTLY delete a role. This is the only hard delete in the API and cannot be undone.
 
     Requires role.delete (distinct from role.archive). The role row, its permission grants and its
-    assignments to archived users are removed from the database, and so are its rows in user_roles_v1 (the legacy
-    holders migration 023 keeps until a cleanup revision; a downgrade does not bring them or the role back).
+    assignments to archived users are removed from the database (a downgrade does not bring the role back).
     Preconditions, each answered with 409: the role must be archived first (POST /{role_id}/archive), no active user
     may still hold it (the response lists them), no archived holder may be left without an assignment (a restore
     would bring the user back without any: last_assignment_required; give them another one first), and a built-in
     role can never be deleted.
-    The audit log keeps a full copy of the role, its permissions, its assignments and its user_roles_v1 rows.
+    The audit log keeps a full copy of the role, its permissions and its assignments.
     """
     current_user = auth.user
     role = await get_role_or_404(session, role_id, include_deleted=True, lock=True)
@@ -494,17 +491,15 @@ async def delete_role(
         .order_by(Permission.name)
     )
     permission_names = list(permissions.all())
-    legacy_holders = await legacy_holder_rows(session, role_id)
     old_values = {
         **role.model_dump(), "permissions": permission_names, "assigned_archived_users": archived_users,
-        "assignments": assignments, "system_assignments": system_assignments, "user_roles_v1": legacy_holders,
+        "assignments": assignments, "system_assignments": system_assignments,
     }
 
     # Core statements on purpose: no ORM cascade (no lazy loads in an async session), every row is removed explicitly
     await session.exec(sa_delete(RolePermission).where(col(RolePermission.role_id) == role_id))
     await session.exec(sa_delete(RoleAssignment).where(col(RoleAssignment.role_id) == role_id))
     await session.exec(sa_delete(SystemRoleAssignment).where(col(SystemRoleAssignment.role_id) == role_id))
-    await delete_legacy_holder_rows(session, role_id)
     await session.exec(sa_delete(Role).where(col(Role.id) == role_id))
     await create_audit_log(
         session, AuditEvent.ROLE_DELETE,

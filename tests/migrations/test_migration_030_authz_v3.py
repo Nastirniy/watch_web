@@ -21,7 +21,7 @@ from app.backend.migrations.support.authz_v3 import (
     V2User,
     effective,
 )
-from tests.migration_helpers import HEAD, run_downgrade, run_migrate
+from tests.migration_helpers import BEFORE_LEGACY_DROP, run_downgrade, run_migrate_before_drop
 
 PREVIOUS = "029_authz_v3_schema"
 STAMP = "2026-01-01 00:00:00"
@@ -56,7 +56,7 @@ TABLES = ("permissions", "roles", "role_permissions", "role_assignments", "users
 
 def v2_database(tmp_path: Path) -> Path:
     db_file = tmp_path / "authz3.db"
-    first = run_migrate(db_file)
+    first = run_migrate_before_drop(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
     down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
@@ -129,7 +129,7 @@ def effective_after(db_file: Path, user_id: int) -> Dict[str, FrozenSet[str]]:
 @pytest.mark.slow
 def test_effective_permissions_equal_except_allowed_gain(tmp_path):
     db_file = v2_database(tmp_path)
-    result = run_migrate(db_file)
+    result = run_migrate_before_drop(db_file)
     assert result.returncode == 0, result.stdout + result.stderr
     roles, assignments, users = v2_model()
     for user_id in USERS:
@@ -146,7 +146,7 @@ def test_effective_permissions_equal_except_allowed_gain(tmp_path):
 def test_conversion_rows(tmp_path):
     """Review Focus 5 included: the mixed v2 derived role ops_system is split"""
     db_file = v2_database(tmp_path)
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
     conn = sqlite3.connect(db_file)
     roles = {name: (rid, key, kind) for rid, name, key, kind in conn.execute("select id, name, builtin_key, kind from roles")}
     assert roles["administrator"] == (2, "administrator", "tree")
@@ -172,7 +172,7 @@ def test_audit_rows_of_changed_users_and_roles(tmp_path):
     """One audit row per user the conversion changes (oper and reader keep everything: none) and one per role it
     changes or creates (the built-in operator stays: none), the split roles naming their source"""
     db_file = v2_database(tmp_path)
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
     conn = sqlite3.connect(db_file)
     roles = {name: rid for rid, name in conn.execute("select id, name from roles")}
     audits = {(kind, rid): json.loads(details)["authorization_v3"] for kind, rid, details in conn.execute(
@@ -195,7 +195,7 @@ def test_audit_rows_of_changed_users_and_roles(tmp_path):
 def test_downgrade_exact_and_rerun_noop(tmp_path):
     db_file = v2_database(tmp_path)
     before = snapshot(db_file)
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
     converted = snapshot(db_file)
     down = run_downgrade(db_file, PREVIOUS)
     assert down.returncode == 0, down.stdout + down.stderr
@@ -203,17 +203,17 @@ def test_downgrade_exact_and_rerun_noop(tmp_path):
     for table in TABLES:
         assert after[table] == before[table], table
 
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
     assert snapshot(db_file) == converted
     conn = sqlite3.connect(db_file)
     conn.execute("update alembic_version set version_num = ?", (PREVIOUS,))
     conn.commit()
     conn.close()
-    again = run_migrate(db_file)
+    again = run_migrate_before_drop(db_file)
     assert again.returncode == 0, again.stdout + again.stderr
     assert snapshot(db_file) == converted
     conn = sqlite3.connect(db_file)
-    assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
+    assert conn.execute("select version_num from alembic_version").fetchone()[0] == BEFORE_LEGACY_DROP
     log = [json.loads(data) if data else None for (data,) in conn.execute(
         "select data from authz_v3_migration_log where kind = 'converted'")]
     assert len(log) == 1
@@ -230,7 +230,7 @@ def test_report_v3_on_the_database_before_the_conversion(tmp_path, capsys):
     assert report["system_administrators"] == [1]
     assert {s["name"] for s in report["split_roles"]} == {"ops_system_system", "old_system"}
     assert {u["user_id"]: u["type_after"] for u in report["users"]}[2] == "administrator"
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
     assert authz_report.main(["--v3", "--url", f"sqlite:///{db_file}"]) == 2
 
 
@@ -239,7 +239,7 @@ def test_downgrade_maps_users_made_after_the_upgrade(tmp_path):
     """Final review I4: a user created or retyped after the upgrade keeps a v3 type the v2 code cannot read; the
     downgrade maps it back and gives a former system administrator the v2 admin role at the root"""
     db_file = v2_database(tmp_path)
-    assert run_migrate(db_file).returncode == 0
+    assert run_migrate_before_drop(db_file).returncode == 0
     conn = sqlite3.connect(db_file)
     (administrator,) = conn.execute("select id from roles where builtin_key = 'administrator'").fetchone()
     (system_admin,) = conn.execute("select id from roles where builtin_key = 'system_administrator'").fetchone()

@@ -11,7 +11,11 @@ import sqlalchemy as sa
 
 from tests.paths import PROJECT_ROOT
 
-HEAD = "042_audit_workspace"
+HEAD = "043_drop_legacy_tables"
+# The last revision with the tables of the old authorization models and the logs the downgrades of 022, 023 and 030
+# restore from (043 drops them after copying their rows into audit rows): the history of those revisions, their exact
+# downgrades included, is tested up to here
+BEFORE_LEGACY_DROP = "042_audit_workspace"
 
 
 def run_migrate(db_file: Path, cwd: Path = PROJECT_ROOT) -> subprocess.CompletedProcess:
@@ -22,6 +26,24 @@ def run_migrate(db_file: Path, cwd: Path = PROJECT_ROOT) -> subprocess.Completed
         [sys.executable, "-m", "app.backend.cli.migrations_manager", "migrate"],
         cwd=cwd, env=env, capture_output=True, text=True, timeout=300,
     )
+
+
+def run_upgrade(db_file: Path, revision: str) -> subprocess.CompletedProcess:
+    """Plain alembic upgrade of the sqlite file to revision (run_migrate goes to head)"""
+    env = dict(os.environ)
+    env["WATCH_WEB_ALEMBIC_URL"] = f"sqlite+aiosqlite:///{db_file.as_posix()}"
+    env["PYTHONPATH"] = str(PROJECT_ROOT)
+    code = ("import sys; from alembic import command; "
+            "from app.backend.cli.migrations_manager import get_alembic_config; "
+            "command.upgrade(get_alembic_config(), sys.argv[1])")
+    return subprocess.run([sys.executable, "-c", code, revision],
+                          cwd=PROJECT_ROOT, env=env, capture_output=True, text=True, timeout=300)
+
+
+def run_migrate_before_drop(db_file: Path) -> subprocess.CompletedProcess:
+    """run_migrate for the history tests of 010 to 031: up to BEFORE_LEGACY_DROP, where the logs and *_v1 tables
+    their exact downgrades and reruns read are still there"""
+    return run_upgrade(db_file, BEFORE_LEGACY_DROP)
 
 
 def run_downgrade(db_file, revision):

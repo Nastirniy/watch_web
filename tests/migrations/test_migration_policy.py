@@ -89,7 +89,8 @@ def test_every_migration_after_the_baseline_declares_contract():
     for path in VERSIONS.glob("*.py"):
         text = path.read_text(encoding="utf-8")
         for revision in after:
-            if f'revision = "{revision}"' in text or f"revision: str = '{revision}'" in text:
+            # at the start of a line: down_revision = "<rev>" names the previous revision, not this file's
+            if f'\nrevision = "{revision}"' in text or f"\nrevision: str = '{revision}'" in text:
                 files[revision] = (path, text)
     assert set(files) == set(after), "every revision after the baseline has its file"
     failures = {revision: check_revision_source(text) for revision, (_, text) in files.items()}

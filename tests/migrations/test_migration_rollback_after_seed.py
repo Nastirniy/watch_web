@@ -19,7 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.general import Permissions
-from tests.migration_helpers import HEAD, run_downgrade, run_migrate
+from tests.migration_helpers import BEFORE_LEGACY_DROP, run_downgrade, run_migrate_before_drop
 
 LEGACY_REVISION = "020_post_archive"
 STAMP = "2026-01-01 00:00:00"
@@ -49,7 +49,7 @@ TABLES = ("permissions", "roles", "role_permissions", "users", "user_roles", "us
 
 def legacy_020(tmp_path: Path) -> Path:
     db_file = tmp_path / "rollback.db"
-    first = run_migrate(db_file)
+    first = run_migrate_before_drop(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
     down = run_downgrade(db_file, LEGACY_REVISION)
     assert down.returncode == 0, down.stdout + down.stderr
@@ -107,11 +107,11 @@ def tables(conn) -> set:
 
 
 def upgrade_and_seed(db_file: Path) -> None:
-    up = run_migrate(db_file)
+    up = run_migrate_before_drop(db_file)
     assert up.returncode == 0, up.stdout + up.stderr
     seed(db_file)
     conn = sqlite3.connect(db_file)
-    assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
+    assert conn.execute("select version_num from alembic_version").fetchone()[0] == BEFORE_LEGACY_DROP
     roles = {name: key for name, key in conn.execute("select name, builtin_key from roles")}
     # seeding ran: every built-in role exists, the custom roles carry the names 022 gave them, texts refreshed
     assert {key for key in roles.values() if key} == {"viewer", "operator", "senior_operator", "analyst",

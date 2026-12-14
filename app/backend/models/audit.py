@@ -1,10 +1,8 @@
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from sqlalchemy import Index
 from sqlmodel import JSON, Column, Field, SQLModel
-
-from app.backend.enums.general import ExportJobStatus
 
 
 class AuditLog(SQLModel, table=True):
@@ -53,25 +51,3 @@ class AuditLog(SQLModel, table=True):
     success: bool = Field(default=True, index=True)
     error_message: Optional[str] = Field(default=None)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
-
-
-class ExportJob(SQLModel, table=True):
-    __tablename__ = "export_jobs"
-
-    id: int = Field(default=None, primary_key=True)   # the type of a stored row: None only until the insert's flush
-    user_id: int = Field(foreign_key="users.id", index=True)
-    job_type: str = Field(max_length=20, index=True)
-
-    date_from: Optional[datetime] = Field(default=None)
-    date_to: Optional[datetime] = Field(default=None)
-    post_ids: Optional[List[int]] = Field(default=None, sa_column=Column(JSON))
-    signal_type_ids: Optional[List[int]] = Field(default=None, sa_column=Column(JSON))
-
-    status: str = Field(default=ExportJobStatus.PENDING.value, max_length=15, index=True)
-    output_filename: Optional[str] = Field(default=None, max_length=255)
-    error_message: Optional[str] = Field(default=None)
-
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
-    started_at: Optional[datetime] = Field(default=None)
-    completed_at: Optional[datetime] = Field(default=None)
-    expires_at: Optional[datetime] = Field(default=None, index=True)

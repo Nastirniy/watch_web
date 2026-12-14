@@ -275,6 +275,12 @@ class AuditEvent(Enum):
     DATABASE_RECONCILE = ("database.reconcile", event(
         _SY, "Files reconciled after a database restore", orphan_files=int, stale_derived=int,
         returned_originals=int, missing_originals=int, orphan_packages=int, failed=int))
+    # A migration dropped a table (written raw by the migration, revision): old_values {columns, rows} is a full copy
+    # of the rows, every column, or the part-th of part_count shares of them when one row would be too large;
+    # row_count is the number of rows of the table (043_drop_legacy_tables)
+    MIGRATION_TABLE_DROP = ("migration.table_drop", event(
+        _SY, "Table dropped by a migration, its rows copied", table_name=str, revision=str, row_count=int, part=int,
+        part_count=int))
     LEGACY_UNKNOWN = ("legacy.unknown", event(
         _SY, "Event recorded before the event catalog", action=str, resource_type=str, message=Optional[str],
         stored_event=Optional[str], details=Optional[Dict[str, Any]]))
@@ -314,7 +320,8 @@ class AuditEvent(Enum):
 # - every event whose row is the only record of rows its write removes for good: role.delete (the role, its
 #   permissions and assignments, copied into old_values), the assignment removals (grant events already),
 #   role.permission_remove and role.update (rows of role_permissions), user.update (a change of the user type removes
-#   the assignments it merges or drops; new_values holds their copies)
+#   the assignments it merges or drops; new_values holds their copies), migration.table_drop (the rows of a table a
+#   migration drops; written raw by the migration, which no switch reaches, and marked here for the admin panel)
 # - the two writes that widen rights like a grant (owner, 2026-12-10): role.permission_add (every holder of the role
 #   gets the permission at once) and user.create (the new user's base roles)
 # The data-out events (observation_report.export, user_certificate.export, media.share), auth.certificate_login and
@@ -324,7 +331,7 @@ ALWAYS_WRITTEN: FrozenSet[AuditEvent] = frozenset({
     AuditEvent.ROLE_ASSIGNMENT_CREATE, AuditEvent.ROLE_ASSIGNMENT_DELETE,
     AuditEvent.SYSTEM_ROLE_ASSIGNMENT_CREATE, AuditEvent.SYSTEM_ROLE_ASSIGNMENT_DELETE,
     AuditEvent.ROLE_DELETE, AuditEvent.ROLE_PERMISSION_REMOVE, AuditEvent.ROLE_UPDATE,
-    AuditEvent.USER_UPDATE,
+    AuditEvent.USER_UPDATE, AuditEvent.MIGRATION_TABLE_DROP,
     AuditEvent.ROLE_PERMISSION_ADD, AuditEvent.USER_CREATE,
 })
 

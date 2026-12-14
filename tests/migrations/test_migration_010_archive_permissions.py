@@ -3,13 +3,13 @@ import sqlite3
 
 import pytest
 
-from tests.migration_helpers import HEAD, rewind_revision, run_migrate
+from tests.migration_helpers import BEFORE_LEGACY_DROP, rewind_revision, run_migrate_before_drop
 
 
 @pytest.mark.slow
 def test_rename_keeps_grants_and_merges_duplicates(tmp_path):
     db_file = tmp_path / "perms.db"
-    first = run_migrate(db_file)
+    first = run_migrate_before_drop(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
 
     conn = sqlite3.connect(db_file)
@@ -33,7 +33,7 @@ def test_rename_keeps_grants_and_merges_duplicates(tmp_path):
     rewind_revision(conn, "009_media_playback_metadata")
     conn.close()
 
-    second = run_migrate(db_file)
+    second = run_migrate_before_drop(db_file)
     assert second.returncode == 0, second.stdout + second.stderr
     out = second.stdout + second.stderr
     assert "renaming permission role.delete -> role.archive" in out
@@ -44,8 +44,8 @@ def test_rename_keeps_grants_and_merges_duplicates(tmp_path):
     assert names == {1: "role.archive", 3: "tag.view", 4: "tag.archive"}, "old role.delete row renamed, tag.delete merged away"
     grants = {(r, p) for r, p in conn.execute("select role_id, permission_id from role_permissions").fetchall()}
     assert grants == {(10, 1), (10, 3), (10, 4), (11, 4)}, "ops keeps role.archive and tag.archive, other keeps tag.archive once"
-    assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD, "chain continues to the current head"
+    assert conn.execute("select version_num from alembic_version").fetchone()[0] == BEFORE_LEGACY_DROP, "chain continues to the current head"
     conn.close()
 
-    third = run_migrate(db_file)
+    third = run_migrate_before_drop(db_file)
     assert third.returncode == 0 and "renaming permission" not in third.stdout + third.stderr

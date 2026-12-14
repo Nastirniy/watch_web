@@ -87,6 +87,7 @@ LEGACY_EVENTS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("observation_report", "export"): ("observation_report.export", "exports"),
     **_events("audit", "audit", "settings_update", "purge", "export"),
     **_events("place", "dictionaries", "import", "coordinates", "create", "update", "archive", "restore", "merge"),
+    **_events("migration", "system", "table_drop"),
 }
 
 _RESTORE_COUNTS = {
