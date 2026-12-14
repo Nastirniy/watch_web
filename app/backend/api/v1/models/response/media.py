@@ -190,7 +190,7 @@ class MediaFormatInfo(ResponseModel):
     content_type: str
     extensions: List[str]
     label: str
-    aliases: List[str] = []
+    aliases: List[str] = Field(default=[])
     max_file_size_bytes: int
 
 

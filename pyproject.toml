@@ -4,7 +4,8 @@ line-length = 120
 extend-exclude = ["venv", "app/backend/migrations/versions"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "W", "I", "B", "BLE", "ASYNC", "PLE", "T10", "RUF013", "RUF100", "FAST", "PGH003", "PGH004"]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "BLE", "ASYNC", "PLE", "T10", "RUF012", "RUF013", "RUF100", "FAST", "PGH003", "PGH004"]
+# The bandit set `S` is rejected, reasons in tests/infra/test_lint.py (owner, 2026-12-14).
 # No `ignore`: findings are fixed in the code (owner, third round). PGH003/PGH004: a suppression always names its code.
 
 [tool.ruff.lint.isort]

@@ -25,7 +25,11 @@ CONTAINMENT_USERS = {
 }
 # The global 500 handler is the one place that answers any failure instead of re-raising (CLAUDE.md, Errors)
 BROAD_HANDLER_EXCEPTIONS = {"app/backend/errors/handlers.py"}
-EXPECTED_SELECT = ["E4", "E7", "E9", "F", "W", "I", "B", "BLE", "ASYNC", "PLE", "T10", "RUF013", "RUF100", "FAST", "PGH003", "PGH004"]
+# The bandit set `S` is not selected (owner, 2026-12-14): S101 asserts are how pytest tests are written; the findings in
+# the app were reviewed 2026-12-14 and are false positives: S105/S106/S107 are field and setting names, S303/S324 are
+# the MD5 and SHA1 that the .p12 and certificate formats require, S608 is SQL built from table names in the restore
+# tool and the role helpers, never from values (bound parameters stop injection).
+EXPECTED_SELECT = ["E4", "E7", "E9", "F", "W", "I", "B", "BLE", "ASYNC", "PLE", "T10", "RUF012", "RUF013", "RUF100", "FAST", "PGH003", "PGH004"]
 EXPECTED_EXTEND_EXCLUDE =["venv", "app/backend/migrations/versions"]
 FORBIDDEN_RUFF_KEYS = {"ignore", "extend-ignore", "external", "extend-per-file-ignores", "exclude"}
 # Comments that switch a check off: line and file noqa, type and pyright ignores, mypy and isort file directives

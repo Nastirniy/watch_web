@@ -79,12 +79,12 @@ class ObservationWithMedia(PlainTextModel, AbsentMembersModel):
         default=None,
         description="Ids of the attached, not archived media files. Absent (never null) where media.view is not in "
                     "effect at the observation's post; [] for an observation without files")
-    tag_ids: List[int] = []
+    tag_ids: List[int] = Field(default=[])
     # Active bands only; archived ones: GET /observations/{id}/frequencies?include_deleted=true
-    frequencies: List[ObservationFrequencyResponse] = []
+    frequencies: List[ObservationFrequencyResponse] = Field(default=[])
 
     # Nested projections named after the ORM relationships
-    tags: List[TagBriefResponse] = []
+    tags: List[TagBriefResponse] = Field(default=[])
     user: UserPublicResponse
     disappeared_by_user: Optional[UserPublicResponse] = None
 

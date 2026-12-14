@@ -6,7 +6,7 @@ scope nodes (as they are now). The service returns AuditEntry dataclasses; each 
 """
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, ClassVar, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from sqlalchemy import false, literal, or_, true
 from sqlalchemy.sql.elements import ColumnElement
@@ -166,7 +166,7 @@ class AuditFilterService(SimpleFilterEngine[AuditCriteria]):
 
     MODEL = AuditLog
     CRITERIA = AuditCriteria
-    SORTABLE_FIELDS = ["id"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id"]
 
     @classmethod
     def conditions(cls, query: QueryT, params: AuditCriteria, visibility: AuditVisibility,

@@ -4,7 +4,7 @@ UserFilterService - Filter service for User entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Literal, Optional, Union
+from typing import ClassVar, List, Literal, Optional, Union
 
 from pydantic import BaseModel
 from sqlalchemy import and_, false, or_
@@ -79,7 +79,7 @@ class UserFilterService(SimpleFilterEngine[UserCriteria]):
 
     MODEL = User
     CRITERIA = UserCriteria
-    SORTABLE_FIELDS = ["id", "username", "username_alias", "created_at", "updated_at", "last_login_at", "is_active", "last_activity_at"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "username", "username_alias", "created_at", "updated_at", "last_login_at", "is_active", "last_activity_at"]
 
     @classmethod
     def _apply_scope(

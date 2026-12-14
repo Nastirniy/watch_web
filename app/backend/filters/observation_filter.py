@@ -6,7 +6,7 @@ Uses simple typed params for clear FastAPI docs
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import FrozenSet, Iterable, List, Optional, Union
+from typing import ClassVar, FrozenSet, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlalchemy.orm import selectinload
@@ -72,13 +72,13 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
 
     MODEL = Observation
     CRITERIA = ObservationCriteria
-    SORTABLE_FIELDS = ["id", "observed_at", "created_at", "updated_at", "status", "post_id", "frequency_center"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "observed_at", "created_at", "updated_at", "status", "post_id", "frequency_center"]
     # frequency_center is not a column of observations: an observation is sorted by the lowest
     # center among its active bands that match the band filters (frequency_kind, center and
     # bandwidth ranges). This is a correlated subquery per observation and the sort cannot use
     # an index, so it is expensive on a large table: combine it with narrowing filters and
     # pagination. Prefer observed_at / created_at for plain listings.
-    EXPRESSION_SORTABLE = ["frequency_center"]
+    EXPRESSION_SORTABLE: ClassVar[List[str]] = ["frequency_center"]
 
     @classmethod
     def _band_conditions(cls, params: ObservationMatch) -> list:

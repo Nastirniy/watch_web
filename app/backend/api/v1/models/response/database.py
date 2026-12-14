@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from app.backend.utils.validators import ResponseDatetime, ResponseModel
 
@@ -34,7 +34,7 @@ class DatabaseStatusResponse(ResponseModel):
     server: DatabaseServerResponse
     schema_: DatabaseSchemaResponse = Field(alias="schema", serialization_alias="schema")
 
-    model_config = {"populate_by_name": True}
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class BackupLastRunResponse(ResponseModel):
@@ -62,7 +62,7 @@ class BackupSummaryResponse(ResponseModel):
     free_bytes: int = Field(description="Free space in the backup directory")
     copy_: BackupCopyResponse = Field(alias="copy", serialization_alias="copy")
 
-    model_config = {"populate_by_name": True}
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class BackupResponse(ResponseModel):
@@ -82,7 +82,7 @@ class PreviousStateResponse(ResponseModel):
     created_at: ResponseDatetime
     size_bytes: int
 
-    model_config = {"populate_by_name": True}
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class BackupsResponse(ResponseModel):

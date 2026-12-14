@@ -4,7 +4,7 @@ SignalTypeFilterService - Filter service for SignalType entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, List, Optional, Union
+from typing import ClassVar, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
@@ -37,7 +37,7 @@ class SignalTypeFilterService(SimpleFilterEngine[SignalTypeCriteria]):
 
     MODEL = SignalType
     CRITERIA = SignalTypeCriteria
-    SORTABLE_FIELDS = ["id", "code", "name", "sort_order", "created_at", "updated_at", "is_active", "category_id"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "code", "name", "sort_order", "created_at", "updated_at", "is_active", "category_id"]
 
     @classmethod
     def apply_filters(

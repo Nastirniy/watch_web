@@ -4,7 +4,7 @@ MediaFilterService - Filter service for MediaFile entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Iterable, List, Optional, Union
+from typing import ClassVar, FrozenSet, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlalchemy import and_, case
@@ -61,7 +61,7 @@ class MediaFilterService(SimpleFilterEngine[MediaCriteria]):
 
     MODEL = MediaFile
     CRITERIA = MediaCriteria
-    SORTABLE_FIELDS = ["id", "original_filename", "file_size", "media_type", "uploaded_at", "observation_id",
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "original_filename", "file_size", "media_type", "uploaded_at", "observation_id",
                        "duration_seconds"]
 
     @staticmethod

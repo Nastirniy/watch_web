@@ -4,7 +4,7 @@ TagFilterService - Filter service for Tag entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, Optional, Union
+from typing import ClassVar, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
@@ -30,7 +30,7 @@ class TagFilterService(SimpleFilterEngine[TagCriteria]):
 
     MODEL = Tag
     CRITERIA = TagCriteria
-    SORTABLE_FIELDS = ["id", "name", "created_at"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "name", "created_at"]
 
     @classmethod
     def apply_filters(

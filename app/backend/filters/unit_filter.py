@@ -3,7 +3,7 @@ UnitFilterService - Filter service for units (corps, brigades: scope groups of o
 """
 
 from dataclasses import dataclass
-from typing import FrozenSet, List, Optional, Union
+from typing import ClassVar, FrozenSet, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
@@ -29,7 +29,7 @@ class UnitFilterService(SimpleFilterEngine[UnitCriteria]):
 
     MODEL = ScopeGroup
     CRITERIA = UnitCriteria
-    SORTABLE_FIELDS = ["id", "name", "created_at", "updated_at"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "name", "created_at", "updated_at"]
 
     @classmethod
     def apply_filters(

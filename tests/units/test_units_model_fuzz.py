@@ -24,6 +24,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar, List, Tuple
 
 import openpyxl
 import pytest
@@ -867,9 +868,9 @@ class Sim:
                         expect, on_ok=ok)
 
     # ---- the random driver
-    PRELUDE = ["create_corps", "create_corps", "create_brigade", "create_brigade", "create_post", "create_post",
+    PRELUDE: ClassVar[List[str]] = ["create_corps", "create_corps", "create_brigade", "create_brigade", "create_post", "create_post",
                "create_post", "obs_create", "obs_create"]
-    WEIGHTS = [("create_corps", 7), ("create_plain", 1), ("create_brigade", 8), ("create_post", 10), ("move_post", 12),
+    WEIGHTS: ClassVar[List[Tuple[str, int]]] = [("create_corps", 7), ("create_plain", 1), ("create_brigade", 8), ("create_post", 10), ("move_post", 12),
                ("move_brigade", 6), ("rename", 4), ("archive", 11), ("restore", 9), ("post_archive", 3),
                ("post_restore", 3), ("obs_create", 14), ("obs_archive", 3), ("obs_restore", 2), ("obs_update", 2),
                ("sg_move", 3), ("sg_rename", 1), ("sg_archive", 2), ("sg_restore", 2)]

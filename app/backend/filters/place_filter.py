@@ -3,7 +3,7 @@ PlaceFilterService - Filter service for the places dictionary
 """
 
 from dataclasses import dataclass
-from typing import List, Optional, Union
+from typing import ClassVar, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlalchemy import case
@@ -37,7 +37,7 @@ class PlaceFilterService(SimpleFilterEngine[PlaceCriteria]):
 
     MODEL = Place
     CRITERIA = PlaceCriteria
-    SORTABLE_FIELDS = ["id", "name", "level", "created_at", "updated_at"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "name", "level", "created_at", "updated_at"]
 
     @classmethod
     def _apply_search(cls, query: QueryT, params: PlaceCriteria) -> QueryT:
