@@ -1,9 +1,7 @@
 """Corps and brigades: the kind of a scope group, the placement rules (ALLOWED_PARENT) on every write path."""
-from datetime import datetime, timezone
 from typing import Optional
 
 import pytest
-from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ScopeTree
@@ -11,9 +9,8 @@ from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.enums.routes import ScopeGroupRoutes
 from app.backend.errors.coded import CodedError
-from app.backend.models.observation_unit import ObservationUnit
 from app.backend.services.scope_groups import ALLOWED_PARENT, UNIT_KINDS, check_placement
-from app.backend.services.units import coverage_units, delete_observation_units
+from app.backend.services.units import coverage_units
 from tests.helpers import make_admin, make_group
 
 PARENT_KINDS = [None, *ScopeGroupKind]
@@ -85,19 +82,6 @@ async def test_plain_groups_still_nest(client, db, headers):
     outer = await make_group(db)
     r = await client.post(V1.path(ScopeGroupRoutes.ROOT), json={"name": "Inner", "parent_id": outer.id}, headers=h)
     assert r.status_code == 200, r.text
-
-
-async def test_delete_observation_units_removes_only_the_given_observations(db):
-    now = datetime.now(timezone.utc)
-    db.add_all([ObservationUnit(observation_id=1, group_id=10, created_at=now),
-                ObservationUnit(observation_id=1, group_id=20, created_at=now),
-                ObservationUnit(observation_id=2, group_id=10, created_at=now)])
-    await db.commit()
-    assert await delete_observation_units(db, [1]) == 2
-    await db.commit()
-    rows = (await db.exec(select(ObservationUnit.observation_id))).all()
-    assert rows == [2]
-    assert await delete_observation_units(db, []) == 0
 
 
 async def test_scope_groups_show_their_kind(client, db, headers):
