@@ -421,12 +421,9 @@ level is required.
 
 Only this first upgrade needs `WATCH_WEB_TAG=<new tag>` in front of the tool: afterwards `.env` names a release
 that has it. Every signed-in user logs in once again after the switch (the tokens of the previous release answer
-401). Keep `MYSETTINGS_SECURITY__SECRET_KEY` in
-`.env` for one more release: only the previous release reads it, after a `release.sh rollback`, which runs on the
-same compose files (that release ignores `JWT_KEYS_DIR`, the mount and the group). A rollback logs everyone out once
-more. Each process of the previous release prints one line at its start, `WARNING: unknown setting
-security.jwt_keys_dir is ignored (removed, renamed or misspelled; see ENV.md)`: harmless, that release has no such
-setting. The next release removes the variable.
+401). Delete `MYSETTINGS_SECURITY__SECRET_KEY` from
+`.env`: no release reads it any more (an HS256 release no longer exists to roll back to); left in place it only
+prints one `WARNING: unknown setting security.secret_key is ignored` line at each start.
 
 ## Application containers
 

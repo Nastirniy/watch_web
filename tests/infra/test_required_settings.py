@@ -47,12 +47,17 @@ def test_a_configuration_without_a_required_section_is_refused(monkeypatch, tmp_
         Settings()
 
 
-def test_rollback_only_secret_key_is_silent(monkeypatch, tmp_path, capsys):
-    """The variable stays in .env for a rollback to a release before EdDSA; this release never reads it"""
+def test_an_old_secret_key_is_ignored_with_the_ordinary_warning(monkeypatch, tmp_path, capsys):
+    """No release reads SECRET_KEY any more: left in the file or the environment it warns once and never stops"""
     _config_with(monkeypatch, tmp_path, ["database"])
-    monkeypatch.setenv("MYSETTINGS_SECURITY__SECRET_KEY", "a-secret-of-the-previous-release")
+    config = tmp_path / "config.toml"
+    config.write_text(config.read_text(encoding="utf-8") + '[security]\nsecret_key = "old-from-file"\n',
+                      encoding="utf-8")
+    monkeypatch.setenv("MYSETTINGS_SECURITY__SECRET_KEY", "old-from-environment")
     settings = Settings()
-    assert "unknown setting" not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert out.count("WARNING: unknown setting security.secret_key is ignored") == 1
+    assert "old-from" not in out
     assert not hasattr(settings.security, "secret_key")
 
 

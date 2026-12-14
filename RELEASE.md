@@ -295,11 +295,9 @@ exists, and its event stream cannot read the `cg:<id>` keys in `outbox_events`. 
 Never run the migration's downgrade on a server to make the old release start: it removes the homes of every user
 homed at a group (they become users without a home, managed only from the root) and the waiting `cg:` events.
 
-`SECRET_KEY` and the tokens: this release signs tokens with the keyring (EdDSA) and never reads
-`MYSETTINGS_SECURITY__SECRET_KEY`; the releases built before commit 0a114dc (the token keys) signed them with it (HS256). A rollback to one
-of those reads the value in `.env`: keep the line of a server that ran it (`.env.example`, ENV.md); a new server has
-no such value to keep and sets one itself. Tokens of the two kinds are not valid for each other (an HS256 release cannot verify an EdDSA token), so
-expect the users to log in again after the switch in either direction. The keyring is left untouched by a rollback.
+`SECRET_KEY` and the tokens: tokens are signed with the keyring (EdDSA); `MYSETTINGS_SECURITY__SECRET_KEY` is no
+longer read by any release (no rollback to an HS256 release exists). A value left in `.env` is ignored with one
+`WARNING: unknown setting` line. The keyring is left untouched by a rollback.
 
 Rolling back twice goes one release further back each time. To return to the newer release:
 `deploy/release.sh deploy <newer tag>` (it backs up and migrates, which is then nothing to do).

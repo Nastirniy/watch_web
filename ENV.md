@@ -66,7 +66,6 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 | `MYSETTINGS_SECURITY__TOKEN_ISSUER` | `watch-web` | `iss` of every token; a token with another one is refused |
 | `MYSETTINGS_SECURITY__TOKEN_AUDIENCE` | `watch-web-api` | `aud` of every token; a token with another one is refused |
 | `MYSETTINGS_SECURITY__TOKEN_KEY_ROTATION_DAYS` | `30` | The rotation interval of the token keys (the systemd timer rotates monthly): `/health` reports `token_keys.rotation_overdue` (degraded) when the signing key is older than this plus 7 days |
-| `MYSETTINGS_SECURITY__SECRET_KEY` | none | Read only by a release built before commit 0a114dc (the token keys; HS256), for a rollback to it: keep it in `.env` for this release; this release never reads it and does not warn about it. Removed in the next release |
 | `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Access token lifetime in minutes, never beyond the hard end of its session |
 | `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES` | `30` | A session ends after this long without a request; every request and refresh moves the end |
 | `MYSETTINGS_SECURITY__SESSION_MAX_HOURS` | `0` | Optional hard limit since the login, whatever the activity. `0`: an active session never ends by itself |
@@ -425,8 +424,8 @@ JWT_KEYS_GID=<getent group watch-web-jwt | cut -d: -f3>
 MYSETTINGS_LOGGING__LEVEL=INFO
 ```
 
-`MYSETTINGS_SECURITY__SECRET_KEY` stays in `.env` of a server that ran an earlier release, for a rollback to it
-(this release never reads it). PKI, backups and events add their own lines (`PKI_DIR`, `PKI_SIGNER_UID`,
+An old `MYSETTINGS_SECURITY__SECRET_KEY` left in `.env` is ignored with one `WARNING: unknown setting` line at the
+start: delete it. PKI, backups and events add their own lines (`PKI_DIR`, `PKI_SIGNER_UID`,
 `PKI_SOCKET_GID`, `BACKUP_DIR`, `BACKUP_UID`, `BACKUP_GID`, with the `COMPOSE_FILE` list) when enabled; they are in
 `.env.example`. `EVENTS_ENABLED=true` turns the event stream on (DEPLOYMENT.md, "Real-time events"). A venv run without Docker sets `MYSETTINGS_STORAGE__UPLOAD_PATH` and
 `MYSETTINGS_SECURITY__JWT_KEYS_DIR` itself (DEPLOYMENT.md, "Without Docker").

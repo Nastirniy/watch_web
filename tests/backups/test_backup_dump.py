@@ -256,9 +256,8 @@ def test_revision_when_the_row_is_on_its_own_line(cfg, fakes):
 
 
 def test_child_gets_no_settings_from_the_environment(cfg, fakes, monkeypatch):
-    """The container's environment holds .env (database password, secret key): the dump tool gets none of it"""
+    """The container's environment holds .env (database password): the dump tool gets none of it"""
     monkeypatch.setenv("MYSETTINGS_DATABASE__PASSWORD", "env-secret-pw")
-    monkeypatch.setenv("MYSETTINGS_SECURITY__SECRET_KEY", "env-secret-key")
     run(cfg, fakes)
     (record,) = fakes.dump.records()
     assert not any(key.startswith("MYSETTINGS_") for key in record["env"])

@@ -5,6 +5,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## SECRET_KEY removed
+
+### Removed (configuration, no API or database change)
+
+- `MYSETTINGS_SECURITY__SECRET_KEY` (`security.secret_key`) and `ROLLBACK_ONLY_SETTINGS`: no HS256 release is kept to
+  roll back to. A value left in `.env`, the environment or `config.toml` is ignored with the ordinary
+  `WARNING: unknown setting security.secret_key is ignored` line and never stops the start. Delete the line from `.env`.
+  `.env.example`, ENV.md, DEPLOYMENT.md and RELEASE.md no longer mention it.
+
 ## Workspaces
 
 ### Added (API, no migration)

@@ -493,18 +493,11 @@ class BackupConfig(BaseModel):
         return bool(self.dir)
 
 
-# Read only by the releases before the EdDSA token keys (MYSETTINGS_SECURITY__SECRET_KEY stays in .env for a rollback
-# to one of them): never a warning here. Removed, together with the variable, in the next release.
-ROLLBACK_ONLY_SETTINGS = frozenset({"security.secret_key"})
-
-
 def _warn_unknown_settings(values: dict, fields: dict, prefix: str = "") -> None:
     """A key that no settings model declares is ignored: a setting that was removed or renamed, or a typo.
     Say so at startup instead of running silently with the default (logging is not set up yet: print)."""
     for key, value in values.items():
         name = f"{prefix}{key}"
-        if name in ROLLBACK_ONLY_SETTINGS:
-            continue
         if key not in fields:
             print(f"WARNING: unknown setting {name} is ignored (removed, renamed or misspelled; see ENV.md)")
             continue
