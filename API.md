@@ -836,7 +836,7 @@ sets it. All are one union, `components["schemas"]["StreamMessage"]`, discrimina
 | `heartbeat` | About every 20 s | none |
 | `reload` | The server cannot replay from the position sent (unknown, too old, too far behind, from before a restore): refetch what is on screen, your own rights (`GET /auth/me`) included | `refetch_within_ms` |
 | `rights_changed` | Your own rights in effect changed (see "Your own rights" below): reread `GET /auth/me` | `refetch_within_ms` |
-| `close` | The server ends the stream; the connection then ends | `data.reason`: `token_expired`, `session_ended`, `restart` |
+| `close` | The server ends the stream; the connection then ends | `data.reason`: `token_expired`, `session_ended`, `restart`, `lifetime` |
 | `move.changed` | A queued move changed state (waiting, done, cancelled, failed) | `data.move_id`, `data.move_status` |
 | `scope.changed` | The scope tree changed around this node: a move (the node and its old place), an archive or a restore (the node), a create (the new node's parent: the group of a new post, the parent of a new group, the corps of a new brigade, the root for a new corps or a post or group directly under it) | none |
 | `security.certificate_mismatch` | A valid token of a session came with another client certificate: refused, the session stays, an audit row records it (at most one per session in 5 minutes, this event exactly as often). Only to holders of `audit.view`, never to the user of the session | `data.audit_log_id` (`GET /audit-logs/{audit_log_id}`), `data.session_user_id` |
@@ -944,6 +944,17 @@ A position the server cannot answer for gives `reload`, never an error.
   3 to 15 s); after a network error or a `429` / `502` / `503` / `504` wait a random time between `retry` and
   `min(60 s, retry x 2^n)`, and at least `Retry-After` when the answer has one. `close` `restart` carries its own
   `retry` (1 to 60 s): wait that long.
+- **A stream lives about 10 minutes.** After at most `events.max_stream_seconds` (600 s by default; each stream up to
+  10 percent earlier at random, so streams opened together do not end together) the server sends `close` `lifetime`
+  with a `retry` of 1 to 3 s and ends the stream. Reconnect with the position of that block after its `retry`: what
+  happened meanwhile is replayed, nothing is lost (a position the server can no longer answer for gives `reload`, as
+  after any reconnect). The token still works: no refresh. It bounds what a stream the client stopped reading holds
+  on the server (one HTTP/2 stream held by flow control: neither nginx nor the server notices it otherwise); such a
+  response is given up 60 s after its lifetime. Handle every `close` reason you do not know as `lifetime`.
+- **`close` `token_expired`**: refresh (`X-Activity: background`), then reconnect with the position. A refresh
+  answered `429` (nginx), `502` / `503` / `504` or the API's `503` is no end of the session: nothing was done and the
+  refresh token is still the current one; try the refresh again after a random back-off, at least its `Retry-After`,
+  and never connect with the old token meanwhile. Only a refusal of the API (`401`) stops the stream.
 - **Watchdog**: a connect may take over a minute (nginx delays connects after a deploy): allow 120 s for the answer,
   and 65 s without a byte once connected, then abort and reconnect.
 
