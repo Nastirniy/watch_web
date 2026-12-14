@@ -141,6 +141,28 @@ def test_a_large_table_is_copied_in_parts(tmp_path):
     assert all(len(json.dumps(old_values)) < 1_100_000 for _, old_values in parts)
 
 
+def test_a_part_of_cyrillic_rows_stays_under_the_limit_as_stored(tmp_path):
+    """SQLAlchemy writes non-ASCII as \\uXXXX (6 characters each): the part size is measured so"""
+    db_file = tmp_path / "cyrillic.db"
+    assert run_upgrade(db_file, BEFORE_LEGACY_DROP).returncode == 0
+    conn = sqlite3.connect(db_file)
+    conn.execute("delete from authz_v2_migration_log")
+    conn.executemany("insert into authz_v2_migration_log (kind, ref_id, data) values ('removed_grant', ?, ?)",
+                     [(index, json.dumps({"text": "\u044f" * 500}, ensure_ascii=False)) for index in range(1500)])
+    conn.commit()
+    conn.close()
+    up = run_migrate(db_file)
+    assert up.returncode == 0, up.stdout + up.stderr
+
+    conn = sqlite3.connect(db_file)
+    sizes = [len(row[0]) for row in conn.execute(
+        "select old_values from audit_logs where event = 'migration.table_drop' and params like '%authz_v2%'")]
+    conn.close()
+    assert len(sizes) > 1, "about 4.5 MB as stored: several parts"
+    assert max(sizes) < 1_100_000
+    assert sum(len(old["rows"]) for _, old in drop_rows(db_file)["authz_v2_migration_log"]) == 1500
+
+
 def test_a_converted_legacy_database_keeps_its_legacy_rows_in_the_audit_log(tmp_path):
     """The production path: 023 renamed user_roles / user_post_access to *_v1, 043 copies and drops them"""
     db_file = make_pre_authz_database(tmp_path)

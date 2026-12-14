@@ -107,7 +107,7 @@ def _parts(rows: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
     parts: List[List[Dict[str, Any]]] = [[]]
     size = 0
     for row in rows:
-        length = len(json.dumps(row, ensure_ascii=False, default=str)) + 1
+        length = len(json.dumps(row, default=str)) + 1  # as the JSON column stores it: \uXXXX for non-ASCII
         if parts[-1] and size + length > PART_BYTES:
             parts.append([])
             size = 0

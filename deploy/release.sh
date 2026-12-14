@@ -404,30 +404,54 @@ same_bytes() {
     fi
 }
 
+# host_values A B: A without the lines DEPLOYMENT.md, "Host nginx" ("Edit before reloading") makes per host, written to
+# B: alias, root, client_body_temp_path, client_max_body_size, proxy_cache_path and the upstream servers on
+# 127.0.0.1. The same sed runs on both sides of a comparison, so only another line differs.
+HOST_VALUES='^[[:space:]]*(alias|root|client_body_temp_path|client_max_body_size|proxy_cache_path|server[[:space:]]+127\.0\.0\.1:)'
+host_values() {
+    sed -E "/$HOST_VALUES/d" "$1" > "$2"
+}
+
 # check_nginx_files: nginx-http.conf, nginx-app.conf and nginx-proxy.conf of the project directory against the
-# installed copies, byte for byte. A difference is a WARNING with the diff (the names only where diff is missing):
-# the api of a new release may need a location or a header the installed file lacks. A file the project directory
-# does not have is not compared. Returns 1 when something differs.
+# installed copies. nginx-proxy.conf is compared byte for byte; the other two without the per-host lines
+# (host_values). A difference is a WARNING with the diff (the names only where diff is missing): the api of a new
+# release may need a location or a header the installed file lacks. A file the project directory does not have is not
+# compared. Returns 1 when something differs.
 check_nginx_files() {
     differing=0
-    for pair in "nginx-http.conf:$NGINX_HTTP_INSTALLED" "nginx-app.conf:$NGINX_APP_INSTALLED" \
-                "nginx-proxy.conf:$NGINX_PROXY_INSTALLED"; do
+    for pair in "nginx-http.conf:$NGINX_HTTP_INSTALLED:1" "nginx-app.conf:$NGINX_APP_INSTALLED:1" \
+                "nginx-proxy.conf:$NGINX_PROXY_INSTALLED:0"; do
         repo=${pair%%:*}
-        installed=${pair#*:}
+        rest=${pair#*:}
+        installed=${rest%:*}
+        strip=${rest##*:}
         [ -f "$repo" ] || continue
         if [ ! -f "$installed" ]; then
             say "  WARNING nginx: $repo is not installed at $installed"
             differing=1
-        elif ! same_bytes "$installed" "$repo"; then
+            continue
+        fi
+        left=$installed
+        right=$repo
+        if [ "$strip" -eq 1 ]; then
+            left=$(mktemp)
+            right=$(mktemp)
+            host_values "$installed" "$left"
+            host_values "$repo" "$right"
+        fi
+        if ! same_bytes "$left" "$right"; then
             say "  WARNING nginx: $installed differs from $repo"
             if command -v diff >/dev/null 2>&1; then
-                diff -u "$installed" "$repo" | sed -n '1,80p' | sed 's/^/    /' || true
+                diff -u "$left" "$right" | sed -n '1,80p' | sed 's/^/    /' || true
             fi
             differing=1
         fi
+        if [ "$strip" -eq 1 ]; then
+            rm -f "$left" "$right"
+        fi
     done
     if [ "$differing" -eq 0 ]; then
-        say "  ok   nginx files match the repository copy"
+        say "  ok   nginx files match the repository copy (per-host values ignored)"
         return 0
     fi
     say "  (install the repository copies and reload nginx: DEPLOYMENT.md, Host nginx; --strict refuses instead)"

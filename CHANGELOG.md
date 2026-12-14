@@ -36,8 +36,10 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 ### Added (deploy tooling, no API or database change)
 
 - `deploy/release.sh status` and the `deploy` pre-flight compare `nginx-http.conf`, `nginx-app.conf` and
-  `nginx-proxy.conf` with the installed copies byte for byte and print a WARNING with the diff; `--strict` refuses
-  (exit 2). RELEASE.md, "The installed nginx files".
+  `nginx-proxy.conf` with the installed copies and print a WARNING with the diff; `--strict` refuses (exit 2).
+  `nginx-proxy.conf` is compared byte for byte; the other two without the per-host lines DEPLOYMENT.md has every host
+  edit (`alias`, `root`, `client_body_temp_path`, `client_max_body_size`, `proxy_cache_path`, upstream `server`
+  lines). RELEASE.md, "The installed nginx files".
 
 ## MariaDB only
 
@@ -68,7 +70,7 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `export_jobs`, each only when present. Before each drop a full copy of the table's rows goes into the audit log:
   the new event `migration.table_drop` (category `system`, always written; `params` `table_name`, `revision`,
   `row_count`, `part`, `part_count`; `old_values` `{columns, rows}`), one entry per table, several when a copy would
-  pass about 1 MB of JSON. The downgrade creates the tables again, empty: a downgrade below 043 restores none of the
+  pass about 1 MB of JSON as stored (non-ASCII text counts as `\uXXXX`, 6 characters). The downgrade creates the tables again, empty: a downgrade below 043 restores none of the
   legacy data that 022, 023 and 030 kept for their downgrades (use the pre-upgrade backup).
 - `DELETE /api/v1/roles/{id}` no longer looks for `user_roles_v1` rows; its audit row has no `user_roles_v1` member
   in `old_values` any more. The model `ExportJob` (never used) and the enums `ExportJobType` / `ExportJobStatus` are

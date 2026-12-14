@@ -1080,6 +1080,54 @@ def test_status_says_nginx_files_match(project):
     assert "WARNING" not in result.stdout
 
 
+HOST_LINES = {
+    "nginx-app.conf": ["client_max_body_size 11G;", "    client_body_temp_path /var/www/nginx_uploads 1 2;",
+                       "    alias /var/www/radio_monitoring/uploads/;", "    root /var/www/radio_monitoring/uploads;"],
+    "nginx-http.conf": ["proxy_cache_path /var/cache/nginx/thumbs levels=1:2 keys_zone=thumbs:64m max_size=20g;",
+                        "    server 127.0.0.1:8000;         # API_PORT in .env"],
+}
+HOST_EDITS = [("11G", "50G"), ("/var/www/nginx_uploads", "/srv/up"), ("/var/www/radio_monitoring/uploads", "/mnt/media"),
+              ("max_size=20g", "max_size=2g"), ("127.0.0.1:8000", "127.0.0.1:9000")]
+
+
+def write_host_copies(project, env, edits):
+    """The repository copies carry the per-host lines; the installed ones have them edited (edits on app and http)"""
+    for name, lines in HOST_LINES.items():
+        text = (project.root / name).read_text() + "\n".join(lines) + "\n"
+        (project.root / name).write_text(text)
+        installed = text
+        for old, new in edits:
+            installed = installed.replace(old, new)
+        Path(env[NGINX_FILES[name]]).write_text(installed)
+
+
+def test_the_per_host_values_of_deployment_md_do_not_count_as_a_difference(project):
+    env = install_nginx_files(project)
+    write_host_copies(project, env, HOST_EDITS)
+    result = project.run("status", "--strict", extra_env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok   nginx files match the repository copy" in result.stdout and "WARNING" not in result.stdout
+
+
+def test_another_change_next_to_the_host_values_still_warns(project):
+    env = install_nginx_files(project)
+    write_host_copies(project, env, HOST_EDITS)
+    installed = Path(env["RELEASE_NGINX_APP"])
+    installed.write_text(installed.read_text() + "location /new { }\n")
+    result = project.run("status", extra_env=env)
+    assert "WARNING nginx: " in result.stdout and "nginx-app.conf differs" in result.stdout
+    assert project.run("status", "--strict", extra_env=env).returncode == 2
+
+
+def test_nginx_proxy_conf_is_compared_byte_for_byte_even_on_a_host_line(project):
+    env = install_nginx_files(project)
+    for path in (project.root / "nginx-proxy.conf", Path(env["RELEASE_NGINX_PROXY"])):
+        path.write_text(path.read_text() + "    server 127.0.0.1:8000;\n", newline="")
+    Path(env["RELEASE_NGINX_PROXY"]).write_text(Path(env["RELEASE_NGINX_PROXY"]).read_text().replace("8000", "9000"))
+    result = project.run("status", extra_env=env)
+    assert "WARNING nginx: " in result.stdout and "nginx-proxy.conf differs" in result.stdout
+
+
 def test_status_warns_with_the_diff_and_still_succeeds(project):
     env = install_nginx_files(project, differ=["nginx-app.conf"])
     result = project.run("status", extra_env=env)
