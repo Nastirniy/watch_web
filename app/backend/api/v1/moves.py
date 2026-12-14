@@ -15,9 +15,10 @@ from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.move_helper import run_due_move
 from app.backend.api.v1.models.response.moves import MoveResponse, move_response
 from app.backend.auth.access_control import AccessControlService
+from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext
 from app.backend.auth.move_access import check_could_move, view_requirements
-from app.backend.auth.require import require
+from app.backend.auth.require import Require, require
 from app.backend.auth.scope import Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveNodeKind, MoveStatus, WorkspaceMode
@@ -30,6 +31,17 @@ from app.backend.services import moves
 from app.backend.services.move_queue import node_of
 
 router = APIRouter(prefix=MoveRoutes.BASE.value, tags=[MoveRoutes.tag()])
+
+
+def _denied(exc: CodedError) -> ApiError:
+    """The 403 of check_could_move, raised through access_denied (auth/access_errors.py) with the same body"""
+    if not isinstance(exc.code, AccessErrorCode):
+        raise RuntimeError("unreachable: check_could_move raises access errors only")
+    params = dict(exc.params)
+    required = params.pop("required", None)
+    missing = params.pop("missing", ())
+    return access_denied(exc.code, required=Require.of(**required) if required is not None else None,
+                         missing=missing, **params)
 
 
 def _holds_view(auth: AuthContext, move: PendingMove) -> bool:
@@ -105,7 +117,7 @@ async def cancel_move(
             await check_could_move(session, auth, MoveNodeKind(move.node_kind), old, new, node_of(move), "cancel_move")
         except CodedError as exc:
             logger.warning(f"User {auth.user.username} may not cancel move {move_id}: {exc.code.value}")
-            raise ApiError.from_coded(exc) from exc
+            raise _denied(exc) from exc
     try:
         move = await moves.cancel(session, move_id, auth.user.id, client_info(request, auth))
     except CodedError as exc:

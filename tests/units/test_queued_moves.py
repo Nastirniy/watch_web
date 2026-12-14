@@ -1247,6 +1247,9 @@ async def test_a_holder_at_the_node_only_sees_the_move_but_cannot_cancel_it(clie
     assert seen.status_code == 200 and seen.json()["uploads"], seen.text
     refused = await client.post(_cancel_url(move_id), headers=headers(local))
     assert refused.status_code == 403 and refused.json()["code"] == "permission_required_for_action", refused.text
+    body = refused.json()
+    assert body["action"] == "cancel_move" and body["permission"] in body["missing"], body
+    assert body["required"]["all"] == [body["permission"]], body
     assert (await _move(db, move_id)).status == "waiting"
 
 
