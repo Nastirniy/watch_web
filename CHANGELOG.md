@@ -5,6 +5,14 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## POST /users with a certificate file is audited
+
+### Fixed (audit and events, no schema change)
+
+- `POST /users` with a `certificate` file wrote the `user_certificates` row but only the audit row `user.create`.
+  It now also writes `user_certificate.upload` (label, serial, SHA-256 fingerprint, `not_after`, the same params as
+  `POST /users/{id}/certificates/upload`) and publishes `certificate.changed`, in the same transaction as the user.
+
 ## release.sh compares the installed nginx files
 
 ### Added (deploy tooling, no API or database change)

@@ -51,7 +51,6 @@ from app.backend.auth.user_types import USER_TYPES
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import (
-    CertificateSource,
     Permissions,
     SessionEndReason,
     SessionRevokeCause,
@@ -71,8 +70,9 @@ from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.session_liveness import live_clause
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User, UserSession
+from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.audit import create_audit_log, home_scope, node_name, role_name
-from app.backend.services.certificates import MAX_CERTIFICATE_BYTES, register_certificate
+from app.backend.services.certificates import MAX_CERTIFICATE_BYTES, WriteAudit, add_uploaded_certificate
 from app.backend.services.events import publish_session_changed, publish_user_changed
 from app.backend.services.units import membership_nodes
 from app.backend.utils.content_type import parse_content_type
@@ -298,8 +298,9 @@ async def create_user(
         certificate_row = None
         if cert_data is not None:
             try:
-                certificate_row = await register_certificate(
-                    session, user, cert_data, user_data.certificate_label, CertificateSource.UPLOADED, current_user.id)
+                certificate_row = await add_uploaded_certificate(
+                    session, user, cert_data, user_data.certificate_label, current_user.id,
+                    _certificate_upload_audit(session, request, auth, user))
             except CodedError as exc:
                 await session.rollback()
                 raise ApiError.from_coded(exc) from exc
@@ -336,6 +337,22 @@ async def create_user(
         if isinstance(e, IntegrityError) and is_unique_violation(e):
             raise ApiError(ErrorCode.USERNAME_OR_CERTIFICATE_TAKEN) from e
         raise
+
+
+def _certificate_upload_audit(session: AsyncSession, request: Request, auth: AuthContext, owner: User) -> WriteAudit:
+    """The audit row user_certificate.upload of a certificate file sent with POST /users, in the transaction of the
+    user (the same row as POST /users/{id}/certificates/upload)"""
+    async def write(row: UserCertificate, params: dict) -> None:
+        await create_audit_log(
+            session,
+            AuditEvent.USER_CERTIFICATE_UPLOAD,
+            params={"username": owner.username, **params},
+            scope=home_scope(owner),
+            resource_id=row.id,
+            user_id=auth.user.id,
+            **client_info(request, auth),
+        )
+    return write
 
 
 async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int, administrators: bool) -> User:
