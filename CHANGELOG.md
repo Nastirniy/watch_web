@@ -53,6 +53,9 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   `SCHEMA CHECK FAILED (<role>)` line and exit 3 (SQLite for tests and development is allowed). MySQL 8 is no longer
   supported; the docs say so (BACKUPS.md, DEPLOYMENT.md, PKI.md, README.md, ENV.md). DEPLOYMENT.md has a MariaDB
   upgrade runbook (not yet tried on a server).
+  The check works before the database exists (a fresh install: the version is read over a connection without a
+  database name), and the start, `init_user` and `migrations_manager init` check the server before they create a
+  database, so an old server is refused without a database left on it.
 
 ## SECRET_KEY removed
 
