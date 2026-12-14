@@ -2,7 +2,7 @@
 // directly: its types are only stripped)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SseParser, startEvents } from "../src/api/events.ts";
+import { SseParser, refreshOutcome, startEvents } from "../src/api/events.ts";
 
 const encoder = new TextEncoder();
 const sse = (id, type, extra = {}, more = "") => `id: ${id}\n${more}event: ${type}\ndata: ${JSON.stringify({ type, ...extra })}\n\n`;
@@ -174,6 +174,70 @@ test("close: token_expired refreshes and reconnects, session_ended stops", async
   assert.equal(seen.refreshes, 1);
   assert.equal(requests.length, 2);
   assert.deepEqual(seen.stops, ["session_ended"]);
+});
+
+test("close lifetime: reconnects after the retry it carried, with the position of the close block", async () => {
+  const { fetch, requests } = server([
+    [sse(1, "ready"), event(50, 2), sse(3, "close", { data: { reason: "lifetime" } }, "retry: 20\n")],
+    [sse(5, "ready"), event(51, 5)],
+  ]);
+  const { seen, handle } = start(fetch);
+  await until(() => seen.events.length === 2);
+  assert.deepEqual(seen.events, ["50", "51"]);
+  assert.equal(requests[1].headers["Last-Event-ID"], "3", "the position of the close block");
+  assert.ok(requests[1].at - requests[0].at >= 15, "after its retry");
+  assert.equal(seen.refreshes, 0, "no refresh: the token still works");
+  assert.deepEqual(seen.stops, []);
+  handle.stop();
+});
+
+test("a stream that ends without a close reconnects with its position after retry", async () => {
+  const { fetch, requests } = server([[sse(1, "ready", {}, "retry: 10\n"), event(60, 4)], [sse(4, "ready"), event(61, 6)]]);
+  const { seen, handle } = start(fetch);
+  await until(() => seen.events.length === 2);
+  assert.equal(requests[1].headers["Last-Event-ID"], "4");
+  handle.stop();
+});
+
+test("a refresh refused with 429 is tried again after its Retry-After, never a stop", async () => {
+  const outcomes = [{ retryAfterMs: 200 }, { retryAfterMs: 0 }, true];
+  const at = [];
+  const { fetch, requests } = server([
+    [sse(1, "ready", {}, "retry: 10\n"), sse(2, "close", { data: { reason: "token_expired" } })],
+    [sse(2, "ready"), event(70, 3)],
+  ]);
+  const { seen, handle } = start(fetch, { refresh: async () => { at.push(Date.now()); return outcomes.shift(); } });
+  await until(() => seen.events.length === 1, 3000);
+  assert.equal(at.length, 3, "refreshed until it worked");
+  assert.ok(at[1] - at[0] >= 190, `waited ${at[1] - at[0]} ms, not its Retry-After`);
+  assert.equal(requests.length, 2, "no connect with the old token meanwhile");
+  assert.equal(requests[1].headers["Last-Event-ID"], "2");
+  assert.deepEqual(seen.stops, []);
+  handle.stop();
+});
+
+test("a refresh that throws (a network error) is tried again", async () => {
+  let calls = 0;
+  const { fetch, requests } = server([
+    [sse(1, "ready", {}, "retry: 10\n"), sse(2, "close", { data: { reason: "token_expired" } })],
+    [sse(2, "ready"), event(80, 3)],
+  ]);
+  const refresh = async () => { calls += 1; if (calls === 1) throw new TypeError("network"); return true; };
+  const { seen, handle } = start(fetch, { refresh });
+  await until(() => seen.events.length === 1);
+  assert.equal(calls, 2);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(seen.stops, []);
+  handle.stop();
+});
+
+test("refreshOutcome: 2xx true, 429 and 5xx a retry after Retry-After, anything else false", () => {
+  assert.equal(refreshOutcome(new Response("{}", { status: 200 })), true);
+  assert.equal(refreshOutcome(new Response("x", { status: 401 })), false);
+  assert.equal(refreshOutcome(new Response("x", { status: 422 })), false);
+  assert.deepEqual(refreshOutcome(new Response("x", { status: 429, headers: { "Retry-After": "2" } })), { retryAfterMs: 2000 });
+  assert.deepEqual(refreshOutcome(new Response("x", { status: 503 })), { retryAfterMs: 0 });
+  assert.deepEqual(refreshOutcome(new Response("x", { status: 502 })), { retryAfterMs: 0 });
 });
 
 test("503 backs off and tries again", async () => {
