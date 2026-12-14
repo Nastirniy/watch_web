@@ -1018,6 +1018,9 @@ func (s *stream) run(ctx context.Context) {
 				} else {
 					delay = 0
 				}
+			case "lifetime": // the stream reached events.max_stream_seconds: the retry it carried, nothing lost
+				r.m.inc("stream.lifetime")
+				delay = s.retry
 			default: // restart: the retry it carried
 				delay = s.retry
 			}

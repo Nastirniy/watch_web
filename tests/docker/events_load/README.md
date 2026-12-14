@@ -14,8 +14,8 @@ places in the ramp. Each stream behaves as the web kit's starter (`api-contract/
   `504` waits a random time between `retry` and `min(60 s, retry x 2^n)`, at least `Retry-After` (plus up to 20%);
   watchdogs: 120 s for the answer, 65 s without a byte;
 - `close token_expired`: one refresh per browser (single flight, `X-Activity: background`), then reconnects;
-  `close session_ended`: logs in again (counted, the position is dropped as after any new login); `close restart`:
-  waits the retry it carried; `204`: stops; `401`: refresh, else login, then backs off (never a reconnect loop);
+  `close session_ended`: logs in again (counted, the position is dropped as after any new login); `close restart`
+  and `close lifetime` (counted as `stream.lifetime`): wait the retry they carried; `204`: stops; `401`: refresh, else login, then backs off (never a reconnect loop);
 - `reload`: counted, one refetch (`GET /auth/me`);
 - every domain event: one REST GET after a random wait below `refetch_within_ms`, with `X-Activity: background`,
   chosen by type as a page would (`scope.changed` -> `GET /posts/`, `user.changed` -> `GET /users/{id}` or

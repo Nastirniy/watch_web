@@ -3,7 +3,7 @@
     pump        every events.poll_seconds (10% jitter): read the outbox (new rows and open gaps), reload the tree when a
                 scope.changed came and the grants of the connected users a user.changed or role.changed concerns,
                 deliver each row once to the connections whose user may receive it, then rights_changed
-    ticker      every second, one task for every connection: heartbeats due, tokens expired
+    ticker      every second, one task for every connection: heartbeats due, tokens expired, lifetimes reached
     sessions    every events.session_check_seconds: one batched query, ended sessions close their streams
     rights      every events.rights_refresh_seconds (jitter): the tree and the grants of the connected users, then
                 rights_changed
@@ -69,6 +69,12 @@ READ_BATCH = 1000
 # Rows whose receivers are read on the tree or the grants before the change as well (those who just lost the right)
 RIGHTS_CHANGES = frozenset({EventType.SCOPE_CHANGED.value, EventType.ROLE_CHANGED.value})
 RIGHTS_CHANGED_KEY = "stream:rights_changed"     # the conflate key of rights_changed: one waits per stream
+# A stream lives events.max_stream_seconds less up to this part of it, at random: 100 streams opened together (a page
+# load of many tabs, the reconnects after a restart) end over the last 10 percent (60 s of the default 600), not at once
+LIFETIME_JITTER = 0.1
+# The retry of close lifetime: short, the ends are spread already and the ring replays what came meanwhile
+LIFETIME_RETRY_MIN_MS = 1000
+LIFETIME_RETRY_MAX_MS = 3000
 
 
 class EveryUser:
@@ -115,6 +121,11 @@ def hub_name() -> str:
     return f"{HEARTBEAT_KIND}@{socket.gethostname()}:{os.getpid()}"[:64]
 
 
+def stream_lifetime(max_seconds: int, draw: float) -> float:
+    """Seconds a stream lives: max_seconds less up to LIFETIME_JITTER of it; draw is uniform in [0, 1)"""
+    return max_seconds * (1 - LIFETIME_JITTER * draw)
+
+
 def retry_line(milliseconds: int) -> bytes:
     """WHATWG SSE: digits only; fetch does not apply it by itself, the web kit does"""
     return b"retry: %d\n" % milliseconds
@@ -122,12 +133,14 @@ def retry_line(milliseconds: int) -> bytes:
 
 class EventHub:
     def __init__(self, engine: AsyncEngine, render: Renderer, config: EventsConfig, workers: int,
-                 clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
+                 lifetime_random: Callable[[], float] = random.random):
         self.engine = engine
         self.render = render
         self.config = config
         self.workers = max(1, workers)
         self.clock, self.wall = clock, wall
+        self.lifetime_random = lifetime_random      # the draw of stream_lifetime; tests give their own
         self.sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
         self.gaps = GapTracker(ttl=config.gap_ttl_seconds, hold=config.position_hold_seconds,
                                max_jump=config.max_gap_jump, max_gaps=config.max_open_gaps)
@@ -351,7 +364,8 @@ class EventHub:
         user_id = auth.user.id
         now = self.clock()
         connection = Connection(user_id, auth.session_id, expires_at, self.config.queue_max,
-                                next_beat=now + random.uniform(0, self.config.heartbeat_seconds), opened_at=now)
+                                next_beat=now + random.uniform(0, self.config.heartbeat_seconds), opened_at=now,
+                                lifetime=stream_lifetime(self.config.max_stream_seconds, self.lifetime_random()))
         connection.on_end = self.detach
         connected = user_id in self.by_user
         known = self._fingerprints.get(user_id) if connected else self._departed.pop(user_id, (None, 0))[0]
@@ -433,8 +447,8 @@ class EventHub:
 
     # ------------------------------------------------------------------ periodic work
     async def beat(self) -> None:
-        """Heartbeats due and tokens expired, for every connection in one pass (no timer per stream). A connection whose
-        response never started reading is dropped once it has been closed for a minute."""
+        """Heartbeats due, tokens expired and lifetimes reached, for every connection in one pass (no timer per stream).
+        A connection whose response never started reading is dropped once it has been closed for a minute."""
         now, wall = self.clock(), self.wall()
         heartbeat: Optional[bytes] = None
         for connection in list(self.connections):
@@ -444,6 +458,10 @@ class EventHub:
                 continue
             if wall >= connection.expires_at:
                 self._close(connection, StreamCloseReason.TOKEN_EXPIRED)
+            elif now >= connection.ends_at:
+                # the client reconnects with the position of this block: what comes meanwhile is replayed from the ring
+                self._close(connection, StreamCloseReason.LIFETIME,
+                            random.randint(LIFETIME_RETRY_MIN_MS, LIFETIME_RETRY_MAX_MS))
             elif now >= connection.next_beat:
                 if heartbeat is None:
                     heartbeat = block(self.cursor, self.render.heartbeat())

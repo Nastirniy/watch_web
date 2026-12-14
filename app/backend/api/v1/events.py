@@ -57,8 +57,9 @@ async def stream_events(
     Opening a stream and keeping it open is not activity: the session is not touched, so an idle tab still reaches
     the idle timeout. The stream closes with token_expired at the expiry of the access token (refresh with
     X-Activity: background, then reconnect), with session_ended within 10 s of a logout, an idle end, a revocation or
-    an account change (stop), and with restart when the server stops (reconnect after its retry). A right lost
-    stops the events of that place within 30 s.
+    an account change (stop), with restart when the server stops (reconnect after its retry), and with lifetime after
+    at most events.max_stream_seconds (600 s by default, up to 10 percent earlier at random): reconnect with the
+    position after its retry (1 to 3 s), nothing is lost. A right lost stops the events of that place within 30 s.
 
     204: events are off on this server, do not reconnect until the page reloads. 503 event_stream_capacity with
     Retry-After: this server holds as many streams as it can, it is stopping, or its event hub is not running yet
@@ -78,4 +79,4 @@ async def stream_events(
     # The stream never holds a database connection. FastAPI 0.116 ends the dependency before the response; 0.118 and
     # later end it after, which would hold a pooled connection per stream. Explicit, whatever the version
     await session.close()
-    return EventStreamResponse(connection.frames())
+    return EventStreamResponse(connection.frames(), give_up_after=connection.give_up_after)
