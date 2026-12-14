@@ -13,7 +13,7 @@ from app.backend.utils.logging_config import get_database_logger
 # Get database logger
 _logger = get_database_logger()
 
-async def create_database_if_not_exists():
+async def create_database_if_not_exists() -> None:
     """Create database if it doesn't exist"""
     # Connect without database to create it if needed
     db_config = settings.database
@@ -117,7 +117,7 @@ async def close_audit_settings_engine() -> None:
         await closing.dispose()
 
 
-async def get_session_maker():
+async def get_session_maker() -> async_sessionmaker[AsyncSession]:
     """Get or create session maker"""
     global async_session_maker
     if async_session_maker is None:
@@ -145,7 +145,7 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
             raise
 
 
-async def close_db():
+async def close_db() -> None:
     """Close database connections"""
     global engine
     await close_audit_settings_engine()

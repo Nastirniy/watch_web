@@ -92,13 +92,13 @@ async def create_user(
         spec = USER_TYPES[user_type]
         roles = []
         for base in spec.base_roles:
-            role = (await session.exec(select(Role).where(col(Role.builtin_key) == base.role.value))).first()
-            if not role:
+            found = (await session.exec(select(Role).where(col(Role.builtin_key) == base.role.value))).first()
+            if found is None:
                 logger.error(f"Built-in role '{base.role.value}' not found. Run migrations and seed first:")
                 logger.info("  python -m app.backend.cli.migrations_manager migrate")
                 logger.info("  python -m app.backend.cli.migrations_manager seed")
                 sys.exit(1)
-            roles.append(role)
+            roles.append(found)
 
         # Create user
         user = User(
