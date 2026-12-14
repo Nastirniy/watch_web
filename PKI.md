@@ -26,7 +26,7 @@ Two certificate chains, each trusted only where it is needed:
                                          | generates keys, stores            no network, own uid,
                                          | packages in PKI_DIR/issued/       the only holder of the CA key
                                          v                                   (PKI_DIR/private/)
-                                       MySQL: user_certificates, the CRL number
+                                       MariaDB: user_certificates, the CRL number
 
   systemd: watch-web-crl.path      PKI_DIR/crl/nginx.crl changed -> nginx -t && nginx -s reload
            watch-web-crl-refresh   daily: docker compose exec -T api python -m app.backend.cli.pki crl

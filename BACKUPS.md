@@ -6,7 +6,7 @@ How the database of watch_web is backed up, checked and rolled back. Design:
 ## What it is
 
 - **The tool:** `mariadb-dump --single-transaction`, the standard logical dump. It takes a consistent snapshot while
-  the API keeps running (all tables are InnoDB) and works the same on MariaDB 11.6+ and MySQL 8 (`mysqldump`).
+  the API keeps running (all tables are InnoDB) on MariaDB 11.6+ (the only database server; DEPLOYMENT.md, "MariaDB on the host").
 - **The wrapper:** our command around it, `python -m app.backend.cli.db_backup`. It keeps a catalog of the backups,
   applies retention, checks backups, copies them off the host, and restores safely, with undo.
 - **Where it runs:** the one-off compose service `db-backup` (the `watch-web` image, which carries `mariadb-client`
@@ -423,7 +423,7 @@ refuses when the rows are there and their newest files are not (`--force` after 
 
 - A logical dump fits this database: 233 MB on the test server, a few minutes to dump and load. At tens of GB,
   switch to `mariadb-backup`. It makes physical, hot, incremental copies, but a restore replaces the whole data
-  directory of the server, needs MariaDB stopped, and has no MySQL equivalent in the same tool.
+  directory of the server and needs MariaDB stopped.
 - A recovery point of minutes needs the binary log (`log_bin`, off on the test server) plus a full backup, and a
   restore replays the log up to a moment. That is a server configuration change and more disk; it is not part of
   this tool.

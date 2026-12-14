@@ -5,6 +5,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## MariaDB only
+
+### Changed (no API or database change)
+
+- Every process that connects (api, `migrate`, media worker, `audit-purge`, `cli/schema_check check`) reads
+  `SELECT VERSION()` in the schema check: a server that is not MariaDB 11.6 or newer is refused with one
+  `SCHEMA CHECK FAILED (<role>)` line and exit 3 (SQLite for tests and development is allowed). MySQL 8 is no longer
+  supported; the docs say so (BACKUPS.md, DEPLOYMENT.md, PKI.md, README.md, ENV.md). DEPLOYMENT.md has a MariaDB
+  upgrade runbook (not yet tried on a server).
+
 ## SECRET_KEY removed
 
 ### Removed (configuration, no API or database change)

@@ -24,7 +24,7 @@ use `/var/www/radio_monitoring/uploads` and `/var/www/nginx_uploads`, the paths 
                      |  [media-worker container]                             |
                      |     |  127.0.0.1:3306    \  PKI_DIR/run/signer.sock   |
                      |     v                     \-> [pki-signer container]  |
-                     |  MySQL (host service)         (no network)            |
+                     |  MariaDB (host service)        (no network)            |
                      |                                                       |
                      |  MEDIA_ROOT  (local disk, or NFS/SMB share mounted    |
                      |               on the host) bind-mounted at the same   |
@@ -140,9 +140,11 @@ nginx is the control point for user certificates. `ssl_verify_client on` makes e
 - `/health` is limited to loopback in production (`MYSETTINGS_HEALTH__ENABLE_HOST_CHECK` defaults to on there): run the check on the host (`curl --resolve <name>:443:127.0.0.1 --cert-type P12 --cert user.p12:'<password>' https://<name>/health`); from another machine it answers 403.
 - Check: the same `curl` answers on the host; without `--cert` it gets 400 (PKI.md, section 7).
 
-## MySQL on the host
+## MariaDB on the host
 
-The containers connect to `MYSETTINGS_DATABASE__HOST=127.0.0.1` over the host network, so MySQL only needs to listen on TCP `127.0.0.1:3306` (the default) and the application user needs `'radio_user'@'127.0.0.1'` or `'radio_user'@'localhost'` grants over TCP. A socket-only MySQL (`skip-networking`) does not work from a container.
+The containers connect to `MYSETTINGS_DATABASE__HOST=127.0.0.1` over the host network, so MariaDB only needs to listen on TCP `127.0.0.1:3306` (the default) and the application user needs `'radio_user'@'127.0.0.1'` or `'radio_user'@'localhost'` grants over TCP. A socket-only MariaDB (`skip-networking`) does not work from a container.
+
+MariaDB 11.6 or newer is the only supported database server: its snapshot isolation (`innodb_snapshot_isolation`) is what the row locks of the routes are written for. Every process that connects (api, `migrate`, media worker, `audit-purge`, `cli/schema_check`) reads `SELECT VERSION()` at its start and refuses another server (MySQL, older MariaDB) with one `SCHEMA CHECK FAILED (<role>)` line and exit 3. SQLite (tests, development) is allowed.
 
 Two server settings to decide before production (the application does not set either):
 
@@ -156,6 +158,36 @@ Two server settings to decide before production (the application does not set ei
   hub up to two more (1 + 1) per api worker, and the read of the audit settings one more in every process that writes
   audit rows (each api worker, the media worker). With `MYSETTINGS_SERVER__WORKERS` api workers the total must stay under
   `max_connections`; the pool settings are the way to lower it.
+
+### Upgrading MariaDB (runbook, not yet tried on a server)
+
+Not yet tried on a server: it is tried once and corrected here. The target is MariaDB 11.6 or newer (the start
+refuses anything older, above). The application is down for the length of the upgrade: pick a quiet hour.
+
+1. Back up and check the backup: `docker compose run --rm db-backup create --label before-mariadb-upgrade`, then
+   `docker compose run --rm db-backup verify latest --deep` (BACKUPS.md). Copy it off the host if the copy service
+   is not scheduled. Note the current server version: `mariadb -e "SELECT VERSION()"`.
+2. Stop the services that connect: `docker compose stop api media-worker` (`pki-signer` has no database).
+   Stop the backup timer meanwhile (`systemctl stop watch-web-db-backup.timer`) so no dump starts against a server
+   being upgraded.
+3. Upgrade the MariaDB packages with the host's package manager. Within one series install the new packages and
+   let the service restart; for a change of series read MariaDB's upgrade notes for it first (changed defaults,
+   `innodb_snapshot_isolation` among them).
+4. Run `mariadb-upgrade` as the administrative account (`mariadb-upgrade -u root -p`): it checks the tables and
+   updates the system tables. "Already upgraded" is fine. Restart the service once more if the packages did not.
+5. Check with the backup edge suite (E2, `tests/backups/test_backup_mariadb.py`, throwaway database
+   `radio_monitoring_edge`; the live data is not touched): in a one-off container of the running release
+   (`--env-file .env`, `WW_TEST_MARIADB=1`, the datadir mounted read-only and named by `WW_TEST_DATADIR`,
+   `--tb=short` so a failure never prints a password). Every test must pass.
+6. Start: `docker compose start api media-worker`, `systemctl start watch-web-db-backup.timer`. The start reads
+   the server version first (`SCHEMA CHECK FAILED (<role>)`, exit 3 when it is refused), then the schema, which a
+   server upgrade does not change.
+7. Verify: `/health` is `ok` (run on the host, "Host nginx"), `docker compose logs api media-worker` show no
+   error, `db-backup create` and `verify latest --deep` accept a new backup, one login and one list work in the
+   web client.
+
+If step 4 or 5 fails and the data is damaged, restore the backup of step 1 with the tool (BACKUPS.md, "Restore
+(rollback)"); never edit the data by hand.
 
 ## Database backups
 
@@ -545,7 +577,7 @@ what the migrations 021 - 023 and the seeding of the new version changed, and no
 - 021 deletes `scope_group.*` with their grants and drops `posts.group_id` and `scope_groups`: the groups are lost.
 
 So when nothing was changed through the API, `permissions`, `roles`, `role_permissions`, `users`, `user_roles` and
-`user_post_access` come back exactly as they were (same rows, ids and names; checked live on MySQL 8 and MariaDB 11),
+`user_post_access` come back exactly as they were (same rows, ids and names; checked live on MariaDB 11),
 and a later upgrade adds no stray roles. A line in the output names a built-in role kept because a `user_roles` row
 refers to it, or a role that keeps `<key>_custom` because another role took the old name.
 
@@ -633,7 +665,7 @@ keeps logging in until it expires or is revoked. The steps, each explained in `P
 
 Downgrade (with the new code, before the old one starts): `python -m alembic downgrade 023_authorization_v2`. The
 users get their certificate columns back: the values of their `legacy` row exactly unless it was revoked (checked
-live on MySQL 8 and MariaDB 11: the `users` data come back exactly), otherwise the hashes of their newest active certificate, otherwise a
+live on MariaDB 11: the `users` data come back exactly), otherwise the hashes of their newest active certificate, otherwise a
 placeholder that matches no certificate (`unassigned:<user_id>`). The schema differs from the old one only in form:
 the unique indexes of the serial and fingerprint hashes come back as `uq_users_pki_certificate_serial_hash` and
 `uq_users_pki_certificate_fingerprint_hash` (a database made by the old code names them after the column), and the
@@ -868,7 +900,7 @@ no stream by itself (it checks the protocol).
 
 ## End-to-end test stack
 
-`tests/docker/compose.test.yml` runs the whole pipeline on a developer machine, including Docker Desktop on Windows: MySQL and nginx are containers there too (a bridge network, not the production layout), but the media path, the real locations and proxy headers (`nginx-app.conf`, `nginx-proxy.conf`) and the uid handling are the same as in production. Only the server block differs (`tests/docker/nginx-server.test.conf`: plain http, no client certificates, the API in development mode).
+`tests/docker/compose.test.yml` runs the whole pipeline on a developer machine, including Docker Desktop on Windows: MariaDB and nginx are containers there too (a bridge network, not the production layout), but the media path, the real locations and proxy headers (`nginx-app.conf`, `nginx-proxy.conf`) and the uid handling are the same as in production. Only the server block differs (`tests/docker/nginx-server.test.conf`: plain http, no client certificates, the API in development mode).
 
 ```bash
 docker build -t watch-web:e2e .
@@ -931,9 +963,9 @@ docker compose exec media-worker python -m app.backend.cli.media_tools storyboar
 | Thumbnail returns 403 through nginx | key/salt mismatch between `.env` (`MYSETTINGS_STORAGE__IMGPROXY__*`) and the imgproxy container |
 | imgproxy logs "permission denied" or 422 | `MEDIA_ROOT` not readable by `MEDIA_UID`, or mounted at a different path than `IMGPROXY_LOCAL_FILESYSTEM_ROOT` |
 | Every request is `X-Cache: MISS` | cache directory not writable by nginx, or `nginx-http.conf` not loaded in the http context |
-| Videos stay `pending` | media-worker container not running, or it cannot connect to MySQL on 127.0.0.1 |
+| Videos stay `pending` | media-worker container not running, or it cannot connect to MariaDB on 127.0.0.1 |
 | Uploads through nginx fail with "temp file not found" | `NGINX_UPLOAD_TEMP` differs from `client_body_temp_path`, or the directory is not mounted into the api container |
-| API cannot connect to MySQL | MySQL not listening on TCP 127.0.0.1, or grants only for the socket user |
+| API cannot connect to MariaDB | MariaDB not listening on TCP 127.0.0.1, or grants only for the socket user |
 | The api or the worker exits 3 with `MEDIA ROOT CHECK FAILED` | The media share is not mounted (an empty mount point), `MEDIA_ROOT` is missing or not absolute, an unmarked folder that the database does not prove, or a new install without the marker: mount the share first; `media_tools init-media-root` only for a new install with an empty database, or `--force` after checking ("Media storage") |
 | `docker compose up` or `run` fails with `bind source path does not exist` for `MEDIA_ROOT` | The media directory is missing on the host and compose no longer creates it (`create_host_path: false`): create or mount it first, then `docker compose up -d`. Whether Docker starts the containers again by itself after a reboot when the share mounts late is NOT verified here (the restart policy `unless-stopped` retries a container that exited, but a bind source missing at the daemon's boot may leave it stopped): order the mount before docker (`RequiresMountsFor=<MEDIA_ROOT>` in a drop-in of `docker.service`; if the share then fails to mount at boot, Docker and everything on it stay down: that is the intent, an app on an unmounted share is worse) and run `docker compose up -d` after a boot where the share came late |
 | Files written by containers unreadable by nginx | `MEDIA_UID`/`MEDIA_GID` do not match the owner of `MEDIA_ROOT`, or the share was mounted with restrictive `file_mode` |

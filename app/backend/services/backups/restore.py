@@ -206,7 +206,7 @@ class _granted:
 
 
 class MariaDbBackend:
-    """The database steps on MariaDB (MySQL 8 too): a sync engine as the app user and the client binary"""
+    """The database steps on MariaDB: a sync engine as the app user and the client binary"""
 
     def __init__(self, db: DatabaseConfig, tools: ClientTools, timeout_seconds: int, engine: Optional[sa.Engine] = None,
                  lock_wait_seconds: int = 60):

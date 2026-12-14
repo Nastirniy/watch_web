@@ -2,7 +2,7 @@
 
     python -m app.backend.cli.schema_check check --role api|migrate|worker
         prints the decision of bootstrap/schema_range.py in one line; exit 0 this release runs on the database,
-        3 it refuses (the SCHEMA CHECK FAILED line), 2 the database is unreachable
+        3 it refuses (the SCHEMA CHECK FAILED line: also a server that is not MariaDB 11.6+), 2 the database is unreachable
     python -m app.backend.cli.schema_check status
         database_revision=, min_code_head=, code_head=, version= (one key=value line each; empty: none)
 
@@ -52,6 +52,12 @@ async def run(argv: list[str]) -> int:
         print(f"SCHEMA CHECK FAILED ({role}): the database is unreachable ({type(exc).__name__}). Fix: check that "
               f"MariaDB runs and the MYSETTINGS_DATABASE__* values in .env, then try again.")
         return 2
+    if args.command == "check":
+        try:
+            await schema_range.check_server(args.role)
+        except schema_range.SchemaOutOfRange as refused:
+            print(refused)
+            return 3
     if args.command == "status":
         print(f"database_revision={revision or ''}")
         print(f"min_code_head={min_code_head or ''}")
