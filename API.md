@@ -952,9 +952,15 @@ A position the server cannot answer for gives `reload`, never an error.
   on the server (one HTTP/2 stream held by flow control: neither nginx nor the server notices it otherwise); such a
   response is given up 60 s after its lifetime. Handle every `close` reason you do not know as `lifetime`.
 - **`close` `token_expired`**: refresh (`X-Activity: background`), then reconnect with the position. A refresh
-  answered `429` (nginx), `502` / `503` / `504` or the API's `503` is no end of the session: nothing was done and the
-  refresh token is still the current one; try the refresh again after a random back-off, at least its `Retry-After`,
-  and never connect with the old token meanwhile. Only a refusal of the API (`401`) stops the stream.
+  answered `429` (nginx) did nothing: the refresh token is still the current one, so try the refresh again after a
+  random back-off, at least its `Retry-After`, for as long as it takes. A refresh answered `502` / `503` / `504` or the
+  API's `503`, or one that threw (a lost answer), may have rotated the tokens all the same (a late commit): the old
+  refresh token is then forgiven for `security.refresh_reuse_grace_seconds` (30 s) only, and a retry after that ends
+  the session for every tab (`refresh_token_reused`). So retry such a refresh only within 25 s of the first failure
+  (the back-off capped to fit; the web kit's `REFRESH_RETRY_WINDOW_MS`), then stop the stream and log in again. Never
+  connect with the old token meanwhile. A refusal of the API (`401`) stops the stream at once.
+- **A `retry` on a `close` block is for that one reconnect.** The back-off base is the `retry` of the stream's other
+  blocks (`ready`): after `close` `lifetime` (1 to 3 s) or `restart` the next failure still backs off from that base.
 - **Watchdog**: a connect may take over a minute (nginx delays connects after a deploy): allow 120 s for the answer,
   and 65 s without a byte once connected, then abort and reconnect.
 

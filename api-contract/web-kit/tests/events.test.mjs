@@ -231,13 +231,58 @@ test("a refresh that throws (a network error) is tried again", async () => {
   handle.stop();
 });
 
-test("refreshOutcome: 2xx true, 429 and 5xx a retry after Retry-After, anything else false", () => {
+test("a refresh that may have rotated the tokens (5xx, a throw) is retried only within 25 s of the first failure", async () => {
+  let clock = 1_000_000;
+  let calls = 0;
+  const { fetch, requests } = server([[sse(1, "ready", {}, "retry: 10\n"), sse(2, "close", { data: { reason: "token_expired" } })]]);
+  const refresh = async () => {
+    calls += 1;
+    clock += 10_000;
+    if (calls % 2 === 0) throw new TypeError("network");
+    return { retryAfterMs: 0, maybeRotated: true };
+  };
+  const { seen } = start(fetch, { refresh, now: () => clock });
+  await until(() => seen.stops.length === 1);
+  assert.equal(calls, 4, "retried at 0, 10 and 20 s after the first failure, the failure at 30 s is past the window");
+  assert.deepEqual(seen.stops, ["refresh_failed"]);
+  assert.equal(requests.length, 1, "no connect with the old token");
+});
+
+test("a 429 refresh keeps retrying however long it takes (nothing was rotated)", async () => {
+  let clock = 0;
+  let calls = 0;
+  const { fetch } = server([
+    [sse(1, "ready", {}, "retry: 5\n"), sse(2, "close", { data: { reason: "token_expired" } })],
+    [sse(2, "ready"), event(90, 3)],
+  ]);
+  const refresh = async () => { calls += 1; clock += 20_000; return calls < 5 ? { retryAfterMs: 0 } : true; };
+  const { seen, handle } = start(fetch, { refresh, now: () => clock });
+  await until(() => seen.events.length === 1);
+  assert.equal(calls, 5);
+  assert.deepEqual(seen.stops, []);
+  handle.stop();
+});
+
+test("the retry of close lifetime is for that reconnect only: the back-off base stays", async () => {
+  const { fetch, requests } = server([
+    [sse(1, "ready", {}, "retry: 80\n"), sse(2, "close", { data: { reason: "lifetime" } }, "retry: 5\n")],
+    503,
+    503,
+  ]);
+  const { handle } = start(fetch);
+  await until(() => requests.length === 3);
+  assert.ok(requests[1].at - requests[0].at < 60, "the close block's own retry for the first reconnect");
+  assert.ok(requests[2].at - requests[1].at >= 70, `backed off ${requests[2].at - requests[1].at} ms from the base 80, not from 5`);
+  handle.stop();
+});
+
+test("refreshOutcome: 2xx true, 429 and 5xx a retry after Retry-After (5xx maybe rotated), anything else false", () => {
   assert.equal(refreshOutcome(new Response("{}", { status: 200 })), true);
   assert.equal(refreshOutcome(new Response("x", { status: 401 })), false);
   assert.equal(refreshOutcome(new Response("x", { status: 422 })), false);
   assert.deepEqual(refreshOutcome(new Response("x", { status: 429, headers: { "Retry-After": "2" } })), { retryAfterMs: 2000 });
-  assert.deepEqual(refreshOutcome(new Response("x", { status: 503 })), { retryAfterMs: 0 });
-  assert.deepEqual(refreshOutcome(new Response("x", { status: 502 })), { retryAfterMs: 0 });
+  assert.deepEqual(refreshOutcome(new Response("x", { status: 503 })), { retryAfterMs: 0, maybeRotated: true });
+  assert.deepEqual(refreshOutcome(new Response("x", { status: 502 })), { retryAfterMs: 0, maybeRotated: true });
 });
 
 test("503 backs off and tries again", async () => {

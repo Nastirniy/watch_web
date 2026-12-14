@@ -306,7 +306,8 @@ with it answers `304` on both (API.md, "Stored files").
 The stream of events (API.md, "Real-time events") with the starter `src/api/events.ts`: no dependency beyond the
 generated types. It opens only on HTTP/2, reads with `fetch`, parses the blocks, keeps the position, skips repeats,
 reconnects with its back-off and watchdog (with its position after `close` `lifetime`, about every 10 minutes),
-retries a refresh refused with `429` or `5xx` instead of stopping, and spreads refetches over `refetch_within_ms`.
+retries a refresh refused with `429` (for as long as it takes) or `5xx` or a throw (only within 25 s of the first
+failure: the tokens may have rotated and the old one is forgiven for 30 s only), and spreads refetches over `refetch_within_ms`.
 `refresh` returns a `RefreshOutcome`: `refreshOutcome(response)` builds it from the answer of `POST /auth/refresh`;
 never map a `429` to `false`, the stream would stop for good while the session lives. Its tests: `node --test
 api-contract/web-kit/tests/events.test.mjs` (Node 22.18 or later runs the `.ts` file directly).

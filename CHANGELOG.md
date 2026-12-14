@@ -19,8 +19,11 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   then closes the connection to nginx. Before, such a stream held its coroutine until its token ended (30 minutes).
 - Web kit `events.ts`: reconnects after `close` `lifetime` (and every other reason it does not know) with its
   position; `refresh` returns a `RefreshOutcome` (`true`, `false`, `{ retryAfterMs }`) and `refreshOutcome(response)`
-  maps the answer of `POST /auth/refresh`. A refresh refused with `429` or `5xx`, or one that throws, is tried again
-  with the back-off and at least its `Retry-After`; before, it stopped the stream for good. WEB_TOOLING.md section 11
+  maps the answer of `POST /auth/refresh`. A refresh refused with `429` is tried again with the back-off and at least
+  its `Retry-After`; one answered `5xx` or that throws (`maybeRotated`: the tokens may have rotated) only within 25 s
+  of the first failure, then the stream stops (`onStop("refresh_failed")`), so a retry never falls after the 30 s
+  grace and ends the session; before, any of them stopped the stream for good. The `retry` of a `close` block
+  applies to that one reconnect and no longer replaces the back-off base. WEB_TOOLING.md section 11
   shows the new `refresh` line. The load generator (`tests/docker/events_load`) counts `stream.lifetime`.
 
 ## POST /users with a certificate file is audited

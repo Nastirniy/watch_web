@@ -11,11 +11,17 @@ export type Refetch = (run: () => void) => void;
 
 /**
  * What a refresh for the stream came to: true, new tokens; false, the session is over (stop); { retryAfterMs }, the
- * refresh did not happen and may be tried again after at least that long (a 429 from nginx, a 502 / 503 / 504, the
- * API's 503 database_busy). A refresh that throws (a network error) counts as { retryAfterMs: 0 }. Never answer false
- * for a 429: the stream would stop for good although the session lives.
+ * refresh did not (visibly) happen and may be tried again after at least that long. `maybeRotated` marks an answer
+ * after which the server may have rotated the tokens all the same (a 502 / 503 / 504 after a late commit, a request
+ * that threw): the old refresh token then works only for the grace window, so the stream tries again only within
+ * REFRESH_RETRY_WINDOW_MS of the first such failure and stops after it. A 429 (nginx) did not rotate anything: it
+ * keeps retrying. A refresh that throws (a network error) counts as { retryAfterMs: 0, maybeRotated: true }. Never
+ * answer false for a 429: the stream would stop for good although the session lives.
  */
-export type RefreshOutcome = boolean | { retryAfterMs: number };
+export type RefreshOutcome = boolean | { retryAfterMs: number; maybeRotated?: boolean };
+
+/** Inside security.refresh_reuse_grace_seconds (30 s): a retry later than this may end the session (refresh_token_reused) */
+export const REFRESH_RETRY_WINDOW_MS = 25_000;
 
 /** Milliseconds of a Retry-After in seconds, 0 without one */
 export const retryAfterMs = (response: Response): number => {
@@ -24,13 +30,14 @@ export const retryAfterMs = (response: Response): number => {
 };
 
 /**
- * RefreshOutcome of an answer to POST /api/v1/auth/refresh: 2xx true; 429 and 5xx (nginx or the API, nothing was
- * done and the refresh token is still the current one) a retry after Retry-After; any other answer (401 and the other
- * refusals of the API) false.
+ * RefreshOutcome of an answer to POST /api/v1/auth/refresh: 2xx true; 429 (nginx's limit: nothing was done, the
+ * refresh token is still the current one) a retry after Retry-After; 5xx a retry too, but `maybeRotated`: the API may
+ * have committed the rotation before the answer was lost; any other answer (401 and the other refusals of the API) false.
  */
 export function refreshOutcome(response: Response): RefreshOutcome {
   if (response.ok) return true;
-  if (response.status === 429 || response.status >= 500) return { retryAfterMs: retryAfterMs(response) };
+  if (response.status === 429) return { retryAfterMs: retryAfterMs(response) };
+  if (response.status >= 500) return { retryAfterMs: retryAfterMs(response), maybeRotated: true };
   return false;
 }
 
@@ -48,6 +55,7 @@ export interface EventsOptions {
   protocol?: () => string | undefined;
   hidden?: () => boolean;
   onVisible?: (run: () => void) => void;
+  now?: () => number;
 }
 export interface SseBlock { id?: string; event?: string; data?: string; retry?: number }
 
@@ -89,11 +97,13 @@ const SEEN_MAX = 2000;
 export function startEvents(o: EventsOptions): { stop: () => void } {
   const doFetch = o.fetch ?? fetch;
   const random = o.random ?? Math.random;
+  const now = o.now ?? Date.now;
   const hidden = o.hidden ?? (() => document.hidden);
   const protocol = o.protocol ?? (() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.nextHopProtocol);
   let position: string | null = null;      // per tab, per login, in memory: never in localStorage
   let retry = 3000;
   let failures = 0;
+  let uncertainSince: number | null = null;   // the first refresh failure after which the tokens may have rotated
   let stopped = false;
   let controller: AbortController | null = null;
   const seen = new Set<string>();
@@ -109,29 +119,45 @@ export function startEvents(o: EventsOptions): { stop: () => void } {
   if (protocol() !== "h2") { stop("not_http2"); return { stop: () => stop("stopped") }; }
 
   const later = (ms: number, run: () => void = connect) => { if (!stopped) setTimeout(run, ms); };
+  const delayOf = (atLeast: number) => Math.max(atLeast, retry + random() * (Math.min(60_000, retry * 2 ** failures) - retry));
   const backoff = (atLeast = 0, run: () => void = connect) => {
     failures += 1;
-    later(Math.max(atLeast, retry + random() * (Math.min(60_000, retry * 2 ** failures) - retry)), run);
+    later(delayOf(atLeast), run);
+  };
+  // A refresh failure after which the server may have rotated the tokens (5xx, a throw): the old refresh token is
+  // forgiven for security.refresh_reuse_grace_seconds (30 s) only; a retry after that ends the session of every tab.
+  // So retry inside REFRESH_RETRY_WINDOW_MS of the first failure (the back-off capped to fit), then stop.
+  const retryRefresh = (atLeast: number, maybeRotated: boolean): void => {
+    if (maybeRotated && uncertainSince === null) uncertainSince = now();
+    if (uncertainSince === null) { backoff(atLeast, refreshThenConnect); return; }
+    const remaining = REFRESH_RETRY_WINDOW_MS - (now() - uncertainSince);
+    if (remaining <= 0 || atLeast > remaining) { stop("refresh_failed"); return; }
+    failures += 1;
+    later(Math.min(delayOf(atLeast), remaining), refreshThenConnect);
   };
   // close token_expired: refresh, then reconnect with the position. A refresh refused for now (429, 5xx, a network
-  // error) is tried again with the back-off, at least its Retry-After: only a session that is over stops the stream
+  // error) is tried again, at least after its Retry-After: only a session that is over stops the stream; after a
+  // failure that may have rotated the tokens only inside REFRESH_RETRY_WINDOW_MS
   const refreshThenConnect = (): void => {
     if (stopped) return;
     o.refresh().then(
       (outcome) => {
-        if (outcome === true) later(0);
+        if (outcome === true) { uncertainSince = null; later(0); }
         else if (outcome === false) stop("session_ended");
-        else backoff(outcome.retryAfterMs, refreshThenConnect);
+        else retryRefresh(outcome.retryAfterMs, outcome.maybeRotated === true);
       },
-      () => backoff(0, refreshThenConnect),
+      () => retryRefresh(0, true),
     );
   };
 
   function handle(block: SseBlock): "go" | "end" {
     if (block.id !== undefined) position = block.id;             // the heartbeat's too
-    if (block.retry !== undefined) retry = block.retry;
-    if (!block.data) return "go";
+    if (!block.data) { if (block.retry !== undefined) retry = block.retry; return "go"; }
     const message = JSON.parse(block.data) as StreamMessage;
+    // The retry of a close block is for that one reconnect: it never replaces the back-off base (the retry of the
+    // stream's other blocks), or after a lifetime a dead server would be tried again at 1 to 3 s, not 3 to 15 s
+    const closeRetry = message.type === "close" ? block.retry : undefined;
+    if (block.retry !== undefined && message.type !== "close") retry = block.retry;
     switch (message.type) {
       case "ready": case "heartbeat": return "go";
       case "reload": o.onReload(spread(message.refetch_within_ms)); return "go";
@@ -139,7 +165,7 @@ export function startEvents(o: EventsOptions): { stop: () => void } {
       case "close":
         if (message.data.reason === "session_ended") stop("session_ended");
         else if (message.data.reason === "token_expired") refreshThenConnect();
-        else later(retry);                                       // restart, lifetime: the retry it carried
+        else later(closeRetry ?? retry);                         // restart, lifetime: the retry it carried, this time only
         return "end";
       default:
         if (seen.has(message.id)) return "go";                   // at least once: a repeat is skipped
