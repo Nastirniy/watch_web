@@ -164,7 +164,7 @@ Two server settings to decide before production (the application does not set ei
 Not yet tried on a server: it is tried once and corrected here. The target is MariaDB 11.6 or newer (the start
 refuses anything older, above). The application is down for the length of the upgrade: pick a quiet hour.
 
-1. Back up and check the backup: `docker compose run --rm db-backup create --label before-mariadb-upgrade`, then
+1. Back up and check the backup: `docker compose run --rm db-backup create --label pre-upgrade`, then
    `docker compose run --rm db-backup verify latest --deep` (BACKUPS.md). Copy it off the host if the copy service
    is not scheduled. Note the current server version: `mariadb -e "SELECT VERSION()"`.
 2. Stop the services that connect: `docker compose stop api media-worker` (`pki-signer` has no database).
@@ -176,9 +176,11 @@ refuses anything older, above). The application is down for the length of the up
 4. Run `mariadb-upgrade` as the administrative account (`mariadb-upgrade -u root -p`): it checks the tables and
    updates the system tables. "Already upgraded" is fine. Restart the service once more if the packages did not.
 5. Check with the backup edge suite (E2, `tests/backups/test_backup_mariadb.py`, throwaway database
-   `radio_monitoring_edge`; the live data is not touched): in a one-off container of the running release
-   (`--env-file .env`, `WW_TEST_MARIADB=1`, the datadir mounted read-only and named by `WW_TEST_DATADIR`,
-   `--tb=short` so a failure never prints a password). Every test must pass.
+   `radio_monitoring_edge`; the live data is not touched). `tests/` and pytest are not in the image: run it from a
+   checkout of the same release with `requirements-dev.txt` installed, the `MYSETTINGS_DATABASE__*` values of
+   `.env` set (host `127.0.0.1`), `WW_TEST_MARIADB=1`, optionally `WW_TEST_DATADIR` (the datadir, readable) and
+   `python -m pytest tests/backups/test_backup_mariadb.py --tb=short` (`--tb=short` so a failure never prints a
+   password). Every test must pass.
 6. Start: `docker compose start api media-worker`, `systemctl start watch-web-db-backup.timer`. The start reads
    the server version first (`SCHEMA CHECK FAILED (<role>)`, exit 3 when it is refused), then the schema, which a
    server upgrade does not change.
