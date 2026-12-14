@@ -305,19 +305,23 @@ with it answers `304` on both (API.md, "Stored files").
 
 The stream of events (API.md, "Real-time events") with the starter `src/api/events.ts`: no dependency beyond the
 generated types. It opens only on HTTP/2, reads with `fetch`, parses the blocks, keeps the position, skips repeats,
-reconnects with its back-off and watchdog, and spreads refetches over `refetch_within_ms`. Its tests: `node --test
+reconnects with its back-off and watchdog (with its position after `close` `lifetime`, about every 10 minutes),
+retries a refresh refused with `429` or `5xx` instead of stopping, and spreads refetches over `refetch_within_ms`.
+`refresh` returns a `RefreshOutcome`: `refreshOutcome(response)` builds it from the answer of `POST /auth/refresh`;
+never map a `429` to `false`, the stream would stop for good while the session lives. Its tests: `node --test
 api-contract/web-kit/tests/events.test.mjs` (Node 22.18 or later runs the `.ts` file directly).
 
 1. Copy `api-contract/web-kit/src/api/events.ts` next to `schema.ts`.
 2. Start it once per tab after login, stop it at logout:
 
 ```ts
-import { BACKGROUND, startEvents, type StreamMessage } from "./api/events";
+import { BACKGROUND, refreshOutcome, startEvents, type StreamMessage } from "./api/events";
 
 const events = startEvents({
   url: "/api/v1/events/stream",
   token: () => currentAccessToken(),
-  refresh: () => refreshAccessToken({ headers: BACKGROUND }).then(() => true, () => false),   // single-flight, section 10
+  // single-flight, section 10; refreshOutcome: 429 / 5xx retry later (Retry-After), 401 stops; a throw is retried
+  refresh: async () => refreshOutcome(await refreshAccessToken({ headers: BACKGROUND })),   // its Response
   onEvent: (event, refetch) => {
     switch (event.type) {
       case "move.changed": refetch(() => reloadMove(event.data.move_id, { headers: BACKGROUND })); break;

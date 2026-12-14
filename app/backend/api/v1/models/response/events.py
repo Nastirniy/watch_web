@@ -103,7 +103,9 @@ class MediaChangedData(ResponseModel):
 
 class CloseData(ResponseModel):
     reason: StreamCloseReason = Field(description="token_expired: refresh (X-Activity: background) and reconnect; "
-                                                  "session_ended: stop; restart: reconnect after the retry it carries")
+                                                  "session_ended: stop; restart: reconnect after the retry it carries; "
+                                                  "lifetime: the stream reached its maximum lifetime (about 10 "
+                                                  "minutes), reconnect with the position after the retry it carries")
 
 
 class EventEnvelope(AbsentModel):

@@ -100,6 +100,7 @@ class StreamCloseReason(str, Enum):
     TOKEN_EXPIRED = "token_expired"     # refresh, then reconnect
     SESSION_ENDED = "session_ended"     # stop: the session is over
     RESTART = "restart"                 # the server stops: reconnect after the retry it carries
+    LIFETIME = "lifetime"               # the stream reached events.max_stream_seconds: reconnect after its retry
 
 
 class StreamMessageType(str, Enum):

@@ -435,6 +435,11 @@ class EventsConfig(BaseModel):
     retry_min_ms: PositiveInt = 3000
     retry_max_ms: PositiveInt = 15000
     drain_retry_max_ms: PositiveInt = 60000
+    # A stream ends after this (close lifetime, a short retry; the client reconnects with its position and loses
+    # nothing), up to 10 percent earlier at random so streams opened together do not end together; its response is
+    # given up 60 s after that when its writes never return (a client that stopped reading, load test 13). No off
+    # switch: a stalled stream must always end
+    max_stream_seconds: int = Field(default=600, ge=60)
 
     @model_validator(mode="after")
     def replay_fits_the_queue(self) -> Self:

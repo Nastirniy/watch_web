@@ -5,6 +5,24 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Event stream lifetime
+
+### Added (API, no migration)
+
+- A stream of `GET /api/v1/events/stream` ends after at most `events.max_stream_seconds` (new setting, 600 by
+  default, at least 60, no off switch; `MYSETTINGS_EVENTS__MAX_STREAM_SECONDS`), each stream up to 10 percent earlier
+  at random so streams opened together do not end together. The last block is `close` with the new reason
+  `lifetime` (`StreamCloseReason`, `CloseData.reason` in the contract) and a `retry` of 1 to 3 s; the client
+  reconnects with that block's position and the ring replays what came meanwhile (a position it cannot answer for
+  gives `reload`, as before). A response whose writes never return (a client that stopped reading: one HTTP/2 stream
+  held by flow control, load test 13) is given up 60 s after its lifetime and the hub forgets the stream; uvicorn
+  then closes the connection to nginx. Before, such a stream held its coroutine until its token ended (30 minutes).
+- Web kit `events.ts`: reconnects after `close` `lifetime` (and every other reason it does not know) with its
+  position; `refresh` returns a `RefreshOutcome` (`true`, `false`, `{ retryAfterMs }`) and `refreshOutcome(response)`
+  maps the answer of `POST /auth/refresh`. A refresh refused with `429` or `5xx`, or one that throws, is tried again
+  with the back-off and at least its `Retry-After`; before, it stopped the stream for good. WEB_TOOLING.md section 11
+  shows the new `refresh` line. The load generator (`tests/docker/events_load`) counts `stream.lifetime`.
+
 ## POST /users with a certificate file is audited
 
 ### Fixed (audit and events, no schema change)

@@ -8,10 +8,36 @@ export type DomainEvent = Extract<StreamMessage, { id: string; refetch_within_ms
 export const BACKGROUND = { "X-Activity": "background" } as const;
 
 export type Refetch = (run: () => void) => void;
+
+/**
+ * What a refresh for the stream came to: true, new tokens; false, the session is over (stop); { retryAfterMs }, the
+ * refresh did not happen and may be tried again after at least that long (a 429 from nginx, a 502 / 503 / 504, the
+ * API's 503 database_busy). A refresh that throws (a network error) counts as { retryAfterMs: 0 }. Never answer false
+ * for a 429: the stream would stop for good although the session lives.
+ */
+export type RefreshOutcome = boolean | { retryAfterMs: number };
+
+/** Milliseconds of a Retry-After in seconds, 0 without one */
+export const retryAfterMs = (response: Response): number => {
+  const seconds = Number(response.headers.get("Retry-After"));
+  return seconds > 0 ? seconds * 1000 : 0;
+};
+
+/**
+ * RefreshOutcome of an answer to POST /api/v1/auth/refresh: 2xx true; 429 and 5xx (nginx or the API, nothing was
+ * done and the refresh token is still the current one) a retry after Retry-After; any other answer (401 and the other
+ * refusals of the API) false.
+ */
+export function refreshOutcome(response: Response): RefreshOutcome {
+  if (response.ok) return true;
+  if (response.status === 429 || response.status >= 500) return { retryAfterMs: retryAfterMs(response) };
+  return false;
+}
+
 export interface EventsOptions {
   url: string;                                        // the stream's path, e.g. "/api/v1/events/stream"
   token: () => string | null;                         // the current access token
-  refresh: () => Promise<boolean>;                    // refresh with BACKGROUND; false: the session is over
+  refresh: () => Promise<RefreshOutcome>;             // refresh with BACKGROUND (single-flight); see RefreshOutcome
   onEvent: (event: DomainEvent, refetch: Refetch) => void;
   onReload: (refetch: Refetch) => void;               // refetch everything on screen
   onRightsChanged: (refetch: Refetch) => void;        // reread GET /auth/me: the menu and the buttons
@@ -82,13 +108,24 @@ export function startEvents(o: EventsOptions): { stop: () => void } {
   // On HTTP/1.1 a browser holds 6 connections per server: at 6 tabs every request of the app would hang
   if (protocol() !== "h2") { stop("not_http2"); return { stop: () => stop("stopped") }; }
 
-  const later = (ms: number) => { if (!stopped) setTimeout(connect, ms); };
-  const backoff = (atLeast = 0) => {
+  const later = (ms: number, run: () => void = connect) => { if (!stopped) setTimeout(run, ms); };
+  const backoff = (atLeast = 0, run: () => void = connect) => {
     failures += 1;
-    later(Math.max(atLeast, retry + random() * (Math.min(60_000, retry * 2 ** failures) - retry)));
+    later(Math.max(atLeast, retry + random() * (Math.min(60_000, retry * 2 ** failures) - retry)), run);
   };
-  // 503 event_stream_capacity carries Retry-After in seconds (longer while the server's hub is down): wait that long
-  const retryAfter = (response: Response) => { const s = Number(response.headers.get("Retry-After")); return s > 0 ? s * 1000 : 0; };
+  // close token_expired: refresh, then reconnect with the position. A refresh refused for now (429, 5xx, a network
+  // error) is tried again with the back-off, at least its Retry-After: only a session that is over stops the stream
+  const refreshThenConnect = (): void => {
+    if (stopped) return;
+    o.refresh().then(
+      (outcome) => {
+        if (outcome === true) later(0);
+        else if (outcome === false) stop("session_ended");
+        else backoff(outcome.retryAfterMs, refreshThenConnect);
+      },
+      () => backoff(0, refreshThenConnect),
+    );
+  };
 
   function handle(block: SseBlock): "go" | "end" {
     if (block.id !== undefined) position = block.id;             // the heartbeat's too
@@ -101,8 +138,8 @@ export function startEvents(o: EventsOptions): { stop: () => void } {
       case "rights_changed": o.onRightsChanged(spread(message.refetch_within_ms)); return "go";   // no id: never skipped
       case "close":
         if (message.data.reason === "session_ended") stop("session_ended");
-        else if (message.data.reason === "token_expired") o.refresh().then((ok) => (ok ? later(0) : stop("session_ended")));
-        else later(retry);                                       // restart: the retry it carried
+        else if (message.data.reason === "token_expired") refreshThenConnect();
+        else later(retry);                                       // restart, lifetime: the retry it carried
         return "end";
       default:
         if (seen.has(message.id)) return "go";                   // at least once: a repeat is skipped
@@ -125,7 +162,8 @@ export function startEvents(o: EventsOptions): { stop: () => void } {
       clearTimeout(watchdog);
       if (response.status === 204) { stop("events_off"); return; }
       if (response.status === 401) { stop("unauthorized"); return; }   // never reconnect on a 401
-      if (response.status !== 200 || !response.body) { backoff(retryAfter(response)); return; }
+      // 503 event_stream_capacity carries Retry-After (longer while the server's hub is down): wait that long
+      if (response.status !== 200 || !response.body) { backoff(retryAfterMs(response)); return; }
       failures = 0;
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       const parser = new SseParser();
@@ -137,7 +175,7 @@ export function startEvents(o: EventsOptions): { stop: () => void } {
         for (const block of parser.push(value)) if (handle(block) === "end") { clearTimeout(watchdog); current.abort(); return; }
       }
       clearTimeout(watchdog);
-      later(retry);                                              // the stream may end at any time
+      later(retry);                    // the stream may end at any time: reconnect with the position after retry
     } catch {
       clearTimeout(watchdog);
       if (!stopped) backoff();                                   // network error or watchdog

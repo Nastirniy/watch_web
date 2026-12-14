@@ -4,6 +4,11 @@ Nothing grows. A queue above queue_max means a client that stopped reading: the 
 (that client reads nothing anyway) and the client reconnects with its position. No write timeout of our own: a
 blocked write ends when nginx's send_timeout gives up (proved with slow readers). A block with a conflate key
 replaces the queued block of the same key: only the latest waits.
+
+A stream lives at most its lifetime (events.max_stream_seconds less a random part, set by the hub): then the hub
+closes it with close lifetime. A client that stopped reading never takes that last block either (one HTTP/2 stream
+held by flow control while its connection stays busy: neither nginx nor the queue notices, load test 13), so its
+response gives up give_up_after seconds after the open (api/shared/event_stream.py).
 """
 import asyncio
 import time
@@ -12,13 +17,17 @@ from typing import AsyncIterator, Callable, Deque, Optional, Tuple
 
 from app.backend.enums.events import StreamCloseReason
 
+# After the end of its lifetime a stream that reads has its close block within a beat: a response still writing this
+# long after it has a client that stopped reading
+CLOSE_GRACE_SECONDS = 60
+
 
 class Connection:
     __slots__ = ("user_id", "session_id", "expires_at", "queue_max", "queue", "wake", "closing", "close_retry_ms",
-                 "slow", "next_beat", "opened_at", "on_end", "ended", "closed_at")
+                 "slow", "next_beat", "opened_at", "lifetime", "on_end", "ended", "closed_at")
 
     def __init__(self, user_id: int, session_id: Optional[str], expires_at: float, queue_max: int,
-                 next_beat: float = 0.0, opened_at: float = 0.0):
+                 next_beat: float = 0.0, opened_at: float = 0.0, lifetime: float = float("inf")):
         self.user_id = user_id
         self.session_id = session_id
         self.expires_at = expires_at            # exp of the access token (POSIX seconds)
@@ -30,9 +39,20 @@ class Connection:
         self.slow = False
         self.next_beat = next_beat              # monotonic time of the next heartbeat
         self.opened_at = opened_at
+        self.lifetime = lifetime                # seconds from opened_at to the close lifetime
         self.on_end: Optional[Callable[["Connection"], None]] = None
         self.ended = False
         self.closed_at: Optional[float] = None    # monotonic: when it was closed or found slow
+
+    @property
+    def ends_at(self) -> float:
+        """Monotonic time of the close lifetime"""
+        return self.opened_at + self.lifetime
+
+    @property
+    def give_up_after(self) -> float:
+        """Seconds from the open after which the response stops waiting for a write that does not return"""
+        return self.lifetime + CLOSE_GRACE_SECONDS
 
     @property
     def open(self) -> bool:

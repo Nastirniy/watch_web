@@ -31,7 +31,7 @@ def test_a_code_is_resource_dot_action(event):
 
 
 def test_close_reasons_are_stable():
-    assert {r.value for r in StreamCloseReason} == {"token_expired", "session_ended", "restart"}
+    assert {r.value for r in StreamCloseReason} == {"token_expired", "session_ended", "restart", "lifetime"}
 
 
 def test_move_statuses_are_the_domain_enum():
