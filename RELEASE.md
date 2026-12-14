@@ -45,7 +45,12 @@ existing tag again), `--keep N` (prune), `--strict` (see "The installed nginx fi
 `release.sh status` and the pre-flight of `deploy` compare the three files the host installs from the repository
 (`nginx-http.conf` as `/etc/nginx/conf.d/00-watch-web-http.conf`, `nginx-app.conf` as
 `/etc/nginx/snippets/watch-web-app.conf`, `nginx-proxy.conf` as `/etc/nginx/snippets/watch-web-proxy.conf`;
-DEPLOYMENT.md, "Host nginx") with the copies in the project directory, byte for byte (a CRLF copy differs).
+DEPLOYMENT.md, "Host nginx") with the copies in the project directory. `nginx-proxy.conf` is compared byte for byte (a CRLF copy differs).
+`nginx-http.conf` and `nginx-app.conf` are compared without the lines DEPLOYMENT.md, "Host nginx" ("Edit before
+reloading"), tells every host to edit: `alias`, `root`, `client_body_temp_path`, `client_max_body_size`,
+`proxy_cache_path` and the upstream `server 127.0.0.1:<port>;` lines (the same lines are removed from both sides, so
+any other change still counts). A new directive of that kind needs the pattern in `deploy/release.sh`
+(`HOST_VALUES`) extended.
 A difference prints `WARNING nginx: <installed> differs from <repository file>` and the diff (the names only where
 `diff` is missing); the deploy goes on. With `--strict` the same difference stops `status` and `deploy` with exit 2
 and a `release.sh:` line. `nginx.conf` is never compared (every host keeps its own values there), and a file the
