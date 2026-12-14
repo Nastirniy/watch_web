@@ -65,8 +65,9 @@ def test_migration_chain_on_empty_database(tmp_path):
 
     conn = sqlite3.connect(db_file)
     tables = {row[0] for row in conn.execute("select name from sqlite_master where type='table'")}
-    assert {"users", "roles", "permissions", "observations", "media_files", "user_post_access_v1", "worker_heartbeats", "media_formats", "upload_sessions", "observation_frequencies", "video_storyboards", "scope_groups", "role_assignments", "user_certificates", "certificate_authority_state"} <= tables
-    assert not {"user_roles", "user_post_access"} & tables, "023 keeps the legacy tables as *_v1; a fresh install never had user_roles"
+    assert {"users", "roles", "permissions", "observations", "media_files", "worker_heartbeats", "media_formats", "upload_sessions", "observation_frequencies", "video_storyboards", "scope_groups", "role_assignments", "user_certificates", "certificate_authority_state"} <= tables
+    assert not {"user_roles", "user_post_access"} & tables, "a fresh install never had user_roles"
+    assert not {"user_roles_v1", "user_post_access_v1", "export_jobs"} & tables, "043 drops what 023 kept as *_v1"
     assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
     assert "group_id" in {row[1] for row in conn.execute("pragma table_info(posts)")}
     media_columns = {row[1] for row in conn.execute("pragma table_info(media_files)")}
@@ -304,8 +305,8 @@ def test_017_creates_video_storyboards_on_upgrade(tmp_path):
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Computed default")   # bandwidth is a generated column
 def test_autogenerate_leaves_out_the_tables_the_migrations_own(tmp_path):
-    """migrations_manager revision autogenerates against the models: the logs of 022 / 023 and the *_v1 tables are
-    no models, and env.py's include_object keeps autogenerate from proposing to drop them"""
+    """migrations_manager revision autogenerates against the models: schema_compat is no model, and env.py's
+    include_object keeps autogenerate from proposing to drop it"""
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
     from sqlalchemy import create_engine
@@ -316,10 +317,7 @@ def test_autogenerate_leaves_out_the_tables_the_migrations_own(tmp_path):
     db_file = tmp_path / "autogen.db"
     result = run_migrate(db_file)
     assert result.returncode == 0, result.stdout + result.stderr
-    conn = sqlite3.connect(db_file)   # a fresh install never had user_roles; an upgraded database keeps it as *_v1
-    conn.execute("create table user_roles_v1 (id integer primary key, user_id integer not null,"
-                 " role_id integer not null, assigned_at datetime not null)")
-    conn.commit()
+    conn = sqlite3.connect(db_file)
     # 039_user_home_group, the first contract migration, created schema_compat (migrations/support/compat.py)
     assert conn.execute("select count(*) from schema_compat").fetchone() == (1,)
     conn.close()

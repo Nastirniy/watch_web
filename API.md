@@ -1119,8 +1119,9 @@ who see that group: for anyone else `target_group_id` is null and `target_visibl
 move to the root. Anyone else, and an unknown id, gets 404 `move_not_found`: an operator refused with `move_pending`
 cannot poll the move and simply tries again after `Retry-After`, which runs the move too when it is due.
 
-`POST /moves/{id}/cancel`: the user who asked, or anyone who could make the same move (else 403
-`permission_required_for_action`). The block lifts at once; running uploads are untouched. A move that has ended: 409
+`POST /moves/{id}/cancel`: the user who asked, or anyone who could make the same move now (else 403
+`permission_required_for_action`, or `grant_exceeds_own_permissions` with `missing` when the destination would put in
+effect at the node what the caller could not grant there, as the move itself answers). The block lifts at once; running uploads are untouched. A move that has ended: 409
 `move_not_waiting` with `move_status`. An archive of the node (or of a unit with it) cancels its waiting move; an
 archive of the target fails the move when it runs (`scope_group_not_found`). A restore of the database cancels every
 move that was waiting in the backup.
@@ -1316,6 +1317,11 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   | `report_type` | `observation_report.export` | `rc_freq_part`, `video_freq_part`, `rc_freq_grouped`, `video_freq_grouped`, `all_fields` |
   | `coverage` | `observation_report.export` | `all` (the caller's scope covers every post), `limited` |
 
+- `migration.table_drop` (category `system`, no user): a migration dropped a table; `old_values` holds a full copy
+  of its rows (`columns`, `rows`: every column, dates as ISO 8601 text), `params` name the table, the `revision`,
+  its `row_count` and, for a table too large for one entry, `part` of `part_count` (each part holds its share of
+  the rows). Written by `043_drop_legacy_tables` for the tables of the old authorization models and `export_jobs`.
+
 - `dropped_count` of `observation_report.export` is the number of ids of `post_ids`, `corps_ids` and `brigade_ids`
   the scope rule dropped ("Filters outside your rights"), absent when none was; `new_values.filters` holds only the
   kept ids. Search entries (`search.*`) keep the parameters as the caller sent them, dropped ids included (they are
@@ -1325,7 +1331,8 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   (`enabled: false`): its events are then not written, except the events the catalog marks `always_written`
   (the settings answer lists them per category in `always_written`; show them as "always recorded"): the alert for
   a token presented with another certificate, every role assignment and its removal, and the events whose entry is
-  the only record of rows removed for good (`role.delete`, `role.permission_remove`, `role.update`, `user.update`),
+  the only record of rows removed for good (`role.delete`, `role.permission_remove`, `role.update`, `user.update`,
+  `migration.table_drop`),
   and the two writes that widen rights like a grant (`role.permission_add`, `user.create`).
   For an event `switchable` is true only when a switch can silence it. The category `audit` (settings changes,
   purges, exports of the log, database restores) answers 422 `audit_category_not_switchable`. `retention_days`

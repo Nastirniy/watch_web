@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple, overload
 
 from pydantic import BaseModel
-from sqlalchemy import Integer, and_, delete, exists, false, literal, or_, union_all
+from sqlalchemy import Integer, and_, exists, false, literal, or_, union_all
 from sqlalchemy.sql.elements import ColumnElement, SQLCoreOperations
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -23,16 +23,6 @@ from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.utils.columns import Archivable, not_archived, select_row, union_rows
-
-
-async def delete_observation_units(session: AsyncSession, observation_ids: Iterable[int]) -> int:
-    """Remove the unit rows of these observations (a physical removal of observations, in its transaction; no route
-    removes observations today). Returns the number of rows removed; the caller commits."""
-    ids = sorted(set(observation_ids))
-    if not ids:
-        return 0
-    result = await session.exec(delete(ObservationUnit).where(col(ObservationUnit.observation_id).in_(ids)))
-    return result.rowcount
 
 
 def post_units(tree: ScopeTree, group_id: Optional[int]) -> Dict[str, int]:

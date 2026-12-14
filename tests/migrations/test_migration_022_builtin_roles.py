@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from tests.migration_helpers import HEAD, rewind_revision, run_downgrade, run_migrate
+from tests.migration_helpers import BEFORE_LEGACY_DROP, rewind_revision, run_downgrade, run_migrate_before_drop
 
 INSERT = "insert into roles (id, name, display_name, created_at, updated_at, is_deleted) values (?, ?, ?, '2026-01-01', '2026-01-01', 0)"
 
@@ -12,7 +12,7 @@ INSERT = "insert into roles (id, name, display_name, created_at, updated_at, is_
 @pytest.mark.slow
 def test_custom_role_named_like_a_builtin_is_renamed(tmp_path):
     db_file = tmp_path / "builtin.db"
-    first = run_migrate(db_file)
+    first = run_migrate_before_drop(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
 
     conn = sqlite3.connect(db_file)
@@ -21,7 +21,7 @@ def test_custom_role_named_like_a_builtin_is_renamed(tmp_path):
     rewind_revision(conn, "021_scope_groups")
     conn.close()
 
-    second = run_migrate(db_file)
+    second = run_migrate_before_drop(db_file)
     assert second.returncode == 0, second.stdout + second.stderr
     conn = sqlite3.connect(db_file)
     rows = {r[0]: (r[1], r[2]) for r in conn.execute("select id, name, builtin_key from roles").fetchall()}
@@ -32,10 +32,10 @@ def test_custom_role_named_like_a_builtin_is_renamed(tmp_path):
         4: ("viewer_custom", None),
         5: ("ops", None),
     }
-    assert conn.execute("select version_num from alembic_version").fetchone()[0] == HEAD
+    assert conn.execute("select version_num from alembic_version").fetchone()[0] == BEFORE_LEGACY_DROP
     conn.close()
 
-    third = run_migrate(db_file)
+    third = run_migrate_before_drop(db_file)
     assert third.returncode == 0 and "renaming custom role" not in third.stdout + third.stderr
     conn = sqlite3.connect(db_file)
     assert {r[0]: (r[1], r[2]) for r in conn.execute("select id, name, builtin_key from roles").fetchall()} == rows
@@ -48,7 +48,7 @@ def test_case_variants_are_renamed_recorded_and_restored_exactly(tmp_path):
     "Viewer" blocks the built-in "viewer": it is renamed, the log keeps its stored name and the downgrade gives that
     name back. A free suffix is chosen without case as well ("OPERATOR_custom" takes "operator_custom")."""
     db_file = tmp_path / "case.db"
-    first = run_migrate(db_file)
+    first = run_migrate_before_drop(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
 
     conn = sqlite3.connect(db_file)
@@ -57,7 +57,7 @@ def test_case_variants_are_renamed_recorded_and_restored_exactly(tmp_path):
     rewind_revision(conn, "021_scope_groups")
     conn.close()
 
-    second = run_migrate(db_file)
+    second = run_migrate_before_drop(db_file)
     assert second.returncode == 0, second.stdout + second.stderr
     assert "renaming custom role Viewer (id 2) -> viewer_custom" in second.stdout + second.stderr
     conn = sqlite3.connect(db_file)

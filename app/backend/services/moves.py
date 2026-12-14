@@ -48,7 +48,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_auth_context, load_scope_tree
-from app.backend.auth.move_access import move_requirements, ungrantable_by_move
+from app.backend.auth.move_access import check_could_move
 from app.backend.auth.scope import ROOT, Node, ScopeTree
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, ProblemType
@@ -380,15 +380,6 @@ async def _mover(session: AsyncSession, move: PendingMove) -> AuthContext:
     return await load_auth_context(session, user)
 
 
-async def _check_mover(session: AsyncSession, auth: AuthContext, kind: MoveNodeKind, old: Node, new: Node,
-                       moved: Node) -> None:
-    """What the routes ask, as codes: the permissions at both ends, then the H1 rule"""
-    if any(not auth.covers(permission, node) for permission, node in move_requirements(kind, old, new)):
-        raise CodedError(AccessErrorCode.PERMISSION_REQUIRED_FOR_ACTION)
-    if await ungrantable_by_move(session, auth, moved, new):
-        raise CodedError(AccessErrorCode.GRANT_EXCEEDS_OWN_PERMISSIONS)
-
-
 async def _apply_post(session: AsyncSession, move: PendingMove, auth: AuthContext) -> Optional[Node]:
     """The post moved: where it was (None: it was at the target already)"""
     post = await lock(session, select(Post).where(col(Post.id) == move.node_id))
@@ -398,8 +389,9 @@ async def _apply_post(session: AsyncSession, move: PendingMove, auth: AuthContex
         return None
     if move.target_group_id is not None:
         await groups_service.get_group(session, move.target_group_id)
-    await _check_mover(session, auth, MoveNodeKind.POST, _location(post.group_id), _location(move.target_group_id),
-                       Node.post(post.id))
+    # What the routes ask, as codes (auth/move_access.py, also the rule of a cancel by anyone but the user who asked)
+    await check_could_move(session, auth, MoveNodeKind.POST, _location(post.group_id), _location(move.target_group_id),
+                           Node.post(post.id), "move_post")
     old_values = post.model_dump()
     post.group_id = move.target_group_id
     post.updated_at = _now()
@@ -423,8 +415,8 @@ async def _apply_group(session: AsyncSession, move: PendingMove, auth: AuthConte
         return None
     await groups_service.check_placement(session, ScopeGroupKind(group.kind), target)
     await groups_service.check_new_parent(session, group.id, target)
-    await _check_mover(session, auth, MoveNodeKind.GROUP, _location(group.parent_id), _location(target),
-                       Node.group(group.id))
+    await check_could_move(session, auth, MoveNodeKind.GROUP, _location(group.parent_id), _location(target),
+                           Node.group(group.id), "move_scope_group")
     if await groups_service.name_taken(session, group.name, target, exclude_id=group.id):
         raise CodedError(ErrorCode.SCOPE_GROUP_NAME_TAKEN)
     old_values = group.model_dump()

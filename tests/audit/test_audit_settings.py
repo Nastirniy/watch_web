@@ -46,14 +46,14 @@ async def _rows(db, event: AuditEvent) -> list:
 
 def test_always_written_names_whole_events_of_switchable_categories():
     """The owner's list (2026-12-10): the certificate mismatch, the grant events, and every event whose row is the
-    only record of rows removed for good, and the two writes that widen rights like a grant (role.permission_add,
+    only record of rows removed for good (migration.table_drop since 043), and the two writes that widen rights like a grant (role.permission_add,
     user.create)"""
     assert ALWAYS_WRITTEN == {
         AuditEvent.SESSION_CERTIFICATE_MISMATCH,
         AuditEvent.ROLE_ASSIGNMENT_CREATE, AuditEvent.ROLE_ASSIGNMENT_DELETE,
         AuditEvent.SYSTEM_ROLE_ASSIGNMENT_CREATE, AuditEvent.SYSTEM_ROLE_ASSIGNMENT_DELETE,
         AuditEvent.ROLE_DELETE, AuditEvent.ROLE_PERMISSION_REMOVE, AuditEvent.ROLE_UPDATE, AuditEvent.USER_UPDATE,
-        AuditEvent.ROLE_PERMISSION_ADD, AuditEvent.USER_CREATE,
+        AuditEvent.MIGRATION_TABLE_DROP, AuditEvent.ROLE_PERMISSION_ADD, AuditEvent.USER_CREATE,
     }
     grants = {event for event in AuditEvent
               if event.code.startswith(("role_assignment.", "system_role_assignment."))}

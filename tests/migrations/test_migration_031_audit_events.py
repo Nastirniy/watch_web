@@ -10,7 +10,7 @@ from alembic.script import ScriptDirectory
 
 from app.backend.enums.audit import AuditEvent, audit_event
 from tests.helpers import audit_params_mismatch
-from tests.migration_helpers import HEAD, run_downgrade, run_migrate
+from tests.migration_helpers import HEAD, run_downgrade, run_migrate, run_migrate_before_drop
 from tests.paths import PROJECT_ROOT
 
 pytestmark = pytest.mark.slow
@@ -153,7 +153,7 @@ def test_031_is_in_the_chain():
 
 def test_migration_backfills_events_and_post_scopes(tmp_path):
     db_file = _database_at_030(tmp_path)
-    up = run_migrate(db_file)
+    up = run_migrate_before_drop(db_file)     # 043 adds its own migration.table_drop rows
     assert up.returncode == 0, up.stdout + up.stderr
     assert NEW_COLUMNS <= _columns(db_file, "audit_logs")
     assert NEW_INDEXES <= _indexes(db_file, "audit_logs")
@@ -214,7 +214,7 @@ def test_migration_is_idempotent(tmp_path):
     """A second run of 031 over the columns it already added (the alembic version put back to 030) adds nothing,
     keeps what it wrote and fills only the rows written in between"""
     db_file = _database_at_030(tmp_path)
-    up = run_migrate(db_file)
+    up = run_migrate_before_drop(db_file)     # 043 adds its own migration.table_drop rows
     assert up.returncode == 0, up.stdout + up.stderr
     conn = sqlite3.connect(db_file)
     conn.execute("update audit_logs set event = 'post.archive', scope_key = 'p:8', scope_post_id = 8 where id = 2")
@@ -225,7 +225,7 @@ def test_migration_is_idempotent(tmp_path):
     conn.close()
     before = _audit_rows(db_file)
 
-    again = run_migrate(db_file)
+    again = run_migrate_before_drop(db_file)
     assert again.returncode == 0, again.stdout + again.stderr
     after = _audit_rows(db_file)
     assert after[2][:5] == ("post.archive", "structure", "p:8", 8, None)

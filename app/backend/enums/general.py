@@ -377,13 +377,6 @@ class SessionRevokeCause(str, Enum):
     REFRESH_TOKEN_REUSED = "refresh_token_reused"
 
 
-class ExportJobType(Enum):
-    PDF_REPORT = "pdf_report"
-    CSV_EXPORT = "csv_export"
-    DATABASE_BACKUP = "database_backup"
-    STATISTICS_REPORT = "statistics_report"
-
-
 class BackupLabel(str, Enum):
     """Why a database backup was made (the suffix of its id, services/backups/manifest.py)"""
     SCHEDULED = "scheduled"      # the systemd timer; retention by day, week and month
@@ -391,12 +384,6 @@ class BackupLabel(str, Enum):
     PRE_UPGRADE = "pre-upgrade"  # before an upgrade (DEPLOYMENT.md); retention by age
 
 
-class ExportJobStatus(Enum):
-    PENDING = "pending"
-    PROCESSING = "processing"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
 
 
 class SortOrder(str, Enum):
