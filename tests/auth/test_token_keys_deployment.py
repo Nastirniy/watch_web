@@ -114,12 +114,9 @@ def test_token_key_code_and_pki_do_not_import_each_other():
             assert not module.startswith(token_modules), f"{path} imports {module}"
 
 
-def test_previous_release_env_kept():
-    """The previous release (HS256) reads MYSETTINGS_SECURITY__SECRET_KEY; a rollback to it runs on this .env"""
+def test_env_example_names_the_keyring_and_no_secret_key():
     lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
-    index = next(number for number, line in enumerate(lines) if line.startswith("MYSETTINGS_SECURITY__SECRET_KEY="))
-    comment = " ".join(lines[max(0, index - 3):index]).lower()
-    assert "rollback" in comment and "previous release" in comment, comment
+    assert not any("SECRET_KEY" in line for line in lines)
     for name in ("JWT_KEYS_DIR=", "JWT_KEYS_UID=", "JWT_KEYS_GID="):
         assert any(line.startswith(name) for line in lines), name
 

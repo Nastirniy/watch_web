@@ -1048,3 +1048,91 @@ def test_rollback_refuses_an_unmounted_media_root_before_any_change(project):
     result = project.run("rollback", "--yes")
     assert result.returncode == 2 and "empty and has no .watch-web-media-root" in fix_line(result)
     assert project.changing_calls() == []
+
+
+# ---------------------------------------------------------------- the installed nginx files
+
+NGINX_FILES = {"nginx-http.conf": "RELEASE_NGINX_HTTP", "nginx-app.conf": "RELEASE_NGINX_APP",
+               "nginx-proxy.conf": "RELEASE_NGINX_PROXY"}
+
+
+def install_nginx_files(project, differ=(), missing=()):
+    """The repository copies in the project directory and the installed copies; `differ` names files whose installed
+    copy has one byte more, `missing` files that are not installed. Returns the environment for run()"""
+    env = {}
+    installed = project.root / "installed"
+    installed.mkdir()
+    for name, variable in NGINX_FILES.items():
+        text = f"# {name}\nlocation / {{ }}\n"
+        (project.root / name).write_bytes(text.encode())
+        env[variable] = (installed / name).as_posix()
+        if name in missing:
+            continue
+        (installed / name).write_bytes(text.encode() + (b"#" if name in differ else b""))
+    return env
+
+
+def test_status_says_nginx_files_match(project):
+    env = install_nginx_files(project)
+    result = project.run("status", extra_env=env)
+    assert result.returncode == 0, result.stderr
+    assert "ok   nginx files match the repository copy" in result.stdout
+    assert "WARNING" not in result.stdout
+
+
+def test_status_warns_with_the_diff_and_still_succeeds(project):
+    env = install_nginx_files(project, differ=["nginx-app.conf"])
+    result = project.run("status", extra_env=env)
+    assert result.returncode == 0, result.stderr
+    assert "WARNING nginx: " in result.stdout and "nginx-app.conf" in result.stdout
+    assert "nginx-http.conf differs" not in result.stdout and "nginx-proxy.conf differs" not in result.stdout
+    if shutil.which("diff"):
+        assert "+# nginx-app.conf" not in result.stdout and "-#" in result.stdout or "+#" in result.stdout
+
+
+def test_a_crlf_installed_copy_is_a_difference(project):
+    env = install_nginx_files(project)
+    path = Path(env["RELEASE_NGINX_PROXY"])
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    result = project.run("status", extra_env=env)
+    assert "WARNING nginx: " in result.stdout and "nginx-proxy.conf" in result.stdout
+
+
+def test_a_file_that_is_not_installed_is_a_warning(project):
+    env = install_nginx_files(project, missing=["nginx-http.conf"])
+    result = project.run("status", extra_env=env)
+    assert "WARNING nginx: nginx-http.conf is not installed at" in result.stdout
+
+
+def test_status_strict_refuses_a_difference(project):
+    env = install_nginx_files(project, differ=["nginx-http.conf"])
+    result = project.run("status", "--strict", extra_env=env)
+    assert result.returncode == 2
+    assert "--strict" in fix_line(result) and "DEPLOYMENT.md" in fix_line(result)
+
+
+def test_deploy_warns_and_goes_on_without_strict(project):
+    env = install_nginx_files(project, differ=["nginx-app.conf"])
+    result = project.run("deploy", TAG_NEW, "--dry-run", extra_env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "WARNING nginx: " in result.stdout and "Dry run: every check passed" in result.stdout
+
+
+def test_deploy_strict_refuses_before_anything_changes(project):
+    env = install_nginx_files(project, differ=["nginx-app.conf"])
+    result = project.run("deploy", TAG_NEW, "--yes", "--strict", extra_env=env)
+    assert result.returncode == 2
+    assert "differs from the repository copy" in fix_line(result)
+    assert not project.changing_calls() and project.env == project.env_text
+
+
+def test_deploy_strict_passes_when_the_files_match(project):
+    env = install_nginx_files(project)
+    result = project.run("deploy", TAG_NEW, "--dry-run", "--strict", extra_env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok   nginx files match the repository copy" in result.stdout
+
+
+def test_without_repository_copies_nothing_is_compared(project):
+    result = project.run("status")
+    assert "WARNING nginx" not in result.stdout

@@ -5,6 +5,41 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## POST /users with a certificate file is audited
+
+### Fixed (audit and events, no schema change)
+
+- `POST /users` with a `certificate` file wrote the `user_certificates` row but only the audit row `user.create`.
+  It now also writes `user_certificate.upload` (label, serial, SHA-256 fingerprint, `not_after`, the same params as
+  `POST /users/{id}/certificates/upload`) and publishes `certificate.changed`, in the same transaction as the user.
+
+## release.sh compares the installed nginx files
+
+### Added (deploy tooling, no API or database change)
+
+- `deploy/release.sh status` and the `deploy` pre-flight compare `nginx-http.conf`, `nginx-app.conf` and
+  `nginx-proxy.conf` with the installed copies byte for byte and print a WARNING with the diff; `--strict` refuses
+  (exit 2). RELEASE.md, "The installed nginx files".
+
+## MariaDB only
+
+### Changed (no API or database change)
+
+- Every process that connects (api, `migrate`, media worker, `audit-purge`, `cli/schema_check check`) reads
+  `SELECT VERSION()` in the schema check: a server that is not MariaDB 11.6 or newer is refused with one
+  `SCHEMA CHECK FAILED (<role>)` line and exit 3 (SQLite for tests and development is allowed). MySQL 8 is no longer
+  supported; the docs say so (BACKUPS.md, DEPLOYMENT.md, PKI.md, README.md, ENV.md). DEPLOYMENT.md has a MariaDB
+  upgrade runbook (not yet tried on a server).
+
+## SECRET_KEY removed
+
+### Removed (configuration, no API or database change)
+
+- `MYSETTINGS_SECURITY__SECRET_KEY` (`security.secret_key`) and `ROLLBACK_ONLY_SETTINGS`: no HS256 release is kept to
+  roll back to. A value left in `.env`, the environment or `config.toml` is ignored with the ordinary
+  `WARNING: unknown setting security.secret_key is ignored` line and never stops the start. Delete the line from `.env`.
+  `.env.example`, ENV.md, DEPLOYMENT.md and RELEASE.md no longer mention it.
+
 ## Workspaces
 
 ### Added (API, no migration)

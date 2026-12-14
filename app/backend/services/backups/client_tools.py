@@ -1,6 +1,6 @@
 """The database client binaries and their credentials file.
 
-mariadb-dump / mariadb (MariaDB), else mysqldump / mysql (MySQL 8). The password reaches them only through a
+mariadb-dump / mariadb, else the mysqldump / mysql names of the same client package. The password reaches them only through a
 temporary --defaults-extra-file (0600 in a 0700 directory, removed afterwards), never through argv or the
 environment, where ps or /proc would show it.
 """

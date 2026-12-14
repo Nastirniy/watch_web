@@ -17,6 +17,7 @@ no contract since then; migrations/support/compat.py).
 decide() is pure; check_schema() reads R and M and raises. The api image runs `cli/schema_check check --role api`
 before uvicorn (the container exits 3 with the line) and the start checks again before and inside the schema lock.
 """
+import re
 from dataclasses import dataclass
 from typing import Literal, Optional
 
@@ -31,6 +32,11 @@ from app.backend.utils.alembic_history import History, history
 # The head on main when the contract began (2026-11-26): revisions after it declare CONTRACT
 BASELINE = "037_outbox_events"
 EMPTY = "no revision (empty)"
+
+# The one production server: MariaDB, from the version whose snapshot isolation (innodb_snapshot_isolation) the row
+# locks of the routes are written for (CLAUDE.md, "Errors"). SQLite (tests, development) is allowed.
+MIN_MARIADB = (11, 6)
+_MARIADB_VERSION = re.compile(r"^(?:5\.5\.5-)?(\d+)\.(\d+)\.(\d+)[^ ]*-MariaDB", re.IGNORECASE)
 
 Role = Literal["api", "migrate", "worker", "audit-purge"]
 MIGRATING_ROLES = ("api", "migrate")
@@ -79,6 +85,24 @@ def _refuse_newer(role: str, revision: str, head: str, admits: str, version: str
             f'database").')
 
 
+def server_refusal(role: str, dialect: str, version: Optional[str]) -> Optional[str]:
+    """The refusal line for a database server this code does not run on, None when it does: MariaDB 11.6 or newer
+    (any role), or SQLite. Pure: `version` is what `SELECT VERSION()` answered."""
+    fix = (f"Fix: use MariaDB {MIN_MARIADB[0]}.{MIN_MARIADB[1]} or newer (DEPLOYMENT.md, \"MariaDB\"); "
+           f"MySQL and older MariaDB are not supported.")
+    if dialect == "sqlite":
+        return None
+    if dialect != "mysql":
+        return f"SCHEMA CHECK FAILED ({role}): the database server is {dialect}, not MariaDB. {fix}"
+    shown = version or "unknown"
+    found = _MARIADB_VERSION.match(version or "")
+    if found is None:
+        return f"SCHEMA CHECK FAILED ({role}): the database server is not MariaDB (version {shown}). {fix}"
+    if (int(found.group(1)), int(found.group(2))) < MIN_MARIADB:
+        return f"SCHEMA CHECK FAILED ({role}): MariaDB {shown} is older than {MIN_MARIADB[0]}.{MIN_MARIADB[1]}. {fix}"
+    return None
+
+
 def decide(role: Role, revision: Optional[str], min_code_head: Optional[str],
            hist: Optional[History] = None) -> SchemaVerdict:
     hist = hist or history()
@@ -123,8 +147,24 @@ async def read_state(engine: Optional[AsyncEngine] = None) -> tuple[Optional[str
         return await conn.run_sync(lambda sync: (read_revision(sync), read_min_code_head(sync)))
 
 
+async def check_server(role: str, engine: Optional[AsyncEngine] = None) -> None:
+    """SchemaOutOfRange (the one line) when the database server is not MariaDB 11.6+ (nor SQLite)"""
+    engine = engine or await get_engine()
+    dialect = engine.dialect.name
+    version: Optional[str] = None
+    if dialect == "mysql":
+        async with engine.connect() as conn:
+            version = (await conn.execute(sa.text("SELECT VERSION()"))).scalar()
+    line = server_refusal(role, dialect, version)
+    if line is not None:
+        raise SchemaOutOfRange(SchemaVerdict(role=role, revision=None, min_code_head=None, code_head=history().head,
+                                             known=False, migrate=False, seed=False, run=False, message=line))
+
+
 async def check_schema(role: Role, engine: Optional[AsyncEngine] = None) -> SchemaVerdict:
-    """The verdict for this database; SchemaOutOfRange when this code must not run on it"""
+    """The verdict for this database; SchemaOutOfRange when this code must not run on it: the server first (MariaDB
+    11.6+), then the schema"""
+    await check_server(role, engine)
     revision, min_code_head = await read_state(engine)
     result = decide(role, revision, min_code_head)
     if not result.run:

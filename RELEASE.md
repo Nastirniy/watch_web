@@ -38,7 +38,19 @@ deploy/release.sh prune --keep 3           # server: remove old watch-web images
 
 Options: `--dry-run` (every check and the plan, nothing changed), `--yes` (no question; for scripts),
 `--no-backup` (deploy where the backup service is not set up; take a backup yourself first), `--rebuild` (build an
-existing tag again), `--keep N` (prune).
+existing tag again), `--keep N` (prune), `--strict` (see "The installed nginx files").
+
+### The installed nginx files
+
+`release.sh status` and the pre-flight of `deploy` compare the three files the host installs from the repository
+(`nginx-http.conf` as `/etc/nginx/conf.d/00-watch-web-http.conf`, `nginx-app.conf` as
+`/etc/nginx/snippets/watch-web-app.conf`, `nginx-proxy.conf` as `/etc/nginx/snippets/watch-web-proxy.conf`;
+DEPLOYMENT.md, "Host nginx") with the copies in the project directory, byte for byte (a CRLF copy differs).
+A difference prints `WARNING nginx: <installed> differs from <repository file>` and the diff (the names only where
+`diff` is missing); the deploy goes on. With `--strict` the same difference stops `status` and `deploy` with exit 2
+and a `release.sh:` line. `nginx.conf` is never compared (every host keeps its own values there), and a file the
+project directory lacks is skipped. The paths can be changed with `RELEASE_NGINX_HTTP`, `RELEASE_NGINX_APP` and
+`RELEASE_NGINX_PROXY`.
 
 Every command that changes something (deploy, rollback, prune) first runs all its checks, prints a numbered plan and
 asks `Proceed? [y/N]`. Anything but `y` or `yes` stops it with nothing changed.
@@ -295,11 +307,9 @@ exists, and its event stream cannot read the `cg:<id>` keys in `outbox_events`. 
 Never run the migration's downgrade on a server to make the old release start: it removes the homes of every user
 homed at a group (they become users without a home, managed only from the root) and the waiting `cg:` events.
 
-`SECRET_KEY` and the tokens: this release signs tokens with the keyring (EdDSA) and never reads
-`MYSETTINGS_SECURITY__SECRET_KEY`; the releases built before commit 0a114dc (the token keys) signed them with it (HS256). A rollback to one
-of those reads the value in `.env`: keep the line of a server that ran it (`.env.example`, ENV.md); a new server has
-no such value to keep and sets one itself. Tokens of the two kinds are not valid for each other (an HS256 release cannot verify an EdDSA token), so
-expect the users to log in again after the switch in either direction. The keyring is left untouched by a rollback.
+`SECRET_KEY` and the tokens: tokens are signed with the keyring (EdDSA); `MYSETTINGS_SECURITY__SECRET_KEY` is no
+longer read by any release (no rollback to an HS256 release exists). A value left in `.env` is ignored with one
+`WARNING: unknown setting` line. The keyring is left untouched by a rollback.
 
 Rolling back twice goes one release further back each time. To return to the newer release:
 `deploy/release.sh deploy <newer tag>` (it backs up and migrates, which is then nothing to do).

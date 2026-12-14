@@ -12,7 +12,8 @@
 #   deploy/release.sh load <file>               check <file>.sha256, then docker load
 #
 # Options: --yes (no question), --dry-run (every check and the plan, nothing changed), --no-backup (deploy without
-# the backup service), --rebuild (build an existing tag again), --keep N (prune).
+# the backup service), --rebuild (build an existing tag again), --keep N (prune), --strict (status and deploy refuse,
+# exit 2, when an installed nginx file differs from the repository copy).
 #
 # Exit codes: 0 done (or the dry run passed), 1 usage, 2 a check or a step before the switch failed (the running
 # release is untouched), 3 the schema check refused, 4 the operator answered no, 5 switched but not healthy in time.
@@ -38,7 +39,13 @@ YES=0
 DRY_RUN=0
 NO_BACKUP=0
 REBUILD=0
+STRICT=0
 KEEP=3
+# The nginx files the host installs from this repository (DEPLOYMENT.md, "Host nginx"): repository copy, installed
+# path. nginx.conf is not compared: every host keeps local values in it.
+NGINX_HTTP_INSTALLED=${RELEASE_NGINX_HTTP:-/etc/nginx/conf.d/00-watch-web-http.conf}
+NGINX_APP_INSTALLED=${RELEASE_NGINX_APP:-/etc/nginx/snippets/watch-web-app.conf}
+NGINX_PROXY_INSTALLED=${RELEASE_NGINX_PROXY:-/etc/nginx/snippets/watch-web-proxy.conf}
 
 # ---------------------------------------------------------------- output
 
@@ -51,7 +58,7 @@ die() {
 }
 
 usage() {
-    sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 1
 }
 
@@ -388,6 +395,52 @@ check_imgproxy() {
     say "  ok   imgproxy image id matches IMGPROXY_IMAGE_ID"
 }
 
+# same_bytes A B: the two files are byte for byte equal (cmp; cksum, which is POSIX, where cmp is missing)
+same_bytes() {
+    if command -v cmp >/dev/null 2>&1; then
+        cmp -s "$1" "$2"
+    else
+        [ "$(cksum < "$1")" = "$(cksum < "$2")" ]
+    fi
+}
+
+# check_nginx_files: nginx-http.conf, nginx-app.conf and nginx-proxy.conf of the project directory against the
+# installed copies, byte for byte. A difference is a WARNING with the diff (the names only where diff is missing):
+# the api of a new release may need a location or a header the installed file lacks. A file the project directory
+# does not have is not compared. Returns 1 when something differs.
+check_nginx_files() {
+    differing=0
+    for pair in "nginx-http.conf:$NGINX_HTTP_INSTALLED" "nginx-app.conf:$NGINX_APP_INSTALLED" \
+                "nginx-proxy.conf:$NGINX_PROXY_INSTALLED"; do
+        repo=${pair%%:*}
+        installed=${pair#*:}
+        [ -f "$repo" ] || continue
+        if [ ! -f "$installed" ]; then
+            say "  WARNING nginx: $repo is not installed at $installed"
+            differing=1
+        elif ! same_bytes "$installed" "$repo"; then
+            say "  WARNING nginx: $installed differs from $repo"
+            if command -v diff >/dev/null 2>&1; then
+                diff -u "$installed" "$repo" | sed -n '1,80p' | sed 's/^/    /' || true
+            fi
+            differing=1
+        fi
+    done
+    if [ "$differing" -eq 0 ]; then
+        say "  ok   nginx files match the repository copy"
+        return 0
+    fi
+    say "  (install the repository copies and reload nginx: DEPLOYMENT.md, Host nginx; --strict refuses instead)"
+    return 1
+}
+
+# nginx_files_gate: the check as a pre-flight line; --strict stops on a difference
+nginx_files_gate() {
+    if ! check_nginx_files && [ "$STRICT" -eq 1 ]; then
+        die "an installed nginx file differs from the repository copy (--strict)" "copy the repository files to the host and reload nginx (DEPLOYMENT.md, Host nginx), or leave out --strict"
+    fi
+}
+
 check_env_writable() {
     [ -f "$ENV_FILE" ] || die "no .env in $(pwd)" "copy .env.example to .env and fill it (DEPLOYMENT.md)"
     [ -w "$ENV_FILE" ] && [ -w . ] ||
@@ -490,6 +543,8 @@ cmd_status() {
     if [ -n "$(env_value IMGPROXY_IMAGE)" ]; then
         ( check_imgproxy ) || true
     fi
+    say "nginx files:"
+    nginx_files_gate
     say "History (last 5):"
     if [ -f "$HISTORY" ]; then
         tail -n 5 "$HISTORY" | sed 's/^/  /'
@@ -507,6 +562,7 @@ cmd_deploy() {
     check_token_keys_env "$tag"
     check_audit_env
     check_compose_config
+    nginx_files_gate
     check_image "$tag"
     check_media_root "$tag"
     schema_check "$tag" migrate || exit 3
@@ -692,6 +748,7 @@ while [ $# -gt 0 ]; do
         --dry-run) DRY_RUN=1 ;;
         --no-backup) NO_BACKUP=1 ;;
         --rebuild) REBUILD=1 ;;
+        --strict) STRICT=1 ;;
         --keep)
             [ $# -ge 2 ] || usage
             KEEP=$2

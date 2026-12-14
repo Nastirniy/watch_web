@@ -14,7 +14,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 
 | Variable | Description |
 |----------|-------------|
-| `MYSETTINGS_DATABASE__PASSWORD` | MySQL password. No default. |
+| `MYSETTINGS_DATABASE__PASSWORD` | MariaDB password. No default. |
 
 ---
 
@@ -47,11 +47,11 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MYSETTINGS_DATABASE__HOST` | `localhost` | MySQL host |
-| `MYSETTINGS_DATABASE__PORT` | `3306` | MySQL port |
+| `MYSETTINGS_DATABASE__HOST` | `localhost` | MariaDB host |
+| `MYSETTINGS_DATABASE__PORT` | `3306` | MariaDB port |
 | `MYSETTINGS_DATABASE__NAME` | `radio_monitoring` | Database name |
 | `MYSETTINGS_DATABASE__USER` | `dbuser` | Database user |
-| `MYSETTINGS_DATABASE__PASSWORD` | **[REQUIRED]** | Database password. Latin-1 characters only (ASCII is safest): the MySQL driver (PyMySQL, also under aiomysql) sends it latin-1 encoded, a Cyrillic password cannot log in. Quotes, backslash, `#`, `;`, spaces, `$` and backticks work (checked live with the backup tools) |
+| `MYSETTINGS_DATABASE__PASSWORD` | **[REQUIRED]** | Database password. Latin-1 characters only (ASCII is safest): the MariaDB driver (PyMySQL, also under aiomysql) sends it latin-1 encoded, a Cyrillic password cannot log in. Quotes, backslash, `#`, `;`, spaces, `$` and backticks work (checked live with the backup tools) |
 | `MYSETTINGS_DATABASE__POOL_SIZE` | `10` | Connection pool size, per process |
 | `MYSETTINGS_DATABASE__POOL_TIMEOUT_SECONDS` | `10` | How long a request waits for a free connection of the pool (at least 1); then it answers 503 `database_busy` with `Retry-After`. It was 30 s and a 500 before: under a refetch storm requests hung for 30 s |
 | `MYSETTINGS_DATABASE__MAX_OVERFLOW` | `10` | Max extra connections above pool size, per process. Every api worker and the media worker is a process with its own pool: (`POOL_SIZE` + `MAX_OVERFLOW`) x (`MYSETTINGS_SERVER__WORKERS` + 1) must stay below the server's `max_connections` (151 by default) with room for the backup and admin tools. The defaults give 4 x 20 + 20 = 100 |
@@ -66,7 +66,6 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 | `MYSETTINGS_SECURITY__TOKEN_ISSUER` | `watch-web` | `iss` of every token; a token with another one is refused |
 | `MYSETTINGS_SECURITY__TOKEN_AUDIENCE` | `watch-web-api` | `aud` of every token; a token with another one is refused |
 | `MYSETTINGS_SECURITY__TOKEN_KEY_ROTATION_DAYS` | `30` | The rotation interval of the token keys (the systemd timer rotates monthly): `/health` reports `token_keys.rotation_overdue` (degraded) when the signing key is older than this plus 7 days |
-| `MYSETTINGS_SECURITY__SECRET_KEY` | none | Read only by a release built before commit 0a114dc (the token keys; HS256), for a rollback to it: keep it in `.env` for this release; this release never reads it and does not warn about it. Removed in the next release |
 | `MYSETTINGS_SECURITY__ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Access token lifetime in minutes, never beyond the hard end of its session |
 | `MYSETTINGS_SECURITY__SESSION_IDLE_TIMEOUT_MINUTES` | `30` | A session ends after this long without a request; every request and refresh moves the end |
 | `MYSETTINGS_SECURITY__SESSION_MAX_HOURS` | `0` | Optional hard limit since the login, whatever the activity. `0`: an active session never ends by itself |
@@ -425,8 +424,8 @@ JWT_KEYS_GID=<getent group watch-web-jwt | cut -d: -f3>
 MYSETTINGS_LOGGING__LEVEL=INFO
 ```
 
-`MYSETTINGS_SECURITY__SECRET_KEY` stays in `.env` of a server that ran an earlier release, for a rollback to it
-(this release never reads it). PKI, backups and events add their own lines (`PKI_DIR`, `PKI_SIGNER_UID`,
+An old `MYSETTINGS_SECURITY__SECRET_KEY` left in `.env` is ignored with one `WARNING: unknown setting` line at the
+start: delete it. PKI, backups and events add their own lines (`PKI_DIR`, `PKI_SIGNER_UID`,
 `PKI_SOCKET_GID`, `BACKUP_DIR`, `BACKUP_UID`, `BACKUP_GID`, with the `COMPOSE_FILE` list) when enabled; they are in
 `.env.example`. `EVENTS_ENABLED=true` turns the event stream on (DEPLOYMENT.md, "Real-time events"). A venv run without Docker sets `MYSETTINGS_STORAGE__UPLOAD_PATH` and
 `MYSETTINGS_SECURITY__JWT_KEYS_DIR` itself (DEPLOYMENT.md, "Without Docker").

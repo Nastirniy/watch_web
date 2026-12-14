@@ -364,6 +364,23 @@ async def issue_certificate(
     return CertificatePackage(certificate=row, p12=p12, password=password, filename=p12_filename(label, row.id))
 
 
+async def add_uploaded_certificate(
+        session: AsyncSession,
+        user: User,
+        cert_data: bytes,
+        label: Optional[str],
+        created_by: Optional[int],
+        write_audit: WriteAudit,
+) -> UserCertificate:
+    """The writes of an upload inside the caller's transaction, never a commit: register_certificate (source
+    uploaded; certificate_invalid, certificate_taken), the audit row user_certificate.upload through write_audit and
+    certificate.changed. The one path of the upload route and of POST /users with a certificate file."""
+    row = await register_certificate(session, user, cert_data, label, CertificateSource.UPLOADED, created_by)
+    await write_audit(row, certificate_audit_details(row, certificate_values(cert_data).certificate))
+    publish_certificate_changed(session, user.id, home_scope(user), row.id)
+    return row
+
+
 async def upload_certificate(
         session: AsyncSession,
         user: User,
@@ -377,9 +394,7 @@ async def upload_certificate(
     register_certificate (certificate_invalid, certificate_taken), the audit row, commit. The caller checked the
     size of the file and the label."""
     user = await _lock_live_user(session, user)
-    row = await register_certificate(session, user, cert_data, label, CertificateSource.UPLOADED, created_by)
-    await write_audit(row, certificate_audit_details(row, certificate_values(cert_data).certificate))
-    publish_certificate_changed(session, user.id, home_scope(user), row.id)
+    row = await add_uploaded_certificate(session, user, cert_data, label, created_by, write_audit)
     await session.commit()
     return row
 

@@ -6,7 +6,7 @@ scope tree and client-certificate (mTLS) login behind nginx.
 
 ## Stack
 
-- Python 3.13, FastAPI, SQLAlchemy (async), Alembic; MySQL 8 / MariaDB 11 in production, SQLite in tests
+- Python 3.13, FastAPI, SQLAlchemy (async), Alembic; MariaDB 11.6+ in production, SQLite in tests
 - nginx (TLS, client certificates, media offload), imgproxy (thumbnails), ffmpeg (media worker)
 - Docker Compose for the application containers; database, nginx and media storage stay on the host
 
@@ -16,7 +16,7 @@ scope tree and client-certificate (mTLS) login behind nginx.
 python -m venv venv
 venv/Scripts/pip install -r requirements-dev.txt    # Windows; venv/bin/pip elsewhere (includes requirements.txt)
 venv/Scripts/python -m app.main                       # API with app/config.toml (development defaults)
-venv/Scripts/python -m pytest -n auto                 # in-memory SQLite, no MySQL needed; about 4 minutes on 16 cores
+venv/Scripts/python -m pytest -n auto                 # in-memory SQLite, no MariaDB needed; about 4 minutes on 16 cores
 ```
 
 Development checks: `requirements-dev.txt` (above) installs pytest and pytest-xdist for the tests, ruff (the linter, configured in `pyproject.toml`,

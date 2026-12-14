@@ -426,3 +426,105 @@ def test_a_stop_during_the_schema_check_is_immediate():
     process.send_signal(signal.SIGTERM)
     code = process.wait(timeout=10)
     assert time.monotonic() - started < 3 and code == 143
+
+
+# ---------------------------------------------------------------- the database server: MariaDB 11.6+ only
+
+@pytest.mark.parametrize("version", ["11.6.0-MariaDB", "11.8.6-MariaDB-5ubuntu0.1 from Ubuntu", "12.0.2-MariaDB-log",
+                                     "5.5.5-11.8.6-MariaDB-ubu2404", "11.8.6-mariadb"])
+def test_mariadb_from_11_6_runs(version):
+    assert schema_range.server_refusal("api", "mysql", version) is None
+
+
+@pytest.mark.parametrize("version", ["11.5.9-MariaDB", "10.11.6-MariaDB-1:10.11.6+maria~ubu2204", "10.6.0-MariaDB",
+                                     "5.5.5-10.4.0-MariaDB"])
+def test_older_mariadb_is_refused(version):
+    line = schema_range.server_refusal("media", "mysql", version)
+    assert line is not None and line.startswith("SCHEMA CHECK FAILED (media): MariaDB ")
+    assert "older than 11.6" in line and "\n" not in line
+
+
+@pytest.mark.parametrize("version", ["8.0.36", "8.4.0-commercial", "5.7.44-log", None, ""])
+def test_mysql_is_refused(version):
+    line = schema_range.server_refusal("api", "mysql", version)
+    assert line is not None and line.startswith("SCHEMA CHECK FAILED (api): the database server is not MariaDB")
+    assert "MariaDB 11.6" in line
+
+
+def test_sqlite_runs_and_another_dialect_is_refused():
+    assert schema_range.server_refusal("api", "sqlite", None) is None
+    assert "postgresql" in schema_range.server_refusal("worker", "postgresql", "16.1")
+
+
+class _Scalar:
+    def __init__(self, value):
+        self.value = value
+
+    def scalar(self):
+        return self.value
+
+
+class _FakeConnection:
+    def __init__(self, version):
+        self.version = version
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, statement):
+        assert str(statement) == "SELECT VERSION()"
+        return _Scalar(self.version)
+
+
+class _FakeServer:
+    """An engine that says it is MySQL / MariaDB and answers SELECT VERSION()"""
+
+    def __init__(self, version):
+        self.version = version
+        self.dialect = type("Dialect", (), {"name": "mysql"})()
+
+    def connect(self):
+        return _FakeConnection(self.version)
+
+
+async def test_check_server_reads_the_version_and_raises_the_one_line():
+    await schema_range.check_server("api", _FakeServer("11.8.6-MariaDB"))
+    for role in ("api", "migrate", "worker", "audit-purge"):
+        with pytest.raises(SchemaOutOfRange) as refused:
+            await schema_range.check_server(role, _FakeServer("8.0.36"))
+        assert str(refused.value).startswith(f"SCHEMA CHECK FAILED ({role}): ")
+        assert refused.value.verdict.run is False
+
+
+async def test_check_schema_refuses_the_server_before_it_reads_the_schema():
+    with pytest.raises(SchemaOutOfRange, match="older than 11.6"):
+        await schema_range.check_schema("api", _FakeServer("10.11.6-MariaDB"))
+
+
+async def test_the_start_refuses_another_server_with_exit_3_line(db, engine, monkeypatch, caplog_loguru):
+    from app.backend.workers import media_worker
+
+    async def get_engine():
+        return _FakeServer("8.0.36")
+
+    monkeypatch.setattr(schema_range, "get_engine", get_engine)
+    assert await media_worker.check_schema_or_exit() == 3
+    assert "SCHEMA CHECK FAILED (worker): the database server is not MariaDB" in caplog_loguru.text
+
+
+async def test_schema_check_cli_refuses_another_server(monkeypatch, capsys):
+    from app.backend.cli import schema_check
+
+    async def get_engine():
+        return _FakeServer("8.0.36")
+
+    async def read_state(engine=None):
+        return None, None
+
+    monkeypatch.setattr(schema_range, "get_engine", get_engine)
+    monkeypatch.setattr(schema_range, "read_state", read_state)
+    assert await schema_check.run(["check", "--role", "api"]) == 3
+    assert capsys.readouterr().out.startswith("SCHEMA CHECK FAILED (api): the database server is not MariaDB")
