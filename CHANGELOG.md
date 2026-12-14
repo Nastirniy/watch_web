@@ -5,6 +5,14 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## release.sh compares the installed nginx files
+
+### Added (deploy tooling, no API or database change)
+
+- `deploy/release.sh status` and the `deploy` pre-flight compare `nginx-http.conf`, `nginx-app.conf` and
+  `nginx-proxy.conf` with the installed copies byte for byte and print a WARNING with the diff; `--strict` refuses
+  (exit 2). RELEASE.md, "The installed nginx files".
+
 ## MariaDB only
 
 ### Changed (no API or database change)
