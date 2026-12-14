@@ -33,7 +33,7 @@ class CertificateValues:
 
 
 def certificate_values(cert_data: bytes) -> CertificateValues:
-    """The values of a PEM or DER certificate file; ValueError as CertificateParser.parse_certificate"""
+    """The values of a PEM or DER certificate file; ValueError (cryptography's own) when it is neither"""
     cert = CertificateParser.load_certificate(cert_data)
     parsed = CertificateParser.describe(cert)
     return CertificateValues(
@@ -44,26 +44,6 @@ def certificate_values(cert_data: bytes) -> CertificateValues:
 
 class CertificateParser:
     """Service for parsing X.509 PKI certificates"""
-
-    @staticmethod
-    def parse_certificate(cert_data: bytes) -> Dict[str, str]:
-        """
-        Parse X.509 certificate and extract required fields
-
-        Args:
-            cert_data: Certificate data in PEM or DER format
-
-        Returns:
-            Dictionary containing:
-                - cn: Common Name from subject (or an identifier built from the subject)
-                - serial: Serial number as hex string
-                - fingerprint: SHA1 fingerprint (matches nginx $ssl_client_fingerprint)
-
-        Raises:
-            ValueError: cert_data is not a PEM or DER X.509 certificate (cryptography's own error). Any other
-            exception is a bug and is not disguised as an invalid certificate.
-        """
-        return CertificateParser.describe(CertificateParser.load_certificate(cert_data))
 
     @staticmethod
     def load_certificate(cert_data: bytes) -> x509.Certificate:
@@ -79,7 +59,7 @@ class CertificateParser:
 
     @staticmethod
     def describe(cert: x509.Certificate) -> Dict[str, str]:
-        """cn, serial and fingerprint of a loaded certificate (see parse_certificate)"""
+        """cn, serial and fingerprint of a loaded certificate"""
         # Common Name; without one, an identifier from other subject fields, else the full subject DN
         cn_attributes = cert.subject.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME)
         cn = str(cn_attributes[0].value) if cn_attributes else None   # text: a CN is a string attribute

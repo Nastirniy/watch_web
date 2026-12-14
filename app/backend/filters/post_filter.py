@@ -4,7 +4,7 @@ PostFilterService - Filter service for Post entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Iterable, List, Optional, Union
+from typing import ClassVar, FrozenSet, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlalchemy.sql.elements import ColumnElement
@@ -52,8 +52,8 @@ class PostFilterService(SimpleFilterEngine[PostCriteria]):
 
     MODEL = Post
     CRITERIA = PostCriteria
-    SORTABLE_FIELDS = ["id", "name", "code", "city", "created_at", "updated_at", "last_user_activity_at", "is_active", "online_user_count", "user_count"]
-    EXPRESSION_SORTABLE = ["city"]   # follows the city of the post's place (its stored text without one)
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "name", "code", "city", "created_at", "updated_at", "last_user_activity_at", "is_active", "online_user_count", "user_count"]
+    EXPRESSION_SORTABLE: ClassVar[List[str]] = ["city"]   # follows the city of the post's place (its stored text without one)
 
     @classmethod
     def _sort_expression(cls, name: str, params: PostCriteria) -> Optional[Column]:

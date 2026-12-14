@@ -138,6 +138,7 @@ async def register_certificate(
         values = certificate_values(cert_data)
     except ValueError as exc:
         _logger.warning(f"Certificate file not parsed for user_id={user.id}: {exc}")
+        # from None on purpose: the cause is logged above; it may hold bytes of the uploaded file
         raise CodedError(ErrorCode.CERTIFICATE_INVALID) from None
     cn_hash, serial_hash, fingerprint_hash = await hash_certificate_data(values.cn, values.serial, values.fingerprint)
     taken = await session.exec(select(UserCertificate.id).where(col(UserCertificate.fingerprint_hash) == fingerprint_hash))
@@ -332,7 +333,7 @@ async def issue_certificate(
         signed = await signer_client().sign_client(public_key_pem, label, validity_days)
     except SignerUnavailable as exc:
         _logger.warning(f"Certificate for user_id={user.id} not issued: the signer does not answer ({exc})")
-        raise CodedError(ErrorCode.CERTIFICATE_AUTHORITY_UNAVAILABLE) from None
+        raise CodedError(ErrorCode.CERTIFICATE_AUTHORITY_UNAVAILABLE) from exc
     certificate_pem = signed.certificate_pem.encode("ascii")
     certificate = x509.load_pem_x509_certificate(certificate_pem)
     password = new_password()
@@ -418,9 +419,9 @@ async def export_package(session: AsyncSession, certificate: UserCertificate,
     try:
         p12, password = read_package(store_dir, certificate.files_dir)
         certificate_pem = read_certificate(store_dir, certificate.files_dir)
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
         _logger.warning(f"Certificate id={certificate.id}: its folder {certificate.files_dir} is missing")
-        raise CodedError(ErrorCode.CERTIFICATE_FILES_MISSING) from None
+        raise CodedError(ErrorCode.CERTIFICATE_FILES_MISSING) from exc
 
     certificate.export_count += 1
     certificate.last_exported_at = _now()

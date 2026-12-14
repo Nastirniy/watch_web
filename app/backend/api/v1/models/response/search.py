@@ -4,6 +4,8 @@ Search response models for the unified search API
 
 from typing import Generic, List, Sequence, TypeVar
 
+from pydantic import ConfigDict
+
 from app.backend.utils.validators import PlainTextModel
 
 Item = TypeVar("Item")
@@ -19,9 +21,7 @@ class SearchResponse(PlainTextModel, Generic[Item]):
     page_size: int
     total_pages: int
 
-    model_config = {
-        "extra": "forbid",
-    }
+    model_config = ConfigDict(extra="forbid")
 
     @classmethod
     def create(cls, entity: str, items: Sequence[Item], total: int, page: int, page_size: int) -> "SearchResponse[Item]":

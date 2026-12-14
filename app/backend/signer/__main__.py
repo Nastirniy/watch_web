@@ -92,11 +92,12 @@ def _load_any_authority(cert_path: str, key_path: str, password: str) -> tuple[x
             cert = x509.load_pem_x509_certificate(handle.read())
         with open(key_path, "rb") as handle:
             data = handle.read()
-    except (OSError, ValueError):
-        raise CaCheckError("unreadable") from None
+    except (OSError, ValueError) as exc:
+        raise CaCheckError("unreadable") from exc
     try:
         key = serialization.load_pem_private_key(data, password.encode("utf-8") if password else None)
     except (TypeError, ValueError):
+        # from None on purpose: key or password parsing: the cause could carry key material
         raise CaCheckError("key_password") from None
     if not isinstance(key, rsa.RSAPrivateKey):
         raise CaCheckError("unreadable")

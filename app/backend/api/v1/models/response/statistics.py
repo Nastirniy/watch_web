@@ -40,7 +40,7 @@ class MediaStatistics(ResponseModel):
     count: int
     total_size_bytes: int
     # Video poster queue by status: pending, processing, ready, failed, untracked
-    posters: Dict[str, int] = {}
+    posters: Dict[str, int] = Field(default={})
 
 
 class StatisticsResponse(ResponseModel):

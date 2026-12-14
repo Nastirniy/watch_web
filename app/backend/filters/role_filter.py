@@ -4,7 +4,7 @@ RoleFilterService - Filter service for Role entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, List, Optional, Union
+from typing import ClassVar, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col, select
@@ -37,7 +37,7 @@ class RoleFilterService(SimpleFilterEngine[RoleCriteria]):
 
     MODEL = Role
     CRITERIA = RoleCriteria
-    SORTABLE_FIELDS = ["id", "name", "display_name", "created_at", "updated_at"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "name", "display_name", "created_at", "updated_at"]
 
     @classmethod
     def apply_filters(

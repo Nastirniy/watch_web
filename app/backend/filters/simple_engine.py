@@ -101,8 +101,8 @@ class SimpleFilterEngine(Generic[CriteriaT]):
 
     MODEL: ClassVar[Type[SQLModel]]     # every service sets both
     CRITERIA: Type[CriteriaT]
-    SORTABLE_FIELDS: List[str] = []
-    EXPRESSION_SORTABLE: List[str] = []
+    SORTABLE_FIELDS: ClassVar[List[str]] = []
+    EXPRESSION_SORTABLE: ClassVar[List[str]] = []
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Validate SORTABLE_FIELDS against MODEL when subclass is defined"""

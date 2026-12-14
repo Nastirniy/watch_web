@@ -3,7 +3,7 @@ CategoryFilterService - Filter service for Category entity
 """
 
 from dataclasses import dataclass
-from typing import Iterable, Optional, Union
+from typing import ClassVar, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
@@ -29,7 +29,7 @@ class CategoryFilterService(SimpleFilterEngine[CategoryCriteria]):
 
     MODEL = Category
     CRITERIA = CategoryCriteria
-    SORTABLE_FIELDS = ["id", "name", "alias"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "name", "alias"]
 
     @classmethod
     def apply_filters(

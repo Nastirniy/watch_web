@@ -3,7 +3,7 @@ MediaFormatFilterService - Filter service for MediaFormat entity
 """
 
 from dataclasses import dataclass
-from typing import Iterable, Optional, Union
+from typing import ClassVar, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
@@ -31,7 +31,7 @@ class MediaFormatFilterService(SimpleFilterEngine[MediaFormatCriteria]):
 
     MODEL = MediaFormat
     CRITERIA = MediaFormatCriteria
-    SORTABLE_FIELDS = ["id", "media_type", "content_type", "label", "max_file_size_bytes", "sort_order", "is_active"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "media_type", "content_type", "label", "max_file_size_bytes", "sort_order", "is_active"]
 
     @classmethod
     def _apply_common(cls, query: QueryT, params: MediaFormatCriteria) -> QueryT:

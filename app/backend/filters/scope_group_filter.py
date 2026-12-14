@@ -4,7 +4,7 @@ ScopeGroupFilterService - Filter service for ScopeGroup entity
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import FrozenSet, Iterable, List, Optional, Union
+from typing import ClassVar, FrozenSet, Iterable, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
@@ -33,7 +33,7 @@ class ScopeGroupFilterService(SimpleFilterEngine[ScopeGroupCriteria]):
 
     MODEL = ScopeGroup
     CRITERIA = ScopeGroupCriteria
-    SORTABLE_FIELDS = ["id", "name", "created_at", "updated_at"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "name", "created_at", "updated_at"]
 
     @classmethod
     def apply_filters(

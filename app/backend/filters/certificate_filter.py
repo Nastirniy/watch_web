@@ -4,7 +4,7 @@ CertificateFilterService - Filter service for the client certificates of users (
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Union
+from typing import ClassVar, List, Optional, Union
 
 from pydantic import BaseModel
 from sqlmodel import col
@@ -45,7 +45,7 @@ class CertificateFilterService(SimpleFilterEngine[CertificateCriteria]):
 
     MODEL = UserCertificate
     CRITERIA = CertificateCriteria
-    SORTABLE_FIELDS = ["id", "label", "not_after", "created_at"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["id", "label", "not_after", "created_at"]
 
     @classmethod
     def apply_filters(

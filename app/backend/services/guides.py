@@ -26,7 +26,7 @@ the route converts them (ApiError.from_coded). No FastAPI.
 """
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Dict, FrozenSet, Iterable, List, Literal, Optional, Sequence, Tuple
+from typing import ClassVar, Dict, FrozenSet, Iterable, List, Literal, Optional, Sequence, Tuple
 
 from sqlalchemy import or_
 from sqlmodel import col, select
@@ -155,7 +155,7 @@ class GuideFilterService(SimpleFilterEngine[GuideCriteria]):
 
     MODEL = UserGuide
     CRITERIA = GuideCriteria
-    SORTABLE_FIELDS = ["sort_order", "title"]
+    SORTABLE_FIELDS: ClassVar[List[str]] = ["sort_order", "title"]
 
     @classmethod
     def apply_filters(cls, query: QueryT, params: GuideCriteria) -> QueryT:

@@ -61,7 +61,7 @@ class SignerClient:
                 response = await client.request(method, path, json=body,
                                                 headers={SIGNER_PROTOCOL_HEADER: str(PROTOCOL.value)})
         except httpx.TransportError as exc:
-            raise SignerUnavailable(type(exc).__name__) from None
+            raise SignerUnavailable(type(exc).__name__) from exc
         if response.status_code >= 400:
             answer = {}
             try:

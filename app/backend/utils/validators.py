@@ -108,7 +108,7 @@ class SecurityValidators:
     """Security-focused validators for common input types"""
 
     # Regex patterns for common validations
-    PATTERNS = {
+    PATTERNS: ClassVar[Dict[str, re.Pattern[str]]] = {
         'alphanumeric': re.compile(r'^[a-zA-Z0-9]+$'),
         'alphanumeric_space': re.compile(r'^[a-zA-Z0-9\s]+$'),
         'username': re.compile(r'^[a-zA-Z0-9_.-]{3,50}$'),

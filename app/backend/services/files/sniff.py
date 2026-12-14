@@ -51,6 +51,7 @@ def check_text(path: Path, content_type: str, chunk_size: int = TEXT_CHUNK_BYTES
                 decoder.decode(chunk)
         decoder.decode(b"", final=True)
     except UnicodeDecodeError:
+        # from None on purpose: UnicodeDecodeError holds a piece of the uploaded file
         raise _invalid_text(content_type) from None
 
 
