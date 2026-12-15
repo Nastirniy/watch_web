@@ -8,8 +8,8 @@ import pytest
 from app.backend.config import BackupConfig, DatabaseConfig
 from app.backend.services.backups import reconcile
 from app.backend.services.backups.reconcile import ReconcileReport, apply_reconcile
-from app.backend.services.backups.restore import restore_backup
-from app.backend.services.backups.schemas import is_droppable, staging_name
+from app.backend.services.backups.restore import restore_backup, undo_restore
+from app.backend.services.backups.schemas import KeptSchema, is_droppable, staging_name
 from tests.backup_fakes import FakeBackend, put_backup
 
 DB = DatabaseConfig(name="db", user="u", password="p")
@@ -43,6 +43,27 @@ def test_ctrl_c_during_a_restore_drops_what_the_run_made(tmp_path, step):
     result = restore_backup(cfg, DB, "latest", backend=fresh, now=lambda: NOW, skip_space_check=True)
     assert result.kept_schema.startswith("db_before_")
     assert any(c[0] == "swap" for c in fresh.calls)
+
+
+@pytest.mark.parametrize("undo", [False, True])
+def test_ctrl_c_after_the_swap_still_leaves_the_audit_row(tmp_path, undo):
+    """Live check E3 (2026-12-15): a SIGINT while the emptied staging schema was being dropped left a restore in effect
+    without its audit row. The row is written right after the swap, before any clean-up"""
+    cfg = BackupConfig(dir=str(tmp_path / "backups"))
+    put_backup(Path(cfg.dir))
+    if undo:
+        backend = FakeBackend(interrupt_on="drop_schema_after_swap", kept=[KeptSchema(name="db_before_20261022_110000", created_at=NOW,
+                                                                                       size_bytes=1)])
+        with pytest.raises(KeyboardInterrupt):
+            undo_restore(cfg, DB, None, backend=backend, now=lambda: NOW)
+        assert [c[2] for c in backend.calls if c[0] == "audit"] == ["undo_restore"]
+    else:
+        backend = FakeBackend(interrupt_on="drop_schema_after_swap")
+        with pytest.raises(KeyboardInterrupt):
+            restore_backup(cfg, DB, "latest", backend=backend, now=lambda: NOW, skip_space_check=True)
+        assert [c[2] for c in backend.calls if c[0] == "audit"] == ["restore"]
+    names = [c[0] for c in backend.calls]
+    assert names.index("swap") < names.index("audit")
 
 
 def _touch(path: Path) -> None:

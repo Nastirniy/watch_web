@@ -112,7 +112,8 @@ class FakeBackend:
 
     def _call(self, name, *args):
         self.calls.append((name, *args))
-        if self.interrupt_on == name:
+        if self.interrupt_on == name or (self.interrupt_on == f"{name}_after_swap"
+                                         and any(c[0] == "swap" for c in self.calls)):
             raise KeyboardInterrupt
         if self.fail_on == name:
             raise RuntimeError(f"{name} failed")

@@ -62,7 +62,7 @@ def test_restore_order(cfg):
     assert names(backend) == [
         "unsupported_objects", "other_connections", "drop_schema", "create_schema", "load_dump", "list_tables",
         "revision", "carry_over", "user_differences", "other_connections", "carry_over", "bump_auto_increment",
-        "kept_schemas", "create_schema", "list_tables", "swap", "drop_schema", "audit",
+        "kept_schemas", "create_schema", "list_tables", "swap", "audit", "drop_schema",
     ]
     calls = dict((c[0], c[1:]) for c in backend.calls if c[0] in ("load_dump", "carry_over", "swap", "audit"))
     assert [c for c in backend.calls if c[0] == "carry_over"] == [("carry_over", "db", "db_restore")] * 2
@@ -189,7 +189,7 @@ def test_undo_picks_newest_kept(cfg):
     order = names(backend)
     assert order.index("carry_over") < order.index("bump_auto_increment") < order.index("swap")
     assert ("bump_auto_increment", "db", NEWER.name) in backend.calls
-    assert backend.calls[-2:] == [("drop_schema", NEWER.name), ("audit", "db", "undo_restore")]
+    assert backend.calls[-2:] == [("audit", "db", "undo_restore"), ("drop_schema", NEWER.name)]
     assert backend.audits[0]["source_schema"] == NEWER.name
     assert result.kept_schema == "db_before_20261022_120000"
     named = FakeBackend(kept=[OLDER, NEWER])
@@ -461,7 +461,7 @@ def test_restore_into_an_empty_live_database(cfg):
     swap = [call for call in backend.calls if call[0] == "swap"]
     assert swap == [("swap", (), FAKE_TABLES, "db_restore", "db_before_20261022_120000")]
     assert result.replaced_tables == 0 and result.kept_schema == "db_before_20261022_120000"
-    assert names(backend)[-2:] == ["drop_schema", "audit"]
+    assert names(backend)[-2:] == ["audit", "drop_schema"]
     assert rename_statement("db", [], ["a"], "db_restore", "db_before_x") == "RENAME TABLE `db_restore`.`a` TO `db`.`a`"
 
 

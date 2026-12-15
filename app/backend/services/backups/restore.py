@@ -553,8 +553,10 @@ def restore_backup(cfg: BackupConfig, db: DatabaseConfig, ref: str, *, backend: 
                 backend.drop_schema(staging)
                 if keep_as is not None:
                     _drop_if_empty(backend, keep_as)
-        backend.drop_schema(staging)
+        # The swap is done: the audit row comes first, so a Ctrl-C or a dropped connection after it leaves at most an
+        # empty staging schema (the next run drops it), never a restore in effect without its row (live check E3)
         backend.audit(db.name, "restore", restore_params(manifest, carry, keep_as, ids_raised))
+        backend.drop_schema(staging)
         _logger.info(f"Backups: restored {manifest.id}; the replaced tables are kept in {keep_as}")
         return RestoreResult(kept_schema=keep_as, carry=carry, user_differences=differences, ids_raised=ids_raised,
                              replaced_tables=len(live))
@@ -585,8 +587,8 @@ def undo_restore(cfg: BackupConfig, db: DatabaseConfig, schema: Optional[str], *
         except BaseException:
             _drop_if_empty(backend, keep_as)
             raise
-        backend.drop_schema(source)
         backend.audit(db.name, "undo_restore", undo_restore_params(source, carry, keep_as, ids_raised))
+        backend.drop_schema(source)
         _logger.info(f"Backups: swapped {source} back in; the replaced tables are kept in {keep_as}")
         return RestoreResult(kept_schema=keep_as, carry=carry, user_differences=differences, ids_raised=ids_raised,
                              replaced_tables=len(live))
