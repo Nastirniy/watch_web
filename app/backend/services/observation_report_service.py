@@ -210,10 +210,9 @@ def _put(ws: Worksheet, row: int, col: int, value: object, look: Optional[Format
     as Excel keeps it in a cell (a comment may hold CR LF; XlsxWriter would write the CR as `_x000D_`); any other
     character xlsx cannot hold is escaped by XlsxWriter (`_xHHHH_`, the standard's escape).
 
-    XlsxWriter takes a str that starts with `<r>` and ends with `</r>` for rich-string markup it built itself and
-    writes it unescaped (any writer, shared or inline strings): stored text of that shape could add cells and live
-    formulas to the sheet, or make the file unopenable. Such a str is written with write_rich_string in two
-    fragments of the cell's own look, each escaped: the cell shows the exact text, no format changes.
+    Text that starts with `<r>` and ends with `</r>` is escaped like any other text: XlsxWriter before 3.3.5 took
+    it for rich-string markup and wrote it unescaped, so requirements pin 3.3.5 or later (the report tests write
+    such text and read the cell back).
 
     A write XlsxWriter refuses or cuts says so only by its return code (-1 past the sheet, -2 a str over 32767
     characters, cut): the report fails (ValueError, the global 500) rather than hand out a wrong cell."""
@@ -222,10 +221,7 @@ def _put(ws: Worksheet, row: int, col: int, value: object, look: Optional[Format
     elif isinstance(value, str):
         if "\r" in value:
             value = value.replace("\r\n", "\n").replace("\r", "\n")
-        if value.startswith("<r>") and value.endswith("</r>"):
-            code = ws.write_rich_string(row, col, look, value[:1], look, value[1:], look)
-        else:
-            code = ws.write_string(row, col, value, look)
+        code = ws.write_string(row, col, value, look)
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
         code = ws.write_number(row, col, value, look)
     else:

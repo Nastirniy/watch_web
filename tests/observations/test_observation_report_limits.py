@@ -337,8 +337,9 @@ def test_a_report_leaves_no_temporary_file(monkeypatch, tmp_path):
 
 
 # ---------------------------------------------------------------- text shaped like XlsxWriter's rich-string markup
-# XlsxWriter takes a str that starts with <r> and ends with </r> for a pre-built rich string and writes it without
-# XML escaping: stored free text of that shape could put live formulas into the report, or make it unopenable
+# XlsxWriter before 3.3.5 took a str that starts with <r> and ends with </r> for a pre-built rich string and wrote it
+# without XML escaping: stored free text of that shape could put live formulas into the report, or make it
+# unopenable. requirements.txt pins a fixed release; these tests fail on an older one
 RICH_INJECTION = ('<r><t>x</t></r></is></c><c t="str"><f>HYPERLINK("http://example.invalid","click")</f></c>'
                   '<c t="inlineStr"><is><r><t>y</t></r>')
 RICH_PLAIN = "<r>hello</r>"
@@ -391,7 +392,7 @@ def test_text_shaped_like_rich_string_markup_is_written_as_text(report_type, tex
 @pytest.mark.filterwarnings("ignore:String length must be less than or equal to Excel's limit:UserWarning")
 def test_a_text_longer_than_a_cell_holds_fails_the_report():
     """XlsxWriter truncates a str over 32767 characters and says so only by its return code: the report fails (the
-    global 500) rather than hand out a cut comment, on the plain and on the rich-string path"""
+    global 500) rather than hand out a cut comment, text shaped like rich-string markup included"""
     for text in ("x" * 40000, "<r>" + "x" * 40000 + "</r>"):
         band = _band(1)
         band.observation.comment = text
