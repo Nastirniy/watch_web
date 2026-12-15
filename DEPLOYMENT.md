@@ -159,9 +159,10 @@ Two server settings to decide before production (the application does not set ei
   audit rows (each api worker, the media worker). With `MYSETTINGS_SERVER__WORKERS` api workers the total must stay under
   `max_connections`; the pool settings are the way to lower it.
 
-### Upgrading MariaDB (runbook, not yet tried on a server)
+### Upgrading MariaDB (runbook)
 
-Not yet tried on a server: it is tried once and corrected here. The target is MariaDB 11.6 or newer (the start
+Tried on the test server on 2026-12-15 (Ubuntu packages, 11.8.6 reinstalled: no newer package was offered, so
+every step ran but the version did not change; the services were down about 1 minute). The target is MariaDB 11.6 or newer (the start
 refuses anything older, above). The application is down for the length of the upgrade: pick a quiet hour.
 
 1. Back up and check the backup: `docker compose run --rm db-backup create --label pre-upgrade`, then
@@ -173,14 +174,25 @@ refuses anything older, above). The application is down for the length of the up
 3. Upgrade the MariaDB packages with the host's package manager. Within one series install the new packages and
    let the service restart; for a change of series read MariaDB's upgrade notes for it first (changed defaults,
    `innodb_snapshot_isolation` among them).
-4. Run `mariadb-upgrade` as the administrative account (`mariadb-upgrade -u root -p`): it checks the tables and
-   updates the system tables. "Already upgraded" is fine. Restart the service once more if the packages did not.
+4. Run `mariadb-upgrade` as the administrative account (`sudo mariadb-upgrade` where root logs in through the Unix
+   socket, as on Ubuntu; otherwise `mariadb-upgrade -u root -p`): it checks the tables and updates the system
+   tables. "Already upgraded" is fine (`--force` runs it anyway). Restart the service once more if the packages did
+   not (`systemctl show mariadb -p ActiveEnterTimestamp` tells).
 5. Check with the backup edge suite (E2, `tests/backups/test_backup_mariadb.py`, throwaway database
-   `radio_monitoring_edge`; the live data is not touched). `tests/` and pytest are not in the image: run it from a
-   checkout of the same release with `requirements-dev.txt` installed, the `MYSETTINGS_DATABASE__*` values of
-   `.env` set (host `127.0.0.1`), `WW_TEST_MARIADB=1`, optionally `WW_TEST_DATADIR` (the datadir, readable) and
-   `python -m pytest tests/backups/test_backup_mariadb.py --tb=short` (`--tb=short` so a failure never prints a
-   password). Every test must pass.
+   `radio_monitoring_edge`; the live data is not touched). `tests/` is in the release files but pytest is not in the
+   image: run it in a throwaway container of the release image with `requirements-dev.txt` installed there, from the
+   project directory as root:
+
+   ```bash
+   docker run --rm --network host --user root --env-file .env -e WW_TEST_MARIADB=1 \
+     -v "$PWD":/srv/check:ro --entrypoint sh "watch-web:$(grep '^WATCH_WEB_TAG=' .env | cut -d= -f2)" -c \
+     'cp -r /srv/check /tmp/check && cd /tmp/check && pip install -q -r requirements-dev.txt &&
+      python -m pytest -p no:cacheprovider tests/backups/test_backup_mariadb.py --tb=short -q'
+   ```
+
+   (`MYSETTINGS_DATABASE__HOST` of `.env` must reach the server from the host network; `--tb=short` so a failure
+   never prints a password; optionally `-e WW_TEST_DATADIR=<datadir>` with the datadir mounted read-only). Every
+   test must pass; on 2026-12-15: 22 passed, 3 skipped (the datadir checks), in about a minute.
 6. Start: `docker compose start api media-worker`, `systemctl start watch-web-db-backup.timer`. The start reads
    the server version first (`SCHEMA CHECK FAILED (<role>)`, exit 3 when it is refused), then the schema, which a
    server upgrade does not change.

@@ -47,11 +47,15 @@ def q(sql: str, **params):
 
 @pytest.fixture
 def edge(tmp_path):
-    """A fresh radio_monitoring_edge from the models, stamped at the head, a few rows; dropped afterwards"""
+    """A fresh radio_monitoring_edge from the models, stamped at the head, a few rows; dropped afterwards. The drops
+    run with foreign key checks off: after a restore into a database missing tables (D2) a kept table may reference
+    a table of the live database (its parent was missing when it was renamed away), and MariaDB refuses DROP
+    DATABASE of a referenced parent (1451)"""
     from app.backend.config import settings
     from app.backend.utils.alembic_history import code_head
     server = _engine(settings.database.name)
     with server.begin() as conn:
+        conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS = 0")
         for schema in conn.execute(sa.text("SHOW DATABASES LIKE 'radio\\_monitoring\\_edge%'")).scalars():
             conn.exec_driver_sql(f"DROP DATABASE `{schema}`")
         conn.exec_driver_sql(f"CREATE DATABASE `{EDGE}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
@@ -66,6 +70,7 @@ def edge(tmp_path):
     engine.dispose()
     yield _db()
     with server.begin() as conn:
+        conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS = 0")
         for schema in conn.execute(sa.text("SHOW DATABASES LIKE 'radio\\_monitoring\\_edge%'")).scalars():
             conn.exec_driver_sql(f"DROP DATABASE `{schema}`")
     server.dispose()
