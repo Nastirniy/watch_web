@@ -83,3 +83,12 @@ async def test_the_lock_file_is_never_taken_for_a_media_file(db, media):
 async def test_the_lock_file_is_private(db, media):
     assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW) == 0
     assert (media / LOCK_NAME).stat().st_mode & 0o777 == 0o600
+
+
+async def test_an_unmarked_root_gets_no_lock_file(db, media, capsys):
+    """Production without the marker (a share not mounted): --apply is refused by the marker rule and writes nothing
+    at the mount point, not even the lock file"""
+    assert await run(db, apply=True, upload_path=media, store_dir=None, now=NOW, require_marker=True) == REFUSED
+    assert not (media / LOCK_NAME).exists()
+    assert ".watch-web-media-root" in capsys.readouterr().out
+    assert (media / REL).read_bytes() == b"x" and not (media / "_orphaned").exists()

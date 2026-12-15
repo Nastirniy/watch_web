@@ -105,7 +105,10 @@ async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_di
               allow_unreadable: bool = False, allow_missing_files: bool = False,
               require_marker: bool = False) -> int:
     with ExitStack() as held:
-        if apply:
+        # An unmarked root (a share not mounted) gets no lock file: nothing is ever written there, and the run below
+        # refuses it with the marker line
+        marked = not require_marker or await asyncio.to_thread(has_marker, str(upload_path))
+        if apply and marked:
             # Before the plan: a plan made while another run works would be out of date when it applies
             lock_path = upload_path / LOCK_NAME
             try:
