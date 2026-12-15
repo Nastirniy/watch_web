@@ -1,8 +1,9 @@
 """Per-request authorization context.
 
-Loaded once per request by dependencies.get_auth_context (three queries: the user's role assignments with their roles
-and permissions, every group, every post). Every permission and scope check reads from this object; nothing queries
-the database again during the request.
+Loaded once per request by dependencies.get_auth_context: the user's role assignments with their roles and permissions,
+and the scope tree (every group, every post), kept between requests by the cache of the process while its version is
+unchanged (auth/tree_cache.py). Every permission and scope check reads from this object; nothing queries the database
+again during the request.
 
 Access is the user's role assignments (role_assignments: tree role + node of the scope tree) and system role
 assignments (system_role_assignments: system role, no node), each a Grant: its permissions apply to the node and
@@ -22,6 +23,7 @@ from sqlmodel.sql.expression import Select
 
 from app.backend.auth.integrity import effective_permissions
 from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree, home_node
+from app.backend.auth.tree_cache import SCOPE_TREE_CACHE
 from app.backend.enums.general import Permissions, WorkspaceMode
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission
@@ -335,7 +337,14 @@ async def load_scope_tree(session: AsyncSession) -> ScopeTree:
     )
 
 
+async def current_scope_tree(session: AsyncSession) -> ScopeTree:
+    """The tree in the session's snapshot through the cache of the process (auth/tree_cache.py): one query for the
+    version, and load_scope_tree only when the tree changed. Paths that must read the tree after their locks call
+    load_scope_tree themselves"""
+    return await SCOPE_TREE_CACHE.tree(session, lambda: load_scope_tree(session))
+
+
 async def load_auth_context(session: AsyncSession, user: User, session_id: Optional[str] = None) -> AuthContext:
-    """Three queries: the grants, the scope tree (groups, posts)"""
+    """The grants (two queries) and the scope tree (current_scope_tree: one query while it is unchanged)"""
     grants = await load_grants(session, user)
-    return AuthContext(user=user, grants=grants, tree=await load_scope_tree(session), session_id=session_id)
+    return AuthContext(user=user, grants=grants, tree=await current_scope_tree(session), session_id=session_id)

@@ -14,6 +14,7 @@ from .post import Post
 from .role import Permission, Role, RolePermission
 from .role_assignment import RoleAssignment
 from .scope_group import ScopeGroup
+from .scope_tree_change import ScopeTreeChange, configure_scope_tree_changes
 from .storyboard import VideoStoryboard
 from .system_role_assignment import SystemRoleAssignment
 from .upload_session import UploadSession
@@ -29,7 +30,7 @@ __all__ = [
     'SignalType', 'Category',
     'Observation', 'ObservationFrequency', 'Tag', 'ObservationTag', 'MediaFile',
     'AuditLog', 'AuditSetting', 'WorkerHeartbeat', 'MediaFormat', 'UploadSession', 'VideoStoryboard',
-    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'IdempotencyKey', 'MoveLock', 'PendingMove', 'live_clause', 'metadata'
+    'ObservationUnit', 'UserGuide', 'UserGuideFile', 'OutboxEvent', 'IdempotencyKey', 'MoveLock', 'PendingMove', 'ScopeTreeChange', 'live_clause', 'metadata'
 ]
 
 from .presence_properties import configure_presence_properties
@@ -38,6 +39,7 @@ from .storyboard_properties import configure_storyboard_properties
 
 configure_presence_properties()
 configure_storyboard_properties()
+configure_scope_tree_changes()
 
 # The metadata after every model module above was imported: every table is on it
 metadata = SQLModel.metadata

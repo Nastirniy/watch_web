@@ -5,6 +5,27 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## The scope tree is kept per process
+
+### Changed (database: migration 044; behaviour: no API change)
+
+- Migration `044_scope_tree_changes` (`CONTRACT = False`): the table `scope_tree_changes` (id BIGINT UNSIGNED
+  auto-increment, removed BIGINT UNSIGNED default 0, created_at DATETIME(6) by the database clock in UTC; no foreign
+  key, no index but the primary key).
+  Every transaction that changes the scope tree (a post or a group inserted or deleted, a change of `posts.group_id`,
+  `posts.is_deleted`, `scope_groups.parent_id`, `scope_groups.is_deleted` or `scope_groups.kind`) inserts one row in
+  that transaction, through a `before_flush` hook of the models (`models/scope_tree_change.py`); a core statement on
+  those columns calls `note_scope_tree_change(session)` (`tests/infra/test_scope_tree_writes.py`). The media worker
+  sweep removes rows older than ten minutes, always keeping the newest, and adds in the same transaction one row whose
+  `removed` counts them (`services/scope_tree_changes.py`).
+- Every request read every group and every post (about 3600 rows on the test server, 70 % of request handling under
+  load). Now each api process keeps the tree (`auth/tree_cache.py`) under the version of `scope_tree_changes`
+  (the rows ever committed, `COUNT(*) + SUM(removed)`, and `MAX(id)`), read in the request's own snapshot (one
+  statement), and reads the tree again only when the version moved: a change is seen by the very next request, with the same rights as before. Besides, the tree is read
+  again after `security.scope_tree_cache_seconds` (new setting, 60; `0` turns the cache off; ENV.md) whatever the
+  version: a change written by the previous release during a deploy overlap, or a restore. The event hub's tree
+  reloads go through the same cache; the write paths that read the tree after their locks (brigades, corps, moves)
+  read it from the database as before.
 ## Grants of tree roles under concurrent moves and archives
 
 ### Fixed (API, no migration, contract unchanged)

@@ -63,6 +63,9 @@ class SecurityConfig(BaseModel):
     # The previous refresh token presented again this soon after its rotation is refused without ending the session
     # (two tabs refreshing at once); any other reuse of a used refresh token ends it (auth/sessions.py)
     refresh_reuse_grace_seconds: int = Field(default=30, ge=0)
+    # The scope tree a process keeps between requests (auth/tree_cache.py) is read again after this long even when no
+    # change was recorded (a writer of an older release, a restore); 0: no cache, every request reads the tree
+    scope_tree_cache_seconds: int = Field(default=60, ge=0)
 
 
 class ServerConfig(BaseModel):

@@ -9,6 +9,7 @@ from sqlmodel import col
 
 from app.backend.auth.context import load_auth_context
 from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree_cache import SCOPE_TREE_CACHE
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType, StreamCloseReason
 from app.backend.enums.general import Permissions as P
@@ -85,6 +86,24 @@ async def test_a_scope_change_in_a_tick_changes_who_gets_the_rows_of_that_tick(e
     assert [event for _, _, event, _ in queued_messages(watcher)] == ["ready", "scope.changed", "move.changed",
                                                              "rights_changed"], \
         "the post now in the watcher's group is in its post_permissions (GET /auth/me)"
+
+
+async def test_the_hub_reads_the_tree_again_on_a_scope_change_through_the_cache(engine, db, events_on):
+    """The hub shares the scope tree cache of the process (auth/tree_cache.py): a tick without a change keeps the
+    same tree, a scope.changed after a move of a post reads the moved tree once"""
+    group, other = await make_group(db), await make_group(db)
+    post = await make_post(db, group_id=group.id)
+    hub = await hub_of(engine)
+    before = hub.rights.tree
+    await hub.reload_tree()
+    assert hub.rights.tree is before, "no change: the cached tree"
+    loads = SCOPE_TREE_CACHE.loads
+    post.group_id = other.id
+    db.add(post)
+    publish(db, EventType.SCOPE_CHANGED, scope=Node.post(post.id), permission=P.POST_VIEW)
+    await db.commit()
+    await hub.tick()
+    assert hub.rights.tree.post_group[post.id] == other.id and SCOPE_TREE_CACHE.loads == loads + 1
 
 
 async def test_a_slow_connection_never_holds_more_than_queue_max_and_ends(engine, db, events_on):

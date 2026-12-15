@@ -66,6 +66,16 @@ def _chosen_types_are_per_test(request):
 
 
 @pytest.fixture(autouse=True)
+def _scope_tree_cache_per_test():
+    """The scope tree cache is per process (auth/tree_cache.py), and the versions (MAX(id), COUNT(*)) repeat between
+    the tests' databases: every test starts and ends without a cached tree"""
+    from app.backend.auth.tree_cache import SCOPE_TREE_CACHE
+    SCOPE_TREE_CACHE.clear()
+    yield
+    SCOPE_TREE_CACHE.clear()
+
+
+@pytest.fixture(autouse=True)
 def audit_settings_per_test(request):
     """The audit settings cache is per process: every test starts and ends without one.
 

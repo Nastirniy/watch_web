@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.context import AuthContext, load_grants_of, load_scope_tree
+from app.backend.auth.context import AuthContext, current_scope_tree, load_grants_of
 from app.backend.auth.scope import ScopeTree
 from app.backend.config import EventsConfig
 from app.backend.enums.events import EventType, StreamCloseReason
@@ -276,7 +276,7 @@ class EventHub:
     async def reload_tree(self) -> None:
         load = self._next_load()
         async with self.sessions() as session:
-            tree = await load_scope_tree(session)
+            tree = await current_scope_tree(session)
             await session.rollback()
         self._set_tree(tree, load)
 
@@ -488,7 +488,7 @@ class EventHub:
         user_ids = sorted(self.by_user)
         load = self._next_load()
         async with self.sessions() as session:
-            tree = await load_scope_tree(session)
+            tree = await current_scope_tree(session)
             grants = await self._load_grants(session, user_ids)
             await session.rollback()
         self._set_tree(tree, load)
