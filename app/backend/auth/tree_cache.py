@@ -3,13 +3,16 @@
 Every request needs the whole tree (auth/context.py load_scope_tree: every group and every post, archived ones
 included); reading it is most of the work of a request and grows with the data. The tree changes rarely, and every
 transaction that changes it inserts a row of scope_tree_changes in the same transaction (models/scope_tree_change.py).
-So a request reads only the version, (MAX(id), COUNT(*)) of that table, in its own snapshot, and reads the tree again
-only when the version differs from the one the cached tree was read under, in that same snapshot.
+So a request reads only the version of that table in its own snapshot (one statement) and reads the tree again only
+when the version differs from the one the cached tree was read under, in that same snapshot.
 
-Why it is never stale: two snapshots that see the same rows of scope_tree_changes see the same committed tree
-changes, so the same tree. Equal versions mean equal rows: rows are only added, except by the purge, and every purge
-that removes rows adds one, so MAX moves (services/scope_tree_changes.py); with MAX unchanged, rows only came in
-(late commits: an id taken before MAX and committed after it), and COUNT counts them.
+The version is MAX(id) and the number of rows ever committed, COUNT(*) + SUM(removed): the purge (media worker,
+services/scope_tree_changes.py) removes old rows and adds, in the same transaction, one row whose removed counts them.
+Why it is never stale: every snapshot sees the commits of an earlier one and more, and the number of rows ever
+committed grows by one with every commit that carries a row (a change of the tree, a purge) whatever the order of the
+ids (a late commit: an id taken before a higher one and committed after it). Equal numbers mean the same committed
+changes of the tree, so the same tree. MAX(id) covers a restore, which puts an older table back (its counter is raised
+past the replaced ids, so a new row never meets the MAX of before).
 
 Besides, an entry older than security.scope_tree_cache_seconds is read again whatever the version (a writer that
 inserts no row: the previous release during a deploy overlap, a restore); 0 turns the cache off.
@@ -36,10 +39,10 @@ from app.backend.models.scope_tree_change import ScopeTreeChange, changed_tree_i
 
 @dataclass(frozen=True, order=True)
 class TreeVersion:
-    """(MAX(id), COUNT(*)) of scope_tree_changes; (0, 0) for an empty table. Later versions compare greater: rows only
-    come in, and a purge that removes some moves last_id"""
+    """The rows of scope_tree_changes ever committed (COUNT(*) + SUM(removed)) and MAX(id); (0, 0) for an empty table.
+    A later snapshot has a greater version: changes only grows"""
+    changes: int
     last_id: int
-    rows: int
 
 
 @dataclass(frozen=True)
@@ -50,11 +53,12 @@ class _Entry:
 
 
 async def read_tree_version(session: AsyncSession) -> TreeVersion:
-    """The version in the session's snapshot: one statement. MariaDB answers an unsigned BIGINT aggregate as a
+    """The version in the session's snapshot: one statement. MariaDB answers an aggregate of an unsigned BIGINT as a
     Decimal, hence the int()"""
-    last_id, rows = (await session.exec(
-        select(func.coalesce(func.max(col(ScopeTreeChange.id)), 0), func.count()).select_from(ScopeTreeChange))).one()
-    return TreeVersion(last_id=int(last_id), rows=int(rows))
+    rows, removed, last_id = (await session.exec(
+        select(func.count(), func.coalesce(func.sum(col(ScopeTreeChange.removed)), 0),
+               func.coalesce(func.max(col(ScopeTreeChange.id)), 0)).select_from(ScopeTreeChange))).one()
+    return TreeVersion(changes=int(rows) + int(removed), last_id=int(last_id))
 
 
 class ScopeTreeCache:

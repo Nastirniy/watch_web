@@ -12,11 +12,12 @@ posts or scope_groups (update(Post), delete(ScopeGroup), insert(...)) bypasses t
 columns calls note_scope_tree_change(session) in the same transaction (tests/infra/test_scope_tree_writes.py scans
 app/backend for them).
 
-The version a reader compares is (MAX(id), COUNT(*)) in its own snapshot (auth/tree_cache.py): an insert never
-conflicts with another (no counter row, no hot row, no lock order), and COUNT sees a late commit (an id taken before a
-higher one and committed after it) that leaves MAX where it was. The media worker removes old rows
-(services/scope_tree_changes.py); every purge that removes rows adds one in its transaction, so MAX moves and a purge
-can never put COUNT back to a value a reader saw before a late commit.
+The version a reader compares is read in its own snapshot (auth/tree_cache.py): MAX(id) and COUNT(*) + SUM(removed),
+the number of rows ever committed. An insert never conflicts with another (no counter row, no hot row, no lock order),
+and the count sees a late commit (an id taken before a higher one and committed after it) that leaves MAX where it
+was. The media worker removes old rows (services/scope_tree_changes.py) and, in the same transaction, inserts one row
+whose removed holds the rows it removed (and what they carried in removed): the number of rows ever committed never
+goes back, so two snapshots with the same number saw the same committed changes. The rows are never updated.
 
 No foreign key and no index but the primary key, like outbox_events: every insert would pay for each one.
 """
@@ -32,13 +33,16 @@ from app.backend.models.scope_group import ScopeGroup
 
 
 class ScopeTreeChange(SQLModel, table=True):
-    """One per transaction that changed the scope tree; read only as (MAX(id), COUNT(*)). Migration 044 creates id as
-    BIGINT UNSIGNED and created_at as DATETIME(6) with the database clock in UTC (UTC_TIMESTAMP(6))."""
+    """One per transaction that changed the scope tree, plus one per purge; read only as aggregates. Migration 044
+    creates id as BIGINT UNSIGNED and created_at as DATETIME(6) with the database clock in UTC (UTC_TIMESTAMP(6))."""
     __tablename__ = "scope_tree_changes"
 
     # the type of a stored row: None only until the insert's flush
     id: int = Field(default=None, sa_column=Column(
         BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True))
+    # 0 for a change; on a row of the purge: the rows it removed plus their removed
+    removed: int = Field(default=0, sa_column=Column(BigInteger().with_variant(Integer, "sqlite"), nullable=False,
+                                                     server_default="0"))
     created_at: Optional[datetime] = Field(default=None, sa_column=Column(
         DateTime(timezone=False), nullable=False, server_default=func.now()))
 

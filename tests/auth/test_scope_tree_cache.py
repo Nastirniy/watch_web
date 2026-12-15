@@ -218,7 +218,7 @@ async def test_a_core_statement_records_its_change_through_the_helper(db, sessio
 
 
 async def test_a_late_commit_below_the_last_id_changes_the_version(db, session_maker):
-    """An id taken before a higher one and committed after it leaves MAX(id) where it was: COUNT sees it"""
+    """An id taken before a higher one and committed after it leaves MAX(id) where it was: the count of rows sees it"""
     await make_group(db)
     db.add(ScopeTreeChange())
     await db.commit()
@@ -235,7 +235,7 @@ async def test_a_late_commit_below_the_last_id_changes_the_version(db, session_m
     await db.commit()
     late = await read_tree_version(db)
     await db.commit()
-    assert late.last_id == first.last_id and late.rows == first.rows
+    assert late == first
     async with session_maker() as session:
         await load_auth_context(session, user)
     assert SCOPE_TREE_CACHE.loads == loads + 1
@@ -296,22 +296,45 @@ async def test_an_older_snapshot_never_replaces_a_newer_entry(db, monkeypatch):
 
 # ---------------------------------------------------------------- the purge
 
-async def test_the_purge_keeps_the_newest_row_and_moves_the_version(db, session_maker):
+async def test_the_purge_keeps_the_newest_row_and_the_version_only_grows(db, session_maker):
     for _ in range(3):
         await make_group(db)
     await db.exec(update(CHANGES).values(created_at=datetime(2000, 1, 1)))
     await db.commit()
+    rows = await _rows(db)
     before = await read_tree_version(db)
     await db.commit()
-    assert before.rows >= 3
-    removed = await scope_tree_changes.remove_old(session_maker)
-    assert removed == before.rows - 1
+    assert rows >= 3 and before.changes == rows
+    assert await scope_tree_changes.remove_old(session_maker) == rows - 1
     after = await read_tree_version(db)
     await db.commit()
-    assert after.last_id > before.last_id and after.rows == 2, "the newest old row and the purge's own row"
+    assert await _rows(db) == 2, "the newest old row and the purge's own row"
+    assert after.changes == before.changes + 1 and after.last_id > before.last_id, "the purge's row counts once"
     assert await scope_tree_changes.remove_old(session_maker) == 1      # the old one; the purge's row is the newest
     assert await scope_tree_changes.remove_old(session_maker) == 0      # young rows stay
-    assert (await read_tree_version(db)).rows == 2
+    assert await _rows(db) == 2
+    assert (await read_tree_version(db)).changes == before.changes + 2, "a purged purge row passes its count on"
+
+
+async def test_a_purge_that_lost_rows_to_another_worker_writes_nothing(db, session_maker, monkeypatch):
+    for _ in range(3):
+        await make_group(db)
+    await db.exec(update(CHANGES).values(created_at=datetime(2000, 1, 1)))
+    await db.commit()
+    first = (await db.exec(select(func.min(col(ScopeTreeChange.id))))).one()
+    await db.commit()
+    before = await read_tree_version(db)
+    await db.commit()
+    real_delete = scope_tree_changes.delete
+
+    rows = await _rows(db)
+
+    def other_worker_was_first(table):
+        # the first row listed is gone when the DELETE runs (another media worker removed it)
+        return real_delete(table).where(CHANGES.c.id != first)
+    monkeypatch.setattr(scope_tree_changes, "delete", other_worker_was_first)
+    assert await scope_tree_changes.remove_old(session_maker) == 0
+    assert await _rows(db) == rows and await read_tree_version(db) == before, "rolled back: nothing removed or added"
 
 
 async def test_nothing_to_purge_writes_nothing(db, session_maker):

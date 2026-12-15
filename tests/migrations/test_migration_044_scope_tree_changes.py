@@ -37,13 +37,14 @@ def test_fresh_install_down_and_up_again(tmp_path):
     first = run_migrate(db_file)
     assert first.returncode == 0, first.stdout + first.stderr
     conn = sqlite3.connect(db_file)
-    assert {row[1] for row in conn.execute("pragma table_info(scope_tree_changes)")} == {"id", "created_at"}
+    assert {row[1] for row in conn.execute("pragma table_info(scope_tree_changes)")} == {"id", "removed", "created_at"}
     assert [row[1] for row in conn.execute("pragma index_list(scope_tree_changes)")] == []
     before = conn.execute("select count(*) from scope_tree_changes").fetchone()[0]
     conn.execute("insert into scope_tree_changes default values")
     conn.commit()
     assert conn.execute("select count(*) from scope_tree_changes").fetchone()[0] == before + 1
-    assert conn.execute("select count(*) from scope_tree_changes where created_at is null").fetchone() == (0,)
+    assert conn.execute("select count(*) from scope_tree_changes where created_at is null or removed != 0"
+                        ).fetchone() == (0,)
     conn.close()
 
     down = run_downgrade(db_file, PREVIOUS)
@@ -52,7 +53,8 @@ def test_fresh_install_down_and_up_again(tmp_path):
 
     # a table that exists already keeps its rows
     conn = sqlite3.connect(db_file)
-    conn.execute("create table scope_tree_changes (id integer primary key, created_at datetime not null)")
+    conn.execute("create table scope_tree_changes (id integer primary key, removed integer not null default 0, "
+                 "created_at datetime not null)")
     conn.execute("insert into scope_tree_changes (created_at) values ('2026-12-16 00:00:00')")
     conn.commit()
     conn.close()
