@@ -38,6 +38,9 @@ class SystemRoutes(str, Enum):
     # RFC 9457 problem type documentation: the "type" URI of every error points here
     PROBLEMS = "/problems"
     PROBLEM_BY_CODE = "/problems/{code}"
+    # nginx asks it (auth_request) before it serves a public /media-images/ URL: 204 while the media is live, else 404;
+    # no published location reaches it (nginx-app.conf /_media_image_auth, api/system/media_images.py)
+    MEDIA_IMAGE_ACCESS = "/internal/media-images/{media_id}"
 
     @staticmethod
     def tag() -> str:

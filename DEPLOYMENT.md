@@ -91,9 +91,9 @@ sudo cp nginx-app.conf /etc/nginx/snippets/watch-web-app.conf         # location
 sudo cp nginx-proxy.conf /etc/nginx/snippets/watch-web-proxy.conf     # API proxy headers, certificate headers
 sudo cp nginx.conf /etc/nginx/sites-available/watch_web               # server blocks: 80 -> 443, TLS + client certificates
 sudo ln -s /etc/nginx/sites-available/watch_web /etc/nginx/sites-enabled/
-sudo mkdir -p /var/www/nginx_uploads /var/cache/nginx/thumbs /var/cache/nginx/stream_auth
-sudo chown www-data:www-data /var/www/nginx_uploads /var/cache/nginx/thumbs /var/cache/nginx/stream_auth
-sudo chmod 755 /var/cache/nginx      # the workers (www-data) reach thumbs/ and stream_auth/ through it; at 0700 every thumbnail answers 200 with 0 bytes
+sudo mkdir -p /var/www/nginx_uploads /var/cache/nginx/thumbs /var/cache/nginx/stream_auth /var/cache/nginx/media_image_auth
+sudo chown www-data:www-data /var/www/nginx_uploads /var/cache/nginx/thumbs /var/cache/nginx/stream_auth /var/cache/nginx/media_image_auth
+sudo chmod 755 /var/cache/nginx      # the workers (www-data) reach thumbs/, stream_auth/ and media_image_auth/ through it; at 0700 every thumbnail answers 200 with 0 bytes
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -111,12 +111,29 @@ Edit before reloading:
 | nginx-http.conf | `server 127.0.0.1:8000;` / `server 127.0.0.1:8080;` | `API_PORT` / `IMGPROXY_PORT` |
 | nginx-http.conf | `proxy_cache_path /var/cache/nginx/thumbs ... max_size=20g` | local disk, sized for the box |
 | nginx-http.conf | `proxy_cache_path /var/cache/nginx/stream_auth ... max_size=100m` | small as it is: one entry per token and video, kept 30 s (API.md, "Video and audio in a player") |
+| nginx-http.conf | `proxy_cache_path /var/cache/nginx/media_image_auth ... max_size=100m` | small as it is: one entry per media id, kept 30 s ("Public media images" below) |
 | nginx-app.conf | `client_max_body_size 65m;` in the `/api/v1/media/uploads` location | above `storage.upload.max_chunk_bytes`, never equal: the API answers an oversized chunk itself (`upload_chunk_too_large`) |
 | nginx-app.conf | `client_max_body_size 11G;` (server level) | above `storage.max_file_size_gb`, never equal: the API answers an oversized file itself (`media_file_too_large`) |
 
 The API container mounts `NGINX_UPLOAD_TEMP` at the same path, so the temp file nginx names in `X-File-Name` is the file the API moves. The directory must be writable by nginx and readable by `MEDIA_UID`; the simplest arrangement is `MEDIA_UID` = the nginx worker user (`www-data`). With PKI that is why nothing secret is owned by `MEDIA_UID`: `PKI_DIR/issued/` (the packages) belongs to root and the group `PKI_SOCKET_GID`, which only the api container joins (PKI.md, section 3).
 
 If another nginx or a load balancer sits in front of this host, keep this server block as is and pass TLS through to it (TCP, no TLS termination in front): this nginx must see the client certificate. The cache and the internal locations must live on the nginx that can read `MEDIA_ROOT`.
+
+### Public media images
+
+`/media-images/` (thumbnails and previews in list responses, share links, storyboard sheets) is served by nginx from
+imgproxy and its `thumbs` cache, without a token: the signed, expiring URL is the capability. A link stops with its
+media (owner, 2026-12-15): the URL carries the media id as its first signed option (`cb:<media_id>`), nginx reads it
+(the `map $request_uri $media_image_id` in nginx-http.conf) and asks the API with `auth_request` whether that media is
+live (`GET /internal/media-images/{media_id}` through the internal location `/_media_image_auth`, no location a client
+reaches claims the path). The answer (204, or 404 for an archived or unknown media) is kept 30 s per media id in the
+cache zone `media_image_auth`: one API request per media per 30 s, an archive stops every link of the media within
+about 30 s (also a render already in the `thumbs` cache: the check runs in the access phase, before the cache is
+read), a restore lets unexpired links work again within about 30 s. A refused link answers nginx's 404; a URI of
+another shape answers 404 without asking anyone; the API not reachable answers 500. Who handed the link out and
+whether they still may is not checked: a link lives until it expires. Checked live (nginx 1.27.5, imgproxy 3.31.4,
+2026-12-16). The zone and the map live in `nginx-http.conf`: install it together with `nginx-app.conf`, create
+`/var/cache/nginx/media_image_auth` (above), `nginx -t`, reload.
 
 nginx answers some requests itself, in its own format: no or an invalid client certificate, a body above its limits, the API not reachable or too slow, a file it cannot serve. Those are the infrastructure's errors; clients handle them by status (API.md, "Errors"). Every response carries `X-Request-ID` (nginx's `$request_id`): the access log `/var/log/nginx/watch_web.access.log` (format `watch_web` in nginx-http.conf; rotated with the other `/var/log/nginx/*.log` by the distribution's logrotate) records it, the API logs it on every line of the request and returns it as the `error_id` of a 500. `grep <id>` in both logs (`docker compose logs api`) finds both sides of a request.
 
@@ -946,15 +963,15 @@ curl -sI $CERT -H "Authorization: Bearer $TOKEN" https://host/api/v1/media/1/dow
 # thumbnails: first call MISS, second HIT
 curl -sI $CERT -H "Authorization: Bearer $TOKEN" "https://host/api/v1/media/1/thumbnail?size=medium" | grep -i "x-cache\|content-type"
 
-# public URL from a list response loads without a token (the certificate is still required)
-curl -sI $CERT "https://host/media-images/<signature>/rs:fit:300:300:0:0/q:85/exp:.../<source>" | head -1
+# public URL from a list response loads without a token (the certificate is still required); 404 once its media is archived
+curl -sI $CERT "https://host/media-images/<signature>/cb:<media_id>/rs:fit:300:300:0:0/q:85/exp:.../<source>" | head -1
 
 # queue and worker
 docker compose exec media-worker python -m app.backend.cli.media_tools poster-status
 docker compose exec media-worker python -m app.backend.cli.media_tools storyboard-status
 ```
 
-`X-Cache: HIT` means nginx served from cache; `MISS` means imgproxy rendered. A 403 from `/media-images/` is an invalid or expired signature; a 422 from imgproxy usually means the source is missing under `MEDIA_ROOT` or exceeds `IMGPROXY_MAX_SRC_RESOLUTION`. Images above that limit get `thumbnail_status: unsupported` from the API (it reads the size from the header at upload), as long as the API has the same limit: docker-compose.yml passes `IMGPROXY_MAX_SRC_RESOLUTION` from `.env` (default 250 megapixels, enough for 200 MP phone cameras) to both containers. The limit bounds CPU time, not memory: libvips decodes a JPEG at a reduced scale and a PNG line by line, so a 200 MP source peaked at 63 MB (JPEG) and 124 MB (PNG) per render, and four 1600 px previews of a 200 MP PNG at once at 431 MB, under the 1 GB container limit. What it stops is a crafted file: a 274 KB PNG holding 1.6 gigapixels took 3.5 s of CPU and 305 MB per render, and the per-format file size limit cannot catch it.
+`X-Cache: HIT` means nginx served from cache; `MISS` means imgproxy rendered. A 403 from `/media-images/` is an invalid signature, a 404 an expired link, an archived media or a URL of another shape (a link handed out before 2026-12-16 has no media id: ask the API for a new one), a 500 the API not reachable for the check; a 422 from imgproxy usually means the source is missing under `MEDIA_ROOT` or exceeds `IMGPROXY_MAX_SRC_RESOLUTION`. Images above that limit get `thumbnail_status: unsupported` from the API (it reads the size from the header at upload), as long as the API has the same limit: docker-compose.yml passes `IMGPROXY_MAX_SRC_RESOLUTION` from `.env` (default 250 megapixels, enough for 200 MP phone cameras) to both containers. The limit bounds CPU time, not memory: libvips decodes a JPEG at a reduced scale and a PNG line by line, so a 200 MP source peaked at 63 MB (JPEG) and 124 MB (PNG) per render, and four 1600 px previews of a 200 MP PNG at once at 431 MB, under the 1 GB container limit. What it stops is a crafted file: a 274 KB PNG holding 1.6 gigapixels took 3.5 s of CPU and 305 MB per render, and the per-format file size limit cannot catch it.
 
 ## Logs and their rotation
 

@@ -1612,6 +1612,18 @@ while it is `ready`, signed `thumbnail_urls`. `GET /media/{id}/thumbnail` and `P
 `width` and `height` are the size as displayed: a vertical phone video or an EXIF-rotated photo reports the
 portrait size, so a player or an `<img>` box can be sized from them.
 
+### Public image URLs
+
+`thumbnail_urls`, the `url` of `POST /media/{id}/share` and the sheet URLs of a storyboard load without a token
+(`<img src>`; the client certificate is still required). They are opaque: use them as given, never build, parse or
+change one (the shape changed on 2026-12-16 and may change again; a URL of another shape answers 404). Each one
+expires (`expires_at` of a share link; list URLs live between `url_ttl_seconds` and twice that), and it stops working
+with its media: an archived media's URLs answer `404` within about 30 seconds, also those handed out before the
+archive, and work again within about 30 seconds of a restore while they have not expired (owner, 2026-12-15). A link
+whose sharer has since lost `media.create` keeps working until it expires. These answers are nginx's (infrastructure,
+by status, API.md "Errors"): `404` a link that is gone (expired, archived, unknown shape), `403` an invalid signature,
+`500` the check could not reach the API. On a `404` refetch the media to get a new URL.
+
 ### Seek previews (storyboards)
 
 Every media response (`MediaFileInfo`) carries `storyboard_status`: `ready`, `pending`, `processing`, `failed` or

@@ -8,17 +8,25 @@ own, so each API location must include the proxy snippet.
 import inspect
 import re
 
+import pytest
 import yaml
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.auth import login
 from app.backend.api.v1.models.request.observations import IDEMPOTENCY_KEY
 from app.backend.config import EventsConfig, settings
-from app.backend.enums.routes import AuthRoutes, EventRoutes
+from app.backend.enums.routes import AuthRoutes, EventRoutes, SystemRoutes
 from app.backend.services.files.formats import hard_limit_bytes
 from app.backend.services.files.serve import NGINX_ADDED_HEADERS
 from app.main import fastapi_app
-from tests.nginx_helpers import NGINX_APP_CONF, nginx_blocks, nginx_directives, nginx_location_body
+from tests.nginx_helpers import (
+    MEDIA_IMAGE_MAP,
+    NGINX_APP_CONF,
+    media_image_id_of,
+    nginx_blocks,
+    nginx_directives,
+    nginx_location_body,
+)
 from tests.paths import PROJECT_ROOT
 
 ROOT = PROJECT_ROOT
@@ -91,13 +99,32 @@ def test_every_api_location_includes_the_proxy_snippet():
         assert f"include {PROXY_SNIPPET};" in body, f"location {header} reaches the API without the certificate headers"
 
 
+# Routes only nginx asks, from an internal location (a subrequest): no location a client reaches claims them
+NGINX_ONLY_ROUTES = {SystemRoutes.MEDIA_IMAGE_ACCESS.value: "= /_media_image_auth"}
+
+
 def test_every_api_route_reaches_the_api():
     """The locations claim the API's paths only, so "/" stays free for the web client; none may be missed"""
     headers = [header for header, _ in _api_locations()]
     assert "/" not in headers, "/ belongs to the server block (the web client), not to the API"
     for route in fastapi_app.routes:
+        if route.path in NGINX_ONLY_ROUTES:
+            continue
         path = re.sub(r"\{[^}]+\}", "1", route.path)
         assert any(_matches(header, path) for header in headers), f"no nginx location proxies {route.path} to the API"
+
+
+def test_routes_only_nginx_asks_are_claimed_by_no_public_location():
+    """GET /internal/media-images/{media_id} answers without a token: only the internal location reaches it"""
+    paths = {route.path for route in fastapi_app.routes}
+    headers = [header for header, _ in _api_locations()]
+    for template, location in NGINX_ONLY_ROUTES.items():
+        assert template in paths
+        assert not any(_matches(header, re.sub(r"\{[^}]+\}", "1", template)) for header in headers), template
+        body = nginx_location_body(NGINX_APP_CONF, location)
+        assert "internal;" in body and f"include {PROXY_SNIPPET};" in body
+        target = re.search(r"proxy_pass http://watch_web_api(\S+);", body).group(1)
+        assert target == re.sub(r"\{[^}]+\}", "$media_image_id", template), target
 
 
 def test_every_api_location_serves_a_route():
@@ -223,10 +250,83 @@ def test_public_thumbnail_links_stop_working_at_their_expiry():
     assert "proxy_cache_use_stale" not in public
 
 
+MEDIA_IMAGE_AUTH = "= /_media_image_auth"
+
+
+def test_a_public_media_image_is_served_only_while_its_media_is_live():
+    """The owner's rule (2026-12-15): a link stops when its media is archived. auth_request runs in the access phase,
+    before proxy_cache looks up the render in the content phase, so a cached image too is served only after the
+    check; a URI without the media id is refused before any request"""
+    public = _imgproxy_locations()[_public_thumbnails_location()]
+    assert public.index('if ($media_image_id = "") { return 404; }') < public.index("auth_request /_media_image_auth;")
+    assert "error_page 403 = @media_image_gone;" in public
+    assert nginx_location_body(NGINX_APP_CONF, "@media_image_gone").strip() == "return 404;"
+    assert "proxy_intercept_errors" not in public, "imgproxy's own refusals (signature, expiry) pass as they are"
+    names = re.findall(r"add_header (\S+) ", public)
+    assert len(names) == len(set(names)), names
+    assert REQUEST_ID_ANSWER in public
+
+
+def test_the_media_image_check_is_cached_30_s_per_media_id():
+    body = nginx_location_body(NGINX_APP_CONF, MEDIA_IMAGE_AUTH)
+    assert "internal;" in body and f"include {PROXY_SNIPPET};" in body
+    assert "proxy_cache media_image_auth;" in body and "proxy_cache_lock on;" in body
+    assert "proxy_cache_key $media_image_id;" in body, "the media id alone: one API request per media per 30 s"
+    assert re.findall(r"proxy_cache_valid [^;]+;", body) == ["proxy_cache_valid 204 404 30s;"]
+    assert "proxy_pass_request_body off;" in body and 'proxy_set_header Content-Length "";' in body
+    assert 'proxy_set_header Authorization "";' in body
+    assert "proxy_ignore_headers Cache-Control Expires Set-Cookie;" in body
+    assert "proxy_intercept_errors on;" in body and "error_page 404 = @media_image_refused;" in body
+    assert nginx_location_body(NGINX_APP_CONF, "@media_image_refused").strip() == "return 403;"
+    assert "add_header" not in body
+
+
+def test_the_media_image_map_and_cache_zone_live_at_http_level_in_both_stacks():
+    maps = []
+    for name, text in (("nginx-http.conf", HTTP), ("nginx-http.test.conf", E2E_HTTP)):
+        flat = nginx_directives(text)
+        assert "keys_zone=media_image_auth:" in flat, name
+        maps.append(dict(nginx_blocks(text, "map"))[MEDIA_IMAGE_MAP])
+    assert maps[0] == maps[1], "the e2e stack reads the id like production"
+    assert settings.storage.imgproxy.public_prefix.rstrip("/") == "/media-images", "the map names the prefix"
+
+
+@pytest.mark.parametrize("uri", [
+    "/media-images/SIG/rs:fit:300:300:0:0/q:85/exp:1/c291cmNl.webp",               # no id: the old shape
+    "/media-images/SIG/rs:fit:300:300:0:0/cb:5/c291cmNl.webp",                      # the id not first
+    "/media-images/SIG/cb:5/rs:fit:300:300:0:0/c291cmNl.webp?x=1",                  # a query
+    "/media-images/SIG/cb:5/rs:fit:300:300:0:0/c291%63mNl.webp",                    # percent-encoding
+    "/media-images/SIG/cb:5/../../OTHER/cb:6/rs:fit:300:300:0:0/c291cmNl.webp",     # dot segments
+    "/media-images/SIG/cb:5/./rs:fit:300:300:0:0/c291cmNl.webp",
+    "/media-images/SIG/cb:5//rs:fit:300:300:0:0/c291cmNl.webp",                     # an empty segment
+    "/media-images/SIG/cb:5/rs:fit:300:300:0:0/c291cmNl..webp",
+    "/media-images/SIG/cb:x5/rs:fit:300:300:0:0/c291cmNl.webp",
+    "/media-images//SIG/cb:5/rs:fit:300:300:0:0/c291cmNl.webp",
+    "/media-images/SIG/cb:5",
+])
+def test_nginx_reads_a_media_id_only_from_the_strict_shape(uri):
+    """Read from the request line: with %, dot segments or empty segments the URI nginx serves (normalised) could
+    differ from the one the id was read from, and name one media while rendering another"""
+    assert media_image_id_of(uri) is None
+
+
+def test_nginx_reads_the_media_id_of_the_shape_the_api_builds():
+    assert media_image_id_of("/media-images/SIG_-x/cb:42/rs:fit:300:300:0:0/q:85/exp:1/c291cmNl.webp") == 42
+    assert media_image_id_of("/media-images/unsafe/cb:42-1700000000/rs:fit:0:0:0:0/exp:1/c291cmNl.jpg") == 42
+    assert media_image_id_of("/media-images/SIG/cb:42/rs:fit:300:300:0:0/q:85/exp:1/c291cmNl") == 42
+
+
 def test_a_thumbnail_answer_carries_one_cache_control():
     """imgproxy's own Cache-Control (public, its max-age) came next to the one nginx adds: two conflicting headers"""
     for header, body in _imgproxy_locations().items():
         assert "proxy_hide_header Cache-Control;" in body, f"location {header} passes imgproxy's Cache-Control on"
+
+
+def test_a_thumbnail_answer_carries_one_request_id():
+    """imgproxy answers an X-Request-Id of its own: next to nginx's the client got two ids, the second found in no
+    log of ours (live, nginx 1.27.5 and imgproxy 3.31.4, 2026-12-16)"""
+    for header, body in _imgproxy_locations().items():
+        assert "proxy_hide_header X-Request-ID;" in body, f"location {header} passes imgproxy's X-Request-Id on"
 
 
 def test_the_access_log_records_the_request_id():
@@ -270,6 +370,10 @@ def test_nginx_errors_keep_their_status():
             # the only error_page allowed hands the request to the API, which answers with its own status; inside
             # /_stream_auth a refusal becomes the 403 that sends the stream request to the API
             if target == "@stream_auth_refused":
+                continue
+            # a public media image whose media is archived or unknown: the API's 404 becomes a refusal of the
+            # subrequest (403), and that refusal the 404 of a link that is gone (the API down stays a 500)
+            if target in ("@media_image_refused", "@media_image_gone"):
                 continue
             assert target in named and "proxy_pass http://watch_web_api" in named[target], f"{name}: error_page {target}"
 

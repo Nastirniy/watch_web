@@ -5,6 +5,33 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Public media images stop with their media
+
+### Changed (API and deployment, no migration, no change to the contract file)
+
+- Owner decision 2026-12-15 (stage 9 finding: a share link kept serving the image after its media was archived): every
+  public `/media-images/` URL (`thumbnail_urls` of media responses, `POST /media/{id}/share`, storyboard sheets) now
+  carries its media id as its first signed imgproxy option, `cb:<media_id>` (`cb:<media_id>-<generation>` for posters and
+  storyboards). nginx reads it and asks the API with `auth_request` whether the media is live; the answer is kept 30 s
+  per media id. An archived media's links answer nginx's `404` within about 30 s (a render already cached included), a
+  restored media's unexpired links work again within about 30 s. A link whose sharer has lost `media.create` keeps
+  working until it expires. Clients treat the URLs as opaque (API.md "Public image URLs"); a URL of the old shape
+  answers `404` once nginx has the new files: refetch the media.
+- New unversioned route `GET /internal/media-images/{media_id}` (`SystemRoutes.MEDIA_IMAGE_ACCESS`,
+  `api/system/media_images.py`): 204 while the media exists and is not archived, else 404 `media_not_found`. No token,
+  no `require()`: only nginx asks it, from the internal location `/_media_image_auth`; no location a client reaches
+  claims the path. Not in the OpenAPI documents (like the problem pages), so `api-contract/v1/openapi.json` is unchanged.
+  The internal X-Accel paths of `GET /media/{id}/thumbnail` (`/_thumb/`) are unchanged.
+- nginx: `nginx-http.conf` has a new cache zone `media_image_auth` (`/var/cache/nginx/media_image_auth`) and the map
+  `$request_uri $media_image_id`; `nginx-app.conf` has `auth_request` in `/media-images/` and the locations
+  `/_media_image_auth`, `@media_image_refused`, `@media_image_gone`. Both imgproxy locations hide imgproxy's own
+  `X-Request-Id` (the client got two request ids).
+- Deploy: deploy this release first (its URLs also work through the old location: imgproxy ignores the id), then
+  create `/var/cache/nginx/media_image_auth` owned by the nginx user, install `nginx-http.conf` and `nginx-app.conf`
+  together (the app file needs the zone and the map), `nginx -t`, reload (DEPLOYMENT.md "Host nginx", "Public media
+  images"). A rollback to a release before this one must put that release's nginx files back as well: its API has no
+  check route, so with the new files every public image answers 404 (`release.sh` warns while the installed files
+  differ).
 ## The scope tree is kept per process
 
 ### Changed (database: migration 044; behaviour: no API change)

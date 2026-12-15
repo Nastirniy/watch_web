@@ -3,7 +3,10 @@
 Three URL shapes share one signed imgproxy path:
 - internal (X-Accel-Redirect): {imgproxy.nginx_internal_prefix}{signed path}, no expiry
 - renderer (dev proxy and pre-warm): {imgproxy.url}{signed path}
-- public (list responses, share links): {public_base_url}{public_prefix}{signed path with exp:}
+- public (list responses, share links, storyboard sheets): {public_base_url}{public_prefix}{signed path with exp: and
+  the media id}: the first option is cb:<media_id>[-<generation>], where nginx reads the id and asks the API whether the
+  media is still live before it serves the image (owner, 2026-12-15: a link stops with its media; nginx-app.conf
+  /media-images/, the map $media_image_id in nginx-http.conf). Clients treat every URL as opaque.
 """
 from __future__ import annotations
 
@@ -37,12 +40,14 @@ def processing_path_for(
     size: str = ThumbnailSize.MEDIUM.value,
     fmt: str = ThumbnailFormat.AUTO.value,
     expires_at: Optional[datetime] = None,
+    public: bool = False,
 ) -> Optional[str]:
     """Signed imgproxy path for the media's thumbnail source, or None when nothing can be rendered yet.
 
     A poster carries cb: from poster_generated_at: a regenerated poster is a new file under the same path, and
     without it nginx would keep serving the render of the old one until its max-age. Image paths have no cb:
-    (the original is never replaced under its path).
+    (the original is never replaced under its path). public: the path of a public URL, its cb: carries the media
+    id first (cb:<id> for an image, cb:<id>-<poster time> for a video); the internal paths stay as they are.
     """
     source = media.thumbnail_source_path
     if not source:
@@ -53,6 +58,7 @@ def processing_path_for(
         quality=settings.storage.thumbnail.quality,
         expires_at=expires_at,
         cache_buster=cache_buster_for(media.poster_generated_at) if media.is_video else None,
+        media_id=media.id if public else None,
     )
     return signed_path(get_signer(), path)
 
@@ -107,7 +113,7 @@ def public_url(
     The expiry is quantised_expiry(ttl) (between ttl and 2 * ttl ahead) unless the caller passes one."""
     if expires_at is None:
         expires_at = quantised_expiry(ttl_seconds)
-    path = processing_path_for(media, size, fmt, expires_at=expires_at)
+    path = processing_path_for(media, size, fmt, expires_at=expires_at, public=True)
     if path is None:
         return None
     cfg = settings.storage.imgproxy
@@ -138,13 +144,14 @@ def storyboard_sheet_url(
     base_url replaces public_base_url as the origin (the route passes the request origin when that is empty:
     cue URLs must be absolute, a player resolves them against a blob: URL). generated_at (the row's) becomes
     imgproxy's cache buster: a regenerated storyboard, maybe with another layout, gets new URLs, never the sheets
-    nginx cached from the previous one. Whole seconds, naive means UTC (MySQL DATETIME keeps no fraction).
+    nginx cached from the previous one. Whole seconds, naive means UTC (MySQL DATETIME keeps no fraction). The
+    media id goes first in cb:, as in every public URL (nginx asks whether the media is still live).
     """
     cfg = settings.storage.imgproxy
     source = f"{storyboard_relative_dir(media_id)}/sheet-{sheet_index:03d}.jpg"
     path = build_processing_path(
         source, 0, 0, fmt=ThumbnailFormat.JPEG.value, expires_at=expires_at,
-        cache_buster=cache_buster_for(generated_at),
+        cache_buster=cache_buster_for(generated_at), media_id=media_id,
     )
     origin = cfg.public_base_url if base_url is None else base_url
     return f"{origin.rstrip('/')}{cfg.public_prefix.rstrip('/')}{signed_path(get_signer(), path)}"
