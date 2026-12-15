@@ -20,8 +20,13 @@ raises the counter of that table past it, first, before anything is moved. Run i
 (BACKUPS.md, "Restore into an empty database"). A raise of more than 1 000 000 ids needs --allow-large-id-jump (a
 counter cannot be lowered again: look at the file that carries the id first).
 
+One --apply at a time: it holds an exclusive lock on <upload_path>/.restore-reconcile.lock (a hidden file, 0600, left
+in place; the lock goes with the process) from before the plan is made until the audit row is committed. A second
+--apply meanwhile prints "another --apply is running" and exits 3 at once, changing nothing; so does an --apply that
+cannot open the lock file. The dry run takes no lock.
+
 Exit code 1: something could not be moved (logged). Exit code 3: refused, nothing was moved. Before anything is
-changed: the media directory or the PKI store cannot be read; a folder cannot be listed (--allow-unreadable goes on
+changed: another --apply is running; the media directory or the PKI store cannot be read; a folder cannot be listed (--allow-unreadable goes on
 with what could be read); the database holds media files, guide files or certificate packages and not one of a kind
 is on disk (a share that is not mounted is an empty folder; --allow-missing-files when they are really lost); a
 raise is too large; in production the media directory has no .watch-web-media-root marker (the share is not mounted;
@@ -32,6 +37,7 @@ import argparse
 import asyncio
 import dataclasses
 import sys
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
@@ -43,7 +49,9 @@ from app.backend.bootstrap.media_root import MARKER_NAME, has_marker
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.services.audit import create_audit_log
+from app.backend.services.backups.failures import BackupFailure
 from app.backend.services.backups.id_counters import IdCounterRefused, IdCounters, counters_of
+from app.backend.services.backups.locking import exclusive_lock
 from app.backend.services.backups.reconcile import (
     ReconcileReport,
     apply_reconcile,
@@ -52,6 +60,7 @@ from app.backend.services.backups.reconcile import (
 )
 
 REFUSED = 3
+LOCK_NAME = ".restore-reconcile.lock"
 
 SECTIONS = (
     ("orphan_files", "media file without a row", "moved to _orphaned"),
@@ -95,6 +104,29 @@ async def run(session: AsyncSession, *, apply: bool, upload_path: Path, store_di
               now: datetime, counters: Optional[IdCounters] = None, allow_large_id_jump: bool = False,
               allow_unreadable: bool = False, allow_missing_files: bool = False,
               require_marker: bool = False) -> int:
+    with ExitStack() as held:
+        if apply:
+            # Before the plan: a plan made while another run works would be out of date when it applies
+            lock_path = upload_path / LOCK_NAME
+            try:
+                await asyncio.to_thread(held.enter_context,
+                                        exclusive_lock(lock_path, lambda: BackupFailure("busy")))
+            except BackupFailure:
+                print(f"restore_reconcile: another --apply is running ({lock_path}); nothing changed")
+                return REFUSED
+            except OSError as exc:
+                print(f"restore_reconcile: cannot open the lock file {lock_path} ({type(exc).__name__}); "
+                      f"nothing changed")
+                return REFUSED
+        return await _run_locked(session, apply=apply, upload_path=upload_path, store_dir=store_dir, now=now,
+                                 counters=counters, allow_large_id_jump=allow_large_id_jump,
+                                 allow_unreadable=allow_unreadable, allow_missing_files=allow_missing_files,
+                                 require_marker=require_marker)
+
+
+async def _run_locked(session: AsyncSession, *, apply: bool, upload_path: Path, store_dir: Optional[Path],
+                      now: datetime, counters: Optional[IdCounters], allow_large_id_jump: bool,
+                      allow_unreadable: bool, allow_missing_files: bool, require_marker: bool) -> int:
     report = await plan_reconcile(session, upload_path, store_dir, now, counters, allow_large_id_jump,
                                   allow_unreadable, allow_missing_files)
     if require_marker and not await asyncio.to_thread(has_marker, str(upload_path)):

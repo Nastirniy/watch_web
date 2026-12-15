@@ -5,6 +5,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## restore_reconcile --apply runs once at a time
+
+### Changed (tool, no API or database change)
+
+- `python -m app.backend.cli.restore_reconcile --apply` takes an exclusive lock on `<upload_path>/.restore-reconcile.lock`
+  (hidden, 0600, released with the process) before it plans anything. A second `--apply` meanwhile exits 3 at once
+  with `another --apply is running`, changing nothing, instead of racing the first for the same files and reporting
+  them as failed (exit 1). The dry run takes no lock. BACKUPS.md lists the refusal.
+
 ## Resumable chunks over HTTP/2: larger body buffer in nginx
 
 ### Changed (deployment, no API or database change)

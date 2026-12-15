@@ -1,4 +1,4 @@
-"""Backups: a Ctrl-C during a restore, and two restore_reconcile runs at once"""
+"""Backups: a Ctrl-C during a restore, and a second apply of the same restore_reconcile plan"""
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from app.backend.config import BackupConfig, DatabaseConfig
-from app.backend.services.backups import reconcile
 from app.backend.services.backups.reconcile import ReconcileReport, apply_reconcile
 from app.backend.services.backups.restore import restore_backup, undo_restore
 from app.backend.services.backups.schemas import KeptSchema, is_droppable, staging_name
@@ -85,30 +84,3 @@ def test_a_second_apply_of_the_same_plan_moves_nothing_again(tmp_path):
     assert second.orphan_files == () and second.failed == ()
     for rel in names:
         assert (media / "_orphaned" / STAMP / rel).read_bytes() == b"x"
-
-
-@pytest.mark.xfail(strict=True, reason="restore_reconcile has no lock: two --apply runs that planned the same file "
-                                       "at once race between the checks and os.replace, and the loser reports the "
-                                       "file as failed (exit 1) instead of waiting or refusing")
-def test_two_concurrent_applies_do_not_fail_the_loser(tmp_path, monkeypatch):
-    """The run that loses the race is interleaved deterministically: the other run does its whole apply between the
-    first run's checks and its move. The file moves once (os.replace), but the loser answers failed"""
-    media = tmp_path / "uploads"
-    rel = "2026/10/21/obs_9/9_bb.jpg"
-    _touch(media / rel)
-    plan = ReconcileReport(orphan_files=(rel,))
-    real_move = reconcile._move
-    inner: list[ReconcileReport] = []
-
-    def interleaved(*args, **kwargs):
-        if not inner:
-            inner.append(apply_reconcile(plan, media, None, NOW))
-        return real_move(*args, **kwargs)
-
-    monkeypatch.setattr(reconcile, "_move", interleaved)
-    outer = apply_reconcile(plan, media, None, NOW)
-    monkeypatch.undo()
-    moved = (media / "_orphaned" / STAMP / rel)
-    assert moved.read_bytes() == b"x" and not (media / rel).exists()      # once, nothing lost
-    assert len(inner[0].orphan_files) + len(outer.orphan_files) == 1
-    assert inner[0].failed == () and outer.failed == ()

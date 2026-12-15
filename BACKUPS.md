@@ -307,6 +307,11 @@ refuses when the rows are there and their newest files are not (`--force` after 
   the row's own. After an ordinary rollback the restore has raised the counters and this step finds none.
   It refuses with exit 3 and a `REFUSED: ...` line, and moves nothing (the dry run says
   `--apply WOULD BE REFUSED`):
+  - **Another `--apply` is running.** Only one runs at a time: it holds an exclusive lock on the hidden file
+    `MEDIA_ROOT/.restore-reconcile.lock` (0600, left in place, released when the process ends, so a crash never
+    leaves it held) from before the plan is made. A second one prints `restore_reconcile: another --apply is
+    running (<path>); nothing changed` and exits 3 at once; run it again when the first has finished. The dry run
+    takes no lock. A lock file that cannot be opened is refused the same way (exit 3, nothing changed).
   - **A directory that is not there.** The media directory or the PKI store missing or unreadable: mount it.
     No flag overrides this.
   - **A share that is not mounted.** Its mount point is an empty folder, and so is the folder Docker creates when
