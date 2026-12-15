@@ -5,6 +5,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Non-finite media durations answer 422
+
+### Changed (API, no migration, contract unchanged)
+
+- `GET /media` and `GET /search/media`: `duration_from` and `duration_to` refuse a value that is not a finite number
+  (`1e400`, `-1e400`, `inf`, `nan`): 422 `validation_error` with the field code `finite_number` at the parameter.
+  Before, `1e400` parsed to infinity, passed `ge=0` and reached MariaDB, which refused it: 500 `internal_error`. The
+  OpenAPI document is unchanged (`allow_inf_nan` has no schema form); no other float field takes input.
+
 ## restore_reconcile --apply runs once at a time
 
 ### Changed (tool, no API or database change)

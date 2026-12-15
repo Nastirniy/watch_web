@@ -223,6 +223,20 @@ async def test_media_duration_is_not_negative(client, db, headers, search, name)
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("search", [False, True])
+@pytest.mark.parametrize("name", ["duration_from", "duration_to"])
+@pytest.mark.parametrize("value", ["1e400", "-1e400", "inf", "-inf", "nan"])
+async def test_media_duration_is_finite(client, db, headers, search, name, value):
+    """1e400 parses to inf: it must never reach SQL (pymysql refuses it, 500); pydantic's finite_number answers 422"""
+    admin = await make_admin(db)
+    response = await client.get(_url(search), params={name: value}, headers=headers(admin))
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "validation_error"
+    first = response.json()["errors"][0]
+    assert (first["code"], first["parameter"]) == ("finite_number", name)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search", [False, True])
 async def test_media_codecs_exact(client, db, headers, search):
     admin, _, observation = await _admin_scene(db)
     h264 = await make_media(db, observation, admin, media_type="video", video_codec="h264", audio_codec="aac")
