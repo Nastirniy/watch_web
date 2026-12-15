@@ -115,7 +115,7 @@ def test_sheet_urls_change_with_each_generation(monkeypatch):
     generated = datetime(2026, 10, 6, 12, 0, 0)  # naive, as the database returns it: UTC
 
     url = storyboard_sheet_url(91, 0, expires, generated_at=generated)
-    assert f"/cb:{int(generated.replace(tzinfo=timezone.utc).timestamp())}/" in url
+    assert f"/cb:91-{int(generated.replace(tzinfo=timezone.utc).timestamp())}/" in url, "the media id first (nginx)"
     assert url == storyboard_sheet_url(91, 0, expires, generated_at=generated.replace(tzinfo=timezone.utc))
     assert url == storyboard_sheet_url(91, 0, expires, generated_at=generated.replace(microsecond=999)), (
         "whole seconds: MySQL DATETIME keeps no fraction"
@@ -127,7 +127,7 @@ def test_sheet_urls_change_with_each_generation(monkeypatch):
         return u.split(settings.storage.imgproxy.public_prefix + "/")[1].split("/")[0]
 
     assert signature(regenerated) != signature(url), "the signature covers the cache buster"
-    assert "/cb:" not in storyboard_sheet_url(91, 0, expires), "no generation time, no cache buster"
+    assert "/cb:91/" in storyboard_sheet_url(91, 0, expires), "no generation time: the media id alone"
 
 
 # ------------------------------------------------- extraction passes (ffmpeg stubbed)

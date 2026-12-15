@@ -80,14 +80,20 @@ def build_processing_path(
     quality: Optional[int] = None,
     expires_at: Optional[datetime] = None,
     cache_buster: Optional[str] = None,
+    media_id: Optional[int] = None,
 ) -> str:
     """Options plus encoded source, starting with '/', without the signature.
 
     rs:fit keeps the aspect ratio inside the box and never enlarges.
     exp: makes imgproxy reject the URL after the timestamp (used for public links).
     cb: is imgproxy's cache buster: it changes the URL, so the nginx cache key, without changing the image
-    (used when the source file is replaced under the same path). Letters, digits, '-' and '_' only.
+    (used when the source file is replaced under the same path). Digits only: a whole-second time.
+    media_id (public links): the cache buster becomes `<media_id>` or `<media_id>-<cache_buster>` and comes first,
+    where nginx reads the id to ask the API whether the media is still live (the map $media_image_id in
+    nginx-http.conf reads exactly that shape); the signature covers it like every other option.
     """
+    if media_id is not None:
+        cache_buster = f"{int(media_id)}-{cache_buster}" if cache_buster else str(int(media_id))
     options = [f"rs:fit:{int(width)}:{int(height)}:0:0"]
     if quality:
         options.append(f"q:{int(quality)}")
@@ -96,7 +102,11 @@ def build_processing_path(
             expires_at = expires_at.replace(tzinfo=timezone.utc)
         options.append(f"exp:{int(expires_at.timestamp())}")
     if cache_buster:
-        options.append(f"cb:{cache_buster}")
+        cb = f"cb:{cache_buster}"
+        if media_id is not None:
+            options.insert(0, cb)
+        else:
+            options.append(cb)
     path = "/" + "/".join(options) + "/" + encode_source(source_relative_path)
     ext = _EXTENSIONS.get(fmt)
     if ext:

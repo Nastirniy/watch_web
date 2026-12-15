@@ -121,7 +121,7 @@ async def test_sheet_urls_follow_the_generation_of_the_storyboard(client, db, he
 
     first = datetime(2026, 10, 6, 12, 0, 0)
     urls = await sheet_urls(first)
-    assert all(f"/cb:{int(first.replace(tzinfo=timezone.utc).timestamp())}/" in url for url in urls)
+    assert all(f"/cb:{video.id}-{int(first.replace(tzinfo=timezone.utc).timestamp())}/" in url for url in urls)
     assert await sheet_urls(first) == urls, "the same generation keeps the cache key"
     assert set(await sheet_urls(first + timedelta(minutes=5))).isdisjoint(urls), "a regeneration gets new URLs"
 

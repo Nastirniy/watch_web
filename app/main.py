@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.backend.api.system import health
+from app.backend.api.system import health, media_images
 from app.backend.api.system import problems as problem_pages
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.events import render_v1
@@ -182,6 +182,8 @@ fastapi_app.include_router(health.router)
 fastapi_app.include_router(V1.router)
 # Documentation of the problem types (the "type" URI of every error); not part of the OpenAPI schema
 fastapi_app.include_router(problem_pages.router)
+# The check nginx makes before it serves a public media image (auth_request); not in the OpenAPI schema
+fastapi_app.include_router(media_images.router)
 
 
 if __name__ == "__main__":
