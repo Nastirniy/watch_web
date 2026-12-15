@@ -5,6 +5,19 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Grants of tree roles under concurrent moves and archives
+
+### Fixed (API, no migration, contract unchanged)
+
+- `POST /users/{user_id}/assignments` takes its locks in the order of the other assignment writes: the
+  administrators' lock, the role, the node of the grant (post or group, shared), then the user. Before, the node was
+  first locked by the foreign key check of the insert, after the user: a move or an archive of the post or group
+  committed meanwhile answered 500 `internal_error` (MariaDB 1020), and a grant met a home move of another user and a
+  post move in a deadlock (503 `database_conflict`), as did a grant to one user and a home move of the next user by
+  id (the unique index puts their rows side by side). Now such a grant waits and answers as documented: 201, 404
+  `post_not_found` / `scope_group_not_found` for a node archived first, 409 `assignment_exists`.
+  `tests/docker/assignment_races.py` runs these races on MariaDB.
+
 ## Report filter cells stay within Excel's cell limit
 
 ### Changed (API, no migration, contract unchanged)

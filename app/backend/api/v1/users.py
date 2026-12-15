@@ -355,41 +355,56 @@ def _certificate_upload_audit(session: AsyncSession, request: Request, auth: Aut
     return write
 
 
-async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int, administrators: bool) -> User:
-    """The locks of an assignment write, in one order, before any plain read: the administrators' lock (system
-    assignments), the role row (shared), then the user. Locking the User entity reads the presence subqueries
-    (models/presence_properties.py), a plain read that takes the snapshot on MariaDB: the role is locked before it,
-    so a concurrent edit of the role's permissions is seen whole, before or after (R40), never a 1020."""
-    if administrators:
-        await lock_administrators(session)
-        await lock_row(session, select(Role.id).where(col(Role.id) == role_id), shared=True)
-    else:
-        await lock_first(session, select(Role.id).where(col(Role.id) == role_id), shared=True)
+async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int, node: Node = ROOT) -> User:
+    """The locks of an assignment write, in one order, before any plain read: the administrators' lock, the role row
+    (shared), the node of a tree assignment (shared, _lock_node), then the user. Locking the User entity reads the
+    presence subqueries (models/presence_properties.py), a plain read that takes the snapshot on MariaDB: the role
+    is locked before it, so a concurrent edit of the role's permissions is seen whole, before or after (R40), never a
+    1020; so is the node: the insert of the assignment checks its foreign key against the post or group row, a
+    locking read that answered 1020 when a move, an archive or an edit of the node committed after the snapshot
+    (stage 9, live). Every write of role assignments (the grants, the deletes, a type change and a home move)
+    begins with the administrators' lock: the unique index (user_id, role_id, scope_key) puts the last gap of one
+    user next to the first rows of the next one, and a grant that meets a removed duplicate there takes a shared
+    lock on the next user's first row, which a home move or type change of that user holds and then deletes
+    (1213); one after another, they meet no cycle."""
+    await lock_administrators(session)
+    await lock_row(session, select(Role.id).where(col(Role.id) == role_id), shared=True)
+    await _lock_node(session, node)
     user = await lock_row(session, select(User).where(col(User.id) == user_id))
     if not user:
         raise ApiError(ErrorCode.USER_NOT_FOUND)
     return user
 
 
+async def _lock_node(session: AsyncSession, node: Node, first: bool = False) -> None:
+    """A post or group row locked shared by id with plain columns, never the Post entity (its presence subqueries
+    are a plain read); nothing for the root. Before the user, whose entity lock takes the snapshot on MariaDB: a
+    write whose foreign key names the node (users.post_id / home_group_id, role_assignments.scope_post_id /
+    scope_group_id) checks it against that row with a locking read, so a concurrent move, archive or edit of the
+    node must be seen whole, before or after, never a 1020. Shared: writes that name one node run side by side, and
+    a move or archive of a post or a unit takes the row FOR UPDATE and never the administrators' lock, a user or a
+    role row, so the order administrators, (role,) node, user meets no cycle. The id comes from the client and may
+    not exist, as the role id of _lock_role_then_user: the stated exception to "never lock a row that may not
+    exist"."""
+    take = lock_first if first else lock_row
+    if node.kind == "post":
+        await take(session, select(Post.id, Post.is_deleted).where(col(Post.id) == node.id), shared=True)
+    elif node.kind == "group":
+        await take(session, select(ScopeGroup.id, ScopeGroup.is_deleted).where(col(ScopeGroup.id) == node.id),
+                   shared=True)
+
+
 async def _lock_home_node(session: AsyncSession, post_id: Optional[int], home_group_id: Optional[int],
                           first: bool = False) -> None:
-    """The post or group a request names as the home of a user, locked shared: after the administrators' lock and
-    before the user in an update, as the first statement of the write (first) in a create. Locking the User entity
-    takes the snapshot on MariaDB (presence subqueries), and the write of users.post_id / home_group_id checks the
-    foreign key against that row: a concurrent archive of the node must be seen whole, before or after (409
-    post_archived / scope_group_archived, or the home set first), never a 1020. Locked whether or not the request
-    turns out to be a move (unknown before the user is read). By id with plain columns, never the Post entity (its
-    presence subqueries are a plain read). Shared: creates and moves to one node run side by side, and the archive
-    of a post or a unit takes the row FOR UPDATE and never the administrators' lock, a user or a role row, so the
-    order administrators, home node, user meets no cycle. The id comes from the client and may not exist, as the
-    role id of _lock_role_then_user: the stated exception to "never lock a row that may not exist". A user's home
-    move is no tree move: it takes no move locks and a node with a waiting move is not busy for it."""
-    take = lock_first if first else lock_row
+    """The post or group a request names as the home of a user, locked shared (_lock_node): after the
+    administrators' lock and before the user in an update, as the first statement of the write (first) in a create.
+    A concurrent archive of the node is seen whole, before or after (409 post_archived / scope_group_archived, or
+    the home set first). Locked whether or not the request turns out to be a move (unknown before the user is read).
+    A user's home move is no tree move: it takes no move locks and a node with a waiting move is not busy for it."""
     if post_id is not None:
-        await take(session, select(Post.id, Post.is_deleted).where(col(Post.id) == post_id), shared=True)
+        await _lock_node(session, Node.post(post_id), first)
     elif home_group_id is not None:
-        await take(session, select(ScopeGroup.id, ScopeGroup.is_deleted).where(col(ScopeGroup.id) == home_group_id),
-                   shared=True)
+        await _lock_node(session, Node.group(home_group_id), first)
 
 
 async def _lock_user_and_roles(session: AsyncSession, user_id: int, post_id: Optional[int] = None,
@@ -1032,7 +1047,7 @@ async def create_user_assignment(
     The answer follows GET /{user_id}/assignments: a node the caller may assign at but cannot see comes back hidden,
     scope null and node_visible false.
     """
-    target = await _lock_role_then_user(session, user_id, data.role_id, administrators=False)
+    target = await _lock_role_then_user(session, user_id, data.role_id, data.scope.node)
     assignment = await create_assignment(session, auth, target, data.role_id, data.scope.node)
     async with unique_violation_as(session, ErrorCode.ASSIGNMENT_EXISTS):
         await session.flush()
@@ -1151,8 +1166,8 @@ async def create_user_system_assignment(
     role held by the caller at the root (403 grant_exceeds_own_permissions); a role above the system boundary of the
     user's type 409 role_exceeds_user_type; the same role 409 assignment_exists.
     """
-    # The administrators' lock first, as every route that may touch the system_administrator role (one lock order)
-    target = await _lock_role_then_user(session, user_id, data.role_id, administrators=True)
+    # The administrators' lock first, as every write of role assignments (one lock order, _lock_role_then_user)
+    target = await _lock_role_then_user(session, user_id, data.role_id)
     assignment = await create_system_assignment(session, auth, target, data.role_id)
     async with unique_violation_as(session, ErrorCode.ASSIGNMENT_EXISTS):
         await session.flush()
