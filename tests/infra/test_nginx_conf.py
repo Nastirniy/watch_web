@@ -167,6 +167,16 @@ def test_nginx_body_limits_sit_above_the_api_limits():
     assert _body_limit(uploads) > settings.storage.upload.max_chunk_bytes
 
 
+def test_resumable_chunks_are_not_held_to_a_small_http2_window():
+    """Over HTTP/2 nginx opens an unbuffered body's window by client_body_buffer_size per round trip: the default
+    (16k) held a chunk to about 2 MB/s at 30 ms of latency (L1, 2026-12-15). The chunk location reads its body
+    unbuffered with a buffer of at least 1 MB, and no larger than a chunk"""
+    uploads = dict(nginx_blocks(NGINX_APP_CONF, "location"))["^~ /api/v1/media/uploads"]
+    assert "proxy_request_buffering off;" in uploads
+    size = _size(re.search(r"client_body_buffer_size (\S+);", uploads).group(1))
+    assert 1024 ** 2 <= size <= settings.storage.upload.max_chunk_bytes
+
+
 # ------------------------------------------------------------------ one request id from nginx to the API log
 
 REQUEST_ID_ANSWER = "add_header X-Request-ID $request_id always;"

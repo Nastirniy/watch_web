@@ -5,6 +5,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Resumable chunks over HTTP/2: larger body buffer in nginx
+
+### Changed (deployment, no API or database change)
+
+- `nginx-app.conf`, location `^~ /api/v1/media/uploads`: `client_body_buffer_size 1m`. Over HTTP/2 nginx opens the
+  window of an unbuffered request body by that much per round trip; with the default a chunk went at about 2 MB/s
+  with 30 ms of latency (about 10 MB/s over HTTP/1.1); with 1m HTTP/2 reaches 10 to 11 MB/s there and 126 MB/s on
+  the loopback (live check L1, 2026-12-15). Up to 1 MB of nginx memory per upload in flight. Install the new file and
+  reload nginx (`release.sh` warns until the installed copy matches).
+
 ## Share link needs media.create
 
 ### Changed (API, no migration, breaking for clients)
