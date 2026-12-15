@@ -49,6 +49,7 @@ TABLES_OWNED_BY_LATER_REVISIONS = {
     "audit_settings",  # 040_audit_settings
     "places",  # 041_places
     "place_editions",  # 041_places
+    "scope_tree_changes",  # 044_scope_tree_changes
 }
 down_revision = "001_relativize_media_paths"
 branch_labels = None

@@ -78,10 +78,10 @@ def legacy_database(tmp_path: Path) -> Path:
     return db_file
 
 
-def test_043_is_the_head_and_a_contract_migration():
+def test_043_is_in_the_chain_and_a_contract_migration():
     scripts = ScriptDirectory(str(PROJECT_ROOT / "app" / "backend" / "migrations"))
     assert scripts.get_revision(REVISION).down_revision == BEFORE_LEGACY_DROP
-    assert HEAD == REVISION
+    assert scripts.get_revision(HEAD) is not None
     text = (BACKEND_DIR / "migrations" / "versions" / f"{REVISION}.py").read_text(encoding="utf-8")
     assert "\nCONTRACT = True\n" in text
     assert 'set_min_code_head(op, "039_user_home_group")' in text

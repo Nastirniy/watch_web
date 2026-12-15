@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 from tests.paths import PROJECT_ROOT
 
-HEAD = "043_drop_legacy_tables"
+HEAD = "044_scope_tree_changes"
 # The last revision with the tables of the old authorization models and the logs the downgrades of 022, 023 and 030
 # restore from (043 drops them after copying their rows into audit rows): the history of those revisions, their exact
 # downgrades included, is tested up to here
