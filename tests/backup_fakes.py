@@ -95,13 +95,14 @@ FAKE_CARRY = CarryOverResult(revocations=1, certificates_added=2, users_added=((
 
 class FakeBackend:
     def __init__(self, live_tables=("alembic_version", "users", "later_table"), connections=0, unsupported=(),
-                 kept=(), fail_on=None, staging_tables=FAKE_TABLES, staging_revision=FAKE_REVISION):
+                 kept=(), fail_on=None, interrupt_on=None, staging_tables=FAKE_TABLES, staging_revision=FAKE_REVISION):
         self.calls = []
         self.live_tables = list(live_tables)
         self.connections = connections
         self.unsupported = list(unsupported)
         self.kept = list(kept)
         self.fail_on = fail_on
+        self.interrupt_on = interrupt_on     # a step that raises KeyboardInterrupt (Ctrl-C), as the tool sees it
         self.staging_tables = list(staging_tables)
         self.staging_revision = staging_revision
         self.audits = []
@@ -111,6 +112,8 @@ class FakeBackend:
 
     def _call(self, name, *args):
         self.calls.append((name, *args))
+        if self.interrupt_on == name:
+            raise KeyboardInterrupt
         if self.fail_on == name:
             raise RuntimeError(f"{name} failed")
 
