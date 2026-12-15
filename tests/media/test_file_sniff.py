@@ -6,7 +6,12 @@ follows Debian's libmagic (the api image, production): re-check the aliases ther
 change, from the repository root (<repo path>: the absolute path of the checkout, with forward slashes on Windows):
 
     docker build -t watch-web:e2e .
-    docker run --rm -v "<repo path>:/repo:ro" -w /repo -e MYSETTINGS_APP__ENVIRONMENT=development watch-web:e2e python -m pytest tests/media/test_file_sniff.py -q -p no:cacheprovider
+    docker run --rm --user root -v "<repo path>:/repo:ro" -e MYSETTINGS_APP__ENVIRONMENT=development --entrypoint sh watch-web:e2e -c "cp -r /repo /tmp/repo && cd /tmp/repo && pip install -q -r requirements-dev.txt && python -m pytest tests/media/test_file_sniff.py -q -p no:cacheprovider"
+
+The image carries no pytest (no dev packages): the throwaway container installs requirements-dev.txt into itself, as
+root, and runs on a copy. Run it on a clean checkout or the files of a release (a folder with files a release no
+longer has fails test_the_sniffer_is_the_only_user_of_libmagic). On a release image the tag replaces e2e
+(2026-12-15, 2026.12.14-2c53adb: 27 passed).
 
 Expected: every test passes, none skipped. A libmagic of another system (Windows, macOS) may name a file otherwise:
 the image decides.
