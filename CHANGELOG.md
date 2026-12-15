@@ -5,6 +5,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Report filter cells stay within Excel's cell limit
+
+### Changed (API, no migration, contract unchanged)
+
+- `POST /observations/report`: a filter row whose list is too long for one Excel cell (32767 characters:
+  `observation_ids`, `user_ids`, `post_ids`, `place_ids`, `signal_type_ids`, `tag_ids`, `disappeared_by_ids`, the unit
+  ids, `statuses`) keeps as many leading entries as fit and ends with ` та ще N (усього M)`. Before, a list of about
+  5000 ids made the workbook fail with 500 `internal_error`. Lists that fit are written as before.
+
 ## Non-finite media durations answer 422
 
 ### Changed (API, no migration, contract unchanged)

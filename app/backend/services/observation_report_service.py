@@ -30,7 +30,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Dict, Hashable, Iterable, List, Mapping, Optional, Protocol, Tuple, TypeVar, Union
+from typing import Dict, Hashable, Iterable, List, Mapping, Optional, Protocol, Sequence, Tuple, TypeVar, Union
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
@@ -353,6 +353,37 @@ def _archived_label(row: _Named) -> str:
     return archived_name(row.name, bool(getattr(row, "is_deleted", False)))
 
 
+# Excel's limit of one cell: 32767 characters (XlsxWriter refuses a longer str, _put fails the report)
+EXCEL_CELL_LIMIT = 32767
+
+
+def _joined_within_cell(parts: Sequence[str]) -> str:
+    """The parts joined with ", " as one cell of a filter row. A list that does not fit keeps as many leading parts
+    as fit and ends with the note " та ще N (усього M)": how many more were asked and the total, so a long filter
+    list never makes the cell longer than Excel's limit (the report would fail)"""
+    total = len(parts)
+    if total == 0:
+        return ""
+    sizes = 0
+    for part in parts:
+        sizes += len(part)
+        if sizes + 2 * (total - 1) > EXCEL_CELL_LIMIT:
+            break
+    else:
+        return ", ".join(parts)
+    room = EXCEL_CELL_LIMIT - len(f" та ще {total} (усього {total})")   # the note with its longest numbers
+    shown = 0
+    length = 0
+    for part in parts:
+        step = len(part) + (2 if shown else 0)
+        if length + step > room:
+            break
+        length += step
+        shown += 1
+    note = f"та ще {total - shown} (усього {total})"
+    return f"{', '.join(parts[:shown])} {note}" if shown else note
+
+
 def _named_id(item_id: int, names: Optional[Dict[int, str]]) -> str:
     """A filter id as "name (#id)" where the route gave a name, else as "#id" """
     if names and item_id in names:
@@ -361,7 +392,7 @@ def _named_id(item_id: int, names: Optional[Dict[int, str]]) -> str:
 
 
 def _named_ids(ids: Iterable[int], names: Optional[Dict[int, str]]) -> str:
-    return ", ".join(_named_id(i, names) for i in ids)
+    return _joined_within_cell([_named_id(i, names) for i in ids])
 
 
 def _user_name(user: Optional[_Person], user_id: Optional[int]) -> str:
@@ -434,7 +465,7 @@ def _build_filter_rows(params: ObservationReportCriteria,
         rows.append(("Охоплення:", _coverage_value(coverage)))
     covered = len(rows)
     if params.observation_ids:
-        rows.append(("ID спостережень:", ", ".join(str(i) for i in params.observation_ids)))
+        rows.append(("ID спостережень:", _joined_within_cell([str(i) for i in params.observation_ids])))
     if params.user_ids:
         rows.append(("Користувачі:", _named_ids(params.user_ids, names.get("users"))))
     if params.post_ids:
@@ -442,7 +473,7 @@ def _build_filter_rows(params: ObservationReportCriteria,
     asked = asked_unit_ids(params)
     for kind, ids in asked.items():
         if ids:
-            rows.append((_UNIT_FILTER_LABELS[kind], ", ".join(_unit_filter_label(i, units) for i in ids)))
+            rows.append((_UNIT_FILTER_LABELS[kind], _joined_within_cell([_unit_filter_label(i, units) for i in ids])))
     if any(asked.values()):
         rows.append(("Належність:", _PLACEMENT_LABELS[UnitPlacement(params.placement)]))
     if params.place_ids:
@@ -450,7 +481,7 @@ def _build_filter_rows(params: ObservationReportCriteria,
     if params.signal_type_ids:
         rows.append(("Типи сигналів:", _named_ids(params.signal_type_ids, names.get("signal_types"))))
     if params.statuses:
-        rows.append(("Статуси:", ", ".join(_status_label(stored_value(status)) for status in params.statuses)))
+        rows.append(("Статуси:", _joined_within_cell([_status_label(stored_value(status)) for status in params.statuses])))
     if params.confidence_level:
         rows.append(("Рівень впевненості:", _confidence_label(stored_value(params.confidence_level))))
     if params.is_disappeared is not None:

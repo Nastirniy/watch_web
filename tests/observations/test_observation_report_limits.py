@@ -414,6 +414,52 @@ def test_a_cell_past_the_sheet_fails():
             workbook.close()
 
 
+# ---------------------------------------------------------------- a filter cell is never over Excel's cell limit
+def test_a_long_list_is_cut_to_the_cell_limit_with_a_note():
+    parts = [f"#{i}" for i in range(1, 20001)]
+    cell = report_service._joined_within_cell(parts)
+    assert len(cell) <= report_service.EXCEL_CELL_LIMIT == 32767
+    shown = cell.split(" та ще ")[0].split(", ")
+    assert shown == parts[:len(shown)] and 0 < len(shown) < len(parts)
+    assert cell.endswith(f" та ще {len(parts) - len(shown)} (усього {len(parts)})")
+
+
+def test_a_list_that_fits_is_joined_whole():
+    parts = [f"#{i}" for i in range(1, 100)]
+    assert report_service._joined_within_cell(parts) == ", ".join(parts)
+    # exactly at the limit stays whole, one character more is cut
+    limit = report_service.EXCEL_CELL_LIMIT
+    exact = ["x" * (limit - 4), "yy"]
+    assert report_service._joined_within_cell(exact) == ", ".join(exact) and len(", ".join(exact)) == limit
+    over = ["x" * (limit - 4), "yyy"]
+    cut = report_service._joined_within_cell(over)
+    assert len(cut) <= limit and cut.endswith("(усього 2)") and "yyy" not in cut
+
+
+def test_a_single_part_over_the_limit_is_cut_too():
+    cell = report_service._joined_within_cell(["x" * 40000])
+    assert len(cell) <= report_service.EXCEL_CELL_LIMIT and cell == "та ще 1 (усього 1)"
+
+
+@pytest.mark.parametrize("field, label", [
+    ("observation_ids", "ID спостережень:"), ("tag_ids", "Теги (будь-який):"),
+    ("disappeared_by_ids", "Зникнення зафіксував:"), ("signal_type_ids", "Типи сигналів:"),
+    ("place_ids", "Місця:"), ("user_ids", "Користувачі:")])
+async def test_report_with_many_ids_in_a_filter_list_answers_200(client, db, headers, field, label):
+    """One list per request: SQLite caps the bound variables of one statement (MariaDB has no such cap)"""
+    count = 4000 if field == "place_ids" else 10000   # the place filter binds each id several times
+    h = headers(await make_admin(db))
+    ids = await make_dictionary(db)
+    await _observe(client, h, await make_post(db), ids["signal_type_id"], 1)
+    response = await client.post(REPORT, json={"report_type": "all_fields", field: list(range(100000000, 100000000 + count))},
+                                 headers=h)
+    assert response.status_code == 200, response.text
+    top, _ = _rows(response, "Користувач")
+    cell = next(row[1] for row in top if row[0] == label)
+    assert len(cell) <= 32767
+    assert cell.endswith(f"(усього {count})") and " та ще " in cell
+
+
 # ---------------------------------------------------------------- the coverage line
 async def _filter_block(client, h, body=None):
     response = await client.post(REPORT, json={"report_type": "all_fields", **(body or {})}, headers=h)
