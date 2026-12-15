@@ -26,7 +26,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from app.backend.enums.general import FrequencyKind
 from app.backend.models.observation import Observation, ObservationFrequency
-from app.backend.utils.columns import not_archived
+from app.backend.utils.columns import QueryT, not_archived
 
 
 class ObservationFrequencyFilter:
@@ -133,7 +133,19 @@ class ObservationFrequencyFilter:
         """Bands joined with their observation, archive flags and post scope applied.
         include_deleted also returns archived bands and bands of archived observations, at archived_post_ids only
         (None: every post)."""
-        query = select(ObservationFrequency).join(
+        return ObservationFrequencyFilter.rows_of(
+            select(ObservationFrequency), access_post_ids, include_deleted, archived_post_ids)
+
+    @staticmethod
+    def rows_of(
+        query: QueryT,
+        access_post_ids: Optional[Iterable[int]] = None,
+        include_deleted: bool = False,
+        archived_post_ids: Optional[Iterable[int]] = None,
+    ) -> QueryT:
+        """rows_query over a select of the caller's own columns (the band columns a report reads, no entity): the
+        same join and rules, the query keeps its type"""
+        query = query.select_from(ObservationFrequency).join(
             Observation, col(Observation.id) == col(ObservationFrequency.observation_id)
         )
         shown = ObservationFrequencyFilter._shown(include_deleted, archived_post_ids)

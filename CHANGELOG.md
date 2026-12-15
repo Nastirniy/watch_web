@@ -35,6 +35,17 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   (`1e400`, `-1e400`, `inf`, `nan`): 422 `validation_error` with the field code `finite_number` at the parameter.
   Before, `1e400` parsed to infinity, passed `ge=0` and reached MariaDB, which refused it: 500 `internal_error`. The
   OpenAPI document is unchanged (`allow_inf_nan` has no schema form); no other float field takes input.
+## The observation report holds less memory
+
+### Changed (no API or database change)
+
+- `POST /observations/report` reads the band rows as plain columns (one dataclass per band, one per observation,
+  shared by its bands; the tags of the observations in one more read per 500) instead of ORM entities with their
+  relations, and writes the workbook to a file in `storage.temp_path` (XlsxWriter `constant_memory`) that is streamed
+  to the client and removed after the answer (or on any failure). The file, its hash in the audit row and every cell
+  are the same. In a measurement of 20000 band rows on sqlite the Python objects of an all_fields report peaked at
+  90 MB before and 47 MB now (rc_freq_part: 82 MB before, 32 MB now); on the test server one such report grew its
+  worker by about 400 MB. There is still no limit on concurrent exports (owner decision 2026-12-15).
 
 ## restore_reconcile --apply runs once at a time
 

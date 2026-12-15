@@ -25,12 +25,28 @@ presets. Archived tags, signal types, categories and units carry " (архіво
 rows (where an archived post of post_ids is marked too).
 """
 
+import hashlib
 import io
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Dict, Hashable, Iterable, List, Mapping, Optional, Protocol, Sequence, Tuple, TypeVar, Union
+from pathlib import Path
+from typing import (
+    BinaryIO,
+    Dict,
+    Hashable,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Protocol,
+    Sequence,
+    Tuple,
+    TypeVar,
+    Union,
+    overload,
+)
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
@@ -48,12 +64,14 @@ from app.backend.enums.general import (
     TagMatch,
     UnitPlacement,
 )
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, narrows_bands
+from app.backend.filters.observation_report_filter import ObservationReportCriteria, ReportBand, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
-from app.backend.models.observation import ObservationFrequency
 from app.backend.services.places.refs import PlaceRef
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import UnitLabel, asked_unit_ids
+
+# The chunk the finished file is hashed in
+_HASH_CHUNK_BYTES = 1024 * 1024
 
 _KYIV_TZ = ZoneInfo("Europe/Kyiv")
 
@@ -545,9 +563,10 @@ class ObservationReportService:
     _COLOR_SPACER_ALT  = "E8EFF7"
 
     @classmethod
+    @overload
     def generate_excel(
         cls,
-        frequencies: List[ObservationFrequency],
+        frequencies: Sequence[ReportBand],
         params: Union[ObservationReportCriteria, BaseModel],
         units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
         unit_filters: Optional[Dict[int, UnitLabel]] = None,
@@ -555,20 +574,55 @@ class ObservationReportService:
         coverage: Optional[ReportCoverage] = None,
         names: Optional[Dict[str, Dict[int, str]]] = None,
         places: Optional[Mapping[int, PlaceRef]] = None,
-    ) -> bytes:
+        target: None = None,
+    ) -> bytes: ...
+
+    @classmethod
+    @overload
+    def generate_excel(
+        cls,
+        frequencies: Sequence[ReportBand],
+        params: Union[ObservationReportCriteria, BaseModel],
+        units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
+        unit_filters: Optional[Dict[int, UnitLabel]] = None,
+        export_id: Optional[str] = None,
+        coverage: Optional[ReportCoverage] = None,
+        names: Optional[Dict[str, Dict[int, str]]] = None,
+        places: Optional[Mapping[int, PlaceRef]] = None,
+        *,
+        target: BinaryIO,
+    ) -> None: ...
+
+    @classmethod
+    def generate_excel(
+        cls,
+        frequencies: Sequence[ReportBand],
+        params: Union[ObservationReportCriteria, BaseModel],
+        units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
+        unit_filters: Optional[Dict[int, UnitLabel]] = None,
+        export_id: Optional[str] = None,
+        coverage: Optional[ReportCoverage] = None,
+        names: Optional[Dict[str, Dict[int, str]]] = None,
+        places: Optional[Mapping[int, PlaceRef]] = None,
+        target: Optional[BinaryIO] = None,
+    ) -> Optional[bytes]:
         """units: observation id -> unit kind -> label for the unit columns of all_fields, as the placement says
         (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
         export_id: the request id, written into the file (a meta row and the custom document property `export_id`)
         to match the file with its audit row; None (no request) writes neither; names: the names of the filter rows
-        (_build_filter_rows). The bands come with their observation and the relations the report type prints
-        loaded (ObservationReportFilter.loader_options).
+        (_build_filter_rows). The bands are ReportBand rows (filters/observation_report_filter.py load_rows: plain
+        columns, no entity); anything with the same attributes works, an ObservationFrequency with its relations
+        loaded included.
+
+        target: a binary file the zipped workbook is written to (seekable, as a zip needs; the report keeps no copy)
+        and None is returned; without one the file is returned as bytes.
 
         The workbook is written by XlsxWriter in constant_memory mode: a row goes to a temporary file as soon as
-        the next one begins, so rows are written in order and only the zipped file is held in memory. The
+        the next one begins, so rows are written in order and only the sheet being written is not held in memory. The
         temporary file lives in a directory of this report (under TMPDIR), removed with it whether it succeeds or
         fails (test_a_failed_report_leaves_no_temporary_file)."""
         params = as_criteria(ObservationReportCriteria, params)
-        buf = io.BytesIO()
+        buf = io.BytesIO() if target is None else target
         with tempfile.TemporaryDirectory(prefix="watch-web-report-") as tmpdir:
             workbook = Workbook(buf, {**_WORKBOOK_OPTIONS, "tmpdir": tmpdir})
             try:
@@ -583,13 +637,41 @@ class ObservationReportService:
                     raise failure from close_failure
                 raise
             workbook.close()
-        return buf.getvalue()
+        return buf.getvalue() if isinstance(buf, io.BytesIO) else None
+
+    @classmethod
+    def generate_excel_file(
+        cls,
+        path: Path,
+        frequencies: Sequence[ReportBand],
+        params: Union[ObservationReportCriteria, BaseModel],
+        units: Optional[Dict[int, Dict[str, UnitLabel]]] = None,
+        unit_filters: Optional[Dict[int, UnitLabel]] = None,
+        export_id: Optional[str] = None,
+        coverage: Optional[ReportCoverage] = None,
+        names: Optional[Dict[str, Dict[int, str]]] = None,
+        places: Optional[Mapping[int, PlaceRef]] = None,
+    ) -> str:
+        """generate_excel into a new file at path (blocking: a worker thread); returns the SHA-256 of the file, read
+        back in chunks. A failure removes the file and raises."""
+        try:
+            with open(path, "xb") as out:
+                cls.generate_excel(frequencies, params, units, unit_filters, export_id, coverage, names, places,
+                                   target=out)
+            digest = hashlib.sha256()
+            with open(path, "rb") as written:
+                while chunk := written.read(_HASH_CHUNK_BYTES):
+                    digest.update(chunk)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return digest.hexdigest()
 
     @classmethod
     def _write_report(
         cls,
         workbook: Workbook,
-        frequencies: List[ObservationFrequency],
+        frequencies: Sequence[ReportBand],
         params: ObservationReportCriteria,
         units: Optional[Dict[int, Dict[str, UnitLabel]]],
         unit_filters: Optional[Dict[int, UnitLabel]],
