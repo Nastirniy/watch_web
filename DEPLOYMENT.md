@@ -192,7 +192,7 @@ refuses anything older, above). The application is down for the length of the up
 
    (`MYSETTINGS_DATABASE__HOST` of `.env` must reach the server from the host network; `--tb=short` so a failure
    never prints a password; optionally `-e WW_TEST_DATADIR=<datadir>` with the datadir mounted read-only). Every
-   test must pass; on 2026-12-15: 22 passed, 3 skipped (the datadir checks), in about a minute.
+   test must pass; on 2026-12-15: 20 passed, 3 skipped (the datadir checks), in about a minute.
 6. Start: `docker compose start api media-worker`, `systemctl start watch-web-db-backup.timer`. The start reads
    the server version first (`SCHEMA CHECK FAILED (<role>)`, exit 3 when it is refused), then the schema, which a
    server upgrade does not change.
