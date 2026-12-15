@@ -773,7 +773,7 @@ async def get_media_storyboard(
     responses={
         **empty_response(202, "The video poster is not extracted yet; ask again after Retry-After", THUMBNAIL_PENDING_HEADERS),
         **problems(
-            *MEDIA_BY_ID, ErrorCode.POSTER_FAILED, ErrorCode.THUMBNAILS_UNSUPPORTED,
+            *MEDIA_BY_ID, AccessErrorCode.POST_WRITE_DENIED, ErrorCode.POSTER_FAILED, ErrorCode.THUMBNAILS_UNSUPPORTED,
             ErrorCode.IMAGE_TOO_LARGE_FOR_THUMBNAILS, ErrorCode.NO_VIDEO_STREAM, *GUARDED,
         ),
     },
@@ -783,12 +783,23 @@ async def share_media_thumbnail(
     media_id: int,
     body: ShareLinkRequest,
     session: SessionDep,
-    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW]))],
+    auth: Annotated[AuthContext, Depends(require(all=[Permissions.MEDIA_VIEW, Permissions.MEDIA_CREATE]))],
 ) -> Union[ShareLinkResponse, Response]:
-    """Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. An
-    unknown id is 404 media_not_found; a media of a post where media.view is not in effect for the caller 403
-    post_access_denied, whatever its state."""
-    media_file, observation = await get_viewable_media(session, auth, media_id)
+    """Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. A public
+    link is handed out only by a caller who may add media there (owner, 2026-12-15): media.view and media.create in
+    effect at the post of the media (at the root for media without an observation). An unknown id is 404
+    media_not_found; a media of a post where media.view (403 post_access_denied) or media.create (403
+    post_write_denied) is not in effect for the caller is refused whatever its state. Refused in view mode
+    (X-Workspace-Mode: view, 403 workspace_read_only): it hands out a public link."""
+    media_file, observation = await load_media_in_scope(session, auth, media_id)
+    if observation is not None:
+        AccessControlService.check_post(auth, Permissions.MEDIA_CREATE, observation.post_id, "media")
+    else:
+        AccessControlService.check_covers(auth, Permissions.MEDIA_CREATE, ROOT, "share_media")
+    # The state after the 403 checks, as get_viewable_media does for the reads
+    if media_file.is_deleted:
+        raise ApiError(ErrorCode.MEDIA_NOT_FOUND)
+    observation = observation_of_media(auth, observation)
 
     if media_file.thumbnail_status != ThumbnailStatus.READY.value:
         return _not_ready_response(media_file)

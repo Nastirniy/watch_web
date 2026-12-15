@@ -36,10 +36,10 @@ def _write(root, relative: str) -> None:
     path.write_bytes(b"jpeg")
 
 
-async def _scene(db):
+async def _scene(db, perms=VIEW):
     post = await make_post(db)
     ids = await make_dictionary(db)
-    user = await make_user(db, perms=VIEW, post_id=post.id)
+    user = await make_user(db, perms=perms, post_id=post.id)
     observation = await make_observation(db, user, post, ids["signal_type_id"])
     return post, user, observation
 
@@ -170,7 +170,7 @@ async def test_media_info_carries_status_and_signed_urls(client, db, headers):
 @pytest.mark.asyncio
 async def test_share_link(client, db, headers, monkeypatch):
     monkeypatch.setattr(settings.storage.thumbnail, "share_max_ttl_seconds", 7200)
-    _, user, observation = await _scene(db)
+    _, user, observation = await _scene(db, [*VIEW, "media.create"])     # a public link needs media.create (2026-12-15)
     image = await make_media(db, observation, user)
     video = await make_media(db, observation, user, media_type="video")
     url = V1.path(MediaRoutes.MEDIA_SHARE)

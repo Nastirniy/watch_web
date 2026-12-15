@@ -33423,7 +33423,7 @@
           "MEDIA"
         ],
         "summary": "Share Media Thumbnail",
-        "description": "Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. An\nunknown id is 404 media_not_found; a media of a post where media.view is not in effect for the caller 403\npost_access_denied, whatever its state.",
+        "description": "Signed, expiring public URL for a thumbnail or preview. Loads in an <img> without a bearer token. A public\nlink is handed out only by a caller who may add media there (owner, 2026-12-15): media.view and media.create in\neffect at the post of the media (at the root for media without an observation). An unknown id is 404\nmedia_not_found; a media of a post where media.view (403 post_access_denied) or media.create (403\npost_write_denied) is not in effect for the caller is refused whatever its state. Refused in view mode\n(X-Workspace-Mode: view, 403 workspace_read_only): it hands out a public link.",
         "operationId": "share_media_thumbnail",
         "security": [
           {
@@ -33636,7 +33636,7 @@
             }
           },
           "403": {
-            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post; `workspace_access_denied`: This workspace cannot be opened; `workspace_read_only`: This workspace is open for viewing only",
+            "description": "`no_post_assigned`: You are not assigned to any post. Please contact an administrator.; `permission_denied`: Insufficient permissions; `permission_required_for_action`: Permission required for this action; `post_access_denied`: No access to the data of this post; `post_write_denied`: Read-only access to this post; `workspace_access_denied`: This workspace cannot be opened; `workspace_read_only`: This workspace is open for viewing only",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33654,6 +33654,9 @@
                       "$ref": "#/components/schemas/PostAccessDeniedProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/PostWriteDeniedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/WorkspaceAccessDeniedProblem"
                     },
                     {
@@ -33667,6 +33670,7 @@
                       "permission_denied": "#/components/schemas/PermissionDeniedProblem",
                       "permission_required_for_action": "#/components/schemas/PermissionRequiredForActionProblem",
                       "post_access_denied": "#/components/schemas/PostAccessDeniedProblem",
+                      "post_write_denied": "#/components/schemas/PostWriteDeniedProblem",
                       "workspace_access_denied": "#/components/schemas/WorkspaceAccessDeniedProblem",
                       "workspace_read_only": "#/components/schemas/WorkspaceReadOnlyProblem"
                     }

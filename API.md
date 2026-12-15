@@ -425,7 +425,9 @@ does (owner decision 2026-12-10), in this order:
 2. Where the caller's permissions are in effect, whatever the state of the media (archived or not) and whatever the
    request headers (`Range`, `If-None-Match`): `media.view` at the post of the media's observation, then the write
    permission of the route (`media.update`, `media.archive`) there, then ownership. The 403 is the one the
-   observation routes answer, with the same members.
+   observation routes answer, with the same members. `POST /media/{id}/share` hands out a public link, so it needs
+   `media.view` and `media.create` (owner decision 2026-12-15): `media.create` in effect at the post (403
+   `post_write_denied`), at the root for media without an observation (403 `permission_required_for_action`).
 3. The state: 409 `post_archived`, then what is archived (404), then the route's own answers.
 
 | The media | Answer |
@@ -789,7 +791,7 @@ its operation carries `x-workspace-read: true` in the OpenAPI document (a POST t
 
 `workspace_read_only` is declared only by the operations that can answer it (not by GET operations or the marked
 ones). A signed share link (`POST /media/{id}/share`) is not a read: it hands out a URL that works without a token, so
-view mode refuses it. `GET /moves/{id}` runs no due move in view mode.
+view mode refuses it (and it needs `media.create` besides `media.view`). `GET /moves/{id}` runs no due move in view mode.
 
 openapi-typescript marks a read POST by the extension on the operation; the web reads the marker from the document
 (for example to keep a button of a marked POST enabled in view mode) and treats `workspace_read_only` as "this screen is

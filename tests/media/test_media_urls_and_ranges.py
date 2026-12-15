@@ -24,7 +24,7 @@ def storage(tmp_path, monkeypatch):
 async def _scene(db):
     post = await make_post(db)
     ids = await make_dictionary(db)
-    user = await make_user(db, perms=["media.view"], post_id=post.id)
+    user = await make_user(db, perms=["media.view", "media.create"], post_id=post.id)
     return user, await make_observation(db, user, post, ids["signal_type_id"])
 
 

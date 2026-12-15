@@ -5,6 +5,18 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Share link needs media.create
+
+### Changed (API, no migration, breaking for clients)
+
+- `POST /media/{id}/share` (signed public thumbnail link) needs `media.create` besides `media.view` (owner,
+  2026-12-15): a public link is handed out only by a caller who may add media there. After `media.view` (404
+  `media_not_found`, 403 `post_access_denied` / `no_post_assigned`), `media.create` must be in effect at the post of
+  the media: 403 `post_write_denied` (new in this operation's problems), or at the root for media without an
+  observation: 403 `permission_required_for_action`; then the state (archived media 404). View mode still refuses it
+  (403 `workspace_read_only`). `GET /auth/route-access` lists both permissions; the contract file changed for this
+  operation only.
+
 ## Event stream lifetime
 
 ### Added (API, no migration)

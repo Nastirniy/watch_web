@@ -4,17 +4,20 @@ is the 403 of the observation routes (post_access_denied with the post_id, no_po
 the row and whatever the request headers; the state (archived media, archived observation) is told only after the
 403 checks. Every route that takes a media id, both transports of the originals."""
 import pytest
+from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
+from app.backend.enums.audit import AuditEvent
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes
+from app.backend.models.audit import AuditLog
 from tests.helpers import give, make_dictionary, make_group, make_media, make_observation, make_post, make_user
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.fit_types]
 
 UNKNOWN_ID = 987654321
-HELD = ["media.view", "media.update", "media.archive"]
+HELD = ["media.view", "media.create", "media.update", "media.archive"]
 # (name, method, route, request extras)
 CALLS = [
     ("info", "GET", MediaRoutes.MEDIA_INFO, {}),
@@ -328,6 +331,38 @@ async def test_a_viewer_without_the_write_permission_at_the_post_is_told_so(clie
     assert refused.json()["post_id"] == post.id
 
 
+async def _share_rows(db):
+    rows = await db.exec(select(AuditLog.id).where(col(AuditLog.event) == AuditEvent.MEDIA_SHARE.code))
+    return len(rows.all())
+
+
+async def test_share_without_media_create_at_the_post_is_post_write_denied(client, db, headers):
+    """A public link is handed out only by a caller who may add media at the post (owner, 2026-12-15): 403
+    post_write_denied naming the post, also when media.create is held at another post, and no audit row"""
+    post, caller, observation = await _own_scene(db, ["media.view"], elsewhere=["media.create"])
+    media = await make_media(db, observation, caller)
+    before = await _share_rows(db)
+
+    refused = await client.post(V1.path(MediaRoutes.MEDIA_SHARE, media_id=media.id), json={}, headers=headers(caller))
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["code"] == "post_write_denied"
+    assert refused.json()["post_id"] == post.id
+    assert await _share_rows(db) == before
+
+
+async def test_share_of_media_without_an_observation_needs_media_create_at_the_root(client, db, headers):
+    _, owner, observation = await _own_scene(db, HELD)
+    media = await make_media(db, observation, owner)
+    await _without_observation(db, media)
+    caller = await make_user(db)
+    await give(db, caller, ["media.view"], ROOT)
+    await give(db, caller, ["media.create"], Node.post((await make_post(db)).id))    # held somewhere, not at the root
+
+    refused = await client.post(V1.path(MediaRoutes.MEDIA_SHARE, media_id=media.id), json={}, headers=headers(caller))
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_required_for_action"), refused.text
+    assert (refused.json()["permission"], refused.json()["action"]) == ("media.create", "share_media")
+
+
 # --------------------------------------------------------------------------------- the state, after the 403s
 
 @pytest.mark.parametrize("call", READ_CALLS, ids=READ_IDS)
@@ -417,7 +452,8 @@ async def test_media_view_at_the_root_keeps_the_answer_for_media_without_an_obse
     await _without_observation(db, media)
     _on_disk(storage, media)
     caller = await make_user(db)
-    await give(db, caller, ["media.view"], ROOT)
+    # share is a public link: media.create besides media.view (owner, 2026-12-15)
+    await give(db, caller, ["media.view", "media.create"], ROOT)
     _is(await _ask(client, headers, caller, call, media.id, media), 404, "media_observation_not_found")
 
 
