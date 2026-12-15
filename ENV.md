@@ -71,6 +71,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 | `MYSETTINGS_SECURITY__SESSION_MAX_HOURS` | `0` | Optional hard limit since the login, whatever the activity. `0`: an active session never ends by itself |
 | `MYSETTINGS_SECURITY__JWT_LEEWAY_SECONDS` | `10` | Clock skew tolerance for JWT validation |
 | `MYSETTINGS_SECURITY__REFRESH_REUSE_GRACE_SECONDS` | `30` | The refresh token a refresh replaced, presented again this soon after it, is refused without ending the session (two tabs refreshing at once); any other reuse of a used refresh token ends the session (`refresh_token_reused`). `0`: every reuse ends it |
+| `MYSETTINGS_SECURITY__SCOPE_TREE_CACHE_SECONDS` | `60` | Every api process keeps the scope tree (every group and post) between requests and reads it again when a change was recorded (`scope_tree_changes`, migration 044), so a change is seen by the very next request; besides, the tree is read again after this many seconds even without a recorded change (a change made by an older release during a deploy, a restore). `0`: no cache, every request reads the tree |
 
 ---
 

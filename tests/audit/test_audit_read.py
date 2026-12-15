@@ -324,7 +324,9 @@ async def test_an_unknown_event_code_is_refused(client, db, headers):
     assert response.status_code == 422
 
 
-async def test_a_page_costs_a_constant_number_of_queries(client, db, headers, engine):
+async def test_a_page_costs_a_constant_number_of_queries(client, db, headers, engine, monkeypatch):
+    # every request reads the scope tree (no cache, auth/tree_cache.py): both counts hold the same work
+    monkeypatch.setattr(settings.security, "scope_tree_cache_seconds", 0)
     admin = await make_admin(db)
     h = headers(admin)
 
