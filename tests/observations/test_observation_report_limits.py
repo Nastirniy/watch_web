@@ -511,3 +511,32 @@ async def test_no_filters_line(client, db, headers):
     assert block[0][0] == "Охоплення:"
     assert all(label != "Додаткові фільтри:" for label, _ in block)
     assert all("Всі записи" not in str(value) for _, value in block)
+
+
+async def test_the_report_file_is_removed_after_the_answer(client, db, headers, monkeypatch, tmp_path):
+    """The workbook is streamed from a file of storage.temp_path, which is gone once the answer is sent"""
+    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path))
+    h = headers(await make_admin(db))
+    ids = await make_dictionary(db)
+    await _observe(client, h, await make_post(db), ids["signal_type_id"], 2)
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=h)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-length"] == str(len(response.content))
+    assert openpyxl.load_workbook(io.BytesIO(response.content)).active is not None
+    assert list(tmp_path.iterdir()) == []
+
+
+async def test_a_failed_report_removes_its_file(client, db, headers, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path))
+    h = headers(await make_admin(db))
+    ids = await make_dictionary(db)
+    await _observe(client, h, await make_post(db), ids["signal_type_id"], 1)
+
+    def failing(*args, **kwargs):
+        kwargs["target"].write(b"half")
+        raise RuntimeError("the build failed")
+
+    monkeypatch.setattr(report_service.ObservationReportService, "generate_excel", failing)
+    response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=h)
+    assert response.status_code == 500
+    assert list(tmp_path.iterdir()) == []

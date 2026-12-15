@@ -5,7 +5,7 @@ observation are the observation_units rows written at its create, from the datab
 """
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Tuple, overload
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Protocol, Tuple, overload
 
 from pydantic import BaseModel
 from sqlalchemy import Integer, and_, exists, false, literal, or_, union_all
@@ -349,7 +349,23 @@ async def unit_labels(session: AsyncSession, group_ids: Iterable[int]) -> Dict[i
     return {group_id: UnitLabel(group_id, name, bool(is_deleted)) for group_id, name, is_deleted in rows.all()}
 
 
-async def observation_unit_labels(session: AsyncSession, tree: ScopeTree, observations: Iterable[Observation],
+class _PostGroup(Protocol):
+    """What the current placement reads of a post: the group it is in"""
+    @property
+    def group_id(self) -> Optional[int]: ...
+
+
+class PlacedObservation(Protocol):
+    """What observation_unit_labels reads of an observation: its id and, for the current placement, its post (an
+    Observation, or a plain report row of filters/observation_report_filter.py)"""
+    @property
+    def id(self) -> int: ...
+
+    @property
+    def post(self) -> Optional[_PostGroup]: ...
+
+
+async def observation_unit_labels(session: AsyncSession, tree: ScopeTree, observations: Iterable[PlacedObservation],
                                   placement: UnitPlacement) -> Dict[int, Dict[str, UnitLabel]]:
     """observation id -> unit kind -> label: recorded, the units stored at its create; current, the units its post
     is in now (the observations come with their post loaded)"""

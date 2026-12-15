@@ -1,15 +1,17 @@
-import hashlib
+import uuid
 from datetime import datetime, timezone
-from typing import Annotated, Dict, List, Optional, Set, Tuple
+from pathlib import Path
+from typing import AbstractSet, Annotated, Dict, Iterator, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, Depends, Header, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from loguru import logger
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from app.backend.api.shared.dependencies import SessionDep
@@ -58,7 +60,7 @@ from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, FieldErrorCode
 from app.backend.enums.events import ObservationChange
-from app.backend.enums.general import ObservationReportType, ObservationStatus, Permissions
+from app.backend.enums.general import ObservationReportType, ObservationStatus, Permissions, ScopeGroupKind
 from app.backend.enums.media_types import ContentType, Disposition
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.errors.coded import CodedError
@@ -66,7 +68,7 @@ from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError, field_problem
 from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
-from app.backend.filters.observation_report_filter import ObservationReportFilter
+from app.backend.filters.observation_report_filter import ObservationReportFilter, ReportBand
 from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
 from app.backend.models.place import Place
 from app.backend.models.post import Post
@@ -94,6 +96,9 @@ from app.backend.utils.logging_config import request_id_context
 from app.backend.utils.row_locks import lock_first, start_write
 
 router = APIRouter(prefix=ObservationRoutes.BASE.value, tags=[ObservationRoutes.tag()])
+
+# The chunk a report file is streamed in
+REPORT_CHUNK_BYTES = 64 * 1024
 
 
 OBSERVATION_LOAD_OPTIONS = (
@@ -545,7 +550,7 @@ async def _tags_on_rows(session: AsyncSession, tag_ids: List[int], observation_i
 
 
 async def _report_filter_names(session: AsyncSession, auth: AuthContext, params: ObservationReportParams,
-                               frequencies: List[ObservationFrequency]) -> Dict[str, Dict[int, str]]:
+                               frequencies: List[ReportBand]) -> Dict[str, Dict[int, str]]:
     """The names the report's filter rows may print, one read per kind, archived posts, signal types and tags
     marked: every post of post_ids (each was checked against the caller's scope); a signal type of signal_type_ids
     where signal_type.view is held anywhere or the type is in the rows; a tag of tag_ids where tag.view is held
@@ -663,14 +668,12 @@ async def generate_observation_report(
     dropped_count = AccessControlService.dropped_count(asked, params)
     scope = AccessControlService.scope_for_all(auth, Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
     asked_units = asked_unit_ids(params)
-    query = ObservationReportFilter.build_query(
-        params, scope, archived_post_ids=archived,
+    limit = settings.reports.max_rows
+    # Plain column rows (ReportBand), not entities with relations: a 20000-row report holds a few MB, not hundreds
+    frequencies = await ObservationReportFilter.load_rows(
+        session, params, scope, archived, limit=limit + 1,
         unit_condition=observation_units_any(auth.tree, asked_units, params.placement),
     )
-
-    limit = settings.reports.max_rows
-    result = await session.exec(query.limit(limit + 1))
-    frequencies = list(result.all())
     if len(frequencies) > limit:
         raise ApiError(ErrorCode.REPORT_TOO_LARGE, max_rows=limit)
     units = {}
@@ -698,13 +701,42 @@ async def generate_observation_report(
         places = await place_refs(session, {band.observation.post.place_id for band in frequencies
                                             if band.observation.post is not None and band.observation.post.place_id})
     export_id = request_id_context.get()
-    # The build takes seconds for a large report: a worker thread, so the loop serves other requests meanwhile. It
-    # reads only what is loaded (the rows with the relations of loader_options, the names and labels above) and never
-    # the session, which this request does not touch until the thread is done.
-    excel_bytes = await run_in_threadpool(ObservationReportService.generate_excel, frequencies, params,
-                                          units=units, unit_filters=unit_filters,
-                                          export_id=export_id, coverage=coverage, names=names, places=places)
+    # The workbook is written to a file of the temp directory and streamed from it, never held whole in memory. The
+    # build takes seconds for a large report: a worker thread, so the loop serves other requests meanwhile. It reads
+    # only what is loaded (the rows, the names and labels above) and never the session, which this request does not
+    # touch until the thread is done. The file is removed on every way out: a failure here, or after the answer.
+    temp_dir = Path(settings.storage.temp_path)
+    await run_in_threadpool(temp_dir.mkdir, parents=True, exist_ok=True)
+    report_path = temp_dir / f"report_{uuid.uuid4().hex}.xlsx"
+    handed_over = False
+    try:
+        file_sha256 = await run_in_threadpool(
+            ObservationReportService.generate_excel_file, report_path, frequencies, params,
+            units=units, unit_filters=unit_filters, export_id=export_id, coverage=coverage, names=names, places=places)
+        response = await _commit_report_audit(
+            request, session, auth, params, frequencies, scope=scope, asked_units=asked_units,
+            dropped_count=dropped_count, file_sha256=file_sha256, report_path=report_path)
+        handed_over = True
+        return response
+    finally:
+        if not handed_over:
+            report_path.unlink(missing_ok=True)
 
+
+def _stream_report_file(path: Path) -> Iterator[bytes]:
+    """The chunks of a report file, removed when the stream ends (also when the client leaves it half read)"""
+    try:
+        with open(path, "rb") as handle:
+            while chunk := handle.read(REPORT_CHUNK_BYTES):
+                yield chunk
+    finally:
+        path.unlink(missing_ok=True)
+
+
+async def _commit_report_audit(
+        request: Request, session: AsyncSession, auth: AuthContext, params: ObservationReportParams,
+        frequencies: List[ReportBand], *, scope: Optional[AbstractSet[int]], asked_units: Dict[ScopeGroupKind, Optional[List[int]]],
+        dropped_count: Optional[int], file_sha256: str, report_path: Path) -> Response:
     # The audit row: the read of the report ended its transaction first (start_write), the file is made already
     post_ids = sorted({band.observation.post_id for band in frequencies})
     # The row's filters name the requested posts and units: its scope holds them as well as the posts of the result,
@@ -726,18 +758,18 @@ async def generate_observation_report(
         params={"report_type": params.report_type.value, "row_count": len(frequencies),
                 "observation_count": len({band.observation_id for band in frequencies}),
                 "result_post_count": len(post_ids), "coverage": "all" if scope is None else "limited",
-                "file_sha256": hashlib.sha256(excel_bytes).hexdigest(), "dropped_count": dropped_count or None},
+                "file_sha256": file_sha256, "dropped_count": dropped_count or None},
         scope=audit_scope, user_id=auth.user.id, new_values={"filters": filters, "post_ids": post_ids},
         **client_info(request, auth),
     )
     await session.commit()
 
     filename = f"observations_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.xlsx"
-    return Response(
-        content=excel_bytes,
-        headers=file_headers(content_type=ContentType.XLSX.value, filename=filename, disposition=Disposition.ATTACHMENT,
-                             etag=None),
-    )
+    headers = file_headers(content_type=ContentType.XLSX.value, filename=filename, disposition=Disposition.ATTACHMENT,
+                           etag=None)
+    headers["Content-Length"] = str((await run_in_threadpool(report_path.stat)).st_size)
+    return StreamingResponse(_stream_report_file(report_path), headers=headers,
+                             background=BackgroundTask(report_path.unlink, missing_ok=True))
 
 
 async def _observation_params(session: AsyncSession, observation: Observation) -> dict:
