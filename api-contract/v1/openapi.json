@@ -283,11 +283,25 @@
             }
           },
           "400": {
-            "description": "`login_data_required`: JSON authentication data required in development mode",
+            "description": "`body_parse_error`: The request body could not be parsed; `login_data_required`: JSON authentication data required in development mode",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginDataRequiredProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LoginDataRequiredProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "login_data_required": "#/components/schemas/LoginDataRequiredProblem"
+                    }
+                  }
                 }
               }
             }
@@ -408,6 +422,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationErrorProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -1097,6 +1121,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkspaceAccessDeniedProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -2400,11 +2434,14 @@
             }
           },
           "400": {
-            "description": "`certificate_file_empty`: Certificate file is empty; `certificate_invalid`: Invalid certificate; `certificate_taken`: Certificate already registered; `username_or_certificate_taken`: User with this username or certificate already exists; `username_taken`: User with this username already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `certificate_file_empty`: Certificate file is empty; `certificate_invalid`: Invalid certificate; `certificate_taken`: Certificate already registered; `username_or_certificate_taken`: User with this username or certificate already exists; `username_taken`: User with this username already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/CertificateFileEmptyProblem"
                     },
@@ -2424,6 +2461,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "certificate_file_empty": "#/components/schemas/CertificateFileEmptyProblem",
                       "certificate_invalid": "#/components/schemas/CertificateInvalidProblem",
                       "certificate_taken": "#/components/schemas/CertificateTakenProblem",
@@ -2910,11 +2948,14 @@
             }
           },
           "400": {
-            "description": "`cannot_deactivate_self`: You cannot deactivate your own account; `username_taken`: User with this username already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `cannot_deactivate_self`: You cannot deactivate your own account; `username_taken`: User with this username already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/CannotDeactivateSelfProblem"
                     },
@@ -2925,6 +2966,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "cannot_deactivate_self": "#/components/schemas/CannotDeactivateSelfProblem",
                       "username_taken": "#/components/schemas/UsernameTakenProblem"
                     }
@@ -4687,6 +4729,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -5425,6 +5477,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -6151,6 +6213,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -6330,11 +6402,14 @@
             }
           },
           "400": {
-            "description": "`certificate_file_empty`: Certificate file is empty; `certificate_invalid`: Invalid certificate; `certificate_taken`: Certificate already registered",
+            "description": "`body_parse_error`: The request body could not be parsed; `certificate_file_empty`: Certificate file is empty; `certificate_invalid`: Invalid certificate; `certificate_taken`: Certificate already registered",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/CertificateFileEmptyProblem"
                     },
@@ -6348,6 +6423,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "certificate_file_empty": "#/components/schemas/CertificateFileEmptyProblem",
                       "certificate_invalid": "#/components/schemas/CertificateInvalidProblem",
                       "certificate_taken": "#/components/schemas/CertificateTakenProblem"
@@ -7196,6 +7272,16 @@
                       "last_admin_required": "#/components/schemas/LastAdminRequiredProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -8477,11 +8563,25 @@
             }
           },
           "400": {
-            "description": "`role_name_taken`: Role with this name already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `role_name_taken`: Role with this name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoleNameTakenProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoleNameTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "role_name_taken": "#/components/schemas/RoleNameTakenProblem"
+                    }
+                  }
                 }
               }
             }
@@ -9114,11 +9214,25 @@
             }
           },
           "400": {
-            "description": "`role_name_taken`: Role with this name already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `role_name_taken`: Role with this name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoleNameTakenProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoleNameTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "role_name_taken": "#/components/schemas/RoleNameTakenProblem"
+                    }
+                  }
                 }
               }
             }
@@ -10059,11 +10173,25 @@
             }
           },
           "400": {
-            "description": "`role_name_taken`: Role with this name already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `role_name_taken`: Role with this name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoleNameTakenProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoleNameTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "role_name_taken": "#/components/schemas/RoleNameTakenProblem"
+                    }
+                  }
                 }
               }
             }
@@ -11360,11 +11488,14 @@
             }
           },
           "400": {
-            "description": "`category_name_archived`: Category name belongs to an archived category; `category_name_taken`: Category name already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `category_name_archived`: Category name belongs to an archived category; `category_name_taken`: Category name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/CategoryNameArchivedProblem"
                     },
@@ -11375,6 +11506,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "category_name_archived": "#/components/schemas/CategoryNameArchivedProblem",
                       "category_name_taken": "#/components/schemas/CategoryNameTakenProblem"
                     }
@@ -11784,11 +11916,14 @@
             }
           },
           "400": {
-            "description": "`category_name_archived`: Category name belongs to an archived category; `category_name_taken`: Category name already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `category_name_archived`: Category name belongs to an archived category; `category_name_taken`: Category name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/CategoryNameArchivedProblem"
                     },
@@ -11799,6 +11934,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "category_name_archived": "#/components/schemas/CategoryNameArchivedProblem",
                       "category_name_taken": "#/components/schemas/CategoryNameTakenProblem"
                     }
@@ -13172,11 +13308,14 @@
             }
           },
           "400": {
-            "description": "`signal_type_code_archived`: Signal type code belongs to an archived signal type; `signal_type_code_taken`: Signal type code already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `signal_type_code_archived`: Signal type code belongs to an archived signal type; `signal_type_code_taken`: Signal type code already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/SignalTypeCodeArchivedProblem"
                     },
@@ -13187,6 +13326,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "signal_type_code_archived": "#/components/schemas/SignalTypeCodeArchivedProblem",
                       "signal_type_code_taken": "#/components/schemas/SignalTypeCodeTakenProblem"
                     }
@@ -13606,11 +13746,14 @@
             }
           },
           "400": {
-            "description": "`signal_type_code_archived`: Signal type code belongs to an archived signal type; `signal_type_code_taken`: Signal type code already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `signal_type_code_archived`: Signal type code belongs to an archived signal type; `signal_type_code_taken`: Signal type code already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/SignalTypeCodeArchivedProblem"
                     },
@@ -13621,6 +13764,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "signal_type_code_archived": "#/components/schemas/SignalTypeCodeArchivedProblem",
                       "signal_type_code_taken": "#/components/schemas/SignalTypeCodeTakenProblem"
                     }
@@ -14645,11 +14789,14 @@
             }
           },
           "400": {
-            "description": "`tag_name_archived`: Tag name belongs to an archived tag; `tag_name_taken`: Tag name already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `tag_name_archived`: Tag name belongs to an archived tag; `tag_name_taken`: Tag name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/TagNameArchivedProblem"
                     },
@@ -14660,6 +14807,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "tag_name_archived": "#/components/schemas/TagNameArchivedProblem",
                       "tag_name_taken": "#/components/schemas/TagNameTakenProblem"
                     }
@@ -15069,11 +15217,14 @@
             }
           },
           "400": {
-            "description": "`tag_name_archived`: Tag name belongs to an archived tag; `tag_name_taken`: Tag name already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `tag_name_archived`: Tag name belongs to an archived tag; `tag_name_taken`: Tag name already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/TagNameArchivedProblem"
                     },
@@ -15084,6 +15235,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "tag_name_archived": "#/components/schemas/TagNameArchivedProblem",
                       "tag_name_taken": "#/components/schemas/TagNameTakenProblem"
                     }
@@ -16623,11 +16775,25 @@
             }
           },
           "400": {
-            "description": "`signal_type_inactive`: Signal type is inactive",
+            "description": "`body_parse_error`: The request body could not be parsed; `signal_type_inactive`: Signal type is inactive",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SignalTypeInactiveProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SignalTypeInactiveProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "signal_type_inactive": "#/components/schemas/SignalTypeInactiveProblem"
+                    }
+                  }
                 }
               }
             }
@@ -16887,11 +17053,25 @@
             }
           },
           "400": {
-            "description": "`signal_type_inactive`: Signal type is inactive",
+            "description": "`body_parse_error`: The request body could not be parsed; `signal_type_inactive`: Signal type is inactive",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SignalTypeInactiveProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SignalTypeInactiveProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "signal_type_inactive": "#/components/schemas/SignalTypeInactiveProblem"
+                    }
+                  }
                 }
               }
             }
@@ -17214,6 +17394,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/PostArchivedProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -17633,6 +17823,16 @@
                       "workspace_access_denied": "#/components/schemas/WorkspaceAccessDeniedProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -18593,6 +18793,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -18853,6 +19063,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/PostArchivedProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -20276,11 +20496,25 @@
             }
           },
           "400": {
-            "description": "`post_code_taken`: Post with this code already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `post_code_taken`: Post with this code already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostCodeTakenProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostCodeTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "post_code_taken": "#/components/schemas/PostCodeTakenProblem"
+                    }
+                  }
                 }
               }
             }
@@ -20790,11 +21024,25 @@
             }
           },
           "400": {
-            "description": "`post_code_taken`: Post with this code already exists",
+            "description": "`body_parse_error`: The request body could not be parsed; `post_code_taken`: Post with this code already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostCodeTakenProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostCodeTakenProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "post_code_taken": "#/components/schemas/PostCodeTakenProblem"
+                    }
+                  }
                 }
               }
             }
@@ -22340,6 +22588,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -23022,6 +23280,16 @@
                       "scope_group_parent_not_allowed": "#/components/schemas/ScopeGroupParentNotAllowedProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -24022,6 +24290,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -24447,6 +24725,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScopeGroupNameTakenProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -26889,6 +27177,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -27378,6 +27676,16 @@
                       "scope_group_parent_not_allowed": "#/components/schemas/ScopeGroupParentNotAllowedProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -30413,6 +30721,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -32064,11 +32382,14 @@
             }
           },
           "400": {
-            "description": "`media_file_empty`: File is empty; `media_upload_source_missing`: Uploaded file not found",
+            "description": "`body_parse_error`: The request body could not be parsed; `media_file_empty`: File is empty; `media_upload_source_missing`: Uploaded file not found",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/MediaFileEmptyProblem"
                     },
@@ -32079,6 +32400,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "media_file_empty": "#/components/schemas/MediaFileEmptyProblem",
                       "media_upload_source_missing": "#/components/schemas/MediaUploadSourceMissingProblem"
                     }
@@ -32775,6 +33097,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ObservationNotFoundProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -33712,6 +34044,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -34506,6 +34848,16 @@
                       "media_type_unknown": "#/components/schemas/MediaTypeUnknownProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -36330,11 +36682,14 @@
             }
           },
           "400": {
-            "description": "`media_format_content_type_clash`: Content-Type belongs to another format; `media_format_exists`: Media format already exists; `media_format_extension_clash`: Extension belongs to another format; `media_format_size_above_ceiling`: Size limit above the server ceiling",
+            "description": "`body_parse_error`: The request body could not be parsed; `media_format_content_type_clash`: Content-Type belongs to another format; `media_format_exists`: Media format already exists; `media_format_extension_clash`: Extension belongs to another format; `media_format_size_above_ceiling`: Size limit above the server ceiling",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/MediaFormatContentTypeClashProblem"
                     },
@@ -36351,6 +36706,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "media_format_content_type_clash": "#/components/schemas/MediaFormatContentTypeClashProblem",
                       "media_format_exists": "#/components/schemas/MediaFormatExistsProblem",
                       "media_format_extension_clash": "#/components/schemas/MediaFormatExtensionClashProblem",
@@ -36764,11 +37120,14 @@
             }
           },
           "400": {
-            "description": "`media_format_content_type_clash`: Content-Type belongs to another format; `media_format_content_type_mismatch`: content_type does not belong to media_type; `media_format_exists`: Media format already exists; `media_format_extension_clash`: Extension belongs to another format; `media_format_no_fields`: No fields to update; `media_format_size_above_ceiling`: Size limit above the server ceiling",
+            "description": "`body_parse_error`: The request body could not be parsed; `media_format_content_type_clash`: Content-Type belongs to another format; `media_format_content_type_mismatch`: content_type does not belong to media_type; `media_format_exists`: Media format already exists; `media_format_extension_clash`: Extension belongs to another format; `media_format_no_fields`: No fields to update; `media_format_size_above_ceiling`: Size limit above the server ceiling",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/MediaFormatContentTypeClashProblem"
                     },
@@ -36791,6 +37150,7 @@
                   "discriminator": {
                     "propertyName": "code",
                     "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
                       "media_format_content_type_clash": "#/components/schemas/MediaFormatContentTypeClashProblem",
                       "media_format_content_type_mismatch": "#/components/schemas/MediaFormatContentTypeMismatchProblem",
                       "media_format_exists": "#/components/schemas/MediaFormatExistsProblem",
@@ -45486,6 +45846,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -46604,6 +46974,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -47043,6 +47423,16 @@
                       "scope_group_not_found": "#/components/schemas/ScopeGroupNotFoundProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -47656,11 +48046,25 @@
             }
           },
           "400": {
-            "description": "`media_file_empty`: File is empty",
+            "description": "`body_parse_error`: The request body could not be parsed; `media_file_empty`: File is empty",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MediaFileEmptyProblem"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyParseErrorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MediaFileEmptyProblem"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "code",
+                    "mapping": {
+                      "body_parse_error": "#/components/schemas/BodyParseErrorProblem",
+                      "media_file_empty": "#/components/schemas/MediaFileEmptyProblem"
+                    }
+                  }
                 }
               }
             }
@@ -49697,6 +50101,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -50305,6 +50719,16 @@
                       "place_name_taken": "#/components/schemas/PlaceNameTakenProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }
@@ -51269,6 +51693,16 @@
                       "place_merge_target": "#/components/schemas/PlaceMergeTargetProblem"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`body_parse_error`: The request body could not be parsed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyParseErrorProblem"
                 }
               }
             }

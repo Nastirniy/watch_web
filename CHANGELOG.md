@@ -5,6 +5,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## body_parse_error is declared on every operation with a request body
+
+### Changed (API contract, additive)
+
+- 400 `body_parse_error` (FastAPI could not read the body: empty, not the declared content type, garbage bytes) is
+  now declared at 400 on every operation with a `requestBody` (JSON, form, multipart), merged with the operation's own
+  400 problems (a union discriminated by `code`). The answer itself is unchanged. Clients that switch on the
+  declared codes of an operation now see it; operations without a body do not declare it. `api-contract/v1/openapi.json` regenerated.
+
 ## restore_reconcile --apply runs once at a time
 
 ### Changed (tool, no API or database change)

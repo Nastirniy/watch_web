@@ -101,9 +101,28 @@ def test_route_problems_come_from_its_declaration(schema):
     update_post = schema["paths"][V1.path(PostRoutes.POST_BY_ID)]["put"]["responses"]
     assert _codes(update_post["404"]) == _names(ErrorCode.POST_NOT_FOUND, ErrorCode.SCOPE_GROUP_NOT_FOUND,
                                                     ErrorCode.PLACE_NOT_FOUND)
-    assert _codes(update_post["400"]) == _names(ErrorCode.POST_CODE_TAKEN)
+    assert _codes(update_post["400"]) == _names(ErrorCode.POST_CODE_TAKEN, ErrorCode.BODY_PARSE_ERROR)
     assert _codes(update_post["422"]) == _names(ErrorCode.VALIDATION_ERROR, ErrorCode.MOVE_NOT_ALONE)
     assert "415" not in update_post
+
+
+def test_body_parse_error_is_declared_on_every_operation_with_a_body_and_on_no_other(schema):
+    own = {}
+    for name, operation in _operations(schema):
+        declared = _codes(operation["responses"]["400"]) if "400" in operation["responses"] else set()
+        has_body = "requestBody" in operation
+        assert (schema_name(ErrorCode.BODY_PARSE_ERROR) in declared) == has_body, name
+        if has_body:
+            own[name] = declared
+    assert own, "no operation with a body"
+    # an operation with its own 400 problems keeps them, as a discriminated union
+    update_post = schema["paths"][V1.path(PostRoutes.POST_BY_ID)]["put"]["responses"]["400"]
+    assert _codes(update_post) == _names(ErrorCode.POST_CODE_TAKEN, ErrorCode.BODY_PARSE_ERROR)
+    assert update_post["content"][PROBLEM_JSON]["schema"]["discriminator"]["mapping"].keys() == {
+        "post_code_taken", "body_parse_error"}
+    assert "`post_code_taken`" in update_post["description"] and "`body_parse_error`" in update_post["description"]
+    create_tag = schema["paths"][V1.path(TagRoutes.CREATE)]["post"]["responses"]["400"]
+    assert _codes(create_tag) == _names(ErrorCode.TAG_NAME_TAKEN, ErrorCode.TAG_NAME_ARCHIVED, ErrorCode.BODY_PARSE_ERROR)
 
 
 def test_every_problem_type_is_documented_somewhere(schema):
@@ -303,6 +322,19 @@ async def test_real_bodies_validate_against_their_problem_schema(client, db, hea
     assert denied["required"]["all"] and denied["missing"]
     invalid = _validate(await client.put(V1.path(PostRoutes.POST_BY_ID, post_id=1), json={"code": None}, headers=headers(admin)))
     assert invalid["errors"][0]["code"] == "value_null"
+
+
+@pytest.mark.asyncio
+async def test_an_unparsable_body_answers_what_the_operation_declares(client, db, headers, schema):
+    admin = await make_admin(db)
+    for content in (b"\xff\xfe\xff", b"\x80{"):
+        response = await client.post(V1.path(TagRoutes.CREATE), content=content,
+                                     headers={**headers(admin), "Content-Type": "application/json"})
+        assert response.status_code == 400, response.text
+        body = _validate(response)
+        assert body["code"] == ErrorCode.BODY_PARSE_ERROR.value
+        declared = schema["paths"][V1.path(TagRoutes.CREATE)]["post"]["responses"]["400"]
+        assert schema_name(ErrorCode.BODY_PARSE_ERROR) in _codes(declared)
 
 
 def test_openapi_is_json_serialisable_and_compact(schema):

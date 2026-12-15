@@ -92,6 +92,7 @@ A problem looks like this:
 The localization package needs one entry per code:
 
 - every problem code: the `code` constant of each component schema `<Code>Problem` in `/api/v1/openapi.json` (`Problem["code"]` in TypeScript, see `WEB_TOOLING.md`);
+- `body_parse_error` (400, the framework could not read the body) is declared on every operation with a request body, next to its own 400 problems; operations without a body do not declare it;
 - `components.schemas.FieldErrorCode`: codes of invalid values inside `validation_error`;
 - pydantic's codes for built-in checks inside `validation_error` (`missing`, `string_too_short`, `string_too_long`, `int_parsing`, `enum`, `json_invalid`, ...; see https://docs.pydantic.dev/latest/errors/validation_errors/). Their params (`min_length`, `max_length`, `expected`, ...) are members of the item.
 

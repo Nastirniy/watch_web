@@ -9,8 +9,11 @@
   validation_error on each version router (FastAPI merges them per status).
 - openapi_document(): FastAPI's get_openapi() over the routes of one API version (see versioning.py), finished
   only for what FastAPI cannot express itself: error content under application/problem+json, and the schemas
-  of the problems no operation can declare (framework errors: unknown route, wrong method, unparsable body,
-  unknown problem page).
+  of the framework problems. body_parse_error (400, raised by FastAPI while it reads the body, before any
+  dependency) is added at 400 to every operation with a requestBody, merged with the operation's own 400
+  problems (one code: its model; several: the union discriminated by code, as problems() builds it); an
+  operation without a body never gets it. The other framework problems (unknown route, wrong method, unknown
+  problem page) belong to no operation and are only components.
 
 tests/api/test_openapi.py checks the document; tests/conftest.py checks that every problem the test suite makes
 the app answer is declared on its operation.
@@ -51,7 +54,8 @@ from app.backend.errors.coded import is_optional
 from app.backend.errors.problems import PROBLEM_JSON
 from app.backend.utils.validators import absent_not_null
 
-# Answered by the framework outside any operation; their schemas are added to the components by the hook
+# Answered by the framework; their schemas are added to the components by _finish(). Only body_parse_error is
+# declared on operations (every one with a requestBody, _declare_body_parse_error); the others belong to no operation
 FRAMEWORK_PROBLEMS = (ErrorCode.ROUTE_NOT_FOUND, ErrorCode.METHOD_NOT_ALLOWED, ErrorCode.BODY_PARSE_ERROR,
                       ErrorCode.PROBLEM_TYPE_NOT_FOUND)
 
@@ -262,6 +266,33 @@ def _drop_read_only_where_unanswerable(operation_method: str, operation: Dict[st
         response["description"] = "; ".join(parts)
 
 
+def _declare_body_parse_error(operation: Dict[str, Any]) -> None:
+    """400 body_parse_error on an operation with a request body, merged with its own 400 problems"""
+    if "requestBody" not in operation:
+        return
+    code = ErrorCode.BODY_PARSE_ERROR
+    prefix = "#/components/schemas/"
+    responses = operation.setdefault("responses", {})
+    response = responses.get("400")
+    if response is None:
+        responses["400"] = {"description": f"`{code.value}`: {code.problem_title}",
+                            "content": {PROBLEM_JSON: {"schema": {"$ref": prefix + schema_name(code)}}}}
+        return
+    media = response["content"][PROBLEM_JSON]
+    body = media["schema"]
+    refs = [item["$ref"] for item in body.get("oneOf", [body])]
+    if prefix + schema_name(code) in refs:
+        return
+    by_schema = {prefix + schema_name(c): c for c in problem_models()}
+    codes = sorted([code, *(by_schema[ref] for ref in refs)], key=lambda c: c.value)
+    descriptions = {part.split("`")[1]: part for part in response.get("description", "").split("; ") if part}
+    descriptions[code.value] = f"`{code.value}`: {code.problem_title}"
+    response["description"] = "; ".join(descriptions[c.value] for c in codes)
+    members = [{"$ref": prefix + schema_name(c)} for c in codes]
+    media["schema"] = {"oneOf": members, "discriminator": {
+        "propertyName": "code", "mapping": {c.value: prefix + schema_name(c) for c in codes}}}
+
+
 def _finish(schema: Dict[str, Any]) -> None:
     for path_item in schema.get("paths", {}).values():
         for method, operation in path_item.items():
@@ -277,6 +308,7 @@ def _finish(schema: Dict[str, Any]) -> None:
                 media = next(iter(response["content"].values()))
                 media.get("schema", {}).pop("title", None)  # FastAPI names each union after the route
                 response["content"] = {PROBLEM_JSON: media}
+            _declare_body_parse_error(operation)
             _drop_read_only_where_unanswerable(method, operation)
     schemas = schema.setdefault("components", {}).setdefault("schemas", {})
     for code in FRAMEWORK_PROBLEMS:
