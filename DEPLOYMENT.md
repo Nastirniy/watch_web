@@ -111,7 +111,7 @@ Edit before reloading:
 | nginx-http.conf | `server 127.0.0.1:8000;` / `server 127.0.0.1:8080;` | `API_PORT` / `IMGPROXY_PORT` |
 | nginx-http.conf | `proxy_cache_path /var/cache/nginx/thumbs ... max_size=20g` | local disk, sized for the box |
 | nginx-http.conf | `proxy_cache_path /var/cache/nginx/stream_auth ... max_size=100m` | small as it is: one entry per token and video, kept 30 s (API.md, "Video and audio in a player") |
-| nginx-http.conf | `proxy_cache_path /var/cache/nginx/media_image_auth ... max_size=100m` | small as it is: one entry per media id, kept 30 s ("Public media images" below) |
+| nginx-http.conf | `proxy_cache_path /var/cache/nginx/media_image_auth ... max_size=100m` | small as it is: one entry per URI, kept 30 s ("Public media images" below) |
 | nginx-app.conf | `client_max_body_size 65m;` in the `/api/v1/media/uploads` location | above `storage.upload.max_chunk_bytes`, never equal: the API answers an oversized chunk itself (`upload_chunk_too_large`) |
 | nginx-app.conf | `client_max_body_size 11G;` (server level) | above `storage.max_file_size_gb`, never equal: the API answers an oversized file itself (`media_file_too_large`) |
 
@@ -125,9 +125,11 @@ If another nginx or a load balancer sits in front of this host, keep this server
 imgproxy and its `thumbs` cache, without a token: the signed, expiring URL is the capability. A link stops with its
 media (owner, 2026-12-15): the URL carries the media id as its first signed option (`cb:<media_id>`), nginx reads it
 (the `map $request_uri $media_image_id` in nginx-http.conf) and asks the API with `auth_request` whether that media is
-live (`GET /internal/media-images/{media_id}` through the internal location `/_media_image_auth`, no location a client
-reaches claims the path). The answer (204, or 404 for an archived or unknown media) is kept 30 s per media id in the
-cache zone `media_image_auth`: one API request per media per 30 s, an archive stops every link of the media within
+live (`GET /internal/media-images/{media_id}` through the internal location `/_media_image_auth`, the URI in the
+header `X-Media-Image-Uri`, no location a client reaches claims the path). The API checks the URI's signature first,
+without the database: a forged URI answers 404 like a gone media and never reaches imgproxy, so nobody learns which
+media ids are live without holding a link. The answer (204, or 404 for a forged URI or an archived or unknown media)
+is kept 30 s per URI in the cache zone `media_image_auth`: one API request per URI per 30 s, an archive stops every link of the media within
 about 30 s (also a render already in the `thumbs` cache: the check runs in the access phase, before the cache is
 read), a restore lets unexpired links work again within about 30 s. A refused link answers nginx's 404; a URI of
 another shape answers 404 without asking anyone; the API not reachable answers 500. Who handed the link out and
