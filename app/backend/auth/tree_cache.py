@@ -18,7 +18,10 @@ Besides, an entry older than security.scope_tree_cache_seconds is read again wha
 inserts no row: the previous release during a deploy overlap, a restore); 0 turns the cache off.
 
 A transaction that changed the tree itself (its own row, not committed) reads the tree from the database and leaves
-the cache alone: its tree is ahead of every other snapshot. The cached tree is shared by every request of the process:
+the cache alone: its tree is ahead of every other snapshot. The mark is on the open transaction that wrote the row, so
+after a released savepoint it is gone; such a transaction may then store its uncommitted tree, but under its own
+version (the new row's id, which no other snapshot can read before the commit), so no other request is served it
+stale; a rollback leaves that entry under a version nobody reads. The cached tree is shared by every request of the process:
 ScopeTree is frozen and its maps are never changed (its cached properties are pure functions of the maps).
 
 Write paths that decide on the state after their locks (brigades, corps, move_access, services/moves.py,

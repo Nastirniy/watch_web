@@ -319,6 +319,22 @@ longer read by any release (no rollback to an HS256 release exists). A value lef
 Rolling back twice goes one release further back each time. To return to the newer release:
 `deploy/release.sh deploy <newer tag>` (it backs up and migrates, which is then nothing to do).
 
+### The release that checks public image links (`/media-images/`, `auth_request`)
+
+The release of the public image link change (CHANGELOG, "Public media images stop with their media") needs the API
+and nginx changed in this order, because the new nginx files call a route only the new API has:
+
+1. Deploy the new API (`release.sh deploy <tag>`).
+2. Then install the nginx files: `nginx-http.conf` (the `map` and the `media_image_auth` cache zone) and
+   `nginx-app.conf` (the internal location `/_media_image_auth`), and create the cache folder
+   `/var/cache/nginx/media_image_auth`, owned by the nginx user (DEPLOYMENT.md, "Host nginx").
+3. `nginx -t`, then reload nginx.
+
+Links handed out before the change carry no media id: they answer 404 once the new nginx runs. A rollback to a release
+without `GET /internal/media-images/{media_id}` needs that release's nginx files back first (install them, `nginx -t`,
+reload, then `release.sh rollback`): the new nginx would ask a route the old API does not have and answer 500 for
+every public image.
+
 ## Restore the database
 
 Only when a rollback is not enough: the rollback refused (contract migration), or the data itself must go back.
@@ -489,6 +505,11 @@ compressed, 4 api workers, events on), following this runbook; the build on the 
   unique index or constraint (the old release's writes may fail on it), and a column an access rule reads or a new
   key form in a table several processes read (039: a nullable `users.home_group_id` the old code would ignore,
   reading those users as users without a home, and the `cg:<id>` scope keys of `outbox_events`).
+- **A migration that changes the scope tree writes a version row.** A migration after 044 that changes
+  `posts.group_id`, `posts.is_deleted`, `scope_groups.parent_id`, `scope_groups.is_deleted` or `scope_groups.kind` (or
+  inserts or deletes posts or scope groups) must insert one row into `scope_tree_changes` in the same migration:
+  nobody else writes it there, and without the row every api process keeps its cached tree until
+  `security.scope_tree_cache_seconds` (60) has passed (`auth/tree_cache.py`, migration 044).
 - **No migration in a release that must roll back to a build from before the schema check** (the first release with
   release.sh).
 - **Base image**: the `FROM` line of the Dockerfile pins `python:3.13-slim` by digest. To update:
