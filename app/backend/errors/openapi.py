@@ -285,9 +285,8 @@ def _declare_body_parse_error(operation: Dict[str, Any]) -> None:
         return
     by_schema = {prefix + schema_name(c): c for c in problem_models()}
     codes = sorted([code, *(by_schema[ref] for ref in refs)], key=lambda c: c.value)
-    descriptions = {part.split("`")[1]: part for part in response.get("description", "").split("; ") if part}
-    descriptions[code.value] = f"`{code.value}`: {code.problem_title}"
-    response["description"] = "; ".join(descriptions[c.value] for c in codes)
+    # built from the codes as problems() builds it, never by parsing the old text (a title may hold "; ")
+    response["description"] = "; ".join(f"`{c.value}`: {c.problem_title}" for c in codes)
     members = [{"$ref": prefix + schema_name(c)} for c in codes]
     media["schema"] = {"oneOf": members, "discriminator": {
         "propertyName": "code", "mapping": {c.value: prefix + schema_name(c) for c in codes}}}
