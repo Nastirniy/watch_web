@@ -18,6 +18,7 @@ from app.backend.config import EventsConfig, settings
 from app.backend.enums.routes import AuthRoutes, EventRoutes, SystemRoutes
 from app.backend.services.files.formats import hard_limit_bytes
 from app.backend.services.files.serve import NGINX_ADDED_HEADERS
+from app.backend.services.media.image_access import MEDIA_IMAGE_URI_HEADER
 from app.main import fastapi_app
 from tests.nginx_helpers import (
     MEDIA_IMAGE_MAP,
@@ -267,11 +268,14 @@ def test_a_public_media_image_is_served_only_while_its_media_is_live():
     assert REQUEST_ID_ANSWER in public
 
 
-def test_the_media_image_check_is_cached_30_s_per_media_id():
+def test_the_media_image_check_gets_the_uri_and_is_cached_30_s_per_uri():
+    """The API checks the URI's signature before the database: keyed by the media id alone, a forged URI would get
+    the cached answer of a signed one (and imgproxy's 403 would tell a live id from a gone one)"""
     body = nginx_location_body(NGINX_APP_CONF, MEDIA_IMAGE_AUTH)
     assert "internal;" in body and f"include {PROXY_SNIPPET};" in body
     assert "proxy_cache media_image_auth;" in body and "proxy_cache_lock on;" in body
-    assert "proxy_cache_key $media_image_id;" in body, "the media id alone: one API request per media per 30 s"
+    assert "proxy_cache_key $request_uri;" in body, "per URI: a forged URI never shares the answer of a signed one"
+    assert f"proxy_set_header {MEDIA_IMAGE_URI_HEADER} $request_uri;" in body
     assert re.findall(r"proxy_cache_valid [^;]+;", body) == ["proxy_cache_valid 204 404 30s;"]
     assert "proxy_pass_request_body off;" in body and 'proxy_set_header Content-Length "";' in body
     assert 'proxy_set_header Authorization "";' in body

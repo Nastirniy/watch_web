@@ -14,6 +14,8 @@ from app.backend.api.v1 import V1
 from app.backend.config import settings
 from app.backend.enums.routes import MediaRoutes, SystemRoutes
 from app.backend.models.media import MediaFile
+from app.backend.services.media.image_access import MEDIA_IMAGE_URI_HEADER, link_is_signed
+from app.backend.services.media.imgproxy import ImgproxySigner
 from app.backend.services.media.urls import internal_url, public_url, storyboard_sheet_url
 from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 from tests.nginx_helpers import media_image_id_of
@@ -21,8 +23,30 @@ from tests.nginx_helpers import media_image_id_of
 PERMS = ["media.view", "media.create", "media.archive"]
 
 
+KEY = "943b421c9eb07c830af81030552c86009268de4e532ba2ee2eab8247c6da0881"
+SALT = "520f986b998545b4785e0defbc4f3c1203f22de2374a3d53cb7a7fe9fea309c5"
+
+
 def access_url(media_id: int) -> str:
     return SystemRoutes.MEDIA_IMAGE_ACCESS.value.format(media_id=media_id)
+
+
+def signed_uri(media_id: int) -> str:
+    """The URI of a public image of the media, as nginx passes it: the API's own signature"""
+    url, _ = public_url(MediaFile(id=media_id, media_type="image", file_path="a/b.jpg"), "medium", "auto", 3600)
+    return urlsplit(url).path
+
+
+async def ask(client, media_id: int, uri=None):
+    """nginx's subrequest: the id it read and the URI in X-Media-Image-Uri"""
+    uri = signed_uri(media_id) if uri is None else uri
+    return await client.get(access_url(media_id), headers={MEDIA_IMAGE_URI_HEADER: uri})
+
+
+@pytest.fixture
+def keyed_signer(monkeypatch):
+    monkeypatch.setattr(settings.storage.imgproxy, "key", KEY)
+    monkeypatch.setattr(settings.storage.imgproxy, "salt", SALT)
 
 
 async def _scene(db):
@@ -39,7 +63,7 @@ async def _scene(db):
 async def test_a_live_media_answers_204_without_a_token(client, db):
     user, observation = await _scene(db)
     media = await make_media(db, observation, user)
-    response = await client.get(access_url(media.id))
+    response = await ask(client, media.id)
     assert response.status_code == 204, response.text
     assert response.content == b""
 
@@ -51,19 +75,19 @@ async def test_an_archived_media_answers_404_and_a_restored_one_204_again(client
 
     archived = await client.post(V1.path(MediaRoutes.MEDIA_ARCHIVE, media_id=media.id), headers=headers(user))
     assert archived.status_code == 200, archived.text
-    gone = await client.get(access_url(media.id))
+    gone = await ask(client, media.id)
     assert gone.status_code == 404
     assert gone.json()["code"] == "media_not_found"
 
     restored = await client.post(V1.path(MediaRoutes.MEDIA_RESTORE, media_id=media.id), headers=headers(user))
     assert restored.status_code == 200, restored.text
-    assert (await client.get(access_url(media.id))).status_code == 204
+    assert (await ask(client, media.id)).status_code == 204
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("media_id", [0, -1, 999999, 2 ** 31, 9999999999])
 async def test_an_unknown_or_out_of_range_id_answers_404(client, db, media_id):
-    response = await client.get(access_url(media_id))
+    response = await ask(client, media_id, uri=signed_uri(media_id) if media_id > 0 else f"/media-images/unsafe/cb:{media_id}/x")
     assert response.status_code == 404
     assert response.json()["code"] == "media_not_found"
 
@@ -73,11 +97,64 @@ async def test_the_answer_says_nothing_but_whether_the_link_works(client, db):
     """Only the status: no id, path, observation or post in the body or the headers"""
     user, observation = await _scene(db)
     media = await make_media(db, observation, user)
-    live = await client.get(access_url(media.id))
+    live = await ask(client, media.id)
     assert live.status_code == 204 and live.content == b""
     assert media.file_path not in str(live.headers)
-    gone = (await client.get(access_url(media.id + 1000))).json()
+    gone = (await ask(client, media.id + 1000)).json()
     assert set(gone) == {"type", "title", "status", "detail", "instance", "code"}
+
+
+# ---------------------------------------------------------------- a forged URI is no oracle of live ids
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("keyed_signer")
+async def test_a_live_media_with_a_forged_uri_answers_like_a_gone_one(client, db):
+    """nginx reads the id before imgproxy checks the signature: the API checks it first, so a forged URI answers
+    the 404 of a gone media (never imgproxy's 403 that would tell a live id apart)"""
+    user, observation = await _scene(db)
+    media = await make_media(db, observation, user)
+    good = signed_uri(media.id)
+    assert (await ask(client, media.id, good)).status_code == 204
+    signature = good.split("/")[2]
+    forged = good.replace(signature, ("A" if signature[0] != "A" else "B") + signature[1:])
+    for uri in (forged, good.replace(signature, "unsafe"), None, "", good.replace(f"/cb:{media.id}/", f"/cb:{media.id + 1}/", 1)):
+        headers = {} if uri is None else {MEDIA_IMAGE_URI_HEADER: uri}
+        response = await client.get(access_url(media.id), headers=headers)
+        assert response.status_code == 404, uri
+        assert response.json()["code"] == "media_not_found"
+    other = await ask(client, media.id + 1, good)
+    assert other.status_code == 404, "a signed URI of one media checks no other id"
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("keyed_signer")
+async def test_a_forged_uri_reads_nothing_from_the_database(client, db, monkeypatch):
+    import app.backend.api.system.media_images as route
+
+    async def must_not_run(*args, **kwargs):
+        raise AssertionError("a forged URI reached the database")
+
+    monkeypatch.setattr(route, "media_is_live", must_not_run)
+    response = await ask(client, 7, signed_uri(7).replace("/cb:7/", "/cb:7/x/", 1))
+    assert response.status_code == 404
+
+
+def test_link_is_signed_reads_the_shape_the_api_builds():
+    signer = ImgproxySigner.from_hex(KEY, SALT)
+    path = "/cb:42-17/rs:fit:300:300:0:0/exp:1/c291cmNl.webp"
+    uri = f"/media-images/{signer.sign(path)}{path}"
+    assert link_is_signed(signer, "/media-images", uri, 42)
+    assert link_is_signed(signer, "/media-images/", uri, 42)
+    assert not link_is_signed(signer, "/media-images", uri, 4), "cb:42 is not cb:4"
+    assert not link_is_signed(signer, "/media-images", uri, 421)
+    assert not link_is_signed(signer, "/other", uri, 42)
+    assert not link_is_signed(signer, "/media-images", uri.replace("exp:1", "exp:2"), 42)
+    assert not link_is_signed(signer, "/media-images", f"/media-images/{signer.sign(path)}", 42)
+    assert not link_is_signed(signer, "/media-images", f"/media-images//cb:42{path}", 42)
+    assert not link_is_signed(signer, "/media-images", "/media-images/\u00e9" + path, 42)
+    unsigned = ImgproxySigner()
+    assert link_is_signed(unsigned, "/media-images", f"/media-images/unsafe{path}", 42), "no key: imgproxy's unsafe"
+    assert not link_is_signed(unsigned, "/media-images", f"/media-images/x{path}", 42)
 
 
 def test_the_check_is_outside_the_versions_and_their_documents():

@@ -1621,8 +1621,8 @@ expires (`expires_at` of a share link; list URLs live between `url_ttl_seconds` 
 with its media: an archived media's URLs answer `404` within about 30 seconds, also those handed out before the
 archive, and work again within about 30 seconds of a restore while they have not expired (owner, 2026-12-15). A link
 whose sharer has since lost `media.create` keeps working until it expires. These answers are nginx's (infrastructure,
-by status, API.md "Errors"): `404` a link that is gone (expired, archived, unknown shape), `403` an invalid signature,
-`500` the check could not reach the API. On a `404` refetch the media to get a new URL.
+by status, API.md "Errors"): `404` a link that is gone (expired, archived, unknown shape) or was never signed by the
+API, `500` the check could not reach the API. On a `404` refetch the media to get a new URL.
 
 ### Seek previews (storyboards)
 

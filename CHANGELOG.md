@@ -12,13 +12,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - Owner decision 2026-12-15 (stage 9 finding: a share link kept serving the image after its media was archived): every
   public `/media-images/` URL (`thumbnail_urls` of media responses, `POST /media/{id}/share`, storyboard sheets) now
   carries its media id as its first signed imgproxy option, `cb:<media_id>` (`cb:<media_id>-<generation>` for posters and
-  storyboards). nginx reads it and asks the API with `auth_request` whether the media is live; the answer is kept 30 s
-  per media id. An archived media's links answer nginx's `404` within about 30 s (a render already cached included), a
+  storyboards). nginx reads it and asks the API with `auth_request`, passing the URI, whether the URI carries the
+  API's signature (checked first, without the database) and its media is live; the answer is kept 30 s per URI. A
+  forged URI answers `404` like a gone media and never reaches imgproxy, so nobody learns which media ids are live
+  without holding a link (stage 9 audit). An archived media's links answer nginx's `404` within about 30 s (a render already cached included), a
   restored media's unexpired links work again within about 30 s. A link whose sharer has lost `media.create` keeps
   working until it expires. Clients treat the URLs as opaque (API.md "Public image URLs"); a URL of the old shape
   answers `404` once nginx has the new files: refetch the media.
 - New unversioned route `GET /internal/media-images/{media_id}` (`SystemRoutes.MEDIA_IMAGE_ACCESS`,
-  `api/system/media_images.py`): 204 while the media exists and is not archived, else 404 `media_not_found`. No token,
+  `api/system/media_images.py`, the public URI in the header `X-Media-Image-Uri`): 204 while the URI carries the
+  API's signature for that media and the media exists and is not archived, else 404 `media_not_found`. No token,
   no `require()`: only nginx asks it, from the internal location `/_media_image_auth`; no location a client reaches
   claims the path. Not in the OpenAPI documents (like the problem pages), so `api-contract/v1/openapi.json` is unchanged.
   The internal X-Accel paths of `GET /media/{id}/thumbnail` (`/_thumb/`) are unchanged.
