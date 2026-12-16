@@ -114,6 +114,14 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
   are the same. In a measurement of 20000 band rows on sqlite the Python objects of an all_fields report peaked at
   90 MB before and 47 MB now (rc_freq_part: 82 MB before, 32 MB now); on the test server one such report grew its
   worker by about 400 MB. There is still no limit on concurrent exports (owner decision 2026-12-15).
+## body_parse_error is declared on every operation with a request body
+
+### Changed (API contract, additive)
+
+- 400 `body_parse_error` (FastAPI could not read the body: bytes that are no text in a JSON encoding, a form or multipart body it cannot parse; an empty or malformed JSON text stays 422 validation_error) is
+  now declared at 400 on every operation with a `requestBody` (JSON, form, multipart), merged with the operation's own
+  400 problems (a union discriminated by `code`). The answer itself is unchanged. Clients that switch on the
+  declared codes of an operation now see it; operations without a body do not declare it. `api-contract/v1/openapi.json` regenerated.
 
 ## restore_reconcile --apply runs once at a time
 
