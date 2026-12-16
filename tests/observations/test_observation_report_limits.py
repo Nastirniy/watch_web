@@ -1,6 +1,7 @@
 """Excel report: at most settings.reports.max_rows band rows, styles built once per report, unit labels read only for
 the report that shows them, a filter unit named only where both report permissions cover it."""
 import io
+import os
 import tempfile
 import threading
 import zipfile
@@ -569,7 +570,7 @@ async def test_the_report_file_is_removed_after_the_answer(client, db, headers, 
     assert response.status_code == 200, response.text
     assert response.headers["content-length"] == str(len(response.content))
     assert openpyxl.load_workbook(io.BytesIO(response.content)).active is not None
-    assert list(tmp_path.iterdir()) == []
+    assert list((tmp_path / "reports").iterdir()) == []
 
 
 async def test_a_failed_report_removes_its_file(client, db, headers, monkeypatch, tmp_path):
@@ -585,4 +586,32 @@ async def test_a_failed_report_removes_its_file(client, db, headers, monkeypatch
     monkeypatch.setattr(report_service.ObservationReportService, "generate_excel", failing)
     response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=h)
     assert response.status_code == 500
-    assert list(tmp_path.iterdir()) == []
+    assert list((tmp_path / "reports").iterdir()) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+async def test_the_report_file_is_private_in_its_own_folder(client, db, headers, monkeypatch, tmp_path):
+    """Written to <temp_path>/reports as 0600 (folder 0700) whatever the umask"""
+    monkeypatch.setattr(settings.storage, "temp_path", str(tmp_path))
+    seen = {}
+    original = report_service.ObservationReportService.generate_excel_file.__func__
+
+    def spy(cls, path, *args, **kwargs):
+        digest = original(cls, path, *args, **kwargs)
+        seen["path"] = path
+        seen["file_mode"] = path.stat().st_mode & 0o777
+        seen["dir_mode"] = path.parent.stat().st_mode & 0o777
+        return digest
+
+    monkeypatch.setattr(report_service.ObservationReportService, "generate_excel_file", classmethod(spy))
+    old_umask = os.umask(0o022)
+    try:
+        h = headers(await make_admin(db))
+        ids = await make_dictionary(db)
+        await _observe(client, h, await make_post(db), ids["signal_type_id"], 1)
+        response = await client.post(REPORT, json={"report_type": "all_fields"}, headers=h)
+    finally:
+        os.umask(old_umask)
+    assert response.status_code == 200, response.text
+    assert seen["path"].parent == tmp_path / "reports"
+    assert seen["file_mode"] == 0o600 and seen["dir_mode"] == 0o700

@@ -19,6 +19,12 @@ every security.scope_tree_cache_seconds (60) anyway.
 The table is listed in TABLES_OWNED_BY_LATER_REVISIONS of 002_sync_schema and the create is guarded with an inspector
 check: where it exists already (a database built with create_all, a second run) it is left as it is.
 
+Rule for later migrations: a migration that changes posts.group_id, posts.is_deleted, scope_groups.parent_id,
+scope_groups.is_deleted or scope_groups.kind (or inserts or deletes posts or scope groups) inserts one row into
+scope_tree_changes in the same migration. The before_flush hook does not run in a migration, and without the row every
+api process keeps its tree until security.scope_tree_cache_seconds has passed (RELEASE.md, "Release rules for
+developers").
+
 Downgrade drops the table: its rows only tell the caches that the tree changed.
 
 Revision ID: 044_scope_tree_changes

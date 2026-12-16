@@ -11,6 +11,7 @@ Usage:
     python -m app.backend.cli.media_tools probe-missing [--limit N] [--all]
     python -m app.backend.cli.media_tools expire-uploads
     python -m app.backend.cli.media_tools sweep-nginx-temp [--max-age-hours N]
+    python -m app.backend.cli.media_tools sweep-report-temp [--max-age-hours N]
     python -m app.backend.cli.media_tools init-media-root
     python -m app.backend.cli.media_tools check-media-root [--if-production]
 
@@ -27,7 +28,8 @@ media root (the api image runs it so before uvicorn); with --prove it runs that 
 (release.sh runs it with the target image before it switches a release). --if-production does nothing in another environment.
 Only a service start (--adopt) and init-media-root ever write the marker. In production the commands that work on the
 media directory (cleanup-legacy-thumbnails, reconcile-*, probe-missing, expire-uploads) refuse (exit 3) on a root
-that is missing or unmarked; they never adopt. sweep-nginx-temp works on nginx's temp directory only.
+that is missing or unmarked; they never adopt. sweep-nginx-temp works on nginx's temp directory only; sweep-report-temp on <storage.temp_path>/reports only
+(leftover report_*.xlsx of a killed process, older than 1 hour by default; the media worker does it too).
 """
 import argparse
 import asyncio
@@ -224,6 +226,17 @@ def sweep_nginx_temp(max_age_hours: float) -> int:
     return 0
 
 
+def sweep_report_temp(max_age_hours: float) -> int:
+    """Delete report files left by a process that died in the middle of POST /observations/report"""
+    from app.backend.services.report_files import sweep_report_temp as sweep
+
+    result = sweep(settings.storage.temp_path, max_age_hours * 3600)
+    print(f"removed {result.files} file(s), {result.bytes / (1024 * 1024):.1f} MB")
+    if result.skipped:
+        print(f"skipped {result.skipped} file(s) that could not be read or deleted (see the log)")
+    return 0
+
+
 async def init_media_root(force: bool) -> int:
     """Write the marker into the existing media directory (a new install, after the share is mounted). Refused
     unless --force when the database holds media rows and the newest are not on disk under the directory"""
@@ -330,6 +343,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     sweep_temp.add_argument("--max-age-hours", type=float, default=None,
                             help="age of a leftover (default: storage.nginx_upload_temp_max_age_hours)")
 
+    sweep_report = sub.add_parser("sweep-report-temp", help="delete old leftover report files in <temp_path>/reports")
+    sweep_report.add_argument("--max-age-hours", type=float, default=1.0, help="age of a leftover (default: 1)")
+
     sub.add_parser("init-media-root", help="write the marker file into the existing media directory (new install)")
 
     sub.choices["init-media-root"].add_argument(
@@ -372,6 +388,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "sweep-nginx-temp":
         hours = args.max_age_hours if args.max_age_hours is not None else settings.storage.nginx_upload_temp_max_age_hours
         return sweep_nginx_temp(hours)
+    if args.command == "sweep-report-temp":
+        return sweep_report_temp(args.max_age_hours)
     return 1
 
 

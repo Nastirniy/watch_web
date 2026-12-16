@@ -362,8 +362,10 @@ async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int
     is locked before it, so a concurrent edit of the role's permissions is seen whole, before or after (R40), never a
     1020; so is the node: the insert of the assignment checks its foreign key against the post or group row, a
     locking read that answered 1020 when a move, an archive or an edit of the node committed after the snapshot
-    (stage 9, live). Every write of role assignments (the grants, the deletes, a type change and a home move)
-    begins with the administrators' lock: the unique index (user_id, role_id, scope_key) puts the last gap of one
+    (stage 9, live). Every API write of the role assignments of an existing user (the grants, the deletes, a type
+    change and a home move) begins with the administrators' lock; not so the base roles of a new user (create_user),
+    the permanent delete of a role (DELETE /roles/{id}: only archived holders, under the role lock) and seeding.
+    Why the lock: the unique index (user_id, role_id, scope_key) puts the last gap of one
     user next to the first rows of the next one, and a grant that meets a removed duplicate there takes a shared
     lock on the next user's first row, which a home move or type change of that user holds and then deletes
     (1213); one after another, they meet no cycle."""

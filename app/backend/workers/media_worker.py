@@ -53,6 +53,7 @@ from app.backend.services.media.storyboards import (
     extract_storyboard,
     plan_storyboard,
 )
+from app.backend.services.report_files import sweep_report_temp
 from app.backend.utils.containment import contained
 from app.backend.utils.logging_config import get_logger
 from app.backend.workers import alive
@@ -402,6 +403,11 @@ class MediaWorker:
                 removed = await scope_tree_changes.remove_old(self.session_maker)
                 if removed:
                     _logger.info(f"scope_tree_changes: {removed} old row(s) removed")
+            # Report files of a request that died (services/report_files.py)
+            with contained("report temp sweep failed", level="WARNING"):  # worker loop: the next sweep tries again
+                swept = await asyncio.to_thread(sweep_report_temp, settings.storage.temp_path)
+                if swept.files:
+                    _logger.info(f"report temp sweep: {swept.files} old file(s) removed")
             if settings.storage.storyboard.enabled:
                 with contained("storyboard sweep failed", level="WARNING"):  # worker loop: the next sweep tries again
                     async with self.session_maker() as session:

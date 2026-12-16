@@ -5,6 +5,23 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Report temporary files are private and swept
+
+### Changed (API internals and worker, no migration, no change to the contract file)
+
+- `POST /observations/report` writes its workbook to `<storage.temp_path>/reports/report_<id>.xlsx` (the folder is
+  created 0700, the file 0600 whatever the umask, created exclusively). The streaming and the removal after the answer
+  are as before.
+- A process killed in the middle of a report (out of memory, a worker that missed its ping) used to leave its file in
+  `_tmp` for good. The media worker now removes `report_*.xlsx` regular files of that folder older than one hour at
+  every sweep (`services/report_files.py`; links are never followed). New command
+  `python -m app.backend.cli.media_tools sweep-report-temp [--max-age-hours N]` (default 1) does it by hand.
+- Documentation only: the docstrings of `_lock_role_then_user` (not every write of role assignments takes
+  `lock_administrators`: a new user's base roles, the permanent role delete and seeding do not) and of
+  `auth/tree_cache.py` (a transaction that stored its tree after a released savepoint) are exact now; RELEASE.md has
+  the order for the public image link release (API first, then the nginx files, rollback needs the old nginx files
+  first) and the rule that a migration that changes the scope tree inserts a `scope_tree_changes` row.
+
 ## Public media images stop with their media
 
 ### Changed (API and deployment, no migration, no change to the contract file)

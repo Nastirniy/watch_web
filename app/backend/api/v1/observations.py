@@ -80,6 +80,7 @@ from app.backend.services.files.serve import file_headers
 from app.backend.services.media import uploads
 from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage, archived_name
 from app.backend.services.places.refs import place_refs
+from app.backend.services.report_files import report_directory
 from app.backend.services.units import (
     asked_unit_ids,
     coverage_units,
@@ -705,8 +706,7 @@ async def generate_observation_report(
     # build takes seconds for a large report: a worker thread, so the loop serves other requests meanwhile. It reads
     # only what is loaded (the rows, the names and labels above) and never the session, which this request does not
     # touch until the thread is done. The file is removed on every way out: a failure here, or after the answer.
-    temp_dir = Path(settings.storage.temp_path)
-    await run_in_threadpool(temp_dir.mkdir, parents=True, exist_ok=True)
+    temp_dir = await run_in_threadpool(report_directory, settings.storage.temp_path)
     report_path = temp_dir / f"report_{uuid.uuid4().hex}.xlsx"
     handed_over = False
     try:

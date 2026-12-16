@@ -67,6 +67,7 @@ from app.backend.enums.general import (
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ReportBand, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
 from app.backend.services.places.refs import PlaceRef
+from app.backend.services.report_files import create_report_file
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import UnitLabel, asked_unit_ids
 
@@ -655,7 +656,7 @@ class ObservationReportService:
         """generate_excel into a new file at path (blocking: a worker thread); returns the SHA-256 of the file, read
         back in chunks. A failure removes the file and raises."""
         try:
-            with open(path, "xb") as out:
+            with create_report_file(path) as out:
                 cls.generate_excel(frequencies, params, units, unit_filters, export_id, coverage, names, places,
                                    target=out)
             digest = hashlib.sha256()
