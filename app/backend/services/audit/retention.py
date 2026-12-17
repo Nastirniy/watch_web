@@ -42,6 +42,7 @@ from app.backend.services.audit.archive import ArchiveWriter
 from app.backend.services.audit.settings import read_audit_settings
 from app.backend.services.audit.writer import create_audit_log, stored_params
 from app.backend.utils.columns import select_columns, table_of
+from app.backend.utils.datetime_utils import as_utc
 
 TABLE = table_of(AuditLog)
 T = TABLE.c
@@ -114,15 +115,10 @@ async def purge_lock(engine: AsyncEngine) -> AsyncIterator[None]:
             await connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": PURGE_LOCK_NAME})
 
 
-def _naive_utc(moment: datetime) -> datetime:
-    """created_at is stored as UTC without a zone"""
-    return moment.astimezone(timezone.utc).replace(tzinfo=None) if moment.tzinfo is not None else moment
-
-
 def purged_rows(category: AuditCategory, cutoff: datetime) -> ColumnElement[bool]:
     """The rows a purge of the category takes: older than cutoff, never the record of a purge (rows without an event
     belong to no category and are never taken)"""
-    return and_(T.category == category.value, T.created_at < _naive_utc(cutoff),
+    return and_(T.category == category.value, T.created_at < as_utc(cutoff),
                 or_(T.event.is_(None), T.event != AuditEvent.AUDIT_PURGE.code))
 
 

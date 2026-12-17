@@ -1,5 +1,5 @@
-"""Time zones: every datetime a client sends is stored and compared as its UTC instant (the drivers drop tzinfo, the
-database holds naive UTC), and every datetime the API answers carries an offset."""
+"""Time zones: every datetime a client sends is stored and compared as its UTC instant (the
+database holds naive UTC; model columns read back aware UTC), and every datetime the API answers carries an offset."""
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, List, Optional, get_args, get_origin
@@ -91,7 +91,7 @@ async def test_create_with_an_offset_stores_and_returns_the_utc_instant(client, 
     assert created.status_code == 200, created.text
     body = created.json()
     assert body["observed_at"] == "2026-09-20T07:00:00Z"
-    assert await stored(db, Observation.observed_at, body["id"]) == datetime(2026, 9, 20, 7, 0)
+    assert await stored(db, Observation.observed_at, body["id"]) == datetime(2026, 9, 20, 7, 0, tzinfo=timezone.utc)
     assert datetimes_without_offset(body) == []
 
 
@@ -161,7 +161,7 @@ async def test_mark_disappeared_duration_across_an_offset(client, db, headers):
     )
     assert marked.status_code == 200, marked.text
     assert await stored(db, Observation.duration_seconds, observation_id) == 3600
-    assert await stored(db, Observation.disappeared_at, observation_id) == datetime(2026, 9, 20, 8, 0)
+    assert await stored(db, Observation.disappeared_at, observation_id) == datetime(2026, 9, 20, 8, 0, tzinfo=timezone.utc)
 
     listed = (await client.get(LIST_ALL, params={"id": observation_id}, headers=headers(user))).json()
     assert listed[0]["disappeared_at"] == "2026-09-20T08:00:00Z"
@@ -211,7 +211,7 @@ async def test_list_put_and_me_answer_with_an_offset(client, db, headers):
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["observed_at"] == "2026-09-20T09:00:00Z"
-    assert await stored(db, Observation.observed_at, observation.id) == datetime(2026, 9, 20, 9, 0)
+    assert await stored(db, Observation.observed_at, observation.id) == datetime(2026, 9, 20, 9, 0, tzinfo=timezone.utc)
     assert datetimes_without_offset(updated.json()) == []
 
     me = await client.get(ME, headers=headers(user))

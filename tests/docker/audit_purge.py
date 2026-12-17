@@ -59,8 +59,8 @@ WRITERS = int(os.environ.get("AUDIT_PURGE_WRITERS", "8"))
 ROOT_PASSWORD = os.environ.get("AUDIT_PURGE_ROOT_PASSWORD", "check_root")
 COPY_SCHEMA = "audit_purge_copy"
 NOW = datetime.now(timezone.utc)
-OLD = (NOW - timedelta(days=400)).replace(tzinfo=None)
-YOUNG = (NOW - timedelta(days=100)).replace(tzinfo=None)
+OLD = NOW - timedelta(days=400)
+YOUNG = NOW - timedelta(days=100)
 TABLE = table_of(AuditLog)
 
 wrong: List[str] = []
@@ -96,7 +96,7 @@ async def fill(engine: AsyncEngine) -> Dict[str, Set[int]]:
         await conn.execute(sa.insert(TABLE), [
             {**_row(i, OLD, AuditEvent.TAG_CREATE), "params": {"tag_name": f"T{i}"}} for i in range(500)])
         rows = (await conn.execute(sa.select(TABLE.c.id, TABLE.c.category, TABLE.c.created_at))).all()
-    cutoff = (NOW - timedelta(days=365)).replace(tzinfo=None)
+    cutoff = NOW - timedelta(days=365)
     return {"old": {r.id for r in rows if r.category == "reads" and r.created_at < cutoff},
             "young": {r.id for r in rows if r.category == "reads" and r.created_at >= cutoff},
             "other": {r.id for r in rows if r.category != "reads"}}

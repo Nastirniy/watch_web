@@ -13,10 +13,10 @@ from app.backend.services.backups.carry_over import carry_over
 from app.backend.services.backups.restore import _merge
 
 NOW = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
-OLD = datetime(2025, 1, 5, 9, 0, 0)
+OLD = datetime(2025, 1, 5, 9, 0, 0, tzinfo=timezone.utc)
 CUTOFF = "2025-12-10T04:15:00+00:00"
-AFTER_CUTOFF = datetime(2026, 3, 1, 9, 0, 0)
-PURGED_AT = datetime(2026, 12, 10, 4, 15, 0)
+AFTER_CUTOFF = datetime(2026, 3, 1, 9, 0, 0, tzinfo=timezone.utc)
+PURGED_AT = datetime(2026, 12, 10, 4, 15, 0, tzinfo=timezone.utc)
 
 
 def t(name: str, schema=None) -> sa.Table:

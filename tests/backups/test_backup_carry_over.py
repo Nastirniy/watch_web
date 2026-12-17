@@ -18,8 +18,7 @@ from app.backend.services.backups.carry_over import (
 )
 
 NOW = datetime(2026, 10, 22, 12, 0, 0, tzinfo=timezone.utc)
-NAIVE_NOW = NOW.replace(tzinfo=None)
-EARLIER = datetime(2026, 10, 20, 9, 0, 0)
+EARLIER = datetime(2026, 10, 20, 9, 0, 0, tzinfo=timezone.utc)
 
 
 def t(name: str, schema=None) -> sa.Table:
@@ -67,7 +66,7 @@ def test_new_certificate_inserted_revoked(conn):
     add_cert(conn, 21, 1, "fp21", revoked_at=EARLIER, revoked_by=3, revocation_reason="superseded")
     result = carry_over(conn, None, "incoming", NOW)
     new = cert(conn, "fp20")
-    assert new.id == 20 and new.revoked_at == NAIVE_NOW and new.revoked_by is None
+    assert new.id == 20 and new.revoked_at == NOW and new.revoked_by is None
     assert new.revocation_reason == "cessation_of_operation"
     assert new.ca_issued is True and new.files_dir == "1/20"
     old = cert(conn, "fp21")
@@ -98,7 +97,7 @@ def test_user_of_a_new_certificate_comes_back_archived(conn):
     assert (row.username, row.is_active, row.is_deleted) == ("u2", False, True)
     assert result.users_added == ((2, "u2"),)
     new = cert(conn, "fp40")
-    assert new.user_id == 2 and new.revoked_at == NAIVE_NOW and new.revocation_reason == "cessation_of_operation"
+    assert new.user_id == 2 and new.revoked_at == NOW and new.revocation_reason == "cessation_of_operation"
     assignments = t("role_assignments", "incoming")
     assert conn.execute(sa.select(sa.func.count()).select_from(assignments)).scalar() == 0
 
@@ -213,7 +212,7 @@ def test_live_sessions_ended(conn):
     table = t("user_sessions", "incoming")
     rows = {r.id: r for r in conn.execute(sa.select(table)).mappings()}
     for session_id in ("a", "b"):
-        assert rows[session_id].ended_at == NAIVE_NOW
+        assert rows[session_id].ended_at == NOW
         assert rows[session_id].end_reason == "revoked"
         assert rows[session_id].revoke_cause == "database_restored"
     assert rows["c"].ended_at == EARLIER and rows["c"].end_reason == "logout" and rows["c"].revoke_cause is None
@@ -234,7 +233,7 @@ def test_waiting_moves_of_the_backup_are_cancelled(conn):
     assert result.moves_cancelled == 1
     table = t("pending_moves", "incoming")
     rows = {row.id: row for row in conn.execute(sa.select(table))}
-    assert (rows[1].status, rows[1].finished_at) == ("cancelled", NAIVE_NOW)
+    assert (rows[1].status, rows[1].finished_at) == ("cancelled", NOW)
     assert (rows[2].status, rows[2].finished_at) == ("done", None)
     assert carry_over(conn, None, "incoming", NOW).moves_cancelled == 0
 
@@ -271,7 +270,7 @@ def test_user_state_differences(conn):
 
 def test_crl_state_row_follows_the_newer_number(conn):
     """The dates of the newer CRL come with its number (seen live: /health reported a stale CRL after an undo)"""
-    published = datetime(2026, 10, 22, 11, 0, 0)
+    published = datetime(2026, 10, 22, 11, 0, 0, tzinfo=timezone.utc)
     conn.execute(sa.insert(t("certificate_authority_state")).values(
         id=1, crl_number=12, this_update=published, next_update=published + timedelta(days=7), published_at=published,
         revoked_count=5))

@@ -75,7 +75,8 @@ async def test_last_login_at_is_the_latest_login_session(client, db, headers):
     auth = headers(admin)
     never = await make_user(db, username="never_logged")
     twice = await make_user(db, username="twice_logged")
-    early, late = datetime(2026, 9, 20, 7, 0), datetime(2026, 9, 21, 8, 30)
+    early = datetime(2026, 9, 20, 7, 0, tzinfo=timezone.utc)
+    late = datetime(2026, 9, 21, 8, 30, tzinfo=timezone.utc)
     for created in (early, late):
         db.add(UserSession(id=f"s-{created:%d%H%M}", user_id=twice.id, created_at=created, last_activity=created,
                            expires_at=created + timedelta(minutes=30), ended_at=created + timedelta(minutes=30),

@@ -119,6 +119,21 @@ async def test_user_writes(client, db, headers):
     check_row(restore, AuditEvent.USER_RESTORE, f"p:{post.id}", {"username": "audited"})
 
 
+async def test_audit_values_read_from_the_database_carry_their_offset(client, db, headers):
+    """A datetime read from a model column is aware UTC (sqlmodel UTCDateTime), so the audit JSON writes it with Z"""
+    post = await make_post(db)
+    admin = await make_admin(db)
+    user = await make_user(db, post_id=post.id)
+    updated = await client.patch(V1.path(UserRoutes.USER_BY_ID, user_id=user.id), headers=headers(admin),
+                                 data={"username_alias": "Renamed"})
+    assert updated.status_code == 200, updated.text
+    (update,) = await rows_of_event(db, AuditEvent.USER_UPDATE)
+    assert update.old_values["created_at"].endswith("Z")
+    stamped = [value for value in update.new_values.values() if isinstance(value, str) and value[:4].isdigit()
+               and "T" in value]
+    assert stamped and all(value.endswith("Z") for value in stamped)
+
+
 async def test_force_logout_row(client, db, headers):
     post = await make_post(db)
     admin = await make_admin(db)

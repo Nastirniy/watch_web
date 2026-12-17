@@ -68,8 +68,9 @@ def observation_utc_instant(value: datetime) -> datetime:
 
 
 # A datetime a client sends (request body, query parameter, query model): the UTC instant, aware. A value without
-# an offset is UTC. The database holds naive UTC and the drivers drop tzinfo, so every datetime that is written or
-# compared in SQL must be the UTC instant: 10:00+03:00 is stored and filtered as 07:00.
+# an offset is UTC. The database holds naive UTC; model columns bind and read aware UTC (sqlmodel UTCDateTime),
+# reflected and core tables stay naive. Every datetime that is written or compared in SQL must be the UTC instant:
+# 10:00+03:00 is stored and filtered as 07:00.
 UtcDatetime = Annotated[datetime, AfterValidator(utc_instant)]
 
 

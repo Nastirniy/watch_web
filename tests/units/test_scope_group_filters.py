@@ -2,7 +2,7 @@
 parent_id is not a filter: 422 extra_forbidden; it names scope entities: the filter scope rule with scope_group.view,
 as corps_ids of the brigade list), description_contains (the free-text rule, at most 100 characters),
 created_at_from / created_at_to (inclusive)."""
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 
@@ -95,7 +95,7 @@ async def test_created_at_bounds_are_inclusive(client, db, headers):
     made = {}
     for day in (1, 2, 3):
         group = await make_group(db, f"Day {day}")
-        group.created_at = datetime(2026, 3, day, 12, 0, 0)
+        group.created_at = datetime(2026, 3, day, 12, 0, 0, tzinfo=timezone.utc)
         db.add(group)
         made[day] = group
     await db.commit()

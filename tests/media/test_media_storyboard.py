@@ -119,7 +119,7 @@ async def test_sheet_urls_follow_the_generation_of_the_storyboard(client, db, he
         assert response.status_code == 200, response.text
         return [line for line in response.text.splitlines() if "#xywh=" in line]
 
-    first = datetime(2026, 10, 6, 12, 0, 0)
+    first = datetime(2026, 10, 6, 12, 0, 0, tzinfo=timezone.utc)
     urls = await sheet_urls(first)
     assert all(f"/cb:{video.id}-{int(first.replace(tzinfo=timezone.utc).timestamp())}/" in url for url in urls)
     assert await sheet_urls(first) == urls, "the same generation keeps the cache key"

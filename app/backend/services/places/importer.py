@@ -136,11 +136,6 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _clock() -> datetime:
-    """UTC without a zone: what the DateTime columns of the lease hold"""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
 async def _load_known(session_maker: SessionMaker) -> tuple[Dict[int, _Known], Dict[str, _Known]]:
     by_id: Dict[int, _Known] = {}
     by_code: Dict[str, _Known] = {}
@@ -202,7 +197,7 @@ def _pending() -> Any:
 
 async def _take(session_maker: SessionMaker, edition_id: int, token: str) -> bool:
     """The conditional UPDATE of the lease: true when this run holds the edition (nobody does, or the lease ended)"""
-    now = _clock()
+    now = _now()
     async with session_maker() as session:
         result = await session.exec(
             update(PlaceEdition)
@@ -230,7 +225,7 @@ async def _claim(session_maker: SessionMaker, order_number: str, edition_date: d
             raise EditionBusyError(f"edition {existing.id} is being loaded by another run")
         return _Claim(existing.id, token, existing.order_number, existing.edition_date,
                       {key: int(existing.counts.get(key, 0)) for key in COUNT_KEYS})
-    now = _clock()
+    now = _now()
     async with session_maker() as session:
         others = (await session.exec(select(PlaceEdition.id, PlaceEdition.file_name, PlaceEdition.claimed_until)
                                      .where(*_pending()))).all()
@@ -280,7 +275,7 @@ async def abandon_edition(session_maker: SessionMaker, edition_id: int) -> bool:
     """Give up a pending edition nobody is running (cli places import --abandon): the places it wrote stay, the next
     edition corrects them; its file hash is replaced so the same file can be loaded again. False: not pending, or a
     run holds its lease."""
-    now = _clock()
+    now = _now()
     async with session_maker() as session:
         result = await session.exec(
             update(PlaceEdition)
@@ -299,7 +294,7 @@ async def _record_progress(session: AsyncSession, claim: _Claim, tally: _Tally) 
     result = await session.exec(
         update(PlaceEdition)
         .where(col(PlaceEdition.id) == claim.edition_id, col(PlaceEdition.claim_token) == claim.token)
-        .values(claimed_until=_clock() + timedelta(seconds=LEASE_SECONDS), counts=counts)
+        .values(claimed_until=_now() + timedelta(seconds=LEASE_SECONDS), counts=counts)
         .execution_options(synchronize_session=False))
     if result.rowcount != 1:
         raise EditionBusyError("this run lost the lease of its edition")
@@ -405,7 +400,7 @@ async def _finish(session_maker: SessionMaker, claim: _Claim, counts: EditionCou
         result = await session.exec(
             update(PlaceEdition)
             .where(col(PlaceEdition.id) == claim.edition_id, col(PlaceEdition.claim_token) == claim.token)
-            .values(loaded_at=_clock(), claim_token=None, claimed_until=None, counts=counts.stored())
+            .values(loaded_at=_now(), claim_token=None, claimed_until=None, counts=counts.stored())
             .execution_options(synchronize_session=False))
         if result.rowcount != 1:
             raise EditionBusyError("this run lost the lease of its edition")

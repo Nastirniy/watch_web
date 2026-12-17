@@ -307,7 +307,8 @@ It is safe while the API runs.
 
 The archives are the only copy of the removed rows once the database backups that still hold them have expired:
 copy the directory off the host with the tools that copy the backups, and keep it as long as the rules of the
-organisation ask. Nothing in the application reads an archive back; `zcat rows.jsonl.gz` shows the rows. A database
+organisation ask. Nothing in the application reads an archive back; `zcat rows.jsonl.gz` shows the rows. Archives
+written before sqlmodel 0.0.47 hold `created_at` without an offset, later ones with `+00:00`; both are UTC. A database
 restore keeps purges: rows a purge removed after the backup was taken are removed again (BACKUPS.md).
 
 The purge is checked live by `tests/docker/audit_purge.py` against a throwaway MariaDB 11.8 (its header has the

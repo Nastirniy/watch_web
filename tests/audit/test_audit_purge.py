@@ -23,6 +23,7 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.audit_settings import AuditSetting
 from app.backend.services.audit import retention
 from app.backend.services.audit.archive import (
+    FORMAT_VERSION,
     MANIFEST_FILE,
     ROWS_FILE,
     list_archives,
@@ -121,8 +122,8 @@ async def test_a_purge_archives_exactly_the_rows_it_removes(db, engine, session_
         assert set(row) == set(stored)
         assert {k: v for k, v in row.items() if k != "created_at"} == \
             {k: v for k, v in stored.items() if k != "created_at"}
-        assert datetime.fromisoformat(row["created_at"]) == datetime.fromisoformat(stored["created_at"]).replace(
-            tzinfo=None)
+        assert datetime.fromisoformat(row["created_at"]) == datetime.fromisoformat(stored["created_at"])
+        assert row["created_at"].endswith("+00:00")
     assert archived[0]["ip_address"] == "10.0.0.9" and archived[0]["new_values"] == {"params": {"q": "x0"}}
     # the manifest names what the file holds and its hash
     digest = _file_sha256(os.path.join(folder, ROWS_FILE))
@@ -362,6 +363,25 @@ async def test_retention_refuses_a_stored_retention_below_the_minimum(db, engine
     assert await _ids(session_maker, col(AuditLog.category) == "reads") == [row.id for row in reads]
 
 
+def test_an_archive_written_before_aware_datetimes_is_still_read(tmp_path):
+    """sqlmodel 0.0.47 archives created_at with +00:00; an older archive has no offset: both read, FORMAT_VERSION stays"""
+    folder = tmp_path / "20251101T000000Z-reads"
+    folder.mkdir()
+    rows = [{"id": 7, "created_at": "2025-11-05T04:15:00"}, {"id": 9, "created_at": "2025-11-05T04:15:00+00:00"}]
+    with gzip.open(folder / ROWS_FILE, "wt", encoding="utf-8") as f:
+        for row in rows:
+            f.write(json.dumps(row) + "\n")
+    digest = _file_sha256(str(folder / ROWS_FILE))
+    (folder / MANIFEST_FILE).write_text(json.dumps({
+        "format_version": FORMAT_VERSION, "name": folder.name, "category": "reads", "cutoff": "2025-11-06T00:00:00",
+        "row_count": 2, "min_id": 7, "max_id": 9, "file": ROWS_FILE, "size_bytes": (folder / ROWS_FILE).stat().st_size,
+        "sha256": digest, "schema_revision": None, "created_at": "2025-11-01T00:00:00"}), encoding="utf-8")
+    assert verify_archive(folder)
+    assert [row["id"] for row in read_archive(folder)] == [7, 9]
+    assert [m.name for m in list_archives(tmp_path)] == [folder.name]
+
+
+@pytest.mark.asyncio
 async def test_retention_dry_run_removes_nothing(db, engine, session_maker, tmp_path):
     rows = await _old_rows(db, 3)
     db.add(AuditSetting(category="reads", enabled=True, retention_days=365))

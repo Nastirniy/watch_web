@@ -85,7 +85,7 @@ async def test_disappeared_duration_that_does_not_fit_int_is_refused(client, db,
 
     # the bounds of a request body keep a duration this long out of reach; only a row stored before them can have it
     row = (await db.exec(select(Observation).where(col(Observation.id) == observation.id))).one()
-    row.observed_at = datetime(1900, 1, 1)
+    row.observed_at = datetime(1900, 1, 1, tzinfo=timezone.utc)
     db.add(row)
     await db.commit()
     far = datetime.now(timezone.utc)

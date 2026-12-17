@@ -92,7 +92,7 @@ async def test_update_without_observed_at_keeps_a_stored_9999_row(client, db, he
     post, ids, user = await setup(db)
     observation = await make_observation(db, user, post, ids["signal_type_id"])
     row = (await db.exec(select(Observation).where(col(Observation.id) == observation.id))).one()
-    row.observed_at = datetime(9999, 12, 31)
+    row.observed_at = datetime(9999, 12, 31, tzinfo=timezone.utc)
     db.add(row)
     await db.commit()
     response = await client.put(OBSERVATION.format(observation_id=observation.id),

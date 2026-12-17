@@ -1,7 +1,7 @@
 """The importer under concurrency, truncation and failure: the lease, the refusals, the resume (importer.py)"""
 import asyncio
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import func, update
@@ -9,6 +9,7 @@ from sqlmodel import col, select
 
 from app.backend.models.audit import AuditLog
 from app.backend.models.place import Place, PlaceEdition
+from app.backend.models.session_liveness import utc_now
 from app.backend.services.places import importer
 from app.backend.services.places.importer import (
     EditionBusyError,
@@ -32,10 +33,6 @@ from tests.places.helpers import (
     second_edition,
     small_rows,
 )
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def editions(session_maker) -> list:
