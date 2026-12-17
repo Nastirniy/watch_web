@@ -13,7 +13,7 @@ first: the plain reads that check it then start after the previous writer commit
 
 MySQL takes the same path (it never raises 1020, the locks serialise the writes there as well).
 """
-from typing import TYPE_CHECKING, Iterable, List, Optional, Type, TypeVar, TypeVarTuple, Union, overload
+from typing import TYPE_CHECKING, Iterable, List, Optional, Sequence, Type, TypeVar, TypeVarTuple, Union, overload
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -86,12 +86,10 @@ async def lock_all(session: AsyncSession, query: Select[*Ts], shared: bool = Fal
 
 async def lock_all(
     session: AsyncSession, query: Union[SelectOfScalar[T], Select[*Ts]], shared: bool = False
-) -> Union[List[T], List[tuple[*Ts]]]:
+) -> Sequence[object]:
     """Every row of query, locked (FOR UPDATE, or shared) and as committed; give the query an ORDER BY id so that
-    every writer locks the rows in the same order. Inside a write that began with lock_first."""
-    # Two branches only so that each overload of exec is typed on its own: the same statement either way
-    if isinstance(query, SelectOfScalar):
-        return list((await session.exec(locking(query, shared))).all())
+    every writer locks the rows in the same order. Inside a write that began with lock_first. The overloads give
+    the callers the exact row type; the body's own return is only what both overloads have in common."""
     return list((await session.exec(locking(query, shared))).all())
 
 
