@@ -218,7 +218,7 @@ class AuthContext:
         return UserScope(posts=self.posts_with(permission), groups=self.groups_with(permission))
 
 
-def _tree_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Select[Any]:
+def _tree_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Select[*tuple[Any, ...]]:
     query = (
         select_columns(*lead, RoleAssignment.id, RoleAssignment.scope_group_id, RoleAssignment.scope_post_id,
                        Role.id, Role.name, Role.display_name, Role.builtin_key, Permission.name, Role.kind)
@@ -230,7 +230,7 @@ def _tree_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Se
     return query if include_archived_roles else query.where(not_archived(Role))
 
 
-def _system_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Select[Any]:
+def _system_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> Select[*tuple[Any, ...]]:
     query = (
         select_columns(*lead, SystemRoleAssignment.id, sa_null(), sa_null(),
                        Role.id, Role.name, Role.display_name, Role.builtin_key, Permission.name, Role.kind)
@@ -242,7 +242,7 @@ def _system_grant_query(lead: Tuple[Any, ...], include_archived_roles: bool) -> 
     return query if include_archived_roles else query.where(not_archived(Role))
 
 
-def grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[Any]:
+def grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[*tuple[Any, ...]]:
     """The one definition of what a user holds: every role assignment of a role that is not archived, one row per
     permission of the role (permission None for a role without any): (assignment id, group id, post id, role id,
     name, display name, builtin_key, permission name). include_archived_roles reads every existing assignment
@@ -250,7 +250,7 @@ def grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[Any
     return _tree_grant_query((), include_archived_roles).where(col(RoleAssignment.user_id) == user_id)
 
 
-def system_grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[Any]:
+def system_grant_rows(user_id: int, include_archived_roles: bool = False) -> Select[*tuple[Any, ...]]:
     """grant_rows of the user's system role assignments, in the same shape (both scope ids null: the root)"""
     return _system_grant_query((), include_archived_roles).where(col(SystemRoleAssignment.user_id) == user_id)
 

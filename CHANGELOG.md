@@ -5,6 +5,15 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## sqlmodel 0.0.50 (typing only)
+
+### Changed (no migration, no change to the contract file, no runtime change)
+
+- sqlmodel 0.0.47 -> 0.0.50. The row locks (`lock`, `lock_first`, `lock_all`, `locking` in `utils/row_locks.py`) and the
+  select helpers (`select_columns`, `select_row`, `union_rows` in `utils/columns.py`) are typed with `TypeVarTuple`
+  overloads, as sqlmodel 0.0.50 types a select of several columns; the same SQL (`tests/infra/test_columns.py`
+  unchanged). `begin_account_session_write` returns the named tuple `AccountFlags` instead of a bare row.
+
 ## Datetime columns are aware UTC (sqlmodel 0.0.47)
 
 ### Changed (no migration, no change to the contract file, the stored values are the same)

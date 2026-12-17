@@ -223,7 +223,7 @@ def _shown(rows: Optional[FrozenSet[int]], model: type[Archivable],
 
 
 def _recorded_on_shown(unit_id: int, post_scope: Optional[FrozenSet[int]], archived_post_ids: Optional[FrozenSet[int]],
-                       media: Optional[MediaShown]) -> Select[Tuple[int]]:
+                       media: Optional[MediaShown]) -> Select[int]:
     """SELECT unit_id WHERE EXISTS (an observation_units row of the unit on an observation the list could show)"""
     rows = (select(ObservationUnit.observation_id)
             .join(Observation, col(Observation.id) == col(ObservationUnit.observation_id))

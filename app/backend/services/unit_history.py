@@ -17,7 +17,7 @@ moves or unit writes.
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 from sqlalchemy import exists, insert
 from sqlmodel import col, select
@@ -53,7 +53,7 @@ class HistoryFill:
     dry_run: bool
 
 
-def _without_unit(post_id: int, after_id: int) -> Select[Tuple[int, datetime]]:
+def _without_unit(post_id: int, after_id: int) -> Select[int, datetime]:
     """The observations of the post after after_id that have no observation_units row at all (id, created_at)"""
     return (select(Observation.id, Observation.created_at)
             .where(col(Observation.post_id) == post_id, col(Observation.id) > after_id,

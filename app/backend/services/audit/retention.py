@@ -154,7 +154,8 @@ async def _read_batch(session: AsyncSession, condition: ColumnElement[bool], aft
     rows = (await session.exec(
         select_columns(*T).where(condition, T.id > after_id).order_by(T.id).limit(limit))).all()
     await session.commit()
-    return [dict(row._mapping) for row in rows]
+    names = [column.name for column in T]
+    return [dict(zip(names, row, strict=True)) for row in rows]
 
 
 async def _delete_batch(session: AsyncSession, ids: Sequence[int], record: Dict[str, Any],

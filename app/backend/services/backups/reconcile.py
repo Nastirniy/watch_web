@@ -29,7 +29,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Iterator, Optional, Sequence, TypeVar
+from typing import Iterator, Optional, Sequence, TypeVarTuple
 
 from loguru import logger
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
@@ -295,7 +295,7 @@ class RootProof:
         return self.present >= 1 and self.present > self.missing
 
 
-_Row = TypeVar("_Row", bound=tuple[Any, ...])
+_Ts = TypeVarTuple("_Ts")
 
 
 def _no_table(exc: DBAPIError) -> bool:
@@ -303,7 +303,7 @@ def _no_table(exc: DBAPIError) -> bool:
     return code in (1146, 1049) or "no such table" in str(exc.orig)
 
 
-async def _newest(session: AsyncSession, query: Select[_Row]) -> list[_Row]:
+async def _newest(session: AsyncSession, query: Select[*_Ts]) -> list[tuple[*_Ts]]:
     """A kind whose table does not exist yet (a database from before it) has no rows"""
     try:
         return list((await session.exec(query)).all())

@@ -9,7 +9,7 @@ union as a derived table); QueryT is the type of a helper that narrows a select 
 Table of a table model for Core statements (SQLModel does not type `Model.__table__`).
 Only sqlalchemy and sqlmodel are imported: models, filters and services can all use it without an import cycle.
 """
-from typing import Any, Protocol, Tuple, TypeVar
+from typing import Any, Protocol, TypeVar
 
 from sqlalchemy import Table, false
 from sqlalchemy import inspect as sa_inspect
@@ -58,7 +58,7 @@ def mapped_attribute(attribute: object) -> QueryableAttribute[Any]:
 SELECT_TYPED_COLUMNS = 4
 
 
-def select_columns(*columns: Any) -> Select[Any]:
+def select_columns(*columns: Any) -> Select[*tuple[Any, ...]]:
     """The select of a row of more than four columns: the Select sqlmodel's select() builds for two or more (same
     statement, same SQL), its rows typed Any (Row objects: by position or by name), which session.exec and the row
     locks take. Up to four columns select() itself types each value: four or fewer here is a TypeError."""
@@ -67,14 +67,14 @@ def select_columns(*columns: Any) -> Select[Any]:
     return Select(*columns)
 
 
-def select_row(column: ColumnElement[T]) -> Select[Tuple[T]]:
+def select_row(column: ColumnElement[T]) -> Select[T]:
     """The select of one column read as rows (Row objects, row[0]) alone or inside a UNION: sqlmodel's select() of
     one column is a SelectOfScalar, which session.exec reads as scalars. The class select() builds for two columns
     or more, the SQL of select(column)."""
     return Select(column)
 
 
-def union_rows(compound: CompoundSelect) -> Select[Any]:
+def union_rows(compound: CompoundSelect) -> Select[*tuple[Any, ...]]:
     """The rows of a UNION / UNION ALL as a select session.exec takes (sqlmodel types exec for no compound select):
     SELECT <its columns> FROM (<the union>) AS anon_1, one statement, the same rows (duplicates as the union keeps
     them). Rows by position or by name (session.exec types the result as a TupleResult, which has no typed
