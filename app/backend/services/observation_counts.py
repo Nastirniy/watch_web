@@ -9,10 +9,10 @@ it returns counts, never archived rows.
 """
 from dataclasses import dataclass, fields
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import String, case, func
+from sqlalchemy import String, case, func, true
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.compiler import SQLCompiler
 from sqlalchemy.sql.elements import ColumnElement
@@ -24,6 +24,7 @@ from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import StatsGroupBy
 from app.backend.errors.coded import CodedError
 from app.backend.models.observation import Observation
+from app.backend.models.post import Post
 from app.backend.utils.columns import not_archived
 from app.backend.utils.datetime_utils import as_utc
 
@@ -256,3 +257,54 @@ def _bucket_index(edges: List[datetime], moment: datetime) -> Optional[int]:
         else:
             high = middle
     return low
+
+
+@dataclass(frozen=True)
+class PostObservationCount:
+    """Not archived observations created in a period at one post"""
+    post_id: int
+    post_name: str
+    count: int
+
+
+@dataclass(frozen=True)
+class PeriodObservationCounts:
+    """Observations created inside a period (created_at): the not archived ones, their status split and per post,
+    and the archived ones apart"""
+    total_in_period: int
+    deleted_in_period: int
+    by_status: Dict[str, int]
+    by_post: List[PostObservationCount]
+
+
+async def period_observation_counts(
+        session: AsyncSession,
+        post_ids: Optional[Sequence[int]],
+        date_from: datetime,
+        date_to: datetime,
+) -> PeriodObservationCounts:
+    """The observations of the posts (None: every post, an empty sequence: none) created from date_from to date_to,
+    by created_at, never observed_at"""
+    in_posts = (col(Observation.post_id).in_(post_ids),) if post_ids is not None else ()
+    in_period = (col(Observation.created_at) >= date_from, col(Observation.created_at) <= date_to, *in_posts)
+    status_rows = (await session.exec(
+        select(Observation.status, func.count())
+        .where(*in_period, not_archived(Observation))
+        .group_by(Observation.status)
+    )).all()
+    post_rows = (await session.exec(
+        select(Post.id, Post.name, func.count(col(Observation.id)))
+        .join(Observation, col(Observation.post_id) == col(Post.id))
+        .where(*in_period, not_archived(Observation))
+        .group_by(col(Post.id), col(Post.name))
+        .order_by(func.count(col(Observation.id)).desc())
+    )).all()
+    deleted = (await session.exec(
+        select(func.count()).select_from(Observation).where(*in_period, col(Observation.is_deleted) == true())
+    )).one()
+    return PeriodObservationCounts(
+        total_in_period=sum(count for _, count in status_rows),
+        deleted_in_period=int(deleted or 0),
+        by_status={status_value: int(count) for status_value, count in status_rows},
+        by_post=[PostObservationCount(post_id=post_id, post_name=name, count=int(count)) for post_id, name, count in post_rows],
+    )
