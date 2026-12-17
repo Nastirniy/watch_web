@@ -5,6 +5,17 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## A worker that answers late is no longer killed with its requests
+
+### Changed (deployment only, no migration, no change to the contract file)
+
+- uvicorn 0.35.0 -> 0.37.0 (the first release with `--timeout-worker-healthcheck`; the loop is now chosen by a loop
+  factory instead of a global loop policy, uvloop as before). The api image starts uvicorn with
+  `--timeout-worker-healthcheck 30` (owner 2026-12-17): the supervisor killed a healthy worker, with every request it
+  was serving, when the host swapped and the worker did not answer its ping within the default 5 s (stage 9, four
+  concurrent reports on a 3.3 GB host). A worker that is really stuck is now replaced after 30 s. A venv run passes
+  the same option (DEPLOYMENT.md).
+
 ## Report temporary files are private and swept
 
 ### Changed (API internals and worker, no migration, no change to the contract file)

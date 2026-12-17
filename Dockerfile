@@ -84,6 +84,9 @@ EXPOSE 8000
 # asyncio then leaves TCP_NODELAY off on accepted sockets, so every response waited for a delayed ACK (about 40 ms).
 # --timeout-graceful-shutdown: a stop waits at most 25 s for open requests (stop_grace_period in docker-compose.yml
 # is 30 s); without it uvicorn waits for them for ever and Docker kills the process.
+# --timeout-worker-healthcheck (uvicorn 0.37+, owner 2026-12-17): the supervisor pings every worker every 0.5 s and
+# kills one that does not answer in time, with every request it is serving. The default 5 s killed healthy workers
+# on a small host while it swapped (stage 9, four concurrent reports); 30 s replaces only a worker really stuck.
 # The schema check first (RELEASE.md): with --workers uvicorn restarts a worker whose start failed, for ever, so a
 # release that must not run on the database's schema would never exit. The check prints its one line and exits 3;
 # Docker's restart policy tries again with a growing delay. uvicorn is then exec'd: PID 1, it gets SIGTERM itself.
@@ -95,4 +98,4 @@ EXPOSE 8000
 # The media root check closes the list (bootstrap/media_root.py, DEPLOYMENT.md): in production an unmounted or empty
 # media directory without the marker file prints one `MEDIA ROOT CHECK FAILED (api)` line and exits 3. `--adopt` makes
 # it the start's check: an unmarked folder with files gets its marker only when the database proves it is the root.
-CMD ["sh", "-c", "trap 'kill -TERM $check 2>/dev/null; exit 143' TERM INT; python -m app.backend.cli.schema_check check --role api & check=$!; wait $check || exit $?; python -m app.backend.cli.jwt_keys check --if-configured & check=$!; wait $check || exit $?; python -m app.backend.cli.media_tools check-media-root --if-production --adopt & check=$!; wait $check || exit $?; trap - TERM INT; exec python -m uvicorn app.main:fastapi_app --host \"$MYSETTINGS_SERVER__HOST\" --port \"$MYSETTINGS_SERVER__PORT\" --workers \"$MYSETTINGS_SERVER__WORKERS\" --proxy-headers --timeout-graceful-shutdown 25"]
+CMD ["sh", "-c", "trap 'kill -TERM $check 2>/dev/null; exit 143' TERM INT; python -m app.backend.cli.schema_check check --role api & check=$!; wait $check || exit $?; python -m app.backend.cli.jwt_keys check --if-configured & check=$!; wait $check || exit $?; python -m app.backend.cli.media_tools check-media-root --if-production --adopt & check=$!; wait $check || exit $?; trap - TERM INT; exec python -m uvicorn app.main:fastapi_app --host \"$MYSETTINGS_SERVER__HOST\" --port \"$MYSETTINGS_SERVER__PORT\" --workers \"$MYSETTINGS_SERVER__WORKERS\" --proxy-headers --timeout-graceful-shutdown 25 --timeout-worker-healthcheck 30"]
