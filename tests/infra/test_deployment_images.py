@@ -4,6 +4,7 @@ import re
 
 import pytest
 import yaml
+from uvicorn.main import main as uvicorn_command
 
 from tests.paths import PROJECT_ROOT
 
@@ -86,6 +87,14 @@ def test_graceful_stop_values():
     assert graceful == 25
     assert graceful < int(main["api"]["stop_grace_period"].rstrip("s")) == 30
     assert main["media-worker"]["stop_grace_period"] == "90s"
+
+
+def test_a_worker_is_replaced_only_after_30_s_without_an_answer():
+    """Owner 2026-12-17 (stage 9): uvicorn's supervisor killed healthy workers, with their requests, when a swapping
+    host delayed the answer to its 5 s ping; the image waits 30 s, an option of the uvicorn the requirements pin"""
+    cmd = json.loads(re.search(r"^CMD (\[.*\])$", DOCKERFILE, re.M).group(1))
+    assert int(re.search(r"--timeout-worker-healthcheck (\d+)", cmd[2]).group(1)) == 30
+    assert "timeout_worker_healthcheck" in {param.name for param in uvicorn_command.params}
 
 
 def test_the_worker_stops_within_its_grace_period():

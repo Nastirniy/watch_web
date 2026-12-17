@@ -80,7 +80,7 @@ Variables marked `[REQUIRED in prod]` have an insecure or wrong default and must
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MYSETTINGS_SERVER__HOST` | `127.0.0.1` | Bind address. Keep `127.0.0.1`: host nginx connects from the same machine, and with host networking (`docker-compose.yml`) `0.0.0.0` would open the port to the network, where anyone could send `X-SSL-Client-*` headers nginx never saw. Never `0.0.0.0` behind a reverse proxy on the same host. The Docker image itself defaults to `0.0.0.0` for bridge networks; `docker-compose.yml` overrides it |
-| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Not a `MYSETTINGS_` variable: uvicorn reads it. Addresses whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted (uvicorn 0.35 default when `--forwarded-allow-ips` is not passed). The image no longer passes `*`. Set it only when nginx connects from another address (a bridge network); never `*` where the port is reachable by clients |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Not a `MYSETTINGS_` variable: uvicorn reads it. Addresses whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted (uvicorn 0.37 default when `--forwarded-allow-ips` is not passed). The image no longer passes `*`. Set it only when nginx connects from another address (a bridge network); never `*` where the port is reachable by clients |
 | `MYSETTINGS_SERVER__PORT` | `8000` | Bind port |
 | `MYSETTINGS_SERVER__WORKERS` | `4` | Number of Uvicorn workers |
 | `MYSETTINGS_SERVER__SSL_KEYFILE` | *(none)* | Path to SSL private key |
