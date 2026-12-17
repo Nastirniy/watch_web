@@ -10,16 +10,16 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 ### Changed (no migration, no change to the contract file, the stored values are the same)
 
 - sqlmodel 0.0.44 -> 0.0.47: every datetime field of a table model is bound and read as aware UTC (`UTCDateTime`; a
-  naive bind raises). The columns stay `DATETIME` / `DATETIME(6)` with naive UTC values; a previous release runs on
-  the same schema and values. The places import lease (`services/places/importer.py`) and the audit purge cutoff
+  naive bind raises), except the two explicitly naive columns written by the database clock
+  (`outbox_events.occurred_at`, `scope_tree_changes.created_at`). The columns stay `DATETIME` / `DATETIME(6)` with
+  naive UTC values; a previous release runs on the same schema and values. The places import lease (`services/places/importer.py`) and the audit purge cutoff
   (`services/audit/retention.py`) now bind aware values. `tests/infra/test_aware_datetimes.py` refuses a naive datetime
   producer outside the pinned backup and compat code.
 - Audit `old_values` / `new_values` (both): a datetime read from the database is written with `Z` (UTC), like the
   values a request set; rows already stored are not rewritten.
 - Audit archives written after this release carry `created_at` with `+00:00` (older ones have no offset; both are
   UTC, `FORMAT_VERSION` stays 1 and the reader takes both). The manifest `cutoff` is unchanged.
-- The log line of a certificate issue (`services/certificates.py`, `not_after=`) and the `media_tools` worker status
-  (`cli/media_tools.py`, `last_seen=`) print `+00:00`; no other response changes.
+- The `media_tools` worker status (`cli/media_tools.py`, `last_seen=`) prints `+00:00`; no other response changes.
 
 ## A worker that answers late is no longer killed with its requests
 

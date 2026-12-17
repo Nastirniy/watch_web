@@ -381,7 +381,6 @@ def test_an_archive_written_before_aware_datetimes_is_still_read(tmp_path):
     assert [m.name for m in list_archives(tmp_path)] == [folder.name]
 
 
-@pytest.mark.asyncio
 async def test_retention_dry_run_removes_nothing(db, engine, session_maker, tmp_path):
     rows = await _old_rows(db, 3)
     db.add(AuditSetting(category="reads", enabled=True, retention_days=365))
