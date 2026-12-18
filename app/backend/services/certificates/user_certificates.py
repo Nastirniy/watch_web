@@ -252,8 +252,8 @@ async def lock_certificate_owner(session: AsyncSession, user_id: int, administra
     there is no such user. The caller checks the target (check_target_user) after these locks: every writer of a
     user's assignments locks the user row first, so the check reads the assignments as they stand until the commit.
     The id comes first because locking the entity reads its presence subqueries (user_sessions), a plain read that
-    takes the snapshot on MariaDB: the snapshot then starts after the user row is held, as in _lock_user_and_roles
-    (api/v1/users.py), and a session touch (which holds the user row shared, auth/session/sessions.py) commits before it.
+    takes the snapshot on MariaDB: the snapshot then starts after the user row is held, as in lock_user_and_roles
+    (auth/roles/locks.py), and a session touch (which holds the user row shared, auth/session/sessions.py) commits before it.
 
     administrators: for a revocation, which may take an effective administrator away: integrity.lock_administrators
     becomes the first statement of the write and the user row the next lock, the one order of every such write."""

@@ -663,7 +663,7 @@ mover's own rights only.
   who had no home takes it to the new home); give it at the home and remove it at the root with the assignment
   routes if the user is to administer the home only. Users moved before this rule (2026-12-10) kept the base
   role at an earlier home and their next move moves nothing: the operator lists them with
-  `python -m app.backend.cli.authz_report --base-roles` (DEPLOYMENT.md). The audit log gets `role_assignment.delete` at the old node and `role_assignment.create`
+  `python -m app.backend.cli.authz_report --base-roles` and move them with `python -m app.backend.cli.base_roles [--apply]` (DEPLOYMENT.md; its audit rows carry `via` `base_roles` and no `user_id`). The audit log gets `role_assignment.delete` at the old node and `role_assignment.create`
   at the new one next to `user.update` (whose `new_values.moved_assignments` holds `before` and `after` or
   `merged_into`); the events are the two `user.changed` of the move (refetch `/assignments`).
 - Nothing counts the users homed at a group: `PostResponse.user_count` and the presence figures of a post count the

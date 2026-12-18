@@ -121,3 +121,30 @@ def hand_made_token(header: dict[str, Any], claims: dict[str, Any], hmac_secret:
         return f"{signing_input}."
     signature = hmac.new(hmac_secret, signing_input.encode("ascii"), hashlib.sha256).digest()
     return f"{signing_input}.{_segment(signature)}"
+
+
+def sql_statements(engine):
+    """(seen, stop): every statement the engine runs, whitespace folded, and "COMMIT" / "ROLLBACK" at each end of a
+    transaction"""
+    from sqlalchemy import event
+
+    seen: list[str] = []
+
+    def execute(conn, cursor, statement, parameters, context, executemany):
+        seen.append(" ".join(statement.split()))
+
+    def commit(conn):
+        seen.append("COMMIT")
+
+    def rollback(conn):
+        seen.append("ROLLBACK")
+
+    event.listen(engine.sync_engine, "before_cursor_execute", execute)
+    event.listen(engine.sync_engine, "commit", commit)
+    event.listen(engine.sync_engine, "rollback", rollback)
+
+    def stop():
+        event.remove(engine.sync_engine, "before_cursor_execute", execute)
+        event.remove(engine.sync_engine, "commit", commit)
+        event.remove(engine.sync_engine, "rollback", rollback)
+    return seen, stop

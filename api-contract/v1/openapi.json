@@ -78469,6 +78469,10 @@
             "type": "string",
             "title": "Node Name"
           },
+          "via": {
+            "type": "string",
+            "title": "Via"
+          },
           "username": {
             "type": "string",
             "title": "Username"
@@ -78677,6 +78681,10 @@
           "node_name": {
             "type": "string",
             "title": "Node Name"
+          },
+          "via": {
+            "type": "string",
+            "title": "Via"
           },
           "username": {
             "type": "string",

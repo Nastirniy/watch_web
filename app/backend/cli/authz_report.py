@@ -11,8 +11,9 @@ runs) and lists the users whose type's tree base role is not held at their home 
 moved before that rule (2026-12-10) kept it at an earlier home and the next move moves nothing. One line per user:
 id, username, type, home node, the base role and the nodes where it is held ("nowhere" when at none), with
 "inactive" / "archived" where it applies; types whose base role acts at the root are never listed. Nothing is
-changed: give the role at the home (and remove it at the earlier one) with the assignment routes. Exit code 0
-whatever the count; --json prints {"count", "users"}.
+changed: give the role at the home (and remove it at the earlier one) with the assignment routes, or with
+`python -m app.backend.cli.base_roles` (a dry run; --apply moves the role of every listed user to their home,
+audited). Exit code 0 whatever the count; --json prints {"count", "users"}.
 
 --v3 prints, per user, the type after the conversion and the permissions in effect per node before and after it
 (v2: every live role at its node; v3: kinds, split roles, system assignments at the root, the boundary of the new

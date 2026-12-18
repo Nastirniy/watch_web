@@ -31,6 +31,7 @@ from app.backend.auth.roles.assignments import (
     plan_base_role_move,
 )
 from app.backend.auth.roles.integrity import lock_administrators
+from app.backend.auth.roles.locks import lock_home_node, lock_node, lock_user_and_roles
 from app.backend.auth.roles.privileges import (
     check_admin_kept,
     check_an_admin_remains,
@@ -83,7 +84,7 @@ from app.backend.utils.content_type import parse_content_type
 from app.backend.utils.db_errors import is_data_too_long
 from app.backend.utils.logging_config import get_api_logger
 from app.backend.utils.row_locks import lock as lock_row
-from app.backend.utils.row_locks import lock_all, lock_first
+from app.backend.utils.row_locks import lock_first
 
 router = APIRouter(prefix=UserRoutes.BASE.value, tags=[UserRoutes.tag()])
 _logger = get_api_logger()
@@ -134,7 +135,7 @@ async def _base_assignments(
 async def _home_post(session: AsyncSession, post_id: int, refuse_archived: bool) -> None:
     """The post asked for as a home node exists (404 post_not_found) and, where it becomes the home
     (refuse_archived), is not archived (409 post_archived). After the scope checks of the caller. Plain columns of
-    the row _lock_home_node locked, never the Post entity (its presence subqueries)."""
+    the row lock_home_node locked, never the Post entity (its presence subqueries)."""
     archived = (await session.exec(select(Post.is_deleted).where(col(Post.id) == post_id))).first()
     if archived is None:
         raise ApiError(ErrorCode.POST_NOT_FOUND, post_id=post_id)
@@ -252,7 +253,7 @@ async def create_user(
     # the user checks the foreign key against that row, and a concurrent archive of the node committed after this
     # request's first read answered 1020 there (measured on MariaDB 11.8, 2026-12-10: 13 of 20 pairs for a group, 15
     # of 20 for a post)
-    await _lock_home_node(session, user_data.post_id, user_data.home_group_id, first=True)
+    await lock_home_node(session, user_data.post_id, user_data.home_group_id, first=True)
     # Scope before the node: an outsider gets the same 403 for an unknown, an archived and a live post or group
     # outside it
     home = home_node(user_data.post_id, user_data.home_group_id)
@@ -361,7 +362,7 @@ def _certificate_upload_audit(session: AsyncSession, request: Request, auth: Aut
 
 async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int, node: Node = ROOT) -> User:
     """The locks of an assignment write, in one order, before any plain read: the administrators' lock, the role row
-    (shared), the node of a tree assignment (shared, _lock_node), then the user. Locking the User entity reads the
+    (shared), the node of a tree assignment (shared, lock_node), then the user. Locking the User entity reads the
     presence subqueries (models/presence_properties.py), a plain read that takes the snapshot on MariaDB: the role
     is locked before it, so a concurrent edit of the role's permissions is seen whole, before or after (R40), never a
     1020; so is the node: the insert of the assignment checks its foreign key against the post or group row, a
@@ -375,65 +376,7 @@ async def _lock_role_then_user(session: AsyncSession, user_id: int, role_id: int
     (1213); one after another, they meet no cycle."""
     await lock_administrators(session)
     await lock_row(session, select(Role.id).where(col(Role.id) == role_id), shared=True)
-    await _lock_node(session, node)
-    user = await lock_row(session, select(User).where(col(User.id) == user_id))
-    if not user:
-        raise ApiError(ErrorCode.USER_NOT_FOUND)
-    return user
-
-
-async def _lock_node(session: AsyncSession, node: Node, first: bool = False) -> None:
-    """A post or group row locked shared by id with plain columns, never the Post entity (its presence subqueries
-    are a plain read); nothing for the root. Before the user, whose entity lock takes the snapshot on MariaDB: a
-    write whose foreign key names the node (users.post_id / home_group_id, role_assignments.scope_post_id /
-    scope_group_id) checks it against that row with a locking read, so a concurrent move, archive or edit of the
-    node must be seen whole, before or after, never a 1020. Shared: writes that name one node run side by side, and
-    a move or archive of a post or a unit takes the row FOR UPDATE and never the administrators' lock, a user or a
-    role row, so the order administrators, (role,) node, user meets no cycle. The id comes from the client and may
-    not exist, as the role id of _lock_role_then_user: the stated exception to "never lock a row that may not
-    exist"."""
-    take = lock_first if first else lock_row
-    if node.kind == "post":
-        await take(session, select(Post.id, Post.is_deleted).where(col(Post.id) == node.id), shared=True)
-    elif node.kind == "group":
-        await take(session, select(ScopeGroup.id, ScopeGroup.is_deleted).where(col(ScopeGroup.id) == node.id),
-                   shared=True)
-
-
-async def _lock_home_node(session: AsyncSession, post_id: Optional[int], home_group_id: Optional[int],
-                          first: bool = False) -> None:
-    """The post or group a request names as the home of a user, locked shared (_lock_node): after the
-    administrators' lock and before the user in an update, as the first statement of the write (first) in a create.
-    A concurrent archive of the node is seen whole, before or after (409 post_archived / scope_group_archived, or
-    the home set first). Locked whether or not the request turns out to be a move (unknown before the user is read).
-    A user's home move is no tree move: it takes no move locks and a node with a waiting move is not busy for it."""
-    if post_id is not None:
-        await _lock_node(session, Node.post(post_id), first)
-    elif home_group_id is not None:
-        await _lock_node(session, Node.group(home_group_id), first)
-
-
-async def _lock_user_and_roles(session: AsyncSession, user_id: int, post_id: Optional[int] = None,
-                               home_group_id: Optional[int] = None) -> User:
-    """The locks of a type change and of a home move (both change assignments: the base role follows the home), in
-    one order, before any plain read: the administrators' lock, the node that
-    becomes the user's home (post_id or home_group_id of the request, _lock_home_node), the user row (its id
-    only), the user's assignments and their roles (shared), then the user entity. Locking the User entity reads the
-    presence subqueries, a plain read that takes the snapshot on MariaDB: a permission added to one of the roles
-    meanwhile (the role edit locks the role row first and reads the types of its holders) is seen whole, before or
-    after, and one of the two answers 409, never both succeed. The assignments of the user stay as read: every
-    writer of them locks the user first. An archived user takes no role locks (the route answers 404)."""
-    await lock_administrators(session)
-    await _lock_home_node(session, post_id, home_group_id)
-    found = await lock_row(session, select(User.id, User.is_deleted).where(col(User.id) == user_id))
-    if found is not None and not found[1]:
-        role_ids = {
-            *await lock_all(session, select(RoleAssignment.role_id).where(col(RoleAssignment.user_id) == user_id), shared=True),
-            *await lock_all(session, select(SystemRoleAssignment.role_id).where(col(SystemRoleAssignment.user_id) == user_id),
-                            shared=True),
-        }
-        if role_ids:
-            await lock_all(session, select(Role.id).where(col(Role.id).in_(sorted(role_ids))).order_by(col(Role.id)), shared=True)
+    await lock_node(session, node)
     user = await lock_row(session, select(User).where(col(User.id) == user_id))
     if not user:
         raise ApiError(ErrorCode.USER_NOT_FOUND)
@@ -446,7 +389,7 @@ async def _get_user_or_404(session: AsyncSession, user_id: int, lock: Optional[s
     lock (utils/row_locks.py) for writes: "user" locks the row as the first statement of the write, so changes of one
     user, its assignments included, run one after another and each sees the one before (a user keeps at least one
     assignment); "administrators" first locks the built-in admin role (lock_administrators) for writes that may take
-    it from someone, then the user. A write that names a home node or changes the type takes _lock_user_and_roles."""
+    it from someone, then the user. A write that names a home node or changes the type takes lock_user_and_roles."""
     query = select(User).where(col(User.id) == user_id)
     if lock == "administrators":
         await lock_administrators(session)
@@ -573,7 +516,7 @@ async def update_user(
 
     if update_data.user_type is not None or update_data.post_id is not None or update_data.home_group_id is not None:
         # A type change and a home move both change assignments (the base role follows the home)
-        user = await _lock_user_and_roles(session, user_id, update_data.post_id, update_data.home_group_id)
+        user = await lock_user_and_roles(session, user_id, update_data.post_id, update_data.home_group_id)
     else:
         user = await _get_user_or_404(session, user_id, lock="administrators")
     # Scope before the state: an outsider gets the same 403 for an archived and a live user
@@ -612,7 +555,7 @@ async def update_user(
 
     if update_data.home_group_id is not None:
         # The request model refuses both homes at once. The same checks as for a post; the group row is locked
-        # (shared) since _lock_home_node, so what is read here stays until the commit
+        # (shared) since lock_home_node, so what is read here stays until the commit
         new_home = Node.group(update_data.home_group_id)
         moving = old_home != new_home
         if moving:

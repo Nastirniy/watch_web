@@ -22,7 +22,8 @@ that hold it into legacy.unknown. Their values (the web localises them; API.md, 
 - cause (move.cancelled): MoveCancelCause: requested, node_archived
 - failure_code (move.failed): the problem code that refused the move when it ran
 - via: how the change was made when it was not a request of the web client: cli (user.create, user_certificate.issue
-  from the command line); for media.create the upload transport: multipart, nginx_offload, resumable
+  from the command line); base_roles (role_assignment.create / delete, cli/base_roles: the base role moved to the home
+  of a user, no acting user); for media.create the upload transport: multipart, nginx_offload, resumable
 
 - via (audit.purge): how the purge was started: retention (the daily timer), cli (an operator command)
 - export_format (audit.export): AuditExportFormat: jsonl, csv
@@ -153,9 +154,9 @@ class AuditEvent(Enum):
     USER_ARCHIVE = ("user.archive", event(_X, "User archived", **_USER))
     USER_RESTORE = ("user.restore", event(_X, "User restored", **_USER))
     ROLE_ASSIGNMENT_CREATE = ("role_assignment.create", event(
-        _X, "Role assigned at a node", node_name=str, **_ASSIGN))
+        _X, "Role assigned at a node", node_name=str, via=Optional[str], **_ASSIGN))
     ROLE_ASSIGNMENT_DELETE = ("role_assignment.delete", event(
-        _X, "Role assignment removed from a node", node_name=str, **_ASSIGN))
+        _X, "Role assignment removed from a node", node_name=str, via=Optional[str], **_ASSIGN))
     SYSTEM_ROLE_ASSIGNMENT_CREATE = ("system_role_assignment.create", event(_X, "System role assigned", **_ASSIGN))
     SYSTEM_ROLE_ASSIGNMENT_DELETE = ("system_role_assignment.delete", event(
         _X, "System role assignment removed", **_ASSIGN))

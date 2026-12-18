@@ -72,7 +72,7 @@ the root, and a type change runs it anyway).
 
 create_assignment and change_user_type lock the target's users row first (SELECT ... FOR UPDATE, _lock_user), the
 role edits the roles row (get_role_or_404(lock=True)): concurrent changes of one user, or of one role, run one after
-another. The type change route locks the user's roles (shared) before it (api/v1/users.py _lock_user_and_roles), so
+another. The type change route locks the user's roles (shared) before it (auth/roles/locks.py lock_user_and_roles), so
 a permission added to one of them and the new type are checked against each other, never both accepted.
 
 check_role_permissions_added (PATCH /roles/{role_id}, PUT /roles/{role_id}/permissions/{permission_id}): permissions
@@ -487,7 +487,7 @@ class MovedBaseRole:
 async def plan_base_role_move(session: AsyncSession, auth: AuthContext, target: User, old_home: Node,
                               new_home: Node, new_type: Optional[UserType] = None) -> Optional[BaseRoleMove]:
     """A home move of the target from old_home to new_home (the route has run check_target_user and the move_user
-    check of the new home, and holds the locks of _lock_user_and_roles): the tree base role that moves, with the
+    check of the new home, and holds the locks of lock_user_and_roles (auth/roles/locks.py)): the tree base role that moves, with the
     caller able to remove its assignment at the old home and to give it at the new home (403
     grant_exceeds_own_permissions). None when nothing moves. Nothing is written.
 

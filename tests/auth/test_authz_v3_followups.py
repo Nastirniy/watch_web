@@ -4,7 +4,7 @@ change locks the roles of the user before any plain read (a concurrent permissio
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.api.v1 import users as users_routes
+from app.backend.auth.roles import locks as role_locks
 from app.backend.auth.tree.scope import ROOT
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType
 from app.backend.enums.routes import UserRoutes
@@ -58,7 +58,7 @@ async def test_type_change_locks_the_roles_of_the_user_first(client, db, headers
     await assign(db, senior, custom, ROOT)
 
     calls = []
-    original_lock, original_all = users_routes.lock_row, users_routes.lock_all
+    original_lock, original_all = role_locks.lock_row, role_locks.lock_all
 
     async def recording_lock(session, query, shared=False):
         calls.append(("one", "entity" if query.column_descriptions[0]["expr"] is User else "columns", shared))
@@ -68,8 +68,8 @@ async def test_type_change_locks_the_roles_of_the_user_first(client, db, headers
         calls.append(("all", query.column_descriptions[0]["entity"].__name__, shared))
         return await original_all(session, query, shared=shared)
 
-    monkeypatch.setattr(users_routes, "lock_row", recording_lock)
-    monkeypatch.setattr(users_routes, "lock_all", recording_all)
+    monkeypatch.setattr(role_locks, "lock_row", recording_lock)
+    monkeypatch.setattr(role_locks, "lock_all", recording_all)
     changed = await change_type(client, headers(admin), senior, "operator")
     assert changed.status_code == 200, changed.text
 

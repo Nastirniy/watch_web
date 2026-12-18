@@ -5,6 +5,22 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Base roles: `python -m app.backend.cli.base_roles` moves the base role of the listed users to their home
+
+### Added (a tool that changes the database; no migration; the contract file gains the optional audit param `via` of the two events)
+
+- `python -m app.backend.cli.base_roles` (dry run) and `--apply` (owner decision 2026-12-18): for every user that
+  `authz_report --base-roles` lists, the tree base role of their type is given at the home node and removed at the one
+  other node where they held it (the earlier home); held at two or more other nodes it is given and the others stay
+  (a note names them); held nowhere it is given. One transaction per user under the locks of a home move
+  (administrators, home node, user, assignments and roles); a user whose home, type or role changed since the list is
+  skipped. Archived and deactivated users are fixed too. A second run finds nothing.
+- Audit: the rows are `role_assignment.create` at the home and `role_assignment.delete` at the earlier node, with no
+  `user_id` (no acting user) and the new param `via` = `base_roles` (`role_assignment.create` / `.delete` take an optional
+  `via`); one `user.changed` event per fixed user.
+- The locks of a type change and a home move (`lock_user_and_roles`, `lock_home_node`, `lock_node`) moved unchanged from
+  `api/v1/users.py` to `auth/roles/locks.py`, so the tool takes the same locks in the same order.
+
 ## Contract: schema descriptions no longer name source files
 
 ### Changed (descriptions only, no field or status changes)
