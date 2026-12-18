@@ -156,7 +156,7 @@ def smoke() -> bool:
 
 
 def up_until_ready(tag: str, seconds: int = 900) -> dict | None:
-    """up -d again while a dependency is still starting (the first MySQL start, the first migration), then wait"""
+    """up -d again while a dependency is still starting (the first MariaDB start, the first migration), then wait"""
     deadline = time.time() + seconds
     while time.time() < deadline:
         compose(tag, "up", "-d", check_exit=False)
@@ -196,7 +196,7 @@ def main() -> int:
 
         compose(TAGS["A"], "down", "-v", check_exit=False)
         print("1. A on a fresh database")
-        compose(TAGS["A"], "up", "-d", "mysql", "init", check_exit=False)
+        compose(TAGS["A"], "up", "-d", "mariadb", "init", check_exit=False)
         ready = up_until_ready(TAGS["A"])
         check(ready is not None and ready["schema_revision"] == base, "A ready at its head", str(ready))
 

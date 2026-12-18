@@ -52,6 +52,8 @@ Image.MAX_IMAGE_PIXELS = None     # this script builds and opens images above Pi
 
 NGINX = os.environ.get("E2E_NGINX", f"http://127.0.0.1:{os.environ.get('E2E_NGINX_PORT', '18089')}")
 API = f"{NGINX}/api/v1"
+# One pooled session: a new connection per request runs Windows out of local ports (WinError 10048)
+HTTP = requests.Session()
 LOGIN = {
     "certificate_cn": "admin@radiomonitoring.local",
     "certificate_serial": "ABC123DEF456",
@@ -156,13 +158,13 @@ def build_images() -> list[tuple[str, str, bytes, tuple[int, int], bool]]:
 
 def run_image(headers: dict, observation_id: int, name: str, ctype: str, data: bytes,
               display: tuple[int, int], renderable: bool) -> None:
-    up = requests.post(f"{API}/media/upload", headers=headers, timeout=120,
+    up = HTTP.post(f"{API}/media/upload", headers=headers, timeout=120,
                        data={"observation_id": observation_id, "media_type": "image"},
                        files={"file": (name, data, ctype)})
     if not check(name, up.status_code == 200, "upload", f"{up.status_code} {'' if up.ok else up.text[:160]}"):
         return
     media_id = up.json()["media_file_id"]
-    info = requests.get(f"{API}/media/{media_id}/info", headers=headers, timeout=10).json()
+    info = HTTP.get(f"{API}/media/{media_id}/info", headers=headers, timeout=10).json()
     check(name, (info.get("width"), info.get("height")) == display, "width and height as displayed",
           f"{info.get('width')}x{info.get('height')}")
     check(name, info.get("storyboard_status") == "unsupported", "no storyboard for an image", str(info.get("storyboard_status")))
@@ -171,18 +173,18 @@ def run_image(headers: dict, observation_id: int, name: str, ctype: str, data: b
     if not renderable:
         check(name, info.get("thumbnail_status") == "unsupported" and info.get("thumbnail_urls") is None,
               "above the render limit: unsupported, no urls", f"{info.get('thumbnail_status')}")
-        r = requests.get(f"{API}/media/{media_id}/thumbnail", params={"size": "small"}, headers=accept, timeout=60)
+        r = HTTP.get(f"{API}/media/{media_id}/thumbnail", params={"size": "small"}, headers=accept, timeout=60)
         check(name, r.status_code == 422 and r.headers.get("content-type", "").startswith("application/problem+json")
               and r.json().get("code") == "image_too_large_for_thumbnails", "thumbnail answers the problem",
               f"{r.status_code} {r.text[:120]}")
-        original = requests.get(f"{API}/media/{media_id}/download", headers=headers, timeout=120)
+        original = HTTP.get(f"{API}/media/{media_id}/download", headers=headers, timeout=120)
         check(name, original.status_code == 200 and original.content == data, "the original is stored and downloads",
               f"{original.status_code} {len(original.content)} bytes")
         return
 
     check(name, info.get("thumbnail_status") == "ready", "thumbnail_status ready", str(info.get("thumbnail_status")))
     for size, box in BOXES.items():
-        r = requests.get(f"{API}/media/{media_id}/thumbnail", params={"size": size}, headers=accept, timeout=60)
+        r = HTTP.get(f"{API}/media/{media_id}/thumbnail", params={"size": size}, headers=accept, timeout=60)
         content_type = r.headers.get("content-type", "")
         if not check(name, r.status_code == 200 and content_type.startswith("image/"), f"thumbnail {size}",
                      f"{r.status_code} {content_type} {'' if r.ok else r.text[:120]}"):
@@ -195,12 +197,12 @@ def run_image(headers: dict, observation_id: int, name: str, ctype: str, data: b
             continue
         check(name, close_to(got, fit(display, box), 1), f"thumbnail {size} size and orientation",
               f"got {got} want {fit(display, box)} ({content_type})")
-    jpeg = requests.get(f"{API}/media/{media_id}/thumbnail", params={"size": "medium", "format": "jpeg"}, headers=headers, timeout=60)
+    jpeg = HTTP.get(f"{API}/media/{media_id}/thumbnail", params={"size": "medium", "format": "jpeg"}, headers=headers, timeout=60)
     check(name, jpeg.status_code == 200 and jpeg.headers.get("content-type") == "image/jpeg", "medium as jpeg",
           f"{jpeg.status_code} {jpeg.headers.get('content-type')}")
     public = (info.get("thumbnail_urls") or {}).get("small")
     if check(name, bool(public), "signed public url in info"):
-        anon = requests.get(f"{NGINX}{public}", timeout=60)
+        anon = HTTP.get(f"{NGINX}{public}", timeout=60)
         check(name, anon.status_code == 200, "public url without token", f"{anon.status_code}")
 
 
@@ -223,12 +225,12 @@ def run_audio(ffmpeg: str, tmp: Path, headers: dict, observation_id: int) -> Non
         path = tmp / name
         subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                         "sine=frequency=440:duration=3", *codec, str(path)], check=True, timeout=120)
-        up = requests.post(f"{API}/media/upload", headers=headers, timeout=120,
+        up = HTTP.post(f"{API}/media/upload", headers=headers, timeout=120,
                            data={"observation_id": observation_id, "media_type": "audio"},
                            files={"file": (name, path.read_bytes(), "application/octet-stream")})
         if not check(name, up.status_code == 200, "upload", f"{up.status_code} {'' if up.ok else up.text[:160]}"):
             continue
-        info = requests.get(f"{API}/media/{up.json()['media_file_id']}/info", headers=headers, timeout=10).json()
+        info = HTTP.get(f"{API}/media/{up.json()['media_file_id']}/info", headers=headers, timeout=10).json()
         check(name, info.get("mime_type") == canonical, f"stored as {canonical}", str(info.get("mime_type")))
         if info.get("playback_type"):
             check(name, info["playback_type"].split(";")[0] == canonical, "playback_type on the canonical name",
@@ -239,7 +241,7 @@ def run_refusals(headers: dict, observation_id: int) -> None:
     """The sniffer decides, never the extension: bytes it cannot name and text named as a photo are 415"""
     for name, data in (("random_bytes.jpg", bytes(range(256)) * 16), ("text.png", b"not a picture\n" * 64),
                        ("html_page.webp", b"<!DOCTYPE html><html><body><script>alert(1)</script></body></html>\n")):
-        r = requests.post(f"{API}/media/upload", headers=headers, timeout=60,
+        r = HTTP.post(f"{API}/media/upload", headers=headers, timeout=60,
                           data={"observation_id": observation_id, "media_type": "image"},
                           files={"file": (name, data, "application/octet-stream")})
         check(name, r.status_code == 415 and problem_code(r) == "media_content_type_not_accepted",
@@ -344,7 +346,7 @@ def check_poster(name: str, headers: dict, media_id: int, display: tuple[int, in
     poster = fit(display, POSTER_MAX_SIDE)
     accept = {"Accept": "image/webp,image/*", **headers}
     for size in ("medium", "preview"):
-        r = requests.get(f"{API}/media/{media_id}/thumbnail", params={"size": size}, headers=accept, timeout=60)
+        r = HTTP.get(f"{API}/media/{media_id}/thumbnail", params={"size": size}, headers=accept, timeout=60)
         if not check(name, r.status_code == 200, f"poster thumbnail {size}", f"{r.status_code}"):
             continue
         with Image.open(io.BytesIO(r.content)) as img:
@@ -369,7 +371,7 @@ def check_storyboard(name: str, video: dict, duration: float, vtt: str) -> None:
           f"{tile_w}x{tile_h} want ~{TILE_WIDTH}x{want_h}")
     sheets: dict[str, Image.Image] = {}
     for url in dict.fromkeys(c[8] for c in cues):
-        r = requests.get(through_nginx(url), timeout=60)
+        r = HTTP.get(through_nginx(url), timeout=60)
         if not check(name, r.status_code == 200 and r.headers.get("content-type") == "image/jpeg",
                      "sheet via /media-images/ without a token", f"{r.status_code} {r.headers.get('content-type')}"):
             continue
@@ -398,11 +400,11 @@ def wait_for_answers(headers: dict, videos: list[dict]) -> tuple[dict, dict]:
     while pending and time.time() < started + WAIT_SECONDS:
         for name, video in list(pending.items()):
             if name not in posters:
-                r = requests.get(f"{API}/media/{video['id']}/thumbnail", params={"size": "small"}, headers=headers, timeout=60)
+                r = HTTP.get(f"{API}/media/{video['id']}/thumbnail", params={"size": "small"}, headers=headers, timeout=60)
                 if r.status_code != 202:
                     posters[name] = r
             if name in posters and name not in boards:
-                r = requests.get(f"{API}/media/{video['id']}/storyboard", headers=headers, timeout=60)
+                r = HTTP.get(f"{API}/media/{video['id']}/storyboard", headers=headers, timeout=60)
                 if r.status_code != 202:
                     boards[name] = r
                     note(name, f"answers after {time.time() - started:.0f}s: poster {posters[name].status_code}, storyboard {r.status_code}")
@@ -417,7 +419,7 @@ def wait_for_answers(headers: dict, videos: list[dict]) -> tuple[dict, dict]:
 
 def run_videos(headers: dict, observation_id: int, videos: list[dict]) -> None:
     for video in videos:
-        r = requests.post(f"{API}/media/nginx-upload", params={"observation_id": observation_id, "media_type": "video"},
+        r = HTTP.post(f"{API}/media/nginx-upload", params={"observation_id": observation_id, "media_type": "video"},
                           headers={"X-Original-Filename": video["name"], "Content-Type": "application/octet-stream", **headers},
                           data=video["path"].read_bytes(), timeout=300)
         video["id"] = r.json()["media_file_id"] if check(video["name"], r.status_code == 200, "upload",
@@ -432,7 +434,7 @@ def run_videos(headers: dict, observation_id: int, videos: list[dict]) -> None:
         if video.get("id") is None or name not in boards:
             continue
         poster, board = posters[name], boards[name]
-        info = requests.get(f"{API}/media/{video['id']}/info", headers=headers, timeout=10).json()
+        info = HTTP.get(f"{API}/media/{video['id']}/info", headers=headers, timeout=10).json()
         note(name, f"probe: {info.get('video_codec')}/{info.get('audio_codec')} {info.get('width')}x{info.get('height')} "
                    f"{info.get('duration_seconds')}s {info.get('playback_type')!r}")
         canonical = VIDEO_TYPES[Path(name).suffix]
@@ -484,8 +486,8 @@ def file_headers(response: requests.Response) -> tuple:
 def check_stream(headers: dict, video: dict) -> None:
     """/stream through the auth cache: the bytes, the API's headers on a miss and on a hit, HEAD, a bad range"""
     media_id, source = video["id"], video["path"].read_bytes()
-    info = requests.get(media_url(MediaRoutes.MEDIA_INFO, media_id), headers=headers, timeout=10).json()
-    full = requests.get(stream_url(media_id), headers=headers, timeout=60)
+    info = HTTP.get(media_url(MediaRoutes.MEDIA_INFO, media_id), headers=headers, timeout=10).json()
+    full = HTTP.get(stream_url(media_id), headers=headers, timeout=60)
     if not check("stream", full.status_code == 200 and full.content == source, "full answer: the source bytes",
                  f"{full.status_code} {len(full.content)} of {len(source)}"):
         return
@@ -495,28 +497,28 @@ def check_stream(headers: dict, video: dict) -> None:
     check("stream", (disposition or "").startswith("inline"), "Content-Disposition inline", str(disposition))
     check("stream", bool(full.headers.get("X-Request-ID")), "X-Request-ID", "")
     for attempt in ("miss or hit", "hit"):
-        part = requests.get(stream_url(media_id), headers={**headers, "Range": "bytes=1000-1999"}, timeout=30)
+        part = HTTP.get(stream_url(media_id), headers={**headers, "Range": "bytes=1000-1999"}, timeout=30)
         check("stream", part.status_code == 206 and part.content == source[1000:2000]
               and part.headers.get("Content-Range") == f"bytes 1000-1999/{len(source)}",
               f"Range 1000-1999 ({attempt}): the source bytes", f"{part.status_code} {part.headers.get('Content-Range')}")
         check("stream", file_headers(part) == file_headers(full), f"Range ({attempt}): the API's headers", str(file_headers(part)))
-    head = requests.head(stream_url(media_id), headers=headers, timeout=30)
+    head = HTTP.head(stream_url(media_id), headers=headers, timeout=30)
     check("stream", head.status_code == 200 and head.headers.get("Content-Length") == str(len(source)), "HEAD: the size",
           f"{head.status_code} {head.headers.get('Content-Length')}")
-    beyond = requests.get(stream_url(media_id), headers={**headers, "Range": f"bytes={len(source) + 10}-"}, timeout=30)
+    beyond = HTTP.get(stream_url(media_id), headers={**headers, "Range": f"bytes={len(source) + 10}-"}, timeout=30)
     check("stream", beyond.status_code == 416, "unsatisfiable Range: 416", str(beyond.status_code))
     digest = "sha-256=:" + base64.b64encode(hashlib.sha256(source).digest()).decode("ascii") + ":"
     check("stream", full.headers.get("Repr-Digest") == digest, "Repr-Digest is the digest of the bytes",
           str(full.headers.get("Repr-Digest")))
     for route in (MediaRoutes.MEDIA_STREAM, MediaRoutes.MEDIA_DOWNLOAD):
         url = media_url(route, media_id)
-        same = requests.get(url, headers={**headers, "If-None-Match": etag}, timeout=30)
+        same = HTTP.get(url, headers={**headers, "If-None-Match": etag}, timeout=30)
         check("stream", same.status_code == 304 and not same.content and same.headers.get("ETag") == etag,
               f"{route.name} If-None-Match: 304 with the ETag, no body", f"{same.status_code} {same.headers.get('ETag')}")
-        other = requests.get(url, headers={**headers, "If-None-Match": '"other"'}, timeout=60)
+        other = HTTP.get(url, headers={**headers, "If-None-Match": '"other"'}, timeout=60)
         check("stream", other.status_code == 200 and other.content == source and other.headers.get("ETag") == etag,
               f"{route.name} If-None-Match of another file: the file", f"{other.status_code} {other.headers.get('ETag')}")
-        again = requests.get(url, headers={**headers, "Range": "bytes=0-9", "If-Range": etag}, timeout=30)
+        again = HTTP.get(url, headers={**headers, "Range": "bytes=0-9", "If-Range": etag}, timeout=30)
         check("stream", again.status_code == 206 and again.headers.get("ETag") == etag
               and again.headers.get("Repr-Digest") == digest, f"{route.name} If-Range with the ETag: 206",
               f"{again.status_code} {again.headers.get('ETag')}")
@@ -530,7 +532,7 @@ def refused_within(url: str, headers: dict, status: int, seconds: float = 40) ->
     """Seconds until url answers status (polled every second), None if it never did within `seconds`"""
     start = time.monotonic()
     while time.monotonic() - start <= seconds:
-        if requests.get(url, headers={**headers, "Range": "bytes=0-99"}, timeout=30).status_code == status:
+        if HTTP.get(url, headers={**headers, "Range": "bytes=0-99"}, timeout=30).status_code == status:
             return round(time.monotonic() - start, 1)
         time.sleep(1)
     return None
@@ -539,48 +541,51 @@ def refused_within(url: str, headers: dict, status: int, seconds: float = 40) ->
 def check_stream_refusals(headers: dict, video: dict) -> None:
     """Refusals are the API's problems, and taking access away stops a stream within the 30 s of the cache"""
     media_id = video["id"]
-    anonymous = requests.get(stream_url(media_id), timeout=30)
+    anonymous = HTTP.get(stream_url(media_id), timeout=30)
     check("stream", anonymous.status_code == 401 and problem_code(anonymous) == "credentials_required",
           "no token: 401 credentials_required", f"{anonymous.status_code} {problem_code(anonymous)}")
     challenges = anonymous.raw.headers.getlist("WWW-Authenticate")
     check("stream", len(challenges) == 1, "no token: one WWW-Authenticate", str(challenges))
-    missing = requests.get(stream_url(10 ** 9), headers=headers, timeout=30)
+    missing = HTTP.get(stream_url(10 ** 9), headers=headers, timeout=30)
     check("stream", missing.status_code == 404 and problem_code(missing) == "media_not_found", "unknown media: 404 media_not_found",
           f"{missing.status_code} {problem_code(missing)}")
 
-    login = requests.post(f"{API}{AuthRoutes.BASE.value}{AuthRoutes.LOGIN.value}", json=LOGIN, timeout=10)
+    login = HTTP.post(f"{API}{AuthRoutes.BASE.value}{AuthRoutes.LOGIN.value}", json=LOGIN, timeout=10)
     second = {"Authorization": f"Bearer {login.json()['access_token']}"}
-    allowed = requests.get(stream_url(media_id), headers={**second, "Range": "bytes=0-99"}, timeout=30)
+    allowed = HTTP.get(stream_url(media_id), headers={**second, "Range": "bytes=0-99"}, timeout=30)
     check("stream", allowed.status_code == 206, "second session streams", str(allowed.status_code))
-    out = requests.post(f"{API}{AuthRoutes.BASE.value}{AuthRoutes.LOGOUT.value}", headers=second, timeout=10)
+    out = HTTP.post(f"{API}{AuthRoutes.BASE.value}{AuthRoutes.LOGOUT.value}", headers=second, timeout=10)
     check("stream", out.status_code == 200, "second session logs out", str(out.status_code))
     took = refused_within(stream_url(media_id), second, 401)
     check("stream", took is not None and took <= REVOKED_WITHIN, "logout stops the stream within ~30 s", f"after {took} s")
     note("stream", f"logout -> 401 after {took} s")
 
-    allowed = requests.get(stream_url(media_id), headers={**headers, "Range": "bytes=0-99"}, timeout=30)
-    archived = requests.post(media_url(MediaRoutes.MEDIA_ARCHIVE, media_id), headers=headers, timeout=10)
+    allowed = HTTP.get(stream_url(media_id), headers={**headers, "Range": "bytes=0-99"}, timeout=30)
+    archived = HTTP.post(media_url(MediaRoutes.MEDIA_ARCHIVE, media_id), headers=headers, timeout=10)
     check("stream", allowed.status_code == 206 and archived.status_code == 200, "stream, then archive",
           f"{allowed.status_code} {archived.status_code}")
     took = refused_within(stream_url(media_id), headers, 404)
     check("stream", took is not None and took <= REVOKED_WITHIN, "archive stops the stream within ~30 s", f"after {took} s")
     note("stream", f"archive -> 404 after {took} s")
-    restored = requests.post(media_url(MediaRoutes.MEDIA_RESTORE, media_id), headers=headers, timeout=10)
+    restored = HTTP.post(media_url(MediaRoutes.MEDIA_RESTORE, media_id), headers=headers, timeout=10)
     check("stream", restored.status_code == 200, "restore", str(restored.status_code))
 
 
 def main() -> int:
     ffmpeg = ffmpeg_binary()
-    token = requests.post(f"{API}/auth/login", json=LOGIN, timeout=10)
+    token = HTTP.post(f"{API}/auth/login", json=LOGIN, timeout=10)
     if token.status_code != 200:
         raise SystemExit(f"login failed: {token.status_code} {token.text[:200]}")
     headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
     stamp = int(time.time())
-    post = requests.post(f"{API}/posts/", json={"name": f"Formats {stamp}", "code": f"FM{stamp % 100000}"}, headers=headers, timeout=10).json()
-    category = requests.post(f"{API}/categories/create", json={"name": f"Formats {stamp}", "alias": f"fm{stamp}"}, headers=headers, timeout=10).json()
-    signal = requests.post(f"{API}/signal-types/create", json={"code": f"FM{stamp}", "name": f"Formats {stamp}", "category_id": category["id"]},
+    post = HTTP.post(f"{API}/posts/", json={"name": f"Formats {stamp}", "code": f"FM{stamp % 100000}",
+                                                       "place_text": f"Formats {stamp}"}, headers=headers, timeout=10).json()
+    if "id" not in post:  # a post needs a place since v1 made it required (place_text creates a manual one)
+        raise SystemExit(f"post create failed: {post}")
+    category = HTTP.post(f"{API}/categories/create", json={"name": f"Formats {stamp}", "alias": f"fm{stamp}"}, headers=headers, timeout=10).json()
+    signal = HTTP.post(f"{API}/signal-types/create", json={"code": f"FM{stamp}", "name": f"Formats {stamp}", "category_id": category["id"]},
                            headers=headers, timeout=10).json()
-    observation = requests.post(f"{API}/observations/create", json={
+    observation = HTTP.post(f"{API}/observations/create", json={
         "post_id": post["id"], "signal_type_id": signal["id"],
         "frequencies": [{"kind": "rc", "frequency_min": "100.000", "frequency_max": "200.000"}],
         "observed_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
@@ -600,7 +605,7 @@ def main() -> int:
         matroska = next((video for video in videos if video["name"].endswith(".mkv") and video.get("id")), None)
         if check("stream", matroska is not None, "a stored MKV to stream", ""):
             check_stream(headers, matroska)
-            check("stream", requests.head(stream_url(matroska["id"]), headers=headers, timeout=30)
+            check("stream", HTTP.head(stream_url(matroska["id"]), headers=headers, timeout=30)
                   .headers.get("Content-Type") == "video/matroska", "MKV served as video/matroska", "")
 
     print("\n==== summary")

@@ -1,5 +1,5 @@
 # End-to-end test stack. NOT the production layout (see ../../docker-compose.yml and DEPLOYMENT.md):
-# here MySQL and nginx also run as containers on a bridge network so the whole pipeline can be
+# here MariaDB and nginx also run as containers on a bridge network so the whole pipeline can be
 # exercised on a developer machine, including Docker Desktop on Windows.
 #
 #   docker build -t watch-web:e2e .
@@ -19,7 +19,7 @@ name: watch-web-e2e
 
 x-app-env: &app-env
   MYSETTINGS_APP__ENVIRONMENT: development
-  MYSETTINGS_DATABASE__HOST: mysql
+  MYSETTINGS_DATABASE__HOST: mariadb
   MYSETTINGS_DATABASE__PORT: "3306"
   MYSETTINGS_DATABASE__NAME: radio_monitoring
   MYSETTINGS_DATABASE__USER: radio_user
@@ -52,18 +52,20 @@ services:
       - media:/var/www/radio_monitoring/uploads
       - nginx_uploads:/var/www/nginx_uploads
 
-  mysql:
-    image: mysql:8.0
+  mariadb:
+    # production is MariaDB 11.6+ with innodb_snapshot_isolation (on by default since 11.6.2); every process
+    # refuses another server at start (bootstrap/schema_range.check_server)
+    image: mariadb:11.8
     environment:
-      MYSQL_DATABASE: radio_monitoring
-      MYSQL_USER: radio_user
-      MYSQL_PASSWORD: e2e_password
-      MYSQL_ROOT_PASSWORD: e2e_root
+      MARIADB_DATABASE: radio_monitoring
+      MARIADB_USER: radio_user
+      MARIADB_PASSWORD: e2e_password
+      MARIADB_ROOT_PASSWORD: e2e_root
     command: --default-time-zone=+00:00
     volumes:
-      - mysql:/var/lib/mysql
+      - mariadb:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-pe2e_root"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -87,7 +89,7 @@ services:
       - media:/var/www/radio_monitoring/uploads
       - nginx_uploads:/var/www/nginx_uploads
     depends_on:
-      mysql:
+      mariadb:
         condition: service_healthy
       init:
         condition: service_completed_successfully
@@ -96,7 +98,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
-      start_period: 5m        # the first start migrates an empty database: about 3 minutes on MySQL in Docker Desktop
+      start_period: 5m        # the first start migrates an empty database: a few minutes in Docker Desktop
 
   # Same API without nginx: exercises the httpx proxy path to imgproxy and FileResponse downloads
   api-direct:
@@ -172,7 +174,7 @@ services:
         condition: service_healthy
 
 volumes:
-  mysql: {}
+  mariadb: {}
   media: {}
   nginx_uploads: {}
   thumbcache: {}

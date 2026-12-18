@@ -121,7 +121,7 @@ The administrator's own `.p12` converts the same way (a directory with `client.p
 
 `compose.events.yml` (an override of `compose.test.yml`) gives the stack its own image tag and a 2-minute access
 token (`EVLOAD_TOKEN_MINUTES`), so `close token_expired` and the background refresh happen during a short run. The
-first start of MySQL and the migrations take several minutes on Docker Desktop: run `up` again if it gives up.
+first start of MariaDB and the migrations take several minutes on Docker Desktop: run `up` again if it gives up.
 
 ### Local run over HTTP/2 with client certificates
 
