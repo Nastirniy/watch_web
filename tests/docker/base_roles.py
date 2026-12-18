@@ -21,10 +21,11 @@ the earlier home), at two other nodes, or nowhere (a role by hand keeps one assi
   1  a dry run: one line per user, nothing written (the assignments are the same afterwards)
   2  --apply while a thread moves the home of half of the users (PATCH post_id) and another grants a role by hand to
      the same users: no 5xx answer, no traceback, exit 0
+     and a third one gives the base role at the home of every third user itself (201 or 409 assignment_exists)
   3  --apply again (a user moved after the list was read is skipped, the next run fixes it), then once more: the
      third run finds nothing
 Every user ends holding the built-in operator role exactly once at the home they have, no other base role row at a
-node of the earlier homes except the two-nodes group, which keeps both. Exit 0 when nothing is wrong.
+node of the earlier homes except the two-nodes group, which keeps both, and the users whose own grant at the home came first. Exit 0 when nothing is wrong.
 """
 from __future__ import annotations
 
@@ -56,6 +57,7 @@ ONE, TWO, NOWHERE = (int(os.environ.get("BASE_ROLES_SCALE", "1")) * n for n in (
 headers: dict = {}
 problems: List[tuple] = []
 statuses: List[int] = []
+home_granted: set = set()       # users whose own grant at the home won against the tool (201)
 
 
 def ok(response: requests.Response) -> dict:
@@ -149,7 +151,24 @@ def main() -> int:
                     "role_id": hand, "scope": {"kind": "post", "id": posts[0]}}), f"grant {user_id}")
                 time.sleep(0.02)
 
-    threads = [threading.Thread(target=move_homes), threading.Thread(target=grant_by_hand)]
+    def grant_at_home() -> None:
+        """The base role itself at the home of every third user while the tool runs: 201, or 409 assignment_exists
+        when the tool was first; the tool then finds it "held at home now" (skipped) or gives it first (this 409)"""
+        with requests.Session() as session:
+            session.headers.update(headers)
+            for index, user_id in enumerate(users):
+                if index % 3 or user_id in movers:      # a moved user would get it at the old home
+                    continue
+                response = session.post(API + V1.path(UserRoutes.USER_ASSIGNMENTS, user_id=user_id), timeout=60, json={
+                    "role_id": operator_role, "scope": {"kind": "post", "id": posts[index]}})
+                statuses.append(response.status_code)
+                if response.status_code == 201:
+                    home_granted.add(user_id)
+                if response.status_code >= 500 or (response.status_code == 409 and response.json().get("code") != "assignment_exists"):
+                    problems.append((f"grant at home {user_id}", response.status_code, response.text[:300]))
+                time.sleep(0.02)
+
+    threads = [threading.Thread(target=move_homes), threading.Thread(target=grant_by_hand), threading.Thread(target=grant_at_home)]
     for thread in threads:
         thread.start()
     first = tool("--apply")
@@ -173,10 +192,12 @@ def main() -> int:
                    if row["role"]["id"] == operator_role and row["scope"] == {"kind": "post", "id": home, "name": row["scope"]["name"]}]
         if len(at_home) != 1:
             problems.append(("base role at home", user_id, kinds[user_id], len(at_home)))
-        elsewhere = [row["scope"]["id"] for row in assignments(user_id)
-                     if row["role"]["id"] == operator_role and row["scope"]["id"] != home]
-        expected = sorted(corps) if kinds[user_id] == "two" else []
-        if sorted(elsewhere) != expected:
+        elsewhere = sorted((row["scope"]["kind"], row["scope"]["id"]) for row in assignments(user_id)
+                           if row["role"]["id"] == operator_role and (row["scope"]["kind"], row["scope"]["id"]) != ("post", home))
+        # Where the user's own grant came first the user was no longer listed: the extra nodes stay as given
+        extras = {"one": corps[:1], "two": corps, "nowhere": []}[kinds[user_id]]
+        expected = sorted(("group", corps_id) for corps_id in (extras if kinds[user_id] == "two" or user_id in home_granted else []))
+        if elsewhere != expected:
             problems.append(("base role elsewhere", user_id, kinds[user_id], elsewhere))
 
     print("answers of the concurrent requests:", {code: statuses.count(code) for code in sorted(set(statuses))})

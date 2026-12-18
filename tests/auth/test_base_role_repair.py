@@ -6,6 +6,7 @@ from sqlmodel import col, func, select
 from app.backend.auth.roles.base_role_repair import RepairStatus, repair_base_roles, repair_user
 from app.backend.auth.roles.integrity import BaseRoleAway, base_roles_away_from_home
 from app.backend.auth.tree.scope import ROOT, Node
+from app.backend.cli import base_roles as base_roles_cli
 from app.backend.cli.base_roles import outcome_line, summary_line
 from app.backend.config import settings
 from app.backend.enums.general import BuiltinRole, UserType
@@ -181,3 +182,114 @@ async def test_the_write_takes_the_locks_of_a_home_move_in_their_order(db, sessi
              else "user" if "users.username_alias" in s and "FROM users WHERE users.id = ?" in s else "other"
              for s in write[3:]]
     assert kinds.index("assignments") < kinds.index("roles") < kinds.index("user"), write
+
+
+async def test_the_type_changed_since_the_report_is_skipped(db, session_maker):
+    p1, p2 = await make_post(db), await make_post(db)
+    user = await _operator(db, p2, [Node.post(p1.id)])
+    user.user_type = UserType.VIEWER.value          # the report said operator
+    db.add(user)
+    await db.commit()
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    stale = BaseRoleAway(user.id, user.username, "operator", f"p:{p2.id}", "operator", (f"p:{p1.id}",), True, False)
+    outcome = await repair_user(session_maker, stale, operator.id)
+    assert (outcome.status, outcome.text) == (RepairStatus.SKIPPED, "the type of the user changed")
+    assert await _held(db, user.id) == [f"p:{p1.id}"] and await _count(db, AuditLog) == 0
+
+
+async def test_a_user_without_a_home_is_skipped_unless_the_root_is_asked_for(db, session_maker, events_on):
+    p1 = await make_post(db)
+    viewer = await builtin_role(db, BuiltinRole.VIEWER)
+    user = await make_user(db, user_type=UserType.VIEWER)           # no home
+    await assign(db, user, viewer, Node.post(p1.id))
+
+    (planned,) = await _run(session_maker, apply=False)
+    assert (planned.status, planned.note) == (RepairStatus.SKIPPED, "home is the root: needs --include-root")
+    (skipped,) = await _run(session_maker, apply=True)
+    assert skipped.status is RepairStatus.SKIPPED and summary_line([skipped], apply=True) == "fixed: 0, skipped: 1, notes: 1"
+    assert await _held(db, user.id) == [f"p:{p1.id}"] and await _count(db, AuditLog) == 0
+
+    (with_flag,) = [o async for o in repair_base_roles(session_maker, False, include_root=True)]
+    assert with_flag.status is RepairStatus.PLANNED
+    assert outcome_line(with_flag).endswith(f"would give viewer at the root (every post), remove it at p:{p1.id}")
+    (fixed,) = [o async for o in repair_base_roles(session_maker, True, include_root=True)]
+    assert fixed.status is RepairStatus.FIXED
+    assert await _held(db, user.id) == ["root"]
+    created = (await db.exec(select(AuditLog).where(col(AuditLog.event) == "role_assignment.create"))).one()
+    assert created.scope_key == "root" and created.user_id is None
+
+
+async def test_an_archived_home_a_missing_user_and_the_reread_nodes(db, session_maker):
+    group = await make_group(db, kind="group")
+    p1, p2 = await make_post(db), await make_post(db)
+    on_post = await _operator(db, p2, [Node.post(p1.id)])
+    on_group = await make_user(db, user_type=UserType.OPERATOR, home_group_id=group.id)
+    p2.is_deleted = True
+    group.is_deleted = True
+    db.add_all([p2, group])
+    await db.commit()
+    outcomes = await _run(session_maker, apply=True)
+    assert [(o.away.user_id, o.status, o.text) for o in outcomes] == [
+        (on_post.id, RepairStatus.SKIPPED, "home is archived"), (on_group.id, RepairStatus.SKIPPED, "home is archived")]
+    assert await _held(db, on_post.id) == [f"p:{p1.id}"] and await _count(db, AuditLog) == 0
+
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    gone = BaseRoleAway(99999, "gone", "operator", f"p:{p1.id}", "operator", (), True, False)
+    outcome = await repair_user(session_maker, gone, operator.id)
+    assert (outcome.status, outcome.text) == (RepairStatus.SKIPPED, "user no longer exists")
+
+
+async def test_the_line_shows_the_nodes_read_under_the_locks(db, session_maker):
+    p1, p2, p3 = await make_post(db), await make_post(db), await make_post(db)
+    user = await _operator(db, p2, [Node.post(p1.id), Node.post(p3.id)])     # two nodes now, the report saw one
+    operator = await builtin_role(db, BuiltinRole.OPERATOR)
+    stale = BaseRoleAway(user.id, user.username, "operator", f"p:{p2.id}", "operator", (f"p:{p1.id}",), True, False)
+    outcome = await repair_user(session_maker, stale, operator.id)
+    assert outcome.status is RepairStatus.FIXED and outcome.note
+    assert f"held at p:{p1.id}, p:{p3.id} (the report said: p:{p1.id}):" in outcome_line(outcome)
+
+
+async def test_the_delete_is_audited_before_the_create_as_the_home_move_does(db, session_maker):
+    p1, p2 = await make_post(db), await make_post(db)
+    await _operator(db, p2, [Node.post(p1.id)])
+    await _run(session_maker, apply=True)
+    events = [row.event for row in (await db.exec(select(AuditLog).order_by(col(AuditLog.id)))).all()]
+    assert events == ["role_assignment.delete", "role_assignment.create"]
+
+
+async def test_the_command_prints_the_lines_and_the_summary(db, session_maker, monkeypatch, capsys):
+    import app.backend.database as database
+
+    async def maker():
+        return session_maker
+
+    async def close():
+        return None
+
+    monkeypatch.setattr(database, "get_session_maker", maker)
+    monkeypatch.setattr(database, "close_db", close)
+    p1, p2 = await make_post(db), await make_post(db)
+    user = await _operator(db, p2, [Node.post(p1.id)])
+
+    assert await base_roles_cli.run(apply=False, include_root=False) == 0
+    dry = capsys.readouterr().out.splitlines()
+    assert dry[0].startswith(f"user {user.id} {user.username}: ") and dry[0].endswith(f"remove it at p:{p1.id}")
+    assert dry[-1] == "dry run: 1 user(s) to fix, 0 note(s); nothing written (--apply writes)"
+    assert await _held(db, user.id) == [f"p:{p1.id}"]
+
+    assert await base_roles_cli.run(apply=True, include_root=False) == 0
+    applied = capsys.readouterr().out.splitlines()
+    assert "fixed (give operator" in applied[0] and applied[-1] == "fixed: 1, skipped: 0, notes: 0"
+    assert await _held(db, user.id) == [f"p:{p2.id}"]
+
+
+def test_main_parses_apply_and_include_root(monkeypatch):
+    seen = []
+
+    async def run(apply, include_root):
+        seen.append((apply, include_root))
+        return 0
+
+    monkeypatch.setattr(base_roles_cli, "run", run)
+    assert base_roles_cli.main([]) == 0 and base_roles_cli.main(["--apply", "--include-root"]) == 0
+    assert seen == [(False, False), (True, True)]

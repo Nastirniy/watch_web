@@ -1,6 +1,6 @@
 """The locks of a write that changes a user's assignments through the home or the type (the type change route and the
 home move of PATCH /users/{id}, and the base role repair tool, auth/roles/base_role_repair.py), in the one order every
-writer takes them. Nothing here reaches FastAPI; a missing user is the one ApiError.
+writer takes them. A missing user raises ApiError(USER_NOT_FOUND) (the route answers it; the repair tool turns it into a skip).
 
 The order: the administrators' lock (auth/roles/integrity.lock_administrators), the node that is or becomes the user's
 home, the user row (its id only), the user's assignments and their roles (shared), then the user entity."""

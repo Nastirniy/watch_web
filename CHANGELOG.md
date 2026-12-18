@@ -18,8 +18,13 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 - Audit: the rows are `role_assignment.create` at the home and `role_assignment.delete` at the earlier node, with no
   `user_id` (no acting user) and the new param `via` = `base_roles` (`role_assignment.create` / `.delete` take an optional
   `via`); one `user.changed` event per fixed user.
-- The locks of a type change and a home move (`lock_user_and_roles`, `lock_home_node`, `lock_node`) moved unchanged from
-  `api/v1/users.py` to `auth/roles/locks.py`, so the tool takes the same locks in the same order.
+- The locks of a type change and a home move (`lock_user_and_roles`, `lock_home_node`, `lock_node`) moved from
+  `api/v1/users.py` to `auth/roles/locks.py`, so the tool takes the same locks in the same order; `lock_user_and_roles`
+  gained an optional `also_roles` (role ids locked with the user's roles; the default changes nothing for the route).
+- A user without a home (the root) is skipped unless `--include-root` (the base role would act on every post; the dry
+  run says "gives <role> at the root (every post)" with the flag); a user whose home node is archived is skipped, and
+  a user gone since the list too. The output line shows the nodes read under the locks (and what the report said when
+  they differ).
 
 ## Contract: schema descriptions no longer name source files
 

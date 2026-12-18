@@ -1319,6 +1319,8 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
   | `user_type` | `user.create` | `viewer`, `operator`, `senior_operator`, `analyst`, `administrator`, `system_administrator` |
   | `media_type` | `media.create`, `upload_session.*` | `image`, `video`, `audio`, `document` |
   | `via` | `user.create`, `user_certificate.issue` | `cli` (made on the server's command line) |
+  | `via` | `role_assignment.create`, `role_assignment.delete` | `base_roles` (the base role moved to the user's home by the server's command line, no `user_id`) |
+  | `via` | `post.update` | `match_posts` (a post bound to a place by the server's command line, no `user_id`) |
   | `via` | `media.create` | `multipart`, `nginx_offload`, `resumable` (how the file came) |
   | `node_kind` | `move.*` | `post`, `group` |
   | `cause` | `move.cancelled` | `requested`, `node_archived` |
