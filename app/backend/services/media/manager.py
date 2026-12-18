@@ -50,7 +50,7 @@ _logger = get_logger("media_manager")
 
 
 class FileValidationConfig(BaseModel):
-    """What store_file_from_path holds a file to, built from its format (upload_helper.validation_config_for)"""
+    """What store_file_from_path holds a file to, built from its format (helpers/media/uploads.validation_config_for)"""
     max_size: int = Field(default_factory=hard_limit_bytes)
     allowed_extensions: Set[str] = set()
     # None: no check (no format given); a set, even empty, is what the format accepts (a legacy row whose only types

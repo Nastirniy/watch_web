@@ -8,7 +8,7 @@ from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.service import AuthService
-from app.backend.auth.sessions import utc
+from app.backend.auth.session.sessions import utc
 from app.backend.enums.general import ActivityHint
 from app.backend.enums.routes import AuthRoutes
 from app.backend.models.user import UserSession

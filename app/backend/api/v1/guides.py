@@ -36,8 +36,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.api.shared.helpers.media_helper import if_none_match_of, stored_file_response
-from app.backend.api.shared.helpers.upload_helper import check_guide_format, format_rejected, store_rejected, too_large
+from app.backend.api.shared.helpers.media.media import if_none_match_of, stored_file_response
+from app.backend.api.shared.helpers.media.uploads import check_guide_format, format_rejected, store_rejected, too_large
 from app.backend.api.shared.openapi_docs import empty_response, file_response
 from app.backend.api.v1.models.query.guides import GuideFilterParams, GuideReadParams
 from app.backend.api.v1.models.request.guides import (

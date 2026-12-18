@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, List, Optional, Set
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import PLAIN_GROUP, ROOT, Node, home_node
+from app.backend.auth.tree.scope import PLAIN_GROUP, ROOT, Node, home_node
 from app.backend.enums.general import Permissions
 
 

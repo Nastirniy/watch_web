@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Optional
 from sqlalchemy import CheckConstraint, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 
 if TYPE_CHECKING:
     from app.backend.models.role import Role

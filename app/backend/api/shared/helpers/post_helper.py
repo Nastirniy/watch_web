@@ -1,7 +1,7 @@
 """Archived posts: the data of an archived post is read-only history.
 
 The read side needs nothing here: role assignments made on an archived post stop applying, assignments inherited
-from a group or the root keep read access (auth/scope.py, nodes_in_effect_at_post). The write side is
+from a group or the root keep read access (auth/tree/scope.py, nodes_in_effect_at_post). The write side is
 refuse_archived_post: every write into the data of a post (observations, bands, tags, media, uploads, posters) and
 making it a user's home post answers 409 post_archived. Call it after the scope and ownership checks, so an outsider
 still gets its 403 first.

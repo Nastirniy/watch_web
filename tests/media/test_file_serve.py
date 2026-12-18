@@ -1,4 +1,4 @@
-"""One file response for every stored file (services/files/serve.py, api/shared/helpers/media_helper.py).
+"""One file response for every stored file (services/files/serve.py, api/shared/helpers/media/media.py).
 
 Content-Disposition names follow RFC 6266 with RFC 8187 encoding: an ASCII fallback in filename="..." plus the real
 name in filename*=UTF-8''<percent-encoded>. Every file response carries X-Content-Type-Options: nosniff and the

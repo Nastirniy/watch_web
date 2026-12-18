@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
-from app.backend.api.shared.helpers.move_helper import retry_after
+from app.backend.api.shared.helpers.scope.moves import retry_after
 from app.backend.api.shared.openapi_docs import header
 from app.backend.api.versioning import PublishedVersion
 from app.backend.enums.general import MoveNodeKind, MoveStatus

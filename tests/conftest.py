@@ -22,8 +22,8 @@ from sqlalchemy.pool import NullPool, StaticPool
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.versioning import PublishedVersion
-from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
+from app.backend.auth.session import sessions as session_lifetimes
 from app.backend.auth.tokens.keys import init_keyring
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.config import settings
@@ -67,9 +67,9 @@ def _chosen_types_are_per_test(request):
 
 @pytest.fixture(autouse=True)
 def _scope_tree_cache_per_test():
-    """The scope tree cache is per process (auth/tree_cache.py), and the versions (MAX(id), COUNT(*)) repeat between
+    """The scope tree cache is per process (auth/tree/cache.py), and the versions (MAX(id), COUNT(*)) repeat between
     the tests' databases: every test starts and ends without a cached tree"""
-    from app.backend.auth.tree_cache import SCOPE_TREE_CACHE
+    from app.backend.auth.tree.cache import SCOPE_TREE_CACHE
     SCOPE_TREE_CACHE.clear()
     yield
     SCOPE_TREE_CACHE.clear()

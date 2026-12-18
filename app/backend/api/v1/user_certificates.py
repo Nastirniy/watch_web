@@ -38,8 +38,8 @@ from app.backend.api.v1.models.response.certificates import (
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.dependencies import WORKSPACE_READ
-from app.backend.auth.privileges import check_target_user
 from app.backend.auth.require import require
+from app.backend.auth.roles.privileges import check_target_user
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode

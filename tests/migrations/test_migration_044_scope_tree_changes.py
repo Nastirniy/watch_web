@@ -1,4 +1,4 @@
-"""044_scope_tree_changes: the version of the scope tree (one row per transaction that changes it, auth/tree_cache.py).
+"""044_scope_tree_changes: the version of the scope tree (one row per transaction that changes it, auth/tree/cache.py).
 
 A fresh install gets it from 044 (listed in TABLES_OWNED_BY_LATER_REVISIONS); the create is guarded, so a second run
 leaves the table and its rows as they are. An expand migration: CONTRACT = False.

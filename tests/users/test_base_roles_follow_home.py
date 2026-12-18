@@ -6,10 +6,10 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.builtin_roles import OPERATOR, SENIOR_OPERATOR, VIEW
-from app.backend.auth.integrity import administrator_types, is_administrator
-from app.backend.auth.scope import Node
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.roles.builtin import OPERATOR, SENIOR_OPERATOR, VIEW
+from app.backend.auth.roles.integrity import administrator_types, is_administrator
+from app.backend.auth.roles.user_types import USER_TYPES
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import BuiltinRole, UserType

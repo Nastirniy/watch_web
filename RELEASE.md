@@ -513,7 +513,7 @@ compressed, 4 api workers, events on), following this runbook; the build on the 
   `posts.group_id`, `posts.is_deleted`, `scope_groups.parent_id`, `scope_groups.is_deleted` or `scope_groups.kind` (or
   inserts or deletes posts or scope groups) must insert one row into `scope_tree_changes` in the same migration:
   nobody else writes it there, and without the row every api process keeps its cached tree until
-  `security.scope_tree_cache_seconds` (60) has passed (`auth/tree_cache.py`, migration 044).
+  `security.scope_tree_cache_seconds` (60) has passed (`auth/tree/cache.py`, migration 044).
 - **No migration in a release that must roll back to a build from before the schema check** (the first release with
   release.sh).
 - **Base image**: the `FROM` line of the Dockerfile pins `python:3.13-slim` by digest. To update:

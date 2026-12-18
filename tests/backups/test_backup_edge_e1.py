@@ -241,9 +241,9 @@ def test_r13_a_kept_schema_of_the_same_second_gets_the_next_name(tmp_path, monke
 @pytest.mark.parametrize("permission", ["database.view", "backup.view"])
 def test_a2_database_or_backup_view_never_in_effect_through_a_tree_grant(permission):
     """Authorization v3: database.view / backup.view are system permissions, held only through system roles (no
-    node). A tree grant holding one, at a post or at the root, puts it nowhere in effect (auth/integrity.py), whatever
+    node). A tree grant holding one, at a post or at the root, puts it nowhere in effect (auth/roles/integrity.py), whatever
     wrote the row"""
-    from app.backend.auth.integrity import effective_permissions, other_level
+    from app.backend.auth.roles.integrity import effective_permissions, other_level
     from app.backend.enums.general import RoleKind, UserType
     kept, left_out = effective_permissions(UserType.SYSTEM_ADMINISTRATOR, RoleKind.TREE, [permission, "post.view"])
     assert kept == {"post.view"} and left_out == {permission}

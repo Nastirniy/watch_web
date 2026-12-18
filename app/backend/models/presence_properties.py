@@ -8,7 +8,7 @@ from sqlalchemy import select as sa_select
 from sqlalchemy.orm import column_property
 from sqlmodel import col
 
-from app.backend.auth.presence import online_cutoff_param
+from app.backend.auth.session.presence import online_cutoff_param
 from app.backend.models.post import Post
 from app.backend.models.session_liveness import live_clause
 from app.backend.models.user import User, UserSession

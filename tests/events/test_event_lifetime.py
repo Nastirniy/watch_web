@@ -10,7 +10,7 @@ import pydantic
 import pytest
 
 from app.backend.api.shared.event_stream import EventStreamResponse
-from app.backend.auth.scope import ROOT
+from app.backend.auth.tree.scope import ROOT
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType, StreamCloseReason
 from app.backend.enums.general import Permissions as P

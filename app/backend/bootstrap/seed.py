@@ -1,7 +1,7 @@
 """Initial data, idempotent: roles and permissions, accepted media formats, the admin user in development."""
 from sqlmodel import col, select
 
-from app.backend.auth.certificates import CN_SCHEME_CURRENT, hash_cn, hash_data
+from app.backend.auth.session.certificates import CN_SCHEME_CURRENT, hash_cn, hash_data
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.config import AdminConfig, settings
 from app.backend.database import create_database_if_not_exists, get_session_maker
@@ -57,7 +57,7 @@ async def seed_database() -> None:
     # Create initial admin user and role with proper PKI certificates
     session_maker = await get_session_maker()
     async with session_maker() as session:
-        from app.backend.auth.scope import ROOT
+        from app.backend.auth.tree.scope import ROOT
         from app.backend.enums.general import BuiltinRole, CertificateSource, UserType
         from app.backend.models.role_assignment import RoleAssignment, scope_columns
         from app.backend.models.system_role_assignment import SystemRoleAssignment

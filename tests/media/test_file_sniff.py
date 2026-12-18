@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from app.backend.api.shared.helpers.upload_helper import validation_config_for
+from app.backend.api.shared.helpers.media.uploads import validation_config_for
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import UploadPurpose
 from app.backend.services.files import sniff

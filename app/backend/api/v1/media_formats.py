@@ -33,7 +33,7 @@ from app.backend.enums.general import Permissions
 from app.backend.enums.routes import MediaFormatRoutes
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
-from app.backend.filters.media_format_filter import MediaFormatFilterService
+from app.backend.filters.media.formats import MediaFormatFilterService
 from app.backend.models.media_format import MediaFormat
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_dictionary_changed

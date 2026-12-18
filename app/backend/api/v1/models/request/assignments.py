@@ -2,7 +2,7 @@ from typing import Optional, Self
 
 from pydantic import Field, PositiveInt, model_validator
 
-from app.backend.auth.scope import Node, NodeKind
+from app.backend.auth.tree.scope import Node, NodeKind
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.errors.coded import invalid
 from app.backend.utils.validators import SecureBaseModel

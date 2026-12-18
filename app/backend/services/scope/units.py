@@ -15,7 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Node, ScopeTree
+from app.backend.auth.tree.scope import Node, ScopeTree
 from app.backend.enums.general import Permissions, ScopeGroupKind, UnitPlacement
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation

@@ -17,7 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.api.shared.helpers.media_helper import (
+from app.backend.api.shared.helpers.media.media import (
     get_viewable_media,
     if_none_match_of,
     load_media_in_scope,
@@ -27,9 +27,7 @@ from app.backend.api.shared.helpers.media_helper import (
     source_file_exists,
     storage_root,
 )
-from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
-from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
-from app.backend.api.shared.helpers.upload_helper import (
+from app.backend.api.shared.helpers.media.uploads import (
     check_declared_format,
     format_rejected,
     load_observation_for_upload,
@@ -38,6 +36,8 @@ from app.backend.api.shared.helpers.upload_helper import (
     too_large,
     validation_config_for,
 )
+from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
+from app.backend.api.shared.helpers.scope.filters import narrow_data_filters
 from app.backend.api.shared.openapi_docs import empty_response, file_response, header
 from app.backend.api.v1.models.query.media import MediaFilterParams
 from app.backend.api.v1.models.request.media import ListAttachedMediaRequest, PosterReconcileRequest, ShareLinkRequest
@@ -64,7 +64,7 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.dependencies import WORKSPACE_READ
 from app.backend.auth.require import require
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
@@ -83,7 +83,7 @@ from app.backend.enums.routes import MediaRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
-from app.backend.filters.media_filter import MediaFilterService
+from app.backend.filters.media.media import MediaFilterService
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.storyboard import VideoStoryboard
@@ -103,7 +103,7 @@ from app.backend.utils.logging_config import get_api_logger
 
 router = APIRouter(prefix=MediaRoutes.BASE.value, tags=[MediaRoutes.tag()])
 _logger = get_api_logger()
-# What every route of one media file answers before anything of its own (media_helper.load_media_in_scope, then the
+# What every route of one media file answers before anything of its own (helpers/media/media.load_media_in_scope, then the
 # state): an unknown id, media.view not in effect at the post of the media (at the root for old data without an
 # observation), an archived media or observation
 MEDIA_BY_ID = (

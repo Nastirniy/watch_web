@@ -5,9 +5,9 @@ import re
 import pytest
 from sqlalchemy import event
 
-from app.backend.api.shared.helpers.scope_group_helper import lock_groups
+from app.backend.api.shared.helpers.scope.groups import lock_groups
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ScopeTree
+from app.backend.auth.tree.scope import ScopeTree
 from app.backend.enums.routes import BrigadeRoutes, ScopeGroupRoutes
 from app.backend.services.scope.groups import MAX_GROUP_DEPTH
 from tests.helpers import make_admin, make_group

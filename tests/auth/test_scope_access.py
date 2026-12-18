@@ -16,7 +16,7 @@ from app.backend.api.v1 import V1
 from app.backend.api.v1.models.query.users import UserFilterParams
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext, UserScope
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
+from app.backend.auth.tree.scope import ROOT, Grant, Node, ScopeTree
 from app.backend.config import settings
 from app.backend.enums.errors import AccessErrorCode
 from app.backend.enums.general import Permissions as P

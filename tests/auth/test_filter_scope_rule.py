@@ -13,7 +13,7 @@ from sqlmodel import col, select
 from app.backend.api.v1 import V1
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import Permissions as P
 from app.backend.enums.general import UserType

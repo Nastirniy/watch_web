@@ -124,7 +124,7 @@ class RoleKind(str, Enum):
 
 
 class BuiltinRole(str, Enum):
-    """The built-in roles (roles.builtin_key), owned by code (auth/builtin_roles.py) and re-synced at every start"""
+    """The built-in roles (roles.builtin_key), owned by code (auth/roles/builtin.py) and re-synced at every start"""
     VIEWER = "viewer"
     OPERATOR = "operator"
     SENIOR_OPERATOR = "senior_operator"
@@ -137,8 +137,8 @@ class BuiltinRole(str, Enum):
 
 
 class UserType(str, Enum):
-    """The type of a user, a position: its base roles, its boundary and the pages of the web client
-    (auth/user_types.py); never a place. The order is the order of the catalog."""
+    """The type of a user, a position: its base roles, its boundary and the pages of the web client;
+    never a place. The order is the order of the catalog."""
     VIEWER = "viewer"
     OPERATOR = "operator"
     SENIOR_OPERATOR = "senior_operator"

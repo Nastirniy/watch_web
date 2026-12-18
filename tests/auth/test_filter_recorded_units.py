@@ -9,7 +9,7 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import Permissions as P
 from app.backend.enums.general import UserType

@@ -1,12 +1,12 @@
 """Authorization v3: the boundary at evaluation. Each test writes rows only a bug (or hand-written SQL) could write,
 and checks that they never open access: a permission puts in effect only what its level and the boundary of the
-user's type allow (auth/integrity.py)."""
+user's type allow (auth/roles/integrity.py)."""
 from loguru import logger
 from sqlmodel import col
 
 from app.backend.api.v1 import V1
 from app.backend.auth import context
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType
 from app.backend.enums.routes import AuthRoutes, DatabaseRoutes, UserRoutes
 from app.backend.models.role import Role

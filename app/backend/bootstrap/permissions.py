@@ -120,10 +120,10 @@ def role_kind_of(permission_names: Iterable[str]) -> Optional[RoleKind]:
 
 
 async def sync_builtin_roles(session: AsyncSession) -> Dict[BuiltinRole, "Role"]:
-    """The built-in roles of auth/builtin_roles.py, owned by code: found by builtin_key, else a role already named like
+    """The built-in roles of auth/roles/builtin.py, owned by code: found by builtin_key, else a role already named like
     the key is claimed, else created. Kind, display texts, the archive flag and the permission set are restored at
     every start. The permissions must already be seeded. Does not commit."""
-    from app.backend.auth.builtin_roles import BUILTIN_ROLES
+    from app.backend.auth.roles.builtin import BUILTIN_ROLES
     from app.backend.models.role import Permission, Role, RolePermission
 
     permission_ids = {name: pid for pid, name in (await session.exec(select(Permission.id, Permission.name))).all()}

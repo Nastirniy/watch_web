@@ -10,8 +10,8 @@ from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.service import AuthService
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.events import AUDIT_EVENT_TYPES, Dictionary, EventType
@@ -667,7 +667,7 @@ def test_whose_grants_a_tick_reloads():
 async def test_an_older_load_never_replaces_a_newer_one(engine, events_on):
     """The rights refresh and the pump load in two tasks: a refresh that began before a reload of the pump and ends
     after it leaves the newer grants and tree in place"""
-    from app.backend.auth.scope import ScopeTree
+    from app.backend.auth.tree.scope import ScopeTree
     from tests.events.helpers import make_auth_context, make_grant
     hub = await _hub(engine)
     hub.attach(make_auth_context(1), an_hour_ahead(), None)

@@ -5,7 +5,7 @@ from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1 import users as users_routes
-from app.backend.auth.scope import ROOT
+from app.backend.auth.tree.scope import ROOT
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType
 from app.backend.enums.routes import UserRoutes
 from app.backend.models.user import User

@@ -6,10 +6,10 @@ from pydantic import Field
 from app.backend.api.v1.models.response.assignments import AssignmentResponse, SystemAssignmentResponse
 from app.backend.api.v1.models.response.certificates import SessionCertificate
 from app.backend.api.v1.models.response.users import HOME_GROUP_ID, UserUnitFields, units_fields
-from app.backend.auth.assignments import AssignmentView
 from app.backend.auth.context import AuthContext
-from app.backend.auth.presence import online_threshold_seconds
-from app.backend.auth.sessions import SessionState
+from app.backend.auth.roles.assignments import AssignmentView
+from app.backend.auth.session.presence import online_threshold_seconds
+from app.backend.auth.session.sessions import SessionState
 from app.backend.enums.errors import RequiredPermissions
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus, UserType
 from app.backend.models.user import UserSession
@@ -163,8 +163,8 @@ def _authorization_fields(auth: AuthContext, assignments: Iterable[AssignmentVie
 def build_user_info(auth: AuthContext, assignments: Iterable[AssignmentView], system_assignments: Iterable,
                     certificate: Optional[UserCertificate] = None,
                     units: Optional[UserUnits] = None) -> UserInfoResponse:
-    """assignments: auth/assignments.py assignment_views of the user; system_assignments:
-    auth/system_assignments.py system_assignment_views; certificate: the one the session is bound to
+    """assignments: auth/roles/assignments.py assignment_views of the user; system_assignments:
+    auth/roles/system_assignments.py system_assignment_views; certificate: the one the session is bound to
     (services/certificates/user_certificates.py session_certificate); units: services/scope/user_units.py users_units of the user"""
     user = auth.user
     return UserInfoResponse(
@@ -185,7 +185,7 @@ def build_user_info(auth: AuthContext, assignments: Iterable[AssignmentView], sy
 
 def build_login_response(auth: AuthContext, assignments: Iterable[AssignmentView], system_assignments: Iterable,
                          access_token: str, refresh_token: str, expires_in: int) -> LoginResponse:
-    """assignments: auth/assignments.py assignment_views of the user; system_assignments: system_assignment_views"""
+    """assignments: auth/roles/assignments.py assignment_views of the user; system_assignments: system_assignment_views"""
     return LoginResponse(
         access_token=access_token,
         refresh_token=refresh_token,

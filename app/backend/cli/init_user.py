@@ -23,8 +23,8 @@ from typing import Awaitable, Optional
 from loguru import logger
 from sqlmodel import col, select
 
-from app.backend.auth.scope import ROOT
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.roles.user_types import USER_TYPES
+from app.backend.auth.tree.scope import ROOT
 from app.backend.bootstrap.schema_range import SchemaOutOfRange, check_server
 from app.backend.database import close_db, create_database_if_not_exists, get_session_maker
 from app.backend.enums.audit import AuditEvent

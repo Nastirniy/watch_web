@@ -6,10 +6,10 @@ from sqlmodel import col, select
 from app.backend.api.v1 import V1
 from app.backend.auth import context
 from app.backend.auth.context import AuthContext, load_scope_tree
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.general import ObservationReportType, Permissions
 from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes
-from app.backend.filters.media_filter import MediaCriteria, MediaFilterService
+from app.backend.filters.media.media import MediaCriteria, MediaFilterService
 from app.backend.filters.observations.observations import ObservationCriteria, ObservationFilterService
 from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter
 from app.backend.filters.post_filter import PostCriteria, PostFilterService

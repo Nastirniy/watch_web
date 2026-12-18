@@ -4,7 +4,7 @@ from typing import Optional
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ScopeTree
+from app.backend.auth.tree.scope import ScopeTree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.enums.routes import ScopeGroupRoutes

@@ -2,12 +2,12 @@
 
 Loaded once per request by dependencies.get_auth_context: the user's role assignments with their roles and permissions,
 and the scope tree (every group, every post), kept between requests by the cache of the process while its version is
-unchanged (auth/tree_cache.py). Every permission and scope check reads from this object; nothing queries the database
+unchanged (auth/tree/cache.py). Every permission and scope check reads from this object; nothing queries the database
 again during the request.
 
 Access is the user's role assignments (role_assignments: tree role + node of the scope tree) and system role
 assignments (system_role_assignments: system role, no node), each a Grant: its permissions apply to the node and
-everything below it (auth/scope.py); a system assignment is a grant at the root of kind system, so every check treats
+everything below it (auth/tree/scope.py); a system assignment is a grant at the root of kind system, so every check treats
 it as held at the root. Archived roles grant nothing, and a grant on an
 archived post or at an archived group applies nowhere (it is kept: it applies again after a restore), so it does not
 count as held anywhere either.
@@ -21,9 +21,9 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
-from app.backend.auth.integrity import effective_permissions
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree, home_node
-from app.backend.auth.tree_cache import SCOPE_TREE_CACHE
+from app.backend.auth.roles.integrity import effective_permissions
+from app.backend.auth.tree.cache import SCOPE_TREE_CACHE
+from app.backend.auth.tree.scope import ROOT, Grant, Node, ScopeTree, home_node
 from app.backend.enums.general import Permissions, WorkspaceMode
 from app.backend.models.post import Post
 from app.backend.models.role import Permission, Role, RolePermission
@@ -260,7 +260,7 @@ _WARNED: Set[Tuple[str, int]] = set()
 
 
 def _in_effect(user: User, kind: str, assignment_id: int, names: FrozenSet[str], role_kind: str) -> FrozenSet[str]:
-    """What the grant puts in effect for the user (auth/integrity.py; nothing for a role of the other kind than its
+    """What the grant puts in effect for the user (auth/roles/integrity.py; nothing for a role of the other kind than its
     table); a grant with something left out is logged once per process (ids and permission names, nothing about
     the user)"""
     kept, left_out = effective_permissions(user.user_type, kind, names, role_kind)
@@ -274,7 +274,7 @@ def _in_effect(user: User, kind: str, assignment_id: int, names: FrozenSet[str],
 def grants_of(rows: Iterable[Sequence[Any]], kind: str = "tree", user: Optional[User] = None) -> Tuple[Grant, ...]:
     """The grants of grant_rows (kind tree) or system_grant_rows (kind system), in assignment id order. With user,
     each grant holds only what it puts in effect for that user: the permissions of the kind's level inside the
-    boundary of the user's type (auth/integrity.py)."""
+    boundary of the user's type (auth/roles/integrity.py)."""
     heads: Dict[int, Tuple[int, str, str, bool, Node]] = {}  # assignment id -> role id, name, display name, built-in, node
     role_kinds: Dict[int, str] = {}
     permissions: Dict[int, Set[str]] = {}
@@ -338,7 +338,7 @@ async def load_scope_tree(session: AsyncSession) -> ScopeTree:
 
 
 async def current_scope_tree(session: AsyncSession) -> ScopeTree:
-    """The tree in the session's snapshot through the cache of the process (auth/tree_cache.py): one query for the
+    """The tree in the session's snapshot through the cache of the process (auth/tree/cache.py): one query for the
     version, and load_scope_tree only when the tree changed. Paths that must read the tree after their locks call
     load_scope_tree themselves"""
     return await SCOPE_TREE_CACHE.tree(session, lambda: load_scope_tree(session))

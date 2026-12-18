@@ -10,7 +10,7 @@ class UserCertificate(SQLModel, table=True):
     own and revoking is final (no archive, restore or delete). The state (CertificateState) is computed when the row
     is read (services/certificates/user_certificates.py), never stored.
 
-    Login matches the three hashes (auth/certificates.py) of every row; legacy and configured rows have only them,
+    Login matches the three hashes (auth/session/certificates.py) of every row; legacy and configured rows have only them,
     issued and uploaded rows also the plain values of the certificate."""
     __tablename__ = "user_certificates"
     __table_args__ = (
@@ -29,7 +29,7 @@ class UserCertificate(SQLModel, table=True):
     serial: Optional[str] = Field(default=None, max_length=64)   # lower-case hex
     not_before: Optional[datetime] = Field(default=None)
     not_after: Optional[datetime] = Field(default=None)
-    # What the login matches (auth/certificates.py); cn_hash_scheme is the rule that made cn_hash (1 = hash_data,
+    # What the login matches (auth/session/certificates.py); cn_hash_scheme is the rule that made cn_hash (1 = hash_data,
     # rows from before 019; 2 = hash_cn)
     fingerprint_hash: str = Field(max_length=64)
     cn_hash: str = Field(max_length=64)

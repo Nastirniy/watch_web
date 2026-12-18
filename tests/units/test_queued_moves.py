@@ -11,7 +11,7 @@ from sqlalchemy import update
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import BuiltinRole, UserType
@@ -592,7 +592,7 @@ async def test_a_failed_run_does_not_break_the_answer_of_the_upload_that_caused_
 
 async def test_no_second_session_when_no_move_waits(client, db, headers, storage, monkeypatch):
     """D3: the pool is a known risk; the end of an upload reads the waiting moves on its own session"""
-    from app.backend.api.shared.helpers import move_helper
+    from app.backend.api.shared.helpers.scope import moves as move_helper
 
     opened = []
     real = move_helper.AsyncSession
@@ -1208,7 +1208,7 @@ async def test_anyone_who_could_make_the_same_move_cancels(client, db, headers, 
 
 async def _administrator_at_target(db, scene) -> None:
     """An administrator of the destination appears while the move waits: the move would now put in effect at the post
-    permissions a holder of MOVER alone could not grant there (the H1 rule, auth/move_access.py)"""
+    permissions a holder of MOVER alone could not grant there (the H1 rule, auth/tree/move_access.py)"""
     administrator = await make_user(db, user_type=UserType.ADMINISTRATOR)
     role = await builtin_role(db, BuiltinRole.ADMINISTRATOR)
     db.add(RoleAssignment(user_id=administrator.id, role_id=role.id, **scope_columns(Node.group(scene.there.id))))

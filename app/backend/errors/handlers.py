@@ -115,7 +115,7 @@ def deadlock_count() -> int:
 
 def count_deadlock() -> None:
     """One more deadlock that left something undone without a 503: a step that runs after the commit of its
-    request's change, and logs the failure itself (the record of a stored upload, upload_helper.record_upload)"""
+    request's change, and logs the failure itself (the record of a stored upload, helpers/media/uploads.record_upload)"""
     _Deadlocks.count += 1
 
 

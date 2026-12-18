@@ -3,7 +3,7 @@ as "no files") where media.view is not in effect at the observation's post; deci
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import ObservationRoutes, SearchRoutes
 from tests.helpers import (

@@ -27,7 +27,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
-from app.backend.auth.certificates import CN_SCHEME_CURRENT, certificate_values, hash_certificate_data
+from app.backend.auth.session.certificates import CN_SCHEME_CURRENT, certificate_values, hash_certificate_data
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import CertificateSource, CertificateState, RevocationReason, SessionRevokeCause
@@ -253,12 +253,12 @@ async def lock_certificate_owner(session: AsyncSession, user_id: int, administra
     user's assignments locks the user row first, so the check reads the assignments as they stand until the commit.
     The id comes first because locking the entity reads its presence subqueries (user_sessions), a plain read that
     takes the snapshot on MariaDB: the snapshot then starts after the user row is held, as in _lock_user_and_roles
-    (api/v1/users.py), and a session touch (which holds the user row shared, auth/sessions.py) commits before it.
+    (api/v1/users.py), and a session touch (which holds the user row shared, auth/session/sessions.py) commits before it.
 
     administrators: for a revocation, which may take an effective administrator away: integrity.lock_administrators
     becomes the first statement of the write and the user row the next lock, the one order of every such write."""
     # integrity imports this module (state_clause): imported here to avoid the cycle
-    from app.backend.auth.integrity import lock_administrators
+    from app.backend.auth.roles.integrity import lock_administrators
 
     user_row = select(User.id).where(col(User.id) == user_id)
     if administrators:
@@ -451,14 +451,18 @@ async def revoke_certificate(
     (services/certificates/crl.publish_crl).
 
     Where login requires a client certificate the last effective administrator keeps an active one: a revocation that
-    leaves no effective administrator is CodedError last_admin_required, nothing changes (integrity.py; the same
+    leaves no effective administrator is CodedError last_admin_required, nothing changes (auth/roles/integrity.py; the same
     guard as a deactivation, under the same lock).
 
     The user row is the first lock after the administrators' one (lock_certificate_owner), as for every write that
-    ends sessions of the user: a session touch takes it shared (auth/sessions.py touch_session), so it waits for the
+    ends sessions of the user: a session touch takes it shared (auth/session/sessions.py touch_session), so it waits for the
     revocation instead of changing a session row this write reads and then ends (MariaDB error 1020)."""
     # auth.service and auth.integrity import this module: imported here to avoid the cycle
-    from app.backend.auth.integrity import an_administrator_exists, is_administrator, login_requires_client_certificate
+    from app.backend.auth.roles.integrity import (
+        an_administrator_exists,
+        is_administrator,
+        login_requires_client_certificate,
+    )
     from app.backend.auth.service import AuthService
 
     await lock_row(session, select(User.id).where(col(User.id) == certificate.user_id))

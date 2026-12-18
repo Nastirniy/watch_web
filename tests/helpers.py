@@ -19,9 +19,9 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.v1 import V1
-from app.backend.auth.certificates import CN_SCHEME_CURRENT, certificate_values, hash_certificate_data
-from app.backend.auth.scope import ROOT, Node
-from app.backend.auth.user_types import USER_TYPES, boundary
+from app.backend.auth.roles.user_types import USER_TYPES, boundary
+from app.backend.auth.session.certificates import CN_SCHEME_CURRENT, certificate_values, hash_certificate_data
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.bootstrap.permissions import role_kind_of
 from app.backend.enums.general import BuiltinRole, CertificateSource, Permissions, RoleKind, UserType
 from app.backend.enums.routes import BrigadeRoutes, PostRoutes, ScopeGroupRoutes, UserRoutes

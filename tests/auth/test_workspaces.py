@@ -1,11 +1,11 @@
-"""Workspaces (auth/workspaces.py): which nodes a user may open, the list of children, the switcher. Pure: a
+"""Workspaces (auth/tree/workspaces.py): which nodes a user may open, the list of children, the switcher. Pure: a
 ScopeTree and Grants built by hand, no database."""
 from dataclasses import replace
 from typing import Optional
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
-from app.backend.auth.workspaces import can_open, has_switcher, workspace_children
+from app.backend.auth.tree.scope import ROOT, Grant, Node, ScopeTree
+from app.backend.auth.tree.workspaces import can_open, has_switcher, workspace_children
 from app.backend.enums.general import Permissions
 from app.backend.models.user import User
 

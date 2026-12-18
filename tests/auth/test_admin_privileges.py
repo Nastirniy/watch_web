@@ -1,5 +1,5 @@
 """Built-in roles, grants within the caller's own permissions at the node, target users, the last administrator, the
-default assignment of a new user, audit of user changes (auth/privileges.py, spec section 6).
+default assignment of a new user, audit of user changes (auth/roles/privileges.py, spec section 6).
 
 - A built-in role's name and permission set are immutable through the API (seeding owns them).
 - A caller grants or revokes only permissions they hold: at the node of an assignment (check_grant_at: a new user's
@@ -13,16 +13,16 @@ from sqlmodel import col, delete, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.privileges import (
+from app.backend.auth.roles.privileges import (
     check_admin_kept,
     check_an_admin_remains,
     check_grant_at,
     check_target_user,
     holds_admin_at_root,
 )
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.roles.user_types import USER_TYPES
 from app.backend.auth.service import AuthService
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import UserType

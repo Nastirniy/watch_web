@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
+from app.backend.api.shared.helpers.media.uploads import cancel_pending_uploads, remove_cancelled_parts
 from app.backend.api.shared.helpers.observation_helper import (
     disappeared_duration,
     ensure_other_active_frequency,
@@ -26,8 +27,7 @@ from app.backend.api.shared.helpers.observation_helper import (
     observation_audit_values,
 )
 from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived, refuse_archived_post
-from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
-from app.backend.api.shared.helpers.upload_helper import cancel_pending_uploads, remove_cancelled_parts
+from app.backend.api.shared.helpers.scope.filters import narrow_data_filters
 from app.backend.api.shared.openapi_docs import file_response, with_headers
 from app.backend.api.v1.models.query.observations import ObservationFilterParams, ObservationFrequencyListParams
 from app.backend.api.v1.models.request.observations import (
@@ -56,7 +56,7 @@ from app.backend.auth.context import AuthContext
 from app.backend.auth.dependencies import WORKSPACE_READ
 from app.backend.auth.report_filter_names import printable_filter_names
 from app.backend.auth.require import require
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, FieldErrorCode
@@ -705,7 +705,7 @@ async def _set_observation_archived(
     (observation.manage_any in effect there overrides), flag flip, audit row. In an archived post only grants
     inherited from a group or the root apply (a grant on the post itself stops applying: 403), and only callers with
     post.archive in effect at the post archive and restore; everyone else gets 409 post_archived. An archive cancels
-    the pending uploads of the observation in its transaction (upload_helper.cancel_pending_uploads)."""
+    the pending uploads of the observation in its transaction (helpers/media/uploads.cancel_pending_uploads)."""
     current_user = auth.user
     observation = await lock_first(session, select(Observation).where(col(Observation.id) == observation_id))
     if not observation:

@@ -1,4 +1,4 @@
-"""The one file response, headers and paths (no FastAPI: api/shared/helpers/media_helper.py stored_file_response makes
+"""The one file response, headers and paths (no FastAPI: api/shared/helpers/media/media.py stored_file_response makes
 the Response from these).
 
 Every file the API hands out (originals of media, user guides, generated reports) carries:

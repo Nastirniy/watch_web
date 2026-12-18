@@ -21,7 +21,7 @@ ids: the target user and the caller's scope answer before the existence or the s
                administrator (system_administrator and administrator at the root) remains 409
 
 change_user_type (PATCH /users/{user_id} with user_type, rule 4; the route ran rule 2, check_target_user with
-user.update, first) gives the user the base roles of the new type (auth/user_types.py): every assignment of the old
+user.update, first) gives the user the base roles of the new type (auth/roles/user_types.py): every assignment of the old
 type's tree base role gets the new type's tree base role at the same node (at the root when the new one is at_root;
 an assignment the user already has is kept and the replaced row merged into it), the system base roles of the old
 type the new one lacks are removed and those it adds are given; then every assignment of both tables is checked
@@ -99,7 +99,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
-from app.backend.auth.privileges import (
+from app.backend.auth.roles.privileges import (
     check_admin_kept,
     check_assign_at,
     check_boundary_change,
@@ -109,8 +109,8 @@ from app.backend.auth.privileges import (
     removable_permissions,
     role_permission_names,
 )
-from app.backend.auth.scope import ROOT, Grant, Node, NodeKind, home_node
-from app.backend.auth.user_types import USER_TYPES, excess_permissions
+from app.backend.auth.roles.user_types import USER_TYPES, excess_permissions
+from app.backend.auth.tree.scope import ROOT, Grant, Node, NodeKind, home_node
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import BuiltinRole, Permissions, RoleKind, UserType

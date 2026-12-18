@@ -9,8 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
-from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
-from app.backend.api.shared.helpers.scope_group_helper import (
+from app.backend.api.shared.helpers.scope.groups import (
     audit_group,
     check_visible,
     lock_groups,
@@ -18,6 +17,7 @@ from app.backend.api.shared.helpers.scope_group_helper import (
     parent_location,
     parent_node,
 )
+from app.backend.api.shared.helpers.scope.moves import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.v1.models.query.scope_groups import ScopeGroupFilterParams
 from app.backend.api.v1.models.request.scope_groups import ScopeGroupCreate, ScopeGroupUpdate
 from app.backend.api.v1.models.response.moves import MOVE_ACCEPTED, move_accepted
@@ -31,17 +31,17 @@ from app.backend.api.v1.models.response.scope_groups import (
 from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
-from app.backend.auth.move_access import move_requirements
-from app.backend.auth.privileges import check_move, check_node_restore
 from app.backend.auth.require import require
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.roles.privileges import check_move, check_node_restore
+from app.backend.auth.tree.move_access import move_requirements
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveCancelCause, MoveNodeKind, Permissions, ScopeGroupKind
 from app.backend.enums.routes import ScopeGroupRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
-from app.backend.filters.scope_group_filter import ScopeGroupFilterService
+from app.backend.filters.scope.groups import ScopeGroupFilterService
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.events import publish_scope_changed
@@ -300,7 +300,7 @@ async def update_scope_group(
     if is_move:
         _check_parent_rights(auth, group.id, new_parent, old_parent_id=group.parent_id)
         await _check_parent(session, group.id, new_parent, ScopeGroupKind(group.kind))
-        # What the new parent puts in effect at the subtree, read after lock_unit's locks (auth/privileges.py)
+        # What the new parent puts in effect at the subtree, read after lock_unit's locks (auth/roles/privileges.py)
         await check_move(session, auth, Node.group(group.id), parent_location(new_parent))
     else:
         AccessControlService.check_covers(auth, Permissions.SCOPE_GROUP_UPDATE, parent_node(group), "update_scope_group")

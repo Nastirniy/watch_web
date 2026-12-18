@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import openpyxl
 from sqlmodel import col, select
 
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import Permissions
 from app.backend.models.observation import Observation, Tag
 from app.backend.models.user import UserSession

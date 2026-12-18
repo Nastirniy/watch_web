@@ -31,7 +31,7 @@ from typing import Any, Dict, Iterable, Literal, Optional, Union, get_args, get_
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.events import PAYLOAD_LIMIT, Dictionary, EventType, MediaChange, ObservationChange
 from app.backend.enums.general import Permissions

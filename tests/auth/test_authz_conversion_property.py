@@ -12,7 +12,7 @@ import random
 from typing import Callable, Dict, FrozenSet, List, Mapping, Optional, Set, Tuple
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Grant, Node, ScopeTree
+from app.backend.auth.tree.scope import Grant, Node, ScopeTree
 from app.backend.migrations.support import authz_v2 as conv
 from app.backend.migrations.support.authz_v2 import LegacyRole, LegacyUser, plan_conversion
 

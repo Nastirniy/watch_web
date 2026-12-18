@@ -414,7 +414,7 @@ def test_frozen_sets_equal_the_live_definitions():
     """The copies were taken from the live code when the module froze. Permissions added to the live code later
     (certificate.*, PKI) are unknown to them and left out of the comparison, and so are the permissions the copies
     know whose level or ceiling changed later on purpose (CHANGED_LATER). Never edit the frozen copies."""
-    from app.backend.auth.user_types import USER_TYPES
+    from app.backend.auth.roles.user_types import USER_TYPES
     from app.backend.bootstrap.permissions import PERMISSION_LEVELS
     from app.backend.enums.general import PermissionLevel, UserType
 

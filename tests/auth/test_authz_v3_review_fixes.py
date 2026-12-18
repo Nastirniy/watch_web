@@ -4,12 +4,12 @@ in effect when its role's kind differs from its table."""
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth import assignments as assignment_rules
-from app.backend.auth import privileges
-from app.backend.auth import system_assignments as system_rules
-from app.backend.auth.integrity import authorization_report
-from app.backend.auth.privileges import holds_admin_at_root
-from app.backend.auth.scope import ROOT
+from app.backend.auth.roles import assignments as assignment_rules
+from app.backend.auth.roles import privileges
+from app.backend.auth.roles import system_assignments as system_rules
+from app.backend.auth.roles.integrity import authorization_report
+from app.backend.auth.roles.privileges import holds_admin_at_root
+from app.backend.auth.tree.scope import ROOT
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType
 from app.backend.enums.routes import DatabaseRoutes, UserRoutes
 from app.backend.models.role_assignment import RoleAssignment

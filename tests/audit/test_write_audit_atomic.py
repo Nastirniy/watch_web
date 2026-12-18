@@ -17,7 +17,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import object_session
 from sqlmodel import col, select
 
-from app.backend.api.shared.helpers import upload_helper
+from app.backend.api.shared.helpers.media import uploads as upload_helper
 from app.backend.api.v1 import V1, media_uploads, search
 from app.backend.config import settings
 from app.backend.enums.routes import (
@@ -69,7 +69,7 @@ async def _audit_fails(*args, **kwargs):
 @dataclass
 class Case:
     """module: api.v1 module whose create_audit_log is replaced (a name with a dot is a module path under app.backend:
-    "api.shared.helpers.scope_group_helper" for the routes that audit through audit_group); model/resource_type/action: what is stored;
+    "api.shared.helpers.scope.groups" for the routes that audit through audit_group); model/resource_type/action: what is stored;
     request(client, headers, user, ids) -> response; ids: the rows of the scene by name;
     target: None for a create (the rows of model are counted), else the name in ids of the row an update changes;
     row_id(ids, body) -> id of the audited row, only when it is not body["id"] (new_values then is no row dump);
@@ -250,7 +250,7 @@ def _guide_update(client, headers, user, ids):
                         json={"title": "Renamed guide", "audience": {"kind": "post", "id": ids["post_id"]}})
 
 
-GROUPS = "api.shared.helpers.scope_group_helper"
+GROUPS = "api.shared.helpers.scope.groups"
 
 WRITES = {
     "category_create": Case("categories", Category, "category", "create", _category_create),

@@ -15,8 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
-from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
-from app.backend.api.shared.helpers.scope_group_helper import (
+from app.backend.api.shared.helpers.scope.groups import (
     archive_unit,
     audit_group,
     check_visible,
@@ -27,6 +26,7 @@ from app.backend.api.shared.helpers.scope_group_helper import (
     restore_unit,
     unit_observation_stats,
 )
+from app.backend.api.shared.helpers.scope.moves import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.v1.models.query.brigades import BrigadeFilterParams
 from app.backend.api.v1.models.query.posts import PostFilterParams
 from app.backend.api.v1.models.request.brigades import BrigadeCreate, BrigadeUpdate
@@ -43,10 +43,10 @@ from app.backend.api.v1.models.response.unit_places import with_unit_places
 from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext, load_scope_tree
-from app.backend.auth.move_access import move_requirements
-from app.backend.auth.privileges import check_move
 from app.backend.auth.require import require
-from app.backend.auth.scope import Node
+from app.backend.auth.roles.privileges import check_move
+from app.backend.auth.tree.move_access import move_requirements
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveNodeKind, Permissions, ScopeGroupKind, StatsGroupBy, UnitPlacement
@@ -55,7 +55,7 @@ from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
 from app.backend.filters.post_filter import PostFilterService
-from app.backend.filters.unit_filter import UnitFilterService
+from app.backend.filters.scope.units import UnitFilterService
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.events import publish_scope_changed
@@ -272,7 +272,7 @@ async def update_brigade(
                                           "update_brigade")
     if moving:
         await _check_corps(session, brigade.id, new_corps)
-        # What the new corps puts in effect at the brigade, read after lock_unit's locks (auth/privileges.py)
+        # What the new corps puts in effect at the brigade, read after lock_unit's locks (auth/roles/privileges.py)
         await check_move(session, auth, Node.group(brigade.id), Node.group(new_corps))
     if ("corps_id" in update_data or "name" in update_data) and await name_taken(
             session, update_data.get("name", brigade.name), new_corps, exclude_id=brigade.id):

@@ -4,7 +4,7 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import Permissions as P
 from app.backend.enums.general import UserType
@@ -129,7 +129,7 @@ async def test_the_csv_export_has_the_workspace_columns(client, db, headers):
 async def test_named_groups_agree_with_node_named():
     from app.backend.auth.access_control import AccessControlService
     from app.backend.auth.context import AuthContext
-    from app.backend.auth.scope import Grant, ScopeTree
+    from app.backend.auth.tree.scope import Grant, ScopeTree
     from app.backend.models.user import User
     from app.backend.services.audit.query import named_workspaces
     tree = ScopeTree(group_parent={1: None, 2: 1, 3: 1, 4: None, 5: 4}, archived_groups=frozenset({3}),
@@ -148,7 +148,7 @@ async def test_the_export_names_workspaces_by_the_rights_of_its_rows_and_filters
     (the rights narrow_scope_filters and the rows use), so naming, filters and rows agree"""
     from app.backend.auth.access_control import AccessControlService
     from app.backend.auth.context import AuthContext
-    from app.backend.auth.scope import Grant, ScopeTree
+    from app.backend.auth.tree.scope import Grant, ScopeTree
     from app.backend.models.user import User
     from app.backend.services.audit.export import SCOPED_EXPORT, export_visibility
     from app.backend.services.audit.query import named_workspaces, visibility_of

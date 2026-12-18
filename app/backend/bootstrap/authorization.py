@@ -2,17 +2,17 @@
 
 check_authorization_catalog stops the start on an error of the code or of a migration: a permission whose stored
 level differs from PERMISSION_META's (a level is changed only by a migration, never by seeding), or a built-in role
-whose kind or permissions differ from auth/builtin_roles.py after seeding, or a type whose base roles leave its
+whose kind or permissions differ from auth/roles/builtin.py after seeding, or a type whose base roles leave its
 boundary. log_authorization_report logs an error of the data, fixed through the API: every grant that puts less in
 effect than its role holds (ids and permission names only), and an ERROR line without an effective administrator
-(auth/integrity.py).
+(auth/roles/integrity.py).
 """
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.builtin_roles import BUILTIN_ROLES
-from app.backend.auth.integrity import authorization_report
-from app.backend.auth.user_types import USER_TYPES, boundary
+from app.backend.auth.roles.builtin import BUILTIN_ROLES
+from app.backend.auth.roles.integrity import authorization_report
+from app.backend.auth.roles.user_types import USER_TYPES, boundary
 from app.backend.bootstrap.permissions import PERMISSION_LEVELS
 from app.backend.models.role import Permission, Role, RolePermission
 from app.backend.utils.logging_config import get_database_logger

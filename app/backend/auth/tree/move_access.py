@@ -1,11 +1,11 @@
-"""What a move of a post or a group needs, without the web framework: the routes answer from it (auth/privileges.py,
+"""What a move of a post or a group needs, without the web framework: the routes answer from it (auth/roles/privileges.py,
 check_covers), and a queued move runs through it without a request (services/moves/pending.py).
 
 move_requirements: the permissions a move needs and where (spec of authorization v3: X.view AND X.update at both ends,
 and post.view and post.update for what a group takes along). A post needs them covering its old and its new location,
 a group or a brigade covering its old and its new parent; a grant on the node itself covers neither.
 
-ungrantable_by_move: the H1 rule (auth/privileges.py, "the scope tree is access too"): what the destination puts in
+ungrantable_by_move: the H1 rule (auth/roles/privileges.py, "the scope tree is access too"): what the destination puts in
 effect at the moved subtree that the caller could not grant there. The checks read the scope tree again inside the
 write, after the locks of the move.
 
@@ -20,8 +20,8 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_scope_tree
-from app.backend.auth.integrity import switchable_permissions
-from app.backend.auth.scope import Node, ScopeTree
+from app.backend.auth.roles.integrity import switchable_permissions
+from app.backend.auth.tree.scope import Node, ScopeTree
 from app.backend.enums.errors import AccessErrorCode, RequiredPermissions
 from app.backend.enums.general import MoveNodeKind, Permissions, RoleKind
 from app.backend.errors.coded import CodedError

@@ -7,15 +7,15 @@ from sqlalchemy import update
 from sqlmodel import and_, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth import sessions as session_lifetimes
-from app.backend.auth.certificates import (
+from app.backend.auth.session import sessions as session_lifetimes
+from app.backend.auth.session.certificates import (
     cn_hash_matches,
     hash_certificate_data,
     serial_hashes,
     validate_certificate_data,
 )
-from app.backend.auth.scope import ROOT
 from app.backend.auth.tokens.signing import ALGORITHM, signing_key, verifying_key
+from app.backend.auth.tree.scope import ROOT
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AuthErrorCode

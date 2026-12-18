@@ -3,7 +3,7 @@ or current (the units its post is in now). Both read today's database; access al
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import MediaRoutes, ObservationRoutes, PostRoutes, SearchRoutes
 from app.backend.models.observation import Observation

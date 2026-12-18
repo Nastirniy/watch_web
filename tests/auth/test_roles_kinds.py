@@ -3,7 +3,7 @@ is set at creation and never changes; a permission of the other level is refused
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT
+from app.backend.auth.tree.scope import ROOT
 from app.backend.enums.general import UserType
 from app.backend.enums.routes import RoleRoutes
 from app.backend.models.audit import AuditLog

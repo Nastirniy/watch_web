@@ -5,7 +5,7 @@ The newest row always stays. Batches oldest first: the ids of one batch and thei
 (the rows are never updated, so the values hold while the rows exist), then a DELETE of exactly those ids as the
 first statement of its own transaction (a DELETE after a plain read answers 1020 under snapshot isolation), and in
 that transaction one new row whose removed is the number of rows removed plus their removed: the rows ever committed,
-COUNT(*) + SUM(removed), the version the api processes compare (auth/tree_cache.py), never goes back. When the DELETE
+COUNT(*) + SUM(removed), the version the api processes compare (auth/tree/cache.py), never goes back. When the DELETE
 removed fewer rows than listed, another media worker took some of them: the transaction is rolled back (it cannot
 know which rows it removed) and the next sweep tries again.
 """

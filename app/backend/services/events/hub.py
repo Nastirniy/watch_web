@@ -46,7 +46,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, current_scope_tree, load_grants_of
-from app.backend.auth.scope import ScopeTree
+from app.backend.auth.tree.scope import ScopeTree
 from app.backend.config import EventsConfig
 from app.backend.enums.events import EventType, StreamCloseReason
 from app.backend.models.user import User

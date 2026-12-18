@@ -4,10 +4,10 @@ regenerating a poster needs access to the post of the media."""
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.routes import MediaRoutes, SearchRoutes
-from app.backend.filters.media_filter import MediaCriteria, MediaFilterService
+from app.backend.filters.media.media import MediaCriteria, MediaFilterService
 from tests.helpers import (
     assign,
     make_dictionary,

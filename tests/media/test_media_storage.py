@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import event
 from sqlmodel import col, select
 
-from app.backend.api.shared.helpers.upload_helper import validation_config_for
+from app.backend.api.shared.helpers.media.uploads import validation_config_for
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import UploadPurpose
 from app.backend.errors.coded import CodedError
@@ -236,7 +236,7 @@ async def test_an_alias_upload_stores_the_canonical_type(db, tmp_path, monkeypat
                                                          canonical, enable_nginx):
     """The sniffed type only decides acceptance (it may be an alias of the format); the row keeps the format's
     canonical name, which download and stream serve (X-Accel-Redirect and the API's own streaming alike)"""
-    from app.backend.api.shared.helpers.media_helper import original_file_response
+    from app.backend.api.shared.helpers.media.media import original_file_response
     from app.backend.config import settings
 
     monkeypatch.setattr(settings.storage, "upload_path", str(tmp_path / "media"))

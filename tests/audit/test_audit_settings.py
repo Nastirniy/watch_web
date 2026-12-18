@@ -4,8 +4,8 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.builtin_roles import BUILTIN_ROLES
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.roles.builtin import BUILTIN_ROLES
+from app.backend.auth.roles.user_types import USER_TYPES
 from app.backend.bootstrap.permissions import PERMISSION_LEVELS, PERMISSION_META
 from app.backend.config import settings
 from app.backend.enums.audit import ALWAYS_WRITTEN, SWITCHABLE, AuditCategory, AuditEvent, is_switchable

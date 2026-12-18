@@ -8,7 +8,7 @@ from typing import Dict, FrozenSet, List, Optional, Sequence
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import ScopeTree
+from app.backend.auth.tree.scope import ScopeTree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ObservationReportType, ScopeGroupKind
 from app.backend.errors.coded import CodedError

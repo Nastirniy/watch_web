@@ -10,7 +10,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import (
     BandRows,
     ConfidenceLevel,

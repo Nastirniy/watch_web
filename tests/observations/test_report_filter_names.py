@@ -6,7 +6,7 @@ from app.backend.api.v1 import V1
 from app.backend.auth import report_filter_names
 from app.backend.auth.context import AuthContext, load_auth_context
 from app.backend.auth.report_filter_names import printable_filter_names
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.general import ObservationReportType, Permissions, UserType
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter

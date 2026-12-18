@@ -33,7 +33,7 @@ post moved between two nested groups that hold the same permissions): one refetc
 """
 from typing import Dict, FrozenSet, Hashable, Iterator, Optional, Set, Tuple
 
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
+from app.backend.auth.tree.scope import ROOT, Grant, Node, ScopeTree
 
 ANYWHERE_KEY = "*"       # services/events/publish.py: never a node key
 COVERS_PREFIX = "cg:"    # services/events/publish.py Covering: the group and above, never a node key

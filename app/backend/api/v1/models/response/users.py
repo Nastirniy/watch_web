@@ -5,7 +5,7 @@ from pydantic import Field
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.v1.models.response.posts import UnitRefResponse
-from app.backend.auth.scope import ScopeTree
+from app.backend.auth.tree.scope import ScopeTree
 from app.backend.enums.general import ScopeGroupKind, UserType
 from app.backend.models.user import User
 from app.backend.services.scope.user_units import UserUnits, users_units

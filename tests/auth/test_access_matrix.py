@@ -14,7 +14,7 @@ from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.privileges import role_nodes
+from app.backend.auth.roles.privileges import role_nodes
 from app.backend.auth.route_access import route_access_map
 from app.backend.enums.routes import AuditRoutes
 from app.backend.models.observation import ObservationFrequency

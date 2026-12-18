@@ -12,7 +12,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col, select
 
 from app.backend.auth.context import UserScope
-from app.backend.auth.presence import online_user_ids_select
+from app.backend.auth.session.presence import online_user_ids_select
 from app.backend.enums.general import UserType
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.models.post import Post

@@ -10,7 +10,7 @@ from sqlalchemy.exc import OperationalError
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.integrity import authorization_report
+from app.backend.auth.roles.integrity import authorization_report
 from app.backend.auth.tokens.keys import KeyringError, rotation_overdue
 from app.backend.auth.tokens.signing import token_keyring
 from app.backend.bootstrap import schema_range
@@ -93,7 +93,7 @@ class BackupsHealthModel(ResponseModel):
 
 
 class AuthorizationHealthModel(ResponseModel):
-    """Authorization (auth/integrity.py), counts only"""
+    """Authorization, counts only"""
     status: str = Field(..., description="healthy, or degraded: a grant puts less in effect than its role holds, or "
                                          "no effective administrator")
     violations: int = Field(..., description="Grants that leave permissions out (level or type boundary)")
@@ -406,7 +406,7 @@ PKI_MIN_DAYS = 2
 
 
 async def check_authorization_health(session: AsyncSession) -> AuthorizationHealthModel:
-    """The authorization part of /health: the counts of auth/integrity.authorization_report"""
+    """The authorization part of /health: the counts of auth/roles/integrity.authorization_report"""
     report = await authorization_report(session)
     healthy = not report.violations and report.system_administrators > 0
     return AuthorizationHealthModel(

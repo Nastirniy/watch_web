@@ -11,7 +11,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
-from app.backend.auth.presence import online_user_ids_select
+from app.backend.auth.session.presence import online_user_ids_select
 from app.backend.filters.user_filter import home_in
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation

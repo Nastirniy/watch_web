@@ -3,7 +3,7 @@ current names, in a constant number of queries for a page."""
 from sqlalchemy import event
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import BuiltinRole, Permissions, UserType
 from app.backend.enums.routes import AuthRoutes, ScopeGroupRoutes, SearchRoutes, UserRoutes
 from tests.helpers import assign, builtin_role, make_admin, make_group, make_post, make_role, make_user

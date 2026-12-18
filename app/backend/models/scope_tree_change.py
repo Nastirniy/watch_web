@@ -12,7 +12,7 @@ posts or scope_groups (update(Post), delete(ScopeGroup), insert(...)) bypasses t
 columns calls note_scope_tree_change(session) in the same transaction (tests/infra/test_scope_tree_writes.py scans
 app/backend for them).
 
-The version a reader compares is read in its own snapshot (auth/tree_cache.py): MAX(id) and COUNT(*) + SUM(removed),
+The version a reader compares is read in its own snapshot (auth/tree/cache.py): MAX(id) and COUNT(*) + SUM(removed),
 the number of rows ever committed. An insert never conflicts with another (no counter row, no hot row, no lock order),
 and the count sees a late commit (an id taken before a higher one and committed after it) that leaves MAX where it
 was. The media worker removes old rows (services/scope/tree_changes.py) and, in the same transaction, inserts one row
@@ -62,7 +62,7 @@ def _innermost(session: Session) -> Optional[SessionTransaction]:
 
 def changed_tree_in_transaction(session: Session) -> bool:
     """Whether the open transaction of this session holds a row of scope_tree_changes it wrote: its own tree is ahead
-    of every other snapshot (auth/tree_cache.py then reads the tree from the database and caches nothing). A savepoint
+    of every other snapshot (auth/tree/cache.py then reads the tree from the database and caches nothing). A savepoint
     rolled back took its row with it: it is no longer on the chain of open transactions."""
     holder = session.info.get(_HOLDER)
     transaction = _innermost(session)

@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Grant, Node
+from app.backend.auth.tree.scope import Grant, Node
 from app.backend.enums.general import Permissions as P
 from app.backend.models.user import User
 

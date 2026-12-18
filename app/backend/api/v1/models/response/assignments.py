@@ -2,7 +2,7 @@ from typing import Optional
 
 from pydantic import Field
 
-from app.backend.auth.scope import NodeKind
+from app.backend.auth.tree.scope import NodeKind
 from app.backend.utils.validators import ResponseDatetime, SecureBaseModel
 
 
@@ -21,7 +21,7 @@ class ScopeResponse(SecureBaseModel):
     name: str = Field(description="Name of the group or the post; the application name at the root")
 
 
-# Built from auth/system_assignments.py SystemAssignmentView
+# Built from auth/roles/system_assignments.py SystemAssignmentView
 class SystemAssignmentResponse(SecureBaseModel):
     """A system role a user holds: it acts on the whole system (no node)"""
     id: int
@@ -29,7 +29,7 @@ class SystemAssignmentResponse(SecureBaseModel):
     created_at: ResponseDatetime
 
 
-# Built from auth/assignments.py AssignmentView: AssignmentResponse.model_validate(view, from_attributes=True); a
+# Built from auth/roles/assignments.py AssignmentView: AssignmentResponse.model_validate(view, from_attributes=True); a
 # view of another user's assignment goes through as_seen_by first
 class AssignmentResponse(SecureBaseModel):
     """A role a user holds at one node of the scope tree: it applies to the node and everything below it"""

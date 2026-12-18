@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy import event as sa_event
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import AuthRoutes
@@ -82,7 +82,7 @@ async def test_is_home_marks_the_home_post_and_the_home_group(client, db, header
 
 
 async def test_the_page_costs_a_constant_number_of_queries(client, db, headers, engine, monkeypatch):
-    # every request reads the scope tree (no cache, auth/tree_cache.py): both counts hold the same work
+    # every request reads the scope tree (no cache, auth/tree/cache.py): both counts hold the same work
     monkeypatch.setattr(settings.security, "scope_tree_cache_seconds", 0)
     h = headers(await _admin(db))
     statements = []

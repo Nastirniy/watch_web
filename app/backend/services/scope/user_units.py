@@ -9,7 +9,7 @@ from typing import Dict, Optional, Sequence
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import Node, ScopeTree, home_node
+from app.backend.auth.tree.scope import Node, ScopeTree, home_node
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup

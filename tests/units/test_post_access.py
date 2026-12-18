@@ -4,7 +4,7 @@ assignment API replaces them)."""
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.routes import AuthRoutes, ObservationRoutes, PostRoutes, SearchRoutes, UserRoutes
 from tests.helpers import (
     ACCESS_ALL,

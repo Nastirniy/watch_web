@@ -3,8 +3,8 @@
 import pytest
 from sqlmodel import col, func, select
 
-from app.backend.auth.integrity import BaseRoleAway, base_roles_away_from_home
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.roles.integrity import BaseRoleAway, base_roles_away_from_home
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.cli.authz_report import base_roles_lines, main
 from app.backend.enums.general import BuiltinRole, UserType
 from app.backend.models.audit import AuditLog

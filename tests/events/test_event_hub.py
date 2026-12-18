@@ -8,8 +8,8 @@ from loguru import logger
 from sqlmodel import col
 
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import ROOT, Node
-from app.backend.auth.tree_cache import SCOPE_TREE_CACHE
+from app.backend.auth.tree.cache import SCOPE_TREE_CACHE
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType, StreamCloseReason
 from app.backend.enums.general import Permissions as P
@@ -89,7 +89,7 @@ async def test_a_scope_change_in_a_tick_changes_who_gets_the_rows_of_that_tick(e
 
 
 async def test_the_hub_reads_the_tree_again_on_a_scope_change_through_the_cache(engine, db, events_on):
-    """The hub shares the scope tree cache of the process (auth/tree_cache.py): a tick without a change keeps the
+    """The hub shares the scope tree cache of the process (auth/tree/cache.py): a tick without a change keeps the
     same tree, a scope.changed after a move of a post reads the moved tree once"""
     group, other = await make_group(db), await make_group(db)
     post = await make_post(db, group_id=group.id)

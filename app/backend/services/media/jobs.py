@@ -40,7 +40,7 @@ from app.backend.utils.columns import not_archived
 
 # Longer than any move of an upload into storage (a rename, or a copy across filesystems of the largest file).
 # Released in the upload's last transaction, after the move, with its audit row (record_upload in
-# api/shared/helpers/upload_helper.py); it runs out only when the API stopped before that commit or the commit failed,
+# api/shared/helpers/media/uploads.py); it runs out only when the API stopped before that commit or the commit failed,
 # and the worker then takes the row like any other (a file that never arrived fails as missing).
 UPLOAD_HOLD = timedelta(hours=1)
 

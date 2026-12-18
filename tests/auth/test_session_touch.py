@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import event
 from sqlmodel import col, select
 
-from app.backend.auth.sessions import TouchResult, touch_session, utc
+from app.backend.auth.session.sessions import TouchResult, touch_session, utc
 from app.backend.models.user import UserSession
 from tests.helpers import make_user
 
@@ -55,7 +55,7 @@ async def test_a_request_that_read_an_older_activity_changes_nothing(db, session
 async def test_an_end_recorded_by_another_request_is_kept(db, session_maker):
     """Parallel requests of an expired session each recorded its end: the later ones wrote over the row the first
     one changed (a 500 on MariaDB, 1020) and could overwrite an end recorded in between (a revocation)"""
-    from app.backend.auth.sessions import record_end, session_state
+    from app.backend.auth.session.sessions import record_end, session_state
     from app.backend.enums.general import SessionEndReason, SessionRevokeCause
     user = await make_user(db)
     then = datetime.now(timezone.utc) - timedelta(days=2)
@@ -194,7 +194,7 @@ def test_the_touch_lock_is_shared(monkeypatch):
 
     from sqlalchemy.dialects import mysql
 
-    from app.backend.auth import sessions
+    from app.backend.auth.session import sessions
     from app.backend.utils.row_locks import locking
     taken = []
 
@@ -272,7 +272,7 @@ async def test_ending_a_session_of_an_inactive_certificate_shares_the_user_lock_
 
 
 async def test_recording_an_end_shares_the_user_lock_first(db, session_maker, engine):
-    from app.backend.auth.sessions import record_end, session_state
+    from app.backend.auth.session.sessions import record_end, session_state
     user = await make_user(db)
     row = await _row(db, user, datetime.now(timezone.utc) - timedelta(days=2))
     async with session_maker() as session:
@@ -335,7 +335,7 @@ def _meanwhile(monkeypatch, change):
     """change() commits in a session of its own just before the request's first session write takes its user lock
     (sessions.begin_session_write or begin_account_session_write): what MariaDB does when an administrator holds the
     user row FOR UPDATE at that moment"""
-    from app.backend.auth import sessions
+    from app.backend.auth.session import sessions
     pending = [change]
 
     def after_the_other_write(original):
@@ -372,7 +372,7 @@ def _end_session(session_maker, session_id, cause, deactivate_user_id=None, arch
 async def test_touch_tells_an_end_from_another_touch(db, session_maker):
     """touch_session is tri-state: an end committed while it waited for the user lock is ENDED (the caller's copy
     shows the end), a touch of another request first is BEHIND (the session is live)"""
-    from app.backend.auth.sessions import TouchResult
+    from app.backend.auth.session.sessions import TouchResult
     from app.backend.enums.general import SessionRevokeCause
     user = await make_user(db)
     row = await _row(db, user, datetime.now(timezone.utc) - timedelta(minutes=5))
@@ -384,7 +384,7 @@ async def test_touch_tells_an_end_from_another_touch(db, session_maker):
 
 
 async def test_touch_after_another_touch_is_behind(db, session_maker):
-    from app.backend.auth.sessions import TouchResult
+    from app.backend.auth.session.sessions import TouchResult
     user = await make_user(db)
     row = await _row(db, user, datetime.now(timezone.utc) - timedelta(minutes=5))
     async with session_maker() as slow, session_maker() as fast:
@@ -697,7 +697,7 @@ async def test_a_login_that_raced_a_deactivation_is_refused(client, db, headers,
     again: a deactivation (an archive, a revocation of the certificate) in between left a 200 with tokens and a
     live session of a deactivated account"""
     from app.backend.api.v1 import V1
-    from app.backend.auth.certificates import hash_data
+    from app.backend.auth.session.certificates import hash_data
     from app.backend.enums.routes import AuthRoutes
     from app.backend.models.session_liveness import live_clause
     from app.backend.models.user import User
@@ -770,8 +770,8 @@ def test_the_account_locks_select_columns_only(monkeypatch):
     subqueries are consistent reads and open the transaction's read view inside the lock (MariaDB). Two parallel ends
     of an inactive account's sessions (both share the user lock) then met session rows changed after that view: 1020.
     The shared account locks select plain columns of users only."""
-    from app.backend.auth import sessions
     from app.backend.auth.service import AuthService
+    from app.backend.auth.session import sessions
     from app.backend.models.user import User
     end = _locking_statement(monkeypatch, sessions,
                              lambda: AuthService.expire_sessions_of_inactive_user(None, 7))
@@ -789,8 +789,8 @@ async def test_a_login_reads_the_certificate_as_committed_when_the_session_still
     (expire_on_commit=False): the re-read after the user lock must overwrite it (populate_existing), or a revocation
     committed before the lock goes unseen and the login stores a session bound to a revoked certificate"""
     from app.backend.api.v1 import V1
-    from app.backend.auth.certificates import hash_data
     from app.backend.auth.service import AuthService
+    from app.backend.auth.session.certificates import hash_data
     from app.backend.enums.routes import AuthRoutes
     from app.backend.models.session_liveness import live_clause
     from app.backend.models.user_certificate import UserCertificate
@@ -831,8 +831,8 @@ async def test_a_refresh_that_met_a_reactivated_account_twice_answers_session_ex
     account_deactivated (the account is active as committed), it is session_expired, declared on refresh."""
     from app.backend.api.v1 import V1
     from app.backend.api.v1 import auth as auth_routes
-    from app.backend.auth import sessions
     from app.backend.auth.service import AuthService
+    from app.backend.auth.session import sessions
     from app.backend.enums.routes import AuthRoutes
     from app.backend.models.user import User
     user = await make_user(db)

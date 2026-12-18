@@ -19,10 +19,8 @@ from starlette.requests import ClientDisconnect
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.api.shared.helpers.media_helper import storage_root
-from app.backend.api.shared.helpers.move_helper import run_released_moves
-from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
-from app.backend.api.shared.helpers.upload_helper import (
+from app.backend.api.shared.helpers.media.media import storage_root
+from app.backend.api.shared.helpers.media.uploads import (
     check_declared_format,
     format_rejected,
     load_observation_for_upload,
@@ -31,6 +29,8 @@ from app.backend.api.shared.helpers.upload_helper import (
     too_large,
     validation_config_for,
 )
+from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
+from app.backend.api.shared.helpers.scope.moves import run_released_moves
 from app.backend.api.shared.openapi_docs import empty_response, header, with_headers
 from app.backend.api.v1.models.request.media_uploads import UploadSessionCreate
 from app.backend.api.v1.models.response.media import UploadResultResponse, upload_result
@@ -40,7 +40,7 @@ from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import Require, require
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, ProblemType

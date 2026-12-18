@@ -29,8 +29,8 @@ from sqlalchemy import or_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.certificates import hash_data
-from app.backend.auth.presence import is_recent
+from app.backend.auth.session.certificates import hash_data
+from app.backend.auth.session.presence import is_recent
 from app.backend.config import settings
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus
 from app.backend.models.session_liveness import idle_timeout, session_cap, utc_now

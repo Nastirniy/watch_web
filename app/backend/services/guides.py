@@ -2,7 +2,7 @@
 
 Reading is open to every authenticated user, writes need the system permissions guide.create / guide.update /
 guide.archive (the routes check them). The audience of a guide is stored as the scope key of a node ("p:<id>" /
-"g:<id>", auth/scope.py Node.key; null: everyone): audience_key checks the node exists and is live, guide_views
+"g:<id>", auth/tree/scope.py Node.key; null: everyone): audience_key checks the node exists and is live, guide_views
 names it as it is now.
 
 Who sees a guide (plan decision 8): guide_visible is the rule, related_keys the same rule as the set of audience keys
@@ -33,7 +33,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Node, ScopeTree, home_node
+from app.backend.auth.tree.scope import Node, ScopeTree, home_node
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import Permissions, SortOrder
 from app.backend.errors.coded import CodedError
@@ -281,7 +281,7 @@ async def _audiences(session: AsyncSession, keys: Iterable[str]) -> Dict[str, Gu
 # ------------------------------------------------------------------ writes
 
 async def audience_key(session: AsyncSession, kind: AudienceKind, node_id: int) -> str:
-    """The stored key of an audience node; the node must exist and be live, as for an assignment (auth/assignments.py
+    """The stored key of an audience node; the node must exist and be live, as for an assignment (auth/roles/assignments.py
     rule 7): an unknown or archived post is post_not_found, a group scope_group_not_found"""
     if kind == "post":
         found = (await session.exec(select(Post.id).where(col(Post.id) == node_id, not_archived(Post)))).first()

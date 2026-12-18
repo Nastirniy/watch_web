@@ -2,7 +2,7 @@
 
 H1: a move of a post, a group or a brigade puts every grant of the destination's ancestors in effect at the moved
 subtree, and the restore of an archived post or group revives the grants at that node. Both are refused unless the
-caller could grant those assignments at the node (auth/privileges.py check_move, check_node_restore; 403
+caller could grant those assignments at the node (auth/roles/privileges.py check_move, check_node_restore; 403
 grant_exceeds_own_permissions), like the assignment API refuses the same grant.
 
 M1: delegation judges a target user's assignments by their role permissions, not through the target's current
@@ -16,8 +16,8 @@ from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import AuthContext, load_scope_tree
-from app.backend.auth.privileges import role_permission_names
-from app.backend.auth.scope import ROOT, Grant, Node
+from app.backend.auth.roles.privileges import role_permission_names
+from app.backend.auth.tree.scope import ROOT, Grant, Node
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType
 from app.backend.enums.general import Permissions as P
 from app.backend.enums.routes import (
@@ -321,7 +321,7 @@ async def test_type_change_cannot_revive_permissions_the_caller_does_not_hold(cl
 async def test_type_change_needs_what_the_new_boundary_puts_in_effect(db):
     """change_user_type itself: a grant left out today that the new type switches on needs the caller to hold its
     permissions at its node, also for a change of oneself (check_target_user does not look at one's own grants)"""
-    from app.backend.auth.assignments import change_user_type
+    from app.backend.auth.roles.assignments import change_user_type
     post = await make_post(db, "Home")
     target = await _operator_with_left_out_grant(db, post.id)
     admin_role = await _builtin(db, BuiltinRole.ADMINISTRATOR)

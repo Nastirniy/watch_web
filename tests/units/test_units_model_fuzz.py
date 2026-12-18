@@ -33,9 +33,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.backend.api.v1 import V1
-from app.backend.auth import sessions as session_lifetimes
-from app.backend.auth.scope import Node
 from app.backend.auth.service import AuthService
+from app.backend.auth.session import sessions as session_lifetimes
+from app.backend.auth.tree.scope import Node
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.database import get_session
 from app.backend.enums.general import Permissions

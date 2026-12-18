@@ -4,7 +4,7 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.auth.context import load_auth_context, load_scope_tree
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.general import Permissions as P
 from app.backend.models.role import Role
 from app.backend.models.role_assignment import RoleAssignment

@@ -52,13 +52,13 @@ import sqlalchemy as sa
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.backend.auth.scope import ROOT
+from app.backend.auth.tree.scope import ROOT
 from app.backend.migrations.support.authz_v2 import ConversionPlan
 from app.backend.migrations.support.authz_v2_data import LegacyData, describe_plan, load_legacy
 from app.backend.migrations.support.authz_v3_data import V2Data
 
 if TYPE_CHECKING:
-    from app.backend.auth.integrity import BaseRoleAway
+    from app.backend.auth.roles.integrity import BaseRoleAway
 
 REVISION = "022_builtin_roles"
 CONVERTED = "023_authorization_v2"
@@ -286,7 +286,7 @@ def base_roles_lines(away: Sequence["BaseRoleAway"]) -> List[str]:
 async def base_roles_report(as_json: bool) -> int:
     """--base-roles: the report of the database of the settings, printed; nothing is written"""
     with contextlib.redirect_stdout(sys.stderr):   # loading the settings prints a line: stdout is the report
-        from app.backend.auth.integrity import base_roles_away_from_home
+        from app.backend.auth.roles.integrity import base_roles_away_from_home
         from app.backend.database import close_db, get_session_maker
 
     session_maker = await get_session_maker()

@@ -6,8 +6,8 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT
 from app.backend.auth.service import AuthService
+from app.backend.auth.tree.scope import ROOT
 from app.backend.enums.routes import (
     AuthRoutes,
     ObservationRoutes,

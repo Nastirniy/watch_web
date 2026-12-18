@@ -13,7 +13,7 @@ from cryptography.x509.oid import NameOID
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.certificates import CN_SCHEME_LEGACY, certificate_values, hash_cn, hash_data, parse_cn
+from app.backend.auth.session.certificates import CN_SCHEME_LEGACY, certificate_values, hash_cn, hash_data, parse_cn
 from app.backend.config import settings
 from app.backend.enums.general import AppEnvironment, CertificateSource
 from app.backend.enums.routes import AuthRoutes, UserRoutes

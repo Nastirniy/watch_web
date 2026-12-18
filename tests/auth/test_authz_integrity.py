@@ -4,8 +4,8 @@ import pytest
 from loguru import logger
 from sqlmodel import col, select
 
-from app.backend.auth.integrity import authorization_report
-from app.backend.auth.scope import Node
+from app.backend.auth.roles.integrity import authorization_report
+from app.backend.auth.tree.scope import Node
 from app.backend.bootstrap.authorization import check_authorization_catalog, log_authorization_report
 from app.backend.config import settings
 from app.backend.enums.general import BuiltinRole, RoleKind, UserType

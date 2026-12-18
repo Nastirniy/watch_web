@@ -7,7 +7,7 @@ from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.v1.models.response.user_types import UserTypeBaseRole, UserTypeResponse
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import require
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.roles.user_types import USER_TYPES
 from app.backend.enums.routes import UserTypeRoutes
 from app.backend.errors.openapi import WORKSPACE_PROBLEMS, problems
 from app.backend.models.role import Role

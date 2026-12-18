@@ -7,8 +7,8 @@ revoked) and lets every other change through."""
 from datetime import datetime, timedelta, timezone
 
 from app.backend.api.v1 import V1
-from app.backend.auth.integrity import administrator_types, authorization_report
-from app.backend.auth.privileges import holds_admin_at_root
+from app.backend.auth.roles.integrity import administrator_types, authorization_report
+from app.backend.auth.roles.privileges import holds_admin_at_root
 from app.backend.config import settings
 from app.backend.enums.general import UserType
 from app.backend.enums.routes import SystemRoutes, UserRoutes

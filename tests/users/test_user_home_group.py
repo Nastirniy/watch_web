@@ -9,7 +9,7 @@ from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.auth import UserInfoResponse
 from app.backend.api.v1.models.response.users import UserResponse, UserUnitFields
 from app.backend.auth.context import AuthContext, UserScope
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree, home_node
+from app.backend.auth.tree.scope import ROOT, Grant, Node, ScopeTree, home_node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import BuiltinRole, UserType

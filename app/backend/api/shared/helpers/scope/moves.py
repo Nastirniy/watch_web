@@ -10,7 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import MovePlace, MoveStatus

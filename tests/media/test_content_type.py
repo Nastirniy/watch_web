@@ -149,7 +149,7 @@ def test_opaque_types_are_the_vocabulary_members():
 @pytest.mark.asyncio
 async def test_a_malformed_declared_type_keeps_its_415(db):
     """Malformed parses to None; a caller that refuses an unknown type keeps refusing a malformed one"""
-    from app.backend.api.shared.helpers.upload_helper import check_declared_format
+    from app.backend.api.shared.helpers.media.uploads import check_declared_format
     from app.backend.errors.problems import ApiError
     registry = await formats.observation_registry(db)
     assert check_declared_format(registry, "video", "clip.mkv", "video/x-matroska").content_type == "video/matroska"

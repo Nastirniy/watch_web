@@ -24,7 +24,7 @@ version (the new row's id, which no other snapshot can read before the commit), 
 stale; a rollback leaves that entry under a version nobody reads. The cached tree is shared by every request of the process:
 ScopeTree is frozen and its maps are never changed (its cached properties are pure functions of the maps).
 
-Write paths that decide on the state after their locks (brigades, corps, move_access, services/moves/pending.py,
+Write paths that decide on the state after their locks (brigades, corps, tree/move_access, services/moves/pending.py,
 services/moves/queue.py) keep calling load_scope_tree: their tree must be read after the locks, not at the request's start.
 """
 import time
@@ -35,7 +35,7 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import ScopeTree
+from app.backend.auth.tree.scope import ScopeTree
 from app.backend.config import settings
 from app.backend.models.scope_tree_change import ScopeTreeChange, changed_tree_in_transaction
 

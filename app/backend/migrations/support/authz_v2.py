@@ -3,7 +3,7 @@
 FROZEN once migration 023_authorization_v2 has shipped: 023 and the authz_report command run exactly this code,
 so later changes to permissions, levels or user types never change what the migration did. Standard library only;
 every set below is a copy of the live definition taken when the module was written (PERMISSION_LEVELS in
-bootstrap/permissions.py, USER_TYPES in auth/user_types.py). Never import application code here and never edit
+bootstrap/permissions.py, USER_TYPES in auth/roles/user_types.py). Never import application code here and never edit
 the copies; a different conversion is a new module.
 
 Old model: user_roles (archived roles give nothing), users.post_id (home post, read and write), user_post_access

@@ -4,8 +4,8 @@ from typing import List, Tuple
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import ROOT, Node, home_node
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.roles.user_types import USER_TYPES
+from app.backend.auth.tree.scope import ROOT, Node, home_node
 from app.backend.enums.general import BuiltinRole, UserType
 from app.backend.models.post import Post
 from app.backend.models.role_assignment import RoleAssignment
@@ -46,7 +46,7 @@ async def tree_assignments(db: AsyncSession, user_id: int) -> List[Tuple[int, st
 
 
 async def make_typed_user(db: AsyncSession, user_type: UserType, **home: int) -> User:
-    """A user of the type as POST /users makes one: the tree base role of the type (auth/user_types.py) at the home
+    """A user of the type as POST /users makes one: the tree base role of the type (auth/roles/user_types.py) at the home
     node (post_id or home_group_id; the root without a home or for an at_root base role). System base roles are not
     given: the tests of the home node read tree assignments."""
     spec = USER_TYPES[user_type]

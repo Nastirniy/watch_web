@@ -5,7 +5,7 @@ from typing import Tuple
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import Node, home_node
+from app.backend.auth.tree.scope import Node, home_node
 from app.backend.models.post import Post
 from app.backend.models.role import Role
 from app.backend.models.scope_group import ScopeGroup
@@ -25,7 +25,7 @@ def home_scope(user: User) -> Node:
 
 async def user_facts(session: AsyncSession, user_id: int) -> Tuple[str, Node]:
     """(username, home node) of a user by id, plain columns only (never the User entity: its presence column
-    properties read user_sessions, see auth/sessions.py)"""
+    properties read user_sessions, see auth/session/sessions.py)"""
     username, post_id, home_group_id = (await session.exec(
         select(User.username, User.post_id, User.home_group_id).where(col(User.id) == user_id))).one()
     return username, home_node(post_id, home_group_id)

@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.routes import MediaRoutes
 from app.backend.errors.coded import CodedError

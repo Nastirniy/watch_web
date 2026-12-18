@@ -3,7 +3,7 @@
 A move of a post, a group or a brigade with uploads running below it does not run: the request leaves a row in
 pending_moves (admit, 202) and new uploads below the node answer 409 move_pending until the move ended. The move runs
 when nothing holds it any more (holds: uploads.holds_move; a session gone silent holds nothing and is left alone: it
-may go on after the move), once: run_move is called by the end of the last upload (api/shared/helpers/move_helper.py
+may go on after the move), once: run_move is called by the end of the last upload (api/shared/helpers/scope/moves.py
 run_released_moves, in a transaction of its own after that upload's commit), by a request that meets the move when it
 is due (run_due_move: a refused upload, a refused move, GET /moves/{id}) and by the media worker, which is a backup
 and nothing else. Permissions are read again when it runs, for the user who asked: refused means status failed, the
@@ -48,8 +48,8 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext, load_auth_context, load_scope_tree
-from app.backend.auth.move_access import check_could_move
-from app.backend.auth.scope import ROOT, Node, ScopeTree
+from app.backend.auth.tree.move_access import check_could_move
+from app.backend.auth.tree.scope import ROOT, Node, ScopeTree
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode, ProblemType
 from app.backend.enums.events import EventType
@@ -389,7 +389,7 @@ async def _apply_post(session: AsyncSession, move: PendingMove, auth: AuthContex
         return None
     if move.target_group_id is not None:
         await groups_service.get_group(session, move.target_group_id)
-    # What the routes ask, as codes (auth/move_access.py, also the rule of a cancel by anyone but the user who asked)
+    # What the routes ask, as codes (auth/tree/move_access.py, also the rule of a cancel by anyone but the user who asked)
     await check_could_move(session, auth, MoveNodeKind.POST, _location(post.group_id), _location(move.target_group_id),
                            Node.post(post.id), "move_post")
     old_values = post.model_dump()

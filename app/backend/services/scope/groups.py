@@ -8,7 +8,7 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import Node, ScopeTree
+from app.backend.auth.tree.scope import Node, ScopeTree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.errors.coded import CodedError

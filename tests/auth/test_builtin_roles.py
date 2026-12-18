@@ -1,9 +1,9 @@
-"""Built-in roles: the catalog of auth/builtin_roles.py, seeded and re-synced at every start, read-only in the API,
+"""Built-in roles: the catalog of auth/roles/builtin.py, seeded and re-synced at every start, read-only in the API,
 clonable."""
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.builtin_roles import BUILTIN_ROLES
+from app.backend.auth.roles.builtin import BUILTIN_ROLES
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.enums.general import BuiltinRole
 from app.backend.enums.routes import RoleRoutes, SearchRoutes

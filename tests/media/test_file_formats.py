@@ -165,7 +165,7 @@ def test_sanitize_filename_reads_the_extension_with_the_one_parser(name):
 
 @pytest.mark.asyncio
 async def test_a_leading_dot_name_is_stored_like_it_is_declared(db, tmp_path):
-    from app.backend.api.shared.helpers.upload_helper import check_declared_format, validation_config_for
+    from app.backend.api.shared.helpers.media.uploads import check_declared_format, validation_config_for
     from app.backend.services.media.manager import MediaManager
     from tests.helpers import make_dictionary, make_observation, make_post, make_user
     from tests.media_helpers import PNG_BYTES
@@ -218,7 +218,7 @@ async def test_an_opaque_alias_written_before_the_rule_never_accepts(db):
     spec = next(spec for spec in registry.formats_for("document") if spec.content_type == "application/x-old")
     assert spec.all_mimes == ("application/x-old", "application/x-old2")
     assert "application/octet-stream" not in registry.mime_set("document")
-    from app.backend.api.shared.helpers.upload_helper import validation_config_for
+    from app.backend.api.shared.helpers.media.uploads import validation_config_for
     assert validation_config_for(spec).allowed_mime_types == {"application/x-old", "application/x-old2"}
 
 

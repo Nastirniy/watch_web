@@ -13,8 +13,8 @@ from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.query.audit import AuditExportParams, AuditFilterParams
-from app.backend.auth.builtin_roles import BUILTIN_ROLES
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.roles.builtin import BUILTIN_ROLES
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.events import AUDIT_EVENT_TYPES
 from app.backend.enums.general import BuiltinRole, Permissions, UserType

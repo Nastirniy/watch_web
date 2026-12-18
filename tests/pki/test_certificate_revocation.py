@@ -8,7 +8,7 @@ from cryptography import x509
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.general import CertificateSource, Permissions
 from app.backend.enums.routes import AuditRoutes, AuthRoutes, SystemRoutes, UserRoutes

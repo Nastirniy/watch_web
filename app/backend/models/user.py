@@ -54,7 +54,7 @@ class User(SQLModel, table=True):
 
     @property
     def is_online(self) -> bool:
-        from app.backend.auth.presence import is_recent
+        from app.backend.auth.session.presence import is_recent
         return is_recent(getattr(self, "last_activity_at", None))
 
 
@@ -71,16 +71,16 @@ class UserSession(SQLModel, table=True):
     # SHA-256 of the client certificate fingerprint the session was opened with (production login through nginx);
     # every request must present the same certificate. Empty for development logins.
     certificate_fingerprint_hash: Optional[str] = Field(default=None, max_length=64)
-    # jti of the one refresh token that may refresh the session; every refresh replaces it (auth/sessions.py,
+    # jti of the one refresh token that may refresh the session; every refresh replaces it (auth/session/sessions.py,
     # claim_refresh). Empty only for sessions opened before migration 025: their first refresh sets it.
     refresh_jti: Optional[str] = Field(default=None, max_length=64)
     # The token before it and when the last refresh replaced it (claim_refresh, migration 034): a used token presented
     # again ends the session, except this one within security.refresh_reuse_grace_seconds of the rotation
-    # (auth/sessions.py refresh_reuse). Empty for a session that has not refreshed since 034.
+    # (auth/session/sessions.py refresh_reuse). Empty for a session that has not refreshed since 034.
     previous_refresh_jti: Optional[str] = Field(default=None, max_length=64)
     refresh_rotated_at: Optional[datetime] = Field(default=None)
     # Set when the server knows the session ended. The state (online / idle / ended) is computed when the row is
-    # read (auth/sessions.py): a session past expires_at or its idle timeout is ended even before these are set.
+    # read (auth/session/sessions.py): a session past expires_at or its idle timeout is ended even before these are set.
     ended_at: Optional[datetime] = Field(default=None, index=True)
     end_reason: Optional[str] = Field(default=None, max_length=20)     # SessionEndReason
     revoke_cause: Optional[str] = Field(default=None, max_length=32)   # SessionRevokeCause, with end_reason revoked

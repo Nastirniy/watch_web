@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType
 from app.backend.enums.general import Permissions

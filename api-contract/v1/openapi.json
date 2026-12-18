@@ -53822,7 +53822,7 @@
           "system_administrators"
         ],
         "title": "AuthorizationHealthModel",
-        "description": "Authorization (auth/integrity.py), counts only"
+        "description": "Authorization, counts only"
       },
       "BackupCopyResponse": {
         "properties": {
@@ -97013,7 +97013,7 @@
           "system_administrator"
         ],
         "title": "UserType",
-        "description": "The type of a user, a position: its base roles, its boundary and the pages of the web client\n(auth/user_types.py); never a place. The order is the order of the catalog."
+        "description": "The type of a user, a position: its base roles, its boundary and the pages of the web client;\nnever a place. The order is the order of the catalog."
       },
       "UserTypeBaseRole": {
         "properties": {

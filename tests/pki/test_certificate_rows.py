@@ -7,7 +7,7 @@ from cryptography.hazmat.primitives import hashes
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.certificates import CN_SCHEME_CURRENT, CN_SCHEME_LEGACY, hash_cn, hash_data
+from app.backend.auth.session.certificates import CN_SCHEME_CURRENT, CN_SCHEME_LEGACY, hash_cn, hash_data
 from app.backend.config import settings
 from app.backend.enums.general import CertificateSource, UserType
 from app.backend.enums.routes import AuthRoutes, UserRoutes

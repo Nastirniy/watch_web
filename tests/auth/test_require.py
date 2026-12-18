@@ -3,7 +3,7 @@ import pytest
 
 from app.backend.auth.context import AuthContext
 from app.backend.auth.require import PermissionCheckResult, Require, require
-from app.backend.auth.scope import ROOT, Grant, Node
+from app.backend.auth.tree.scope import ROOT, Grant, Node
 from app.backend.enums.errors import AccessErrorCode, RequiredPermissions
 from app.backend.enums.general import Permissions
 from app.backend.errors import openapi

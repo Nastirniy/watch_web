@@ -9,8 +9,8 @@ from typing import ClassVar, List, Optional, Union
 from pydantic import BaseModel
 from sqlmodel import col
 
-from app.backend.auth.certificates import serial_forms
 from app.backend.auth.context import UserScope
+from app.backend.auth.session.certificates import serial_forms
 from app.backend.enums.general import CertificateSource, CertificateState
 from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.filters.user_filter import home_in

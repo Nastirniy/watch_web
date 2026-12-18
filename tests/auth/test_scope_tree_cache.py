@@ -1,4 +1,4 @@
-"""The scope tree a process keeps between requests (auth/tree_cache.py) and the version that invalidates it
+"""The scope tree a process keeps between requests (auth/tree/cache.py) and the version that invalidates it
 (models/scope_tree_change.py, migration 044).
 
 A request sees every change of the tree on the very next request, with no TTL wait: post create, move, archive and
@@ -13,10 +13,10 @@ from sqlalchemy import delete, insert, update
 from sqlmodel import col, func, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth import tree_cache
 from app.backend.auth.context import current_scope_tree, load_auth_context
-from app.backend.auth.scope import Node
-from app.backend.auth.tree_cache import SCOPE_TREE_CACHE, ScopeTreeCache, TreeVersion, read_tree_version
+from app.backend.auth.tree import cache as tree_cache
+from app.backend.auth.tree.cache import SCOPE_TREE_CACHE, ScopeTreeCache, TreeVersion, read_tree_version
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import AuthRoutes, BrigadeRoutes, CorpsRoutes, PostRoutes, ScopeGroupRoutes

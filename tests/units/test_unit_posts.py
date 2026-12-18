@@ -1,7 +1,7 @@
 """Corps and brigades on posts: every post shows its units (from the tree, current names); posts and users filter by
 corps_ids / brigade_ids (posts under the unit now; users by home post: corps_id / brigade_id)."""
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import PostRoutes, ScopeGroupRoutes, SearchRoutes, UserRoutes
 from tests.helpers import assign, make_admin, make_group, make_post, make_role, make_user

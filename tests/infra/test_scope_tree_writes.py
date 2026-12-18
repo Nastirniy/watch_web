@@ -1,4 +1,4 @@
-"""A core statement that changes the scope tree records the change (models/scope_tree_change.py, auth/tree_cache.py).
+"""A core statement that changes the scope tree records the change (models/scope_tree_change.py, auth/tree/cache.py).
 
 The ORM flush records every change of the tree by itself (the before_flush hook). A core statement bypasses the flush:
 update(Post) / update(ScopeGroup) that sets a column of the tree (posts.group_id, posts.is_deleted,

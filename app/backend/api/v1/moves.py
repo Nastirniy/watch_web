@@ -12,14 +12,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.api.shared.helpers.move_helper import run_due_move
+from app.backend.api.shared.helpers.scope.moves import run_due_move
 from app.backend.api.v1.models.response.moves import MoveResponse, move_response
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext
-from app.backend.auth.move_access import check_could_move, view_requirements
 from app.backend.auth.require import Require, require
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.move_access import check_could_move, view_requirements
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import MoveNodeKind, MoveStatus, WorkspaceMode
 from app.backend.enums.routes import MoveRoutes

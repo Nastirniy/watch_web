@@ -14,10 +14,10 @@ from pydantic_core import PydanticCustomError
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.builtin_roles import BUILTIN_ROLES
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import ROOT
-from app.backend.auth.user_types import boundary
+from app.backend.auth.roles.builtin import BUILTIN_ROLES
+from app.backend.auth.roles.user_types import boundary
+from app.backend.auth.tree.scope import ROOT
 from app.backend.bootstrap.permissions import PERMISSION_META, permission_level
 from app.backend.config import settings
 from app.backend.enums.audit import AuditCategory, AuditEvent, audit_event

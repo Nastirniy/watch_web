@@ -5,7 +5,7 @@ the old and the new location, a create at the location. Custom roles only: the b
 from typing import Optional
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import PostRoutes
 from tests.helpers import assign, make_group, make_place, make_post, make_role, make_user

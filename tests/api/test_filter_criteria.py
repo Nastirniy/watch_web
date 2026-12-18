@@ -31,18 +31,18 @@ from app.backend.api.v1.models.request.observations import ObservationReportPara
 from app.backend.enums.general import ObservationReportType, Permissions, RoleKind
 from app.backend.filters.category_filter import CategoryFilterService
 from app.backend.filters.certificate_filter import CertificateFilterService
-from app.backend.filters.media_filter import MediaFilterService
-from app.backend.filters.media_format_filter import MediaFormatFilterService
+from app.backend.filters.media.formats import MediaFormatFilterService
+from app.backend.filters.media.media import MediaFilterService
 from app.backend.filters.observations.observations import ObservationFilterService
 from app.backend.filters.observations.report import ObservationReportCriteria
 from app.backend.filters.place_filter import PlaceFilterService
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.role_filter import RoleFilterService
-from app.backend.filters.scope_group_filter import ScopeGroupFilterService
+from app.backend.filters.scope.groups import ScopeGroupFilterService
+from app.backend.filters.scope.units import UnitFilterService
 from app.backend.filters.signal_type_filter import SignalTypeFilterService
 from app.backend.filters.simple_engine import as_criteria
 from app.backend.filters.tag_filter import TagFilterService
-from app.backend.filters.unit_filter import UnitFilterService
 from app.backend.filters.user_filter import UserCriteria, UserFilterService
 from app.backend.services.audit.query import AuditFilterService
 from app.backend.services.guides import GuideFilterService

@@ -103,7 +103,7 @@ async def test_upload_writes_its_media_row_as_the_worker_left_it(client, db, hea
     committed copy, the audit row records the worker's claim."""
     from sqlmodel import select
 
-    from app.backend.api.shared.helpers import upload_helper
+    from app.backend.api.shared.helpers.media import uploads as upload_helper
     from app.backend.config import settings
     from app.backend.enums.routes import MediaRoutes
     from app.backend.models.audit import AuditLog

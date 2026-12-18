@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import ScopeGroupRoutes
 from tests.helpers import assign, make_admin, make_group, make_role, make_user

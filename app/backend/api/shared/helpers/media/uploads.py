@@ -10,13 +10,13 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.helpers.audit_helper import client_info
-from app.backend.api.shared.helpers.media_helper import storage_root
-from app.backend.api.shared.helpers.move_helper import move_pending, retry_after, run_due_move, run_released_moves
+from app.backend.api.shared.helpers.media.media import storage_root
 from app.backend.api.shared.helpers.post_helper import ensure_post_not_archived
+from app.backend.api.shared.helpers.scope.moves import move_pending, retry_after, run_due_move, run_released_moves
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
-from app.backend.auth.move_access import committed
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.move_access import committed
+from app.backend.auth.tree.scope import Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import ErrorCode, ProblemType
@@ -140,7 +140,7 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
     """The observation an upload goes to, in the order of the observation routes: 404 when missing; 403 without
     media.view and media.create in effect at its post, archived or not; 409 post_archived when its post is archived;
     then 404 when it is archived; 409 move_pending while a move waits above it. A
-    move that waits for nothing any more runs first (move_helper.run_due_move), and everything here is asked again at
+    move that waits for nothing any more runs first (scope/moves.run_due_move), and everything here is asked again at
     the post's new place, with the tree of that moment: the rights of the request were read before the move.
 
     lock_parents for a write that inserts a row of the observation now (an upload session): its post (shared, the

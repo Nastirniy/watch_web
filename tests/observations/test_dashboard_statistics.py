@@ -3,7 +3,7 @@ figures are make_statistics_world), place_ids, an empty scope and the default pe
 from datetime import datetime, timedelta
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import Permissions
 from app.backend.enums.routes import StatisticsRoutes
 from tests.helpers import give, make_group, make_user

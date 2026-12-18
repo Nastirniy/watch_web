@@ -15,7 +15,7 @@ import pytest
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
+from app.backend.auth.tree.scope import ROOT, Grant, Node, ScopeTree
 from app.backend.config import settings
 from app.backend.enums.general import BuiltinRole, Permissions, UserType
 from app.backend.enums.routes import GuideRoutes

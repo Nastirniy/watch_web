@@ -8,7 +8,7 @@ from loguru import logger
 from sqlmodel import col, select, update
 
 from app.backend.api.v1 import V1
-from app.backend.auth.certificates import hash_data, parse_cn
+from app.backend.auth.session.certificates import hash_data, parse_cn
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.routes import AuthRoutes
 from app.backend.models.audit import AuditLog

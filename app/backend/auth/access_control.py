@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext, UserScope, permission_name
 from app.backend.auth.require import Require
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.errors import AccessErrorCode
 from app.backend.enums.general import ObservationStatus, Permissions, ScopeGroupKind
 from app.backend.models.media import MediaFile
@@ -40,7 +40,7 @@ class AccessControlService:
       others silently; 403 filter_outside_scope only when a field has none inside (owner rule 2026-11-28). The lists
       using it: the data lists (observations, the report, media), posts, users, certificates, brigades, scope groups
       and the audit log. With placement recorded a unit is also within when the caller's history records it
-      (recorded_units, read by the route: api/shared/helpers/scope_filter_helper.py, the only part of the rule that
+      (recorded_units, read by the route: api/shared/helpers/scope/filters.py, the only part of the rule that
       reads the database)
     - check_user_view: one user record (the caller, or user.view covering the user by their home node:
       AuthContext.covers_user, the one definition: in effect at the home post, held at the home group or above it,
@@ -138,7 +138,7 @@ class AccessControlService:
     def refused_unit_ids(auth: AuthContext, params: BaseModel, *records: Permissions) -> List[int]:
         """The ids of the unit fields (corps_ids, brigade_ids) naming a known group of the field's kind that
         node_named refuses with one of records: the only ids the caller's history may still find within under
-        placement recorded (scope_filter_helper.narrow_data_filters). Distinct, in the order asked."""
+        placement recorded (helpers/scope/filters.narrow_data_filters). Distinct, in the order asked."""
         refused: Dict[int, None] = {}
         for field, kind in UNIT_FILTERS.items():
             for group_id in getattr(params, field, None) or ():

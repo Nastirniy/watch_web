@@ -5,6 +5,12 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Contract: schema descriptions no longer name source files
+
+### Changed
+
+- The descriptions of `AuthorizationHealthModel` and `UserType` named a source file. Contract: schema descriptions no longer name source files; no field or status changes.
+
 ## Contract: two schema descriptions no longer name a source file
 
 ### Changed

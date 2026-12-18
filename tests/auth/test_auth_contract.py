@@ -8,9 +8,9 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.roles.user_types import USER_TYPES
 from app.backend.auth.service import AuthService
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.models.post import Post

@@ -15,7 +15,7 @@ commit started against it in the development environment; the script itself read
     docker rm -f -v ww-tree-check
 
 The version a reader computes is COUNT(*) + SUM(removed) and MAX(id) of scope_tree_changes in its own snapshot
-(auth/tree_cache.py). Checks (a number per check is printed; exit 0 only when every one holds):
+(auth/tree/cache.py). Checks (a number per check is printed; exit 0 only when every one holds):
   S1  sequential API writes (post create / move / archive / restore, group create / move / archive / restore):
       each one adds exactly one row, the version moves forward and the tree content changes with it
   S2  a purge of everything but the newest row after S1: the count + sum grows by exactly one per batch, the

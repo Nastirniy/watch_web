@@ -28,15 +28,15 @@ from app.backend.api.v1.models.response.auth import (
 from app.backend.api.v1.models.response.workspaces import WorkspaceListResponse, WorkspaceResponse
 from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.auth.access_errors import workspace_access_denied
-from app.backend.auth.assignments import assignment_views
-from app.backend.auth.certificates import parse_cn
 from app.backend.auth.context import AuthContext, load_auth_context
 from app.backend.auth.dependencies import WORKSPACE_READ
 from app.backend.auth.require import Require, require
+from app.backend.auth.roles.assignments import assignment_views
+from app.backend.auth.roles.system_assignments import system_assignment_views
 from app.backend.auth.route_access import route_access_map, routes_allowed_for
-from app.backend.auth.scope import Node
 from app.backend.auth.service import AuthService
-from app.backend.auth.sessions import (
+from app.backend.auth.session.certificates import parse_cn
+from app.backend.auth.session.sessions import (
     RefreshReuse,
     begin_session_write,
     certificate_matches,
@@ -46,8 +46,8 @@ from app.backend.auth.sessions import (
     session_state,
     touch,
 )
-from app.backend.auth.system_assignments import system_assignment_views
-from app.backend.auth.workspaces import WorkspaceNode, can_open, has_switcher, workspace_children
+from app.backend.auth.tree.scope import Node
+from app.backend.auth.tree.workspaces import WorkspaceNode, can_open, has_switcher, workspace_children
 from app.backend.config import settings
 from app.backend.enums.errors import AuthErrorCode, ErrorCode, RequiredPermissions
 from app.backend.enums.general import ActivityHint, AppEnvironment, SessionRevokeCause, SortOrder

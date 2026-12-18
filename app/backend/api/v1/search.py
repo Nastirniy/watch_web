@@ -14,7 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.roles_helper import permission_names_by_role
-from app.backend.api.shared.helpers.scope_filter_helper import narrow_data_filters
+from app.backend.api.shared.helpers.scope.filters import narrow_data_filters
 from app.backend.api.v1.models.query.categories import CategoryFilterParams
 from app.backend.api.v1.models.query.media import MediaFilterParams
 from app.backend.api.v1.models.query.media_formats import MediaFormatFilterParams
@@ -45,8 +45,8 @@ from app.backend.enums.general import Permissions
 from app.backend.enums.routes import SearchRoutes
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.filters.category_filter import CategoryFilterService
-from app.backend.filters.media_filter import MediaFilterService
-from app.backend.filters.media_format_filter import MediaFormatFilterService
+from app.backend.filters.media.formats import MediaFormatFilterService
+from app.backend.filters.media.media import MediaFilterService
 
 # Filter services
 from app.backend.filters.observations.observations import ObservationFilterService

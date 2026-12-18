@@ -5,7 +5,7 @@ from typing import get_args
 import pytest
 from sqlalchemy import text as sa_text
 
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.audit import (
     SERVED_ONLY,
     SWITCHABLE,

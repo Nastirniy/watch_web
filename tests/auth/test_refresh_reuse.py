@@ -2,7 +2,7 @@
 immediately previous one within security.refresh_reuse_grace_seconds of its rotation (two tabs refreshing at the
 same moment: the other one holds the new token).
 
-The session stores the jti of the previous token and when it was rotated (migration 034, auth/sessions.py
+The session stores the jti of the previous token and when it was rotated (migration 034, auth/session/sessions.py
 claim_refresh); a session without them (from before 034) answers a reuse as before: invalid_refresh_token, the
 session stays."""
 from datetime import timedelta
@@ -12,8 +12,8 @@ from sqlalchemy import update
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
+from app.backend.auth.session import sessions as session_lifetimes
 from app.backend.config import settings
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause
 from app.backend.enums.routes import AuthRoutes

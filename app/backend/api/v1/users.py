@@ -18,9 +18,10 @@ from app.backend.api.v1.models.request.users import UserCreateForm, UserUpdateFo
 from app.backend.api.v1.models.response.assignments import AssignmentResponse, SystemAssignmentResponse
 from app.backend.api.v1.models.response.auth import SessionsEndedResponse, UserSessionResponse, build_session_response
 from app.backend.api.v1.models.response.users import UserResponse, user_to_response, users_to_response
-from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.assignments import (
+from app.backend.auth.context import AuthContext
+from app.backend.auth.require import require
+from app.backend.auth.roles.assignments import (
     as_seen_by,
     assignment_views,
     change_user_type,
@@ -29,9 +30,8 @@ from app.backend.auth.assignments import (
     move_base_role,
     plan_base_role_move,
 )
-from app.backend.auth.context import AuthContext
-from app.backend.auth.integrity import lock_administrators
-from app.backend.auth.privileges import (
+from app.backend.auth.roles.integrity import lock_administrators
+from app.backend.auth.roles.privileges import (
     check_admin_kept,
     check_an_admin_remains,
     check_grant_at,
@@ -39,15 +39,15 @@ from app.backend.auth.privileges import (
     holds_admin_at_root,
     role_permission_names,
 )
-from app.backend.auth.require import require
-from app.backend.auth.scope import ROOT, Node, home_node
-from app.backend.auth.service import AuthService
-from app.backend.auth.system_assignments import (
+from app.backend.auth.roles.system_assignments import (
     create_system_assignment,
     delete_system_assignment,
     system_assignment_views,
 )
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.roles.user_types import USER_TYPES
+from app.backend.auth.service import AuthService
+from app.backend.auth.session import sessions as session_lifetimes
+from app.backend.auth.tree.scope import ROOT, Node, home_node
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import (
@@ -114,7 +114,7 @@ FORM_CONTENT_TYPES = (ContentType.MULTIPART_FORM_DATA.value, ContentType.FORM_UR
 async def _base_assignments(
         session: AsyncSession, auth: AuthContext, user_type: UserType, home: Node,
 ) -> List[Tuple[Role, Optional[Node]]]:
-    """The first assignments of a new user, the base roles of the type (auth/user_types.py): the tree base role at
+    """The first assignments of a new user, the base roles of the type (auth/roles/user_types.py): the tree base role at
     the home node (auth/scope.home_node: the home post, the home group, the root without a home; the root too for
     an at_root base role), each system base role without a node (None). The caller needs user.create covering the
     node of the tree base role (403 permission_required_for_action) and every permission of each base role where it
@@ -640,11 +640,11 @@ async def update_user(
     # a row a concurrent request took after the checks above answers its 409 / 400 instead of a 500, and the audit
     # row is written in the same transaction as the change
     try:
-        # Spec section 6 rule 4 (auth/assignments.py): None when the type stays the same
+        # Spec section 6 rule 4 (auth/roles/assignments.py): None when the type stays the same
         type_change = None
         if update_data.user_type is not None:
             type_change = await change_user_type(session, auth, user, update_data.user_type, target_grants)
-        # The base role at the old home goes to the new one (auth/assignments.py), after a type change of the same
+        # The base role at the old home goes to the new one (auth/roles/assignments.py), after a type change of the same
         # request, as two requests would: the role that moves is the new type's
         moved_base = await move_base_role(session, auth, user, base_move) if base_move is not None else None
 
@@ -991,7 +991,7 @@ async def end_user_session(
     return build_session_response(row, session_lifetimes.session_state(row), masked=target.id != auth.user.id)
 
 
-# Role assignments: a role held at one node of the scope tree (auth/assignments.py has the rules and their order)
+# Role assignments: a role held at one node of the scope tree (auth/roles/assignments.py has the rules and their order)
 
 @router.get(
     UserRoutes.USER_ASSIGNMENTS.value,
@@ -1123,7 +1123,7 @@ async def delete_user_assignment(
     await session.commit()
 
 
-# System role assignments: a system role, no node (auth/system_assignments.py has the rules and their order)
+# System role assignments: a system role, no node (auth/roles/system_assignments.py has the rules and their order)
 
 @router.get(
     UserRoutes.USER_SYSTEM_ASSIGNMENTS.value,

@@ -21,7 +21,7 @@ from pydantic import (
 
 from app.backend.api.shared.openapi_docs import header
 from app.backend.api.v1.models.query.audit import AuditEventCode
-from app.backend.auth.scope import NodeKind
+from app.backend.auth.tree.scope import NodeKind
 from app.backend.enums.audit import ALWAYS_WRITTEN, SWITCHABLE, AuditCategory, AuditEvent, audit_event, is_switchable
 from app.backend.errors.coded import is_optional
 from app.backend.services.audit.query import AuditEntry

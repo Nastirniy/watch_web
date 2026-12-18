@@ -14,8 +14,8 @@ from cryptography.x509.oid import NameOID
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.certificates import certificate_values
-from app.backend.auth.scope import Node
+from app.backend.auth.session.certificates import certificate_values
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import UserType
 from app.backend.enums.routes import AuthRoutes, UserRoutes
 from app.backend.models.audit import AuditLog

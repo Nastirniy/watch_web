@@ -1,6 +1,6 @@
 """User presence (online / offline).
 
-A user is online when one of their live sessions (auth/sessions.py) was touched within
+A user is online when one of their live sessions (auth/session/sessions.py) was touched within
 security.online_threshold_seconds. Sessions are touched by
 dependencies.get_current_user on every authenticated request, at most once
 per security.activity_touch_interval_seconds.

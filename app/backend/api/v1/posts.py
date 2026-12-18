@@ -12,7 +12,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.audit_helper import client_info
 from app.backend.api.shared.helpers.db_errors import is_unique_violation
-from app.backend.api.shared.helpers.move_helper import admit_move, changed_fields, move_conflict, move_step
+from app.backend.api.shared.helpers.media.uploads import cancel_pending_uploads, remove_cancelled_parts
 from app.backend.api.shared.helpers.place_helper import (
     LockedTarget,
     PlaceTarget,
@@ -21,8 +21,8 @@ from app.backend.api.shared.helpers.place_helper import (
     place_for_write,
     place_target,
 )
-from app.backend.api.shared.helpers.scope_group_helper import lock_groups
-from app.backend.api.shared.helpers.upload_helper import cancel_pending_uploads, remove_cancelled_parts
+from app.backend.api.shared.helpers.scope.groups import lock_groups
+from app.backend.api.shared.helpers.scope.moves import admit_move, changed_fields, move_conflict, move_step
 from app.backend.api.v1.models.query.posts import PostFilterParams
 from app.backend.api.v1.models.request.posts import PLACE_FIELDS, PostCreate, PostUpdate
 from app.backend.api.v1.models.response.moves import MOVE_ACCEPTED, move_accepted
@@ -35,10 +35,10 @@ from app.backend.api.v1.models.response.posts import (
 from app.backend.api.versioning import PublishedVersion, request_version
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
-from app.backend.auth.move_access import move_requirements
-from app.backend.auth.privileges import check_move, check_node_restore
 from app.backend.auth.require import require
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.roles.privileges import check_move, check_node_restore
+from app.backend.auth.tree.move_access import move_requirements
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
@@ -438,7 +438,7 @@ async def _update_post(request: Request, post_id: int, post_data: PostUpdate, se
                                                        _location(update_data["group_id"])):
             AccessControlService.check_covers(auth, permission, location, "move_post")
         await _check_group(session, update_data["group_id"])
-        # What the new location puts in effect at the post, read after the locks above (auth/privileges.py)
+        # What the new location puts in effect at the post, read after the locks above (auth/roles/privileges.py)
         await check_move(session, auth, Node.post(post.id), _location(update_data["group_id"]))
     # After the move's access checks: scope before existence before state (an archived place answers after a 403)
     place_changes = _place_changes(target, locked, post)
@@ -512,7 +512,7 @@ async def _set_post_archived(
     """Shared body of archive / restore: post.view (403 post_access_denied), then post.archive (403 post_write_denied)
     at the post, state checks, flag flip, audit row. An archived post is restored only through grants inherited from
     a group or the root (a grant on the post itself stops applying while it is archived). An archive cancels the
-    pending uploads of the post's observations in its transaction (upload_helper.cancel_pending_uploads)."""
+    pending uploads of the post's observations in its transaction (helpers/media/uploads.cancel_pending_uploads)."""
     current_user = auth.user
     AccessControlService.check_post(auth, Permissions.POST_VIEW, post_id)
     AccessControlService.check_post(auth, Permissions.POST_ARCHIVE, post_id)

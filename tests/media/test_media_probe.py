@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.backend.api.shared.helpers import upload_helper
+from app.backend.api.shared.helpers.media import uploads as upload_helper
 from app.backend.api.v1 import V1
 from app.backend.enums.routes import MediaRoutes
 from app.backend.models.media import MediaFile

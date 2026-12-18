@@ -5,7 +5,7 @@ from typing import Literal, Optional
 from pydantic import Field, field_validator
 
 from app.backend.api.v1.models.query.base import BaseFilterParams
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.errors import FieldErrorCode
 from app.backend.errors.coded import invalid
 from app.backend.utils.validators import SecurityValidators

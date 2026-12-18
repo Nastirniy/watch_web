@@ -1,7 +1,7 @@
 """The rules of the authorization model checked in one place (authorization v3).
 
 A grant puts in effect only the permissions of its role that have the level of the role's kind and that the
-boundary of the user's type allows for that kind (auth/user_types.py: the tree boundary for tree grants, the system
+boundary of the user's type allows for that kind (auth/roles/user_types.py: the tree boundary for tree grants, the system
 boundary for system grants). This holds whatever wrote the rows: the API refuses such writes with its 409s, and
 evaluation (auth/context.py) keeps what a bug, a migration or seeding could still write from ever acting.
 
@@ -18,7 +18,7 @@ The effective administrator (administrators_query, the one definition): an activ
 built-in system_administrator system role and the built-in administrator role at the root, whose user type puts every
 permission of both in effect, and, where login requires a client certificate (login_requires_client_certificate),
 holding an active certificate: someone who can log in and act as the administrator. The last-administrator guard
-(auth/privileges.py, services/certificates/user_certificates.py revoke_certificate) and /health count these.
+(auth/roles/privileges.py, services/certificates/user_certificates.py revoke_certificate) and /health count these.
 """
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, List, Set, Tuple, Union
@@ -30,9 +30,9 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
-from app.backend.auth.builtin_roles import BUILTIN_ROLES
-from app.backend.auth.scope import home_node
-from app.backend.auth.user_types import USER_TYPES, boundary
+from app.backend.auth.roles.builtin import BUILTIN_ROLES
+from app.backend.auth.roles.user_types import USER_TYPES, boundary
+from app.backend.auth.tree.scope import home_node
 from app.backend.bootstrap.permissions import PERMISSION_LEVELS
 from app.backend.config import settings
 from app.backend.enums.general import AppEnvironment, BuiltinRole, CertificateState, RoleKind, UserType
@@ -76,7 +76,7 @@ def switchable_permissions(kind: Union[RoleKind, str], names: Iterable[str],
                            role_kind: Union[RoleKind, str, None] = None) -> FrozenSet[str]:
     """What a grant of the kind (its table) could put in effect for a user of some type: the names the catalog knows
     at the kind's level; nothing for a role whose kind (role_kind) is not the grant's. No boundary is applied:
-    delegation counts what a type change could switch on (auth/privileges.py), never what no type can."""
+    delegation counts what a type change could switch on (auth/roles/privileges.py), never what no type can."""
     kind = RoleKind(kind)
     if role_kind is not None and RoleKind(role_kind) is not kind:
         return frozenset()
@@ -98,7 +98,7 @@ def effective_permissions(user_type: Union[UserType, str], kind: Union[RoleKind,
 
 def administrator_types() -> Tuple[str, ...]:
     """The user types that put every permission of both built-in administrator roles in effect (effective_permissions
-    leaves nothing out). The permissions are those of auth/builtin_roles.py: the start refuses a stored built-in role
+    leaves nothing out). The permissions are those of auth/roles/builtin.py: the start refuses a stored built-in role
     out of step with them (bootstrap/authorization.py)."""
     specs = (BUILTIN_ROLES[BuiltinRole.SYSTEM_ADMINISTRATOR], BUILTIN_ROLES[BuiltinRole.ADMINISTRATOR])
     return tuple(user_type.value for user_type in USER_TYPES
@@ -113,7 +113,7 @@ def login_requires_client_certificate() -> bool:
 
 
 def administrators_query() -> SelectOfScalar[int]:
-    """User ids of the effective administrators (the module docstring), the one definition: privileges.py, the revoke
+    """User ids of the effective administrators (the module docstring), the one definition: roles/privileges.py, the revoke
     of a certificate and the report read it. An administrator whose only certificate expires stops counting by
     itself: nothing is written, the state of a certificate is computed when read."""
     tree_role = aliased(Role)

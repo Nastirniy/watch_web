@@ -13,7 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.shared.dependencies import SessionDep
 from app.backend.api.shared.helpers.db_errors import unique_violation_as
-from app.backend.api.shared.helpers.scope_group_helper import (
+from app.backend.api.shared.helpers.scope.groups import (
     archive_unit,
     audit_group,
     get_unit,
@@ -36,7 +36,7 @@ from app.backend.api.v1.models.response.unit_places import with_unit_places
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext, load_scope_tree
 from app.backend.auth.require import require
-from app.backend.auth.scope import ROOT
+from app.backend.auth.tree.scope import ROOT
 from app.backend.config import settings
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions, ScopeGroupKind, StatsGroupBy, UnitPlacement
@@ -44,7 +44,7 @@ from app.backend.enums.routes import CorpsRoutes
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
 from app.backend.filters.post_filter import PostFilterService
-from app.backend.filters.unit_filter import UnitFilterService
+from app.backend.filters.scope.units import UnitFilterService
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.events import publish_scope_changed

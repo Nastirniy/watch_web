@@ -16,7 +16,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext
-from app.backend.auth.scope import ROOT, Node, ScopeTree
+from app.backend.auth.tree.scope import ROOT, Node, ScopeTree
 from app.backend.enums.general import Permissions
 from app.backend.models.audit import AuditLog
 from app.backend.services.audit.query import (

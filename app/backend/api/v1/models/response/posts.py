@@ -4,7 +4,7 @@ from pydantic import ConfigDict, Field
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.api.v1.models.response.places import PlaceRefResponse, place_ref_to_response
-from app.backend.auth.scope import ScopeTree
+from app.backend.auth.tree.scope import ScopeTree
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.models.post import Post
 from app.backend.services.places.refs import PlaceRef, place_refs

@@ -22,7 +22,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import load_scope_tree
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.general import MoveNodeKind, MoveStatus
 from app.backend.models.pending_move import MoveLock, PendingMove
 from app.backend.utils.row_locks import lock, lock_all, lock_first

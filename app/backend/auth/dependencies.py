@@ -9,11 +9,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.access_errors import access_denied, workspace_access_denied
 from app.backend.auth.context import AuthContext, load_auth_context
-from app.backend.auth.presence import should_touch
-from app.backend.auth.scope import Node
 from app.backend.auth.service import AuthService
-from app.backend.auth.sessions import TouchResult, certificate_matches, live_session, touch_session
-from app.backend.auth.workspaces import can_open
+from app.backend.auth.session.presence import should_touch
+from app.backend.auth.session.sessions import TouchResult, certificate_matches, live_session, touch_session
+from app.backend.auth.tree.scope import Node
+from app.backend.auth.tree.workspaces import can_open
 from app.backend.database import get_session
 from app.backend.enums.errors import AccessErrorCode, AuthErrorCode, FieldErrorCode
 from app.backend.enums.general import ActivityHint, WorkspaceMode
@@ -117,7 +117,7 @@ async def _authenticate(request: Request, claims: TokenClaims, session: AsyncSes
     if touch and should_touch(user_session.last_activity) and \
             await touch_session(session, user_session) is TouchResult.ENDED:
         # Activity moves the end of the session (and feeds presence), at most once per touch interval; a write of
-        # its own, so parallel requests of the session never answer 1020 (auth/sessions.py touch_session). The touch
+        # its own, so parallel requests of the session never answer 1020 (auth/session/sessions.py touch_session). The touch
         # waited for an administrator who ended the session (an end of the user's sessions, a deactivation, an
         # archive, a certificate revocation): the request answers what the next one of the session would, the
         # account first (account_deactivated / account_deleted), else session_expired whatever ended it

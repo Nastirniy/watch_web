@@ -1,5 +1,5 @@
 """034_session_refresh_reuse: user_sessions.previous_refresh_jti and refresh_rotated_at, the token the last refresh
-retired and when (auth/sessions.py refresh_reuse).
+retired and when (auth/session/sessions.py refresh_reuse).
 
 A fresh install gets the columns from 002_sync_schema (the models), so 034 adds them only where they are missing. A
 session from before the upgrade keeps both empty: a used token is answered as before until its next refresh

@@ -14,7 +14,7 @@ from sqlmodel import select
 
 from app.backend.api.v1 import V1
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.audit import AuditCategory, AuditEvent
 from app.backend.enums.events import (

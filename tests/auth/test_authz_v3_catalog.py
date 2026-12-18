@@ -2,10 +2,10 @@
 levels and kinds, system role assignments as grants at the root."""
 from sqlmodel import col, select
 
-from app.backend.auth.builtin_roles import BUILTIN_ROLES
 from app.backend.auth.context import load_auth_context
-from app.backend.auth.scope import ROOT
-from app.backend.auth.user_types import USER_TYPES, boundary
+from app.backend.auth.roles.builtin import BUILTIN_ROLES
+from app.backend.auth.roles.user_types import USER_TYPES, boundary
+from app.backend.auth.tree.scope import ROOT
 from app.backend.bootstrap.permissions import PERMISSION_LEVELS, permission_level, role_kind_of
 from app.backend.enums.general import BuiltinRole, PermissionLevel, RoleKind, UserType
 from app.backend.models.role import Permission, Role

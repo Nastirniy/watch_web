@@ -65,7 +65,7 @@ Nobody becomes able to do more than they could by changing access:
   with holds_admin_at_root before the change): a certificate that expired on the last administrator must not block
   the changes of other users (a brigade administrator deactivating an operator). A revocation is guarded the same
   way in services/certificates/user_certificates.py revoke_certificate.
-- lock_administrators (integrity.py): the first statement of every write that may take an effective administrator
+- lock_administrators (roles/integrity.py): the first statement of every write that may take an effective administrator
   away (an assignment removed, a user deactivated, archived or given another type, a certificate revoked). Such
   writes run one after another, so the count of check_an_admin_remains sees the one before: two administrators
   deactivating each other at once can no longer both succeed.
@@ -83,14 +83,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.access_errors import access_denied
 from app.backend.auth.context import AuthContext, grant_rows, grants_of, permission_name, system_grant_rows
-from app.backend.auth.integrity import (
+from app.backend.auth.roles.integrity import (
     an_administrator_exists,
     effective_permissions,
     is_administrator,
     switchable_permissions,
 )
-from app.backend.auth.move_access import committed, live_nodes, newly_given, not_covered, ungrantable_by_move
-from app.backend.auth.scope import ROOT, Grant, Node
+from app.backend.auth.tree.move_access import committed, live_nodes, newly_given, not_covered, ungrantable_by_move
+from app.backend.auth.tree.scope import ROOT, Grant, Node
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions, RoleKind, UserType
 from app.backend.errors.problems import ApiError
@@ -239,7 +239,7 @@ def _check_could_grant(auth: AuthContext, permissions: FrozenSet[str], node: Nod
 
 async def check_move(session: AsyncSession, auth: AuthContext, moved: Node, new_parent: Node) -> None:
     """A move of the post or group moved under new_parent: what the destination newly puts in effect at the moved
-    subtree, the caller could grant at the moved node (auth/move_access.py ungrantable_by_move, also what a queued
+    subtree, the caller could grant at the moved node (auth/tree/move_access.py ungrantable_by_move, also what a queued
     move runs through); one 403 grant_exceeds_own_permissions listing everything lacking"""
     missing = await ungrantable_by_move(session, auth, moved, new_parent)
     if missing:

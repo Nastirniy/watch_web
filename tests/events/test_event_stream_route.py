@@ -10,9 +10,9 @@ from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
 from app.backend.api.v1.models.response.events import StreamMessage, render_v1
-from app.backend.auth.scope import ROOT, Node
 from app.backend.auth.service import AuthService
-from app.backend.auth.sessions import utc
+from app.backend.auth.session.sessions import utc
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.config import EventsConfig, settings
 from app.backend.enums.events import EventType, StreamCloseReason, StreamMessageType
 from app.backend.enums.general import Permissions as P

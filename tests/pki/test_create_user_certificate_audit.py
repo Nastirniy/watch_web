@@ -4,7 +4,7 @@ transaction of the user (owner list K2). A refused certificate leaves no user an
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import ROOT
+from app.backend.auth.tree.scope import ROOT
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.events import AUDIT_EVENT_TYPES, EventType

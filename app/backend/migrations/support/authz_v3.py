@@ -4,7 +4,7 @@ system roles and system role assignments.
 FROZEN once migration 030_authorization_v3 has shipped: 030, the authz_report command and the test factories run
 exactly this code, so later changes to permissions, levels, built-in roles or user types never change what the
 migration did. Standard library only; every set below is a copy of the live definition taken when the module was
-written (PERMISSION_LEVELS in bootstrap/permissions.py, USER_TYPES in auth/user_types.py,
+written (PERMISSION_LEVELS in bootstrap/permissions.py, USER_TYPES in auth/roles/user_types.py,
 docs/superpowers/specs/2026-10-26-authorization-v3-design.md sections 1 to 3). Never import application code here and
 never edit the copies; a different conversion is a new module.
 

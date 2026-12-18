@@ -30,15 +30,15 @@ from sqlalchemy import delete as sa_delete
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.assignments import (
+from app.backend.auth.context import AuthContext
+from app.backend.auth.roles.assignments import (
     AssignmentRoleView,
     _check_not_last_of_user,
     _lock_user,
     _refuse_archived,
     _require_live,
 )
-from app.backend.auth.context import AuthContext
-from app.backend.auth.privileges import (
+from app.backend.auth.roles.privileges import (
     check_admin_kept,
     check_assign_at,
     check_target_user,
@@ -46,8 +46,8 @@ from app.backend.auth.privileges import (
     removable_permissions,
     role_permission_names,
 )
-from app.backend.auth.scope import ROOT
-from app.backend.auth.user_types import excess_permissions
+from app.backend.auth.roles.user_types import excess_permissions
+from app.backend.auth.tree.scope import ROOT
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import BuiltinRole, Permissions, RoleKind, UserType
 from app.backend.errors.problems import ApiError

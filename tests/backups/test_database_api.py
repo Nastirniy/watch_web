@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.backend.api.v1 import V1
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.bootstrap.permissions import permission_level
 from app.backend.config import settings
 from app.backend.enums.general import BackupLabel, PermissionLevel, UserType

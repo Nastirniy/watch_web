@@ -20,7 +20,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select, SelectOfScalar
 
 if TYPE_CHECKING:
-    # For the type checker only: at runtime the models package imports auth/sessions.py, which imports this module
+    # For the type checker only: at runtime the models package imports auth/session/sessions.py, which imports this module
     from app.backend.models.post import Post
     from app.backend.models.scope_group import ScopeGroup
 

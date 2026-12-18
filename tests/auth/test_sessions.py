@@ -5,8 +5,8 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
+from app.backend.auth.session import sessions as session_lifetimes
 from app.backend.config import settings
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus
 from app.backend.enums.routes import AuthRoutes, UserRoutes

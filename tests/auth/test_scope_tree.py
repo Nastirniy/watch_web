@@ -1,9 +1,9 @@
-"""Pure scope evaluator (auth/scope.py): nodes, the tree, inheritance and archived nodes. No database."""
+"""Pure scope evaluator (auth/tree/scope.py): nodes, the tree, inheritance and archived nodes. No database."""
 from dataclasses import replace
 
 import pytest
 
-from app.backend.auth.scope import ROOT, Grant, Node, ScopeTree
+from app.backend.auth.tree.scope import ROOT, Grant, Node, ScopeTree
 
 # East(1) > Kharkiv(2) > posts 7, 8; East > post 12; West(3) > post 9; post 20 at /
 TREE = ScopeTree(

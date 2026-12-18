@@ -2,7 +2,7 @@
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.user_types import USER_TYPES
+from app.backend.auth.roles.user_types import USER_TYPES
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.general import Permissions as P

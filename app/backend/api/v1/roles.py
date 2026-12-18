@@ -25,12 +25,12 @@ from app.backend.api.v1.models.response.roles import (
     role_to_response,
 )
 from app.backend.auth.access_control import AccessControlService
-from app.backend.auth.assignments import check_role_permissions_added
 from app.backend.auth.context import AuthContext
-from app.backend.auth.integrity import other_level
-from app.backend.auth.privileges import check_grant, check_role_grant, role_nodes, role_permission_names
 from app.backend.auth.require import require
-from app.backend.auth.role_delete import delete_role_rows
+from app.backend.auth.roles.assignments import check_role_permissions_added
+from app.backend.auth.roles.delete import delete_role_rows
+from app.backend.auth.roles.integrity import other_level
+from app.backend.auth.roles.privileges import check_grant, check_role_grant, role_nodes, role_permission_names
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AccessErrorCode, ErrorCode
 from app.backend.enums.general import Permissions, RoleKind

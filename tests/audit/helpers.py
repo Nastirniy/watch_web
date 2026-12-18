@@ -1,5 +1,5 @@
 """Helpers of the audit tests"""
-from app.backend.auth.scope import ROOT
+from app.backend.auth.tree.scope import ROOT
 from app.backend.enums.general import BuiltinRole, UserType
 from app.backend.models.audit import AuditLog
 from app.backend.models.role_assignment import scope_columns

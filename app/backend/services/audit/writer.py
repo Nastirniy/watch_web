@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional, TypedDict
 from pydantic_core import to_jsonable_python
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.scope import Node
+from app.backend.auth.tree.scope import Node
 from app.backend.enums.audit import SERVED_ONLY, AuditEvent
 from app.backend.errors.coded import is_optional
 from app.backend.models.audit import AuditLog

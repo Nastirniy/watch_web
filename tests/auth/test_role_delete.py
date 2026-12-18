@@ -6,8 +6,8 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.api.v1 import V1
-from app.backend.auth.role_delete import delete_role_rows
-from app.backend.auth.scope import ROOT, Node
+from app.backend.auth.roles.delete import delete_role_rows
+from app.backend.auth.tree.scope import ROOT, Node
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import BuiltinRole, Permissions, UserType
 from app.backend.enums.routes import RoleRoutes
