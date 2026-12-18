@@ -173,10 +173,14 @@ A release is the image plus the deployment files of the same commit (compose fil
 4. On the server:
    ```
    cd /opt/watch_web
+   rm -rf app tests tools api-contract                   # code only: a file a release no longer has would stay
    tar -xzf /path/to/watch-web-<tag>-files.tar.gz        # updates the tracked files; .env, signer.env and
                                                          # deploy/release-history.log are not in it
    deploy/release.sh load /path/to/watch-web-<tag>.tgz
    ```
+   The four folders hold only files of the archive (compose mounts none of them; the running containers use their
+   image), so removing them first keeps the folder equal to the release; files outside them that a release
+   dropped are listed by `tar -tzf` against `find` and removed by hand.
    `load` checks the `.sha256` first and refuses a damaged archive. It prints `Loaded image: watch-web:<tag>` and
    the imgproxy line. Unpacking the files does not restart anything; the running release keeps running, but every
    compose command from now on reads the new files (step 3).
