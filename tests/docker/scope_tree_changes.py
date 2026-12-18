@@ -2,7 +2,7 @@
 
 Not part of the pytest suite. It needs a throwaway MariaDB 11.8, the schema migrated, and the API of the checked-out
 commit started against it in the development environment; the script itself reads the same MYSETTINGS_* variables
-(it calls the purge, services/scope_tree_changes.remove_old, in its own process against the same database):
+(it calls the purge, services/scope/tree_changes.py remove_old, in its own process against the same database):
 
     docker run -d --name ww-tree-check -p 127.0.0.1:33151:3306 -e MARIADB_DATABASE=radio_monitoring \
         -e MARIADB_USER=radio_user -e MARIADB_PASSWORD=check_password -e MARIADB_ROOT_PASSWORD=check_root \
@@ -50,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.backend.api.v1 import V1  # paths from the route enums, CLAUDE.md
 from app.backend.database import close_db, get_session_maker
 from app.backend.enums.routes import AuthRoutes, PostRoutes, ScopeGroupRoutes
-from app.backend.services import scope_tree_changes
+from app.backend.services.scope import tree_changes as scope_tree_changes
 
 API = os.environ.get("TREE_CHECK_API", "http://127.0.0.1:33152")
 DB = {
