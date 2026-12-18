@@ -3,7 +3,7 @@
     python -m app.backend.cli.units fill-history [--dry-run]
 
 fill-history converts old observations into the unit style: every observation that has no saved unit at all gets one
-row for every unit its post is in now (services/unit_history.py). An observation that has any row (corps only,
+row for every unit its post is in now (services/scope/unit_history.py). An observation that has any row (corps only,
 brigade only, or both) is recorded history and is left as it is. Run it after the corps and brigades are set up and
 the posts placed, and again after later placements; each run fills only observations still without a row. --dry-run
 prints the same numbers and writes nothing. Safe while the API runs.
@@ -13,7 +13,7 @@ import asyncio
 import sys
 from typing import List, Optional
 
-from app.backend.services.unit_history import HistoryFill, fill_unit_history
+from app.backend.services.scope.unit_history import HistoryFill, fill_unit_history
 
 
 def report_lines(result: HistoryFill) -> List[str]:

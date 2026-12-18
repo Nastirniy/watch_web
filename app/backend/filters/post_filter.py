@@ -33,7 +33,7 @@ class PostCriteria(ListCriteria):
     description_contains: Optional[str] = None
     is_active: Optional[bool] = None
     has_online_users: Optional[bool] = None
-    group_ids: Optional[List[int]] = None   # the route turns these into unit_post_ids (services/units.py post_filter_of)
+    group_ids: Optional[List[int]] = None   # the route turns these into unit_post_ids (services/scope/units.py post_filter_of)
     corps_ids: Optional[List[int]] = None
     brigade_ids: Optional[List[int]] = None
     place_ids: Optional[List[int]] = None   # posts bound to these places or to places under them (ids only narrow)

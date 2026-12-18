@@ -59,8 +59,8 @@ from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.session_liveness import live_clause
 from app.backend.models.user import User, UserSession
-from app.backend.services.certificates import session_certificate
-from app.backend.services.user_units import users_units
+from app.backend.services.certificates.user_certificates import session_certificate
+from app.backend.services.scope.user_units import users_units
 from app.backend.utils.logging_config import get_auth_logger
 
 router = APIRouter(prefix=AuthRoutes.BASE.value, tags=[AuthRoutes.tag()])

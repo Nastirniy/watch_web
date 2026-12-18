@@ -14,9 +14,9 @@ from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import UploadPurpose
 from app.backend.errors.coded import CodedError
 from app.backend.models.media import MediaFile
-from app.backend.services import media_manager
 from app.backend.services.files.formats import FormatRegistry, UnsupportedMediaFormat, default_formats
-from app.backend.services.media_manager import MediaManager
+from app.backend.services.media import manager as media_manager
+from app.backend.services.media.manager import MediaManager
 from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 from tests.media_helpers import MP4_BYTES, PNG_BYTES
 

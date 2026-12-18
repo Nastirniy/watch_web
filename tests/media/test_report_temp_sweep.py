@@ -1,10 +1,10 @@
-"""The sweep of leftover report files (services/report_files.py, media_tools sweep-report-temp)"""
+"""The sweep of leftover report files (services/reports/files.py, media_tools sweep-report-temp)"""
 import os
 import time
 
 from app.backend.cli import media_tools
 from app.backend.config import settings
-from app.backend.services import report_files
+from app.backend.services.reports import files as report_files
 
 NAME_OLD = "report_" + "a" * 32 + ".xlsx"
 NAME_YOUNG = "report_" + "b" * 32 + ".xlsx"

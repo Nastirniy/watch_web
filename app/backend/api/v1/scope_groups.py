@@ -44,10 +44,11 @@ from app.backend.errors.problems import ApiError
 from app.backend.filters.scope_group_filter import ScopeGroupFilterService
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.services import move_queue, moves
-from app.backend.services import scope_groups as groups_service
 from app.backend.services.events import publish_scope_changed
-from app.backend.services.scope_groups import name_taken
+from app.backend.services.moves import pending as moves
+from app.backend.services.moves import queue as move_queue
+from app.backend.services.scope import groups as groups_service
+from app.backend.services.scope.groups import name_taken
 from app.backend.utils.columns import not_archived
 
 router = APIRouter(prefix=ScopeGroupRoutes.BASE.value, tags=[ScopeGroupRoutes.tag()])
@@ -281,7 +282,7 @@ async def update_scope_group(
     """
     update_data = data.model_dump(exclude_unset=True, exclude={"force", "expected_parent_id"})
     # A request that changes the parent takes the locks of a move, everything below the group included
-    # (services/moves.py). The current value sent back, or a target inside the group, takes none: the row decides
+    # (services/moves/pending.py). The current value sent back, or a target inside the group, takes none: the row decides
     move_locks = None
     if "parent_id" in update_data and moves.takes_move_locks(auth.tree, Node.group(group_id), update_data["parent_id"]):
         check_visible(auth, group_id)

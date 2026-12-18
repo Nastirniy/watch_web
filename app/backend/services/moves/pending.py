@@ -60,12 +60,12 @@ from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
 from app.backend.models.user import User
-from app.backend.services import scope_groups as groups_service
 from app.backend.services.audit import create_audit_log
 from app.backend.services.audit.writer import ClientInfo
 from app.backend.services.events import publish, publish_scope_changed
 from app.backend.services.media import uploads
-from app.backend.services.move_queue import kind_of, lock_moves, node_of, waiting_moves
+from app.backend.services.moves.queue import kind_of, lock_moves, node_of, waiting_moves
+from app.backend.services.scope import groups as groups_service
 from app.backend.utils.datetime_utils import assume_utc
 from app.backend.utils.db_errors import is_unique_violation
 from app.backend.utils.logging_config import get_logger

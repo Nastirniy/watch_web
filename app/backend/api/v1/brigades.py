@@ -1,6 +1,6 @@
 """Brigades: units inside a corps, scope groups of kind brigade.
 
-A thin facade over the scope group rules (services/scope_groups.py) and the unit helpers (services/units.py). A
+A thin facade over the scope group rules (services/scope/groups.py) and the unit helpers (services/scope/units.py). A
 brigade sits directly in a corps (ALLOWED_PARENT); moving it to another corps takes its posts along, like a group
 move.
 """
@@ -58,12 +58,12 @@ from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.unit_filter import UnitFilterService
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.services import moves
-from app.backend.services import scope_groups as groups_service
 from app.backend.services.events import publish_scope_changed
+from app.backend.services.moves import pending as moves
 from app.backend.services.places.unit_places import units_with_posts_in_area
-from app.backend.services.scope_groups import name_taken
-from app.backend.services.units import posts_within
+from app.backend.services.scope import groups as groups_service
+from app.backend.services.scope.groups import name_taken
+from app.backend.services.scope.units import posts_within
 from app.backend.utils.validators import UtcDatetime
 
 router = APIRouter(prefix=BrigadeRoutes.BASE.value, tags=[BrigadeRoutes.tag()])
@@ -236,7 +236,7 @@ async def update_brigade(
     if "corps_id" in update_data and update_data["corps_id"] != auth.tree.group_parent.get(brigade_id):
         check_visible(auth, update_data["corps_id"])
     # A request that changes the corps takes the locks of a move, everything below the brigade included
-    # (services/moves.py). The current corps sent back takes none: the row decides
+    # (services/moves/pending.py). The current corps sent back takes none: the row decides
     move_locks = None
     if "corps_id" in update_data and moves.takes_move_locks(auth.tree, Node.group(brigade_id), update_data["corps_id"]):
         check_visible(auth, brigade_id)

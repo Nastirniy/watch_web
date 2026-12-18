@@ -72,9 +72,13 @@ from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.audit import create_audit_log, home_scope, node_name, role_name
-from app.backend.services.certificates import MAX_CERTIFICATE_BYTES, WriteAudit, add_uploaded_certificate
+from app.backend.services.certificates.user_certificates import (
+    MAX_CERTIFICATE_BYTES,
+    WriteAudit,
+    add_uploaded_certificate,
+)
 from app.backend.services.events import publish_session_changed, publish_user_changed
-from app.backend.services.units import membership_nodes
+from app.backend.services.scope.units import membership_nodes
 from app.backend.utils.content_type import parse_content_type
 from app.backend.utils.db_errors import is_data_too_long
 from app.backend.utils.logging_config import get_api_logger

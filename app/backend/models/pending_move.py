@@ -9,19 +9,19 @@ from app.backend.utils.datetime_utils import get_default_timezone_datetime
 
 
 class PendingMove(SQLModel, table=True):
-    """A move of a post or a group that waits for the uploads below it (services/moves.py).
+    """A move of a post or a group that waits for the uploads below it (services/moves/pending.py).
 
     The row is the operation: node, destination, who asked. The state is `status` (MoveStatus); a forced move that ran
     over running uploads leaves a row too, done at once, with force true. Moves that run at once without uploads leave
     none. At most one waiting move per node, no two waiting moves whose subtrees overlap, and nothing moves into a
-    waiting subtree or takes a target away: decided under the move_locks row (services/moves.py admit).
+    waiting subtree or takes a target away: decided under the move_locks row (services/moves/pending.py admit).
     """
     __tablename__ = "pending_moves"
     __table_args__ = (
         # the waiting moves (every new upload reads them)
         Index("ix_pending_moves_waiting", "status", "node_kind", "node_id"),
         # the locking read of the waiting moves of a node: no status here, a cancel rewrites that index
-        # (services/move_queue.py lock_waiting)
+        # (services/moves/queue.py lock_waiting)
         Index("ix_pending_moves_node", "node_kind", "node_id"),
     )
 
@@ -39,7 +39,7 @@ class PendingMove(SQLModel, table=True):
 
 class MoveLock(SQLModel, table=True):
     """One row (id 1, migration 035), locked as the first statement of every write that moves a node: moves run one
-    after another, whatever nodes they touch (services/move_queue.py lock_moves)."""
+    after another, whatever nodes they touch (services/moves/queue.py lock_moves)."""
     __tablename__ = "move_locks"
 
     id: int = Field(primary_key=True)

@@ -32,7 +32,7 @@ finish: the transaction that inserts its media row begins with the post and
 observation locks and refuses an archived one (MediaManager.store_file_from_path),
 so nothing lands in an archived observation either way.
 
-A waiting move (services/moves.py) waits for the pending sessions below its node: holds_move says which still count.
+A waiting move (services/moves/pending.py) waits for the pending sessions below its node: holds_move says which still count.
 An open session counts while bytes arrive (last_chunk_at, moved by the first byte of a chunk, every renewal while it
 streams and the stored chunk, never by a claim or a retry without bytes), a completion for the same time after its
 claim: an API restart during a complete must not hold a move for COMPLETION_STALE_SECONDS. A session silent for

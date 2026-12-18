@@ -8,7 +8,7 @@ from sqlmodel import Field, SQLModel
 class UserCertificate(SQLModel, table=True):
     """A client certificate a user logs in with (migration 024). A user may have several; each is revoked on its
     own and revoking is final (no archive, restore or delete). The state (CertificateState) is computed when the row
-    is read (services/certificates.py), never stored.
+    is read (services/certificates/user_certificates.py), never stored.
 
     Login matches the three hashes (auth/certificates.py) of every row; legacy and configured rows have only them,
     issued and uploaded rows also the plain values of the certificate."""

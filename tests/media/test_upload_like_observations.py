@@ -12,7 +12,7 @@ from app.backend.enums.routes import MediaRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.models.media import MediaFile
 from app.backend.models.upload_session import UploadSession
-from app.backend.services.media_manager import MediaManager
+from app.backend.services.media.manager import MediaManager
 from tests.helpers import give, make_dictionary, make_group, make_observation, make_post, make_user
 from tests.media_helpers import CREATE, make_create_body, make_nginx_temp_file, make_png, post_nginx_upload
 

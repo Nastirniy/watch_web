@@ -11,7 +11,7 @@ from app.backend.auth.scope import Node
 from app.backend.enums.general import Permissions
 from app.backend.models.observation import Observation, Tag
 from app.backend.models.user import UserSession
-from app.backend.services.observation_report_service import _HEADERS_ALL_FIELDS
+from app.backend.services.reports.workbook import _HEADERS_ALL_FIELDS
 from tests.helpers import (
     assign,
     give,

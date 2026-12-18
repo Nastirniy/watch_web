@@ -20,7 +20,7 @@ from app.backend.enums.general import RevocationReason
 from app.backend.models.user_certificate import CertificateAuthorityState, UserCertificate
 from app.backend.pki.crl import CrlEntry, earliest_next_update, split_pem_crls
 from app.backend.pki.store import write_atomically
-from app.backend.services.signer_client import SignerUnavailable, signer_client
+from app.backend.services.certificates.signer_client import SignerUnavailable, signer_client
 from app.backend.utils.datetime_utils import as_utc, assume_utc
 from app.backend.utils.logging_config import get_security_logger
 

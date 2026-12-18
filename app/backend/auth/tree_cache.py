@@ -7,7 +7,7 @@ So a request reads only the version of that table in its own snapshot (one state
 when the version differs from the one the cached tree was read under, in that same snapshot.
 
 The version is MAX(id) and the number of rows ever committed, COUNT(*) + SUM(removed): the purge (media worker,
-services/scope_tree_changes.py) removes old rows and adds, in the same transaction, one row whose removed counts them.
+services/scope/tree_changes.py) removes old rows and adds, in the same transaction, one row whose removed counts them.
 Why it is never stale: every snapshot sees the commits of an earlier one and more, and the number of rows ever
 committed grows by one with every commit that carries a row (a change of the tree, a purge) whatever the order of the
 ids (a late commit: an id taken before a higher one and committed after it). Equal numbers mean the same committed
@@ -24,8 +24,8 @@ version (the new row's id, which no other snapshot can read before the commit), 
 stale; a rollback leaves that entry under a version nobody reads. The cached tree is shared by every request of the process:
 ScopeTree is frozen and its maps are never changed (its cached properties are pure functions of the maps).
 
-Write paths that decide on the state after their locks (brigades, corps, move_access, services/moves.py,
-move_queue.py) keep calling load_scope_tree: their tree must be read after the locks, not at the request's start.
+Write paths that decide on the state after their locks (brigades, corps, move_access, services/moves/pending.py,
+services/moves/queue.py) keep calling load_scope_tree: their tree must be read after the locks, not at the request's start.
 """
 import time
 from dataclasses import dataclass

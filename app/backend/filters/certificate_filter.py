@@ -16,7 +16,7 @@ from app.backend.filters.simple_engine import ListCriteria, SimpleFilterEngine
 from app.backend.filters.user_filter import home_in
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
-from app.backend.services.certificates import state_clause
+from app.backend.services.certificates.user_certificates import state_clause
 from app.backend.utils.columns import QueryT, not_archived
 
 

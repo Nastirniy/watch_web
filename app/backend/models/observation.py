@@ -119,7 +119,7 @@ class ObservationFrequency(SQLModel, table=True):
 class Observation(SQLModel, table=True):
     __tablename__ = "observations"
     __table_args__ = (
-        # Observation counters of a post: post_id =, is_deleted =, created_at range (services/observation_counts.py)
+        # Observation counters of a post: post_id =, is_deleted =, created_at range (services/statistics/counts.py)
         Index("ix_observations_post_deleted_created", "post_id", "is_deleted", "created_at"),
     )
 

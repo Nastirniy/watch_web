@@ -8,11 +8,11 @@ disk, and meet them (the same stored name, an old poster, another person's packa
 The files are what is left of the lost ids, so they are read instead (disk_ids): only names the application writes
 itself, matched whole, never a guess from a name that merely looks like a number:
 
-- media_files: an original <YYYY>/<MM>/<DD>/obs_<observation_id>/<id>_<16 hex><ext> (services/media_manager.py),
+- media_files: an original <YYYY>/<MM>/<DD>/obs_<observation_id>/<id>_<16 hex><ext> (services/media/manager.py),
   a poster _derived/posters/<id // 1000>/<id>.jpg, a storyboard folder _derived/storyboards/<id // 1000>/<id>/
 - observations: the obs_<id> folder of an original
 - user_guides, user_guide_files: _guides/<guide_id>/<file_id>/ (services/files/store.py)
-- users, user_certificates: <store_dir>/<user_id>/<certificate_id>/ (services/certificates.py)
+- users, user_certificates: <store_dir>/<user_id>/<certificate_id>/ (services/certificates/user_certificates.py)
 
 and the same names where the reconcile tool moved them aside (_orphaned/<time>/..., <store_dir>/.quarantine/<time>/):
 a file brought back by hand must not meet a new row either. An id of a lost row that left no such name (an image

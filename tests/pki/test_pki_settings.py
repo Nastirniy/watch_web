@@ -6,7 +6,7 @@ from app.backend.api.v1 import V1
 from app.backend.bootstrap.pki import PkiSettingsError, check_pki_settings
 from app.backend.config import PkiConfig
 from app.backend.enums.routes import CertificateRoutes
-from app.backend.services.crl_publisher import publish_crl
+from app.backend.services.certificates.crl import publish_crl
 from tests.helpers import make_user
 from tests.pki_helpers import client_ca, ed25519_ca, make_leaf, pem, write_ca_files
 

@@ -24,8 +24,8 @@ from app.backend.errors.problems import ApiError
 from app.backend.filters.certificate_filter import CertificateFilterService
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.pki.authority import load_ca_certificate, sha256_fingerprint
-from app.backend.services.crl_publisher import crl_status
-from app.backend.services.units import membership_nodes
+from app.backend.services.certificates.crl import crl_status
+from app.backend.services.scope.units import membership_nodes
 
 router = APIRouter(prefix=CertificateRoutes.BASE.value, tags=[CertificateRoutes.tag()])
 

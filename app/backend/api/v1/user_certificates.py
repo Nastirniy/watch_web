@@ -52,7 +52,9 @@ from app.backend.errors.problems import ApiError
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.audit import create_audit_log, home_scope
-from app.backend.services.certificates import (
+from app.backend.services.certificates.crl import publish_crl
+from app.backend.services.certificates.signer_client import SignerRefused
+from app.backend.services.certificates.user_certificates import (
     MAX_CERTIFICATE_BYTES,
     WriteAudit,
     export_package,
@@ -63,8 +65,6 @@ from app.backend.services.certificates import (
     upload_certificate,
     user_certificates,
 )
-from app.backend.services.crl_publisher import publish_crl
-from app.backend.services.signer_client import SignerRefused
 from app.backend.utils.db_errors import is_deadlock
 from app.backend.utils.logging_config import get_api_logger
 

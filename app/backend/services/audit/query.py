@@ -23,7 +23,7 @@ from app.backend.models.audit import AuditLog
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.user import User
-from app.backend.services.units import is_unit
+from app.backend.services.scope.units import is_unit
 from app.backend.utils.columns import QueryT, union_rows
 
 ROOT_KEY = Node.root().key

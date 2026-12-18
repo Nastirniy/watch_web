@@ -664,7 +664,7 @@ AUDIT_CALLBACK_KEYWORDS = {"audit", "record", "write_audit"}
 GUARDED_DIRS = ("api", "services", "auth")
 # "relative/path.py:function" -> why a commit before the audit row is by design
 ALLOWED_AUDIT_AFTER_COMMIT: Dict[str, str] = {
-    "services/unit_history.py:fill_unit_history": "CLI command, not a route: the fill commits per chunk of rows on "
+    "services/scope/unit_history.py:fill_unit_history": "CLI command, not a route: the fill commits per chunk of rows on "
                                                   "purpose (it can be huge) and writes one summary audit row at the end",
 }
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)

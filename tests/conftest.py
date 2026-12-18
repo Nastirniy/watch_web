@@ -31,9 +31,9 @@ from app.backend.database import get_session
 from app.backend.enums.general import AppEnvironment
 from app.backend.models import metadata
 from app.backend.models.user import UserSession
+from app.backend.services.certificates.signer_client import use_signer_transport
 from app.backend.services.files.formats import invalidate_registry_cache, seed_media_formats
 from app.backend.services.media.manager import reset_media_manager
-from app.backend.services.signer_client import use_signer_transport
 from app.backend.signer.app import create_app as create_signer_app
 from app.backend.signer.settings import SignerSettings
 from app.main import fastapi_app

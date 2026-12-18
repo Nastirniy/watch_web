@@ -7,7 +7,7 @@ from app.backend.api.v1.models.response.unit_places import UnitPlaceResponse
 from app.backend.auth.context import AuthContext
 from app.backend.enums.general import Permissions, UnitPlacement
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.services.units import unit_counts
+from app.backend.services.scope.units import unit_counts
 from app.backend.utils.validators import ResponseDatetime, SecureBaseModel
 
 

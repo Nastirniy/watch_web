@@ -64,7 +64,7 @@ Nobody becomes able to do more than they could by changing access:
   login requires one. The check runs for a change that takes an effective administrator away (target_was_admin, read
   with holds_admin_at_root before the change): a certificate that expired on the last administrator must not block
   the changes of other users (a brigade administrator deactivating an operator). A revocation is guarded the same
-  way in services/certificates.revoke_certificate.
+  way in services/certificates/user_certificates.py revoke_certificate.
 - lock_administrators (integrity.py): the first statement of every write that may take an effective administrator
   away (an assignment removed, a user deactivated, archived or given another type, a certificate revoked). Such
   writes run one after another, so the count of check_an_admin_remains sees the one before: two administrators

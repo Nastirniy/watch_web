@@ -78,10 +78,10 @@ from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_observation_changed
 from app.backend.services.files.serve import file_headers
 from app.backend.services.media import uploads
-from app.backend.services.observation_report_data import load_report_data, load_report_places
-from app.backend.services.observation_report_service import ObservationReportService
-from app.backend.services.report_files import report_directory
-from app.backend.services.units import (
+from app.backend.services.reports.data import load_report_data, load_report_places
+from app.backend.services.reports.files import report_directory
+from app.backend.services.reports.workbook import ObservationReportService
+from app.backend.services.scope.units import (
     asked_unit_ids,
     current_units_of_group,
     observation_unit_rows,
@@ -294,7 +294,7 @@ async def create_observation(
             # The key with what it made, in the same commit: a second request with the key that read it before this
             # commit fails here on the unique index and runs its write again (below)
             await idempotency.record(session, keyed, observation.id)
-        # The units the post sits in now, recorded once with the observation (services/units.py). Read from the database
+        # The units the post sits in now, recorded once with the observation (services/scope/units.py). Read from the database
         # after the post lock, not from the tree of the request: a unit added or a group moved since the tree was loaded
         # is in the history row. A brigade move does not lock its posts, so a move between the post lock and this read can
         # still be missed (accepted, rare)

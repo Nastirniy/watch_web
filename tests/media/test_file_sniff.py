@@ -25,7 +25,7 @@ from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import UploadPurpose
 from app.backend.services.files import sniff
 from app.backend.services.files.formats import FormatRegistry, UnsupportedMediaFormat, default_formats
-from app.backend.services.media_manager import MediaManager
+from app.backend.services.media.manager import MediaManager
 from tests.paths import APP_DIR, FIXTURE_FILES
 
 FIXTURES = FIXTURE_FILES

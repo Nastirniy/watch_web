@@ -1,6 +1,6 @@
 """Corps: the top units of the organisation, scope groups of kind corps directly under the root.
 
-A thin facade over the scope group rules (services/scope_groups.py) and the unit helpers (services/units.py): a corps
+A thin facade over the scope group rules (services/scope/groups.py) and the unit helpers (services/scope/units.py): a corps
 is a scope group, so roles given at it cover its brigades and posts, and /scope-groups shows it too (kind corps).
 """
 from dataclasses import asdict, replace
@@ -49,8 +49,8 @@ from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.services.events import publish_scope_changed
 from app.backend.services.places.unit_places import units_with_posts_in_area
-from app.backend.services.scope_groups import name_taken
-from app.backend.services.units import posts_within
+from app.backend.services.scope.groups import name_taken
+from app.backend.services.scope.units import posts_within
 from app.backend.utils.validators import UtcDatetime
 
 router = APIRouter(prefix=CorpsRoutes.BASE.value, tags=[CorpsRoutes.tag()])

@@ -36,7 +36,7 @@ from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.pki.profile import LABEL_MAX_LENGTH, normalize_label
 from app.backend.services.audit import create_audit_log, home_scope
-from app.backend.services.certificates import register_certificate
+from app.backend.services.certificates.user_certificates import register_certificate
 from app.backend.services.events import publish_user_changed
 
 

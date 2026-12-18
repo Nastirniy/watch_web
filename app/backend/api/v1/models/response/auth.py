@@ -14,8 +14,8 @@ from app.backend.enums.errors import RequiredPermissions
 from app.backend.enums.general import SessionEndReason, SessionRevokeCause, SessionStatus, UserType
 from app.backend.models.user import UserSession
 from app.backend.models.user_certificate import UserCertificate
-from app.backend.services.certificates import certificate_state
-from app.backend.services.user_units import UserUnits
+from app.backend.services.certificates.user_certificates import certificate_state
+from app.backend.services.scope.user_units import UserUnits
 from app.backend.utils.validators import PlainTextModel, ResponseDatetime, ResponseModel
 
 
@@ -165,7 +165,7 @@ def build_user_info(auth: AuthContext, assignments: Iterable[AssignmentView], sy
                     units: Optional[UserUnits] = None) -> UserInfoResponse:
     """assignments: auth/assignments.py assignment_views of the user; system_assignments:
     auth/system_assignments.py system_assignment_views; certificate: the one the session is bound to
-    (services/certificates.py session_certificate); units: services/user_units.py users_units of the user"""
+    (services/certificates/user_certificates.py session_certificate); units: services/scope/user_units.py users_units of the user"""
     user = auth.user
     return UserInfoResponse(
         id=user.id,

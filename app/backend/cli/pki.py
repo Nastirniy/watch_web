@@ -34,9 +34,9 @@ from app.backend.models.user_certificate import UserCertificate
 from app.backend.pki.authority import CaCheckError, load_ca_certificate, sha256_fingerprint
 from app.backend.pki.profile import LABEL_MAX_LENGTH, normalize_label
 from app.backend.services.audit import create_audit_log, home_scope
-from app.backend.services.certificates import issue_certificate, lock_certificate_owner, state_clause
-from app.backend.services.crl_publisher import crl_status, publish_crl
-from app.backend.services.signer_client import SignerRefused, SignerUnavailable, signer_client
+from app.backend.services.certificates.crl import crl_status, publish_crl
+from app.backend.services.certificates.signer_client import SignerRefused, SignerUnavailable, signer_client
+from app.backend.services.certificates.user_certificates import issue_certificate, lock_certificate_owner, state_clause
 
 EXPIRING_DAYS = 30
 PASSWORD_FILE = "password.txt"

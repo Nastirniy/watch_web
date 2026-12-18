@@ -11,7 +11,7 @@ from app.backend.enums.routes import CorpsRoutes, ObservationRoutes, PostRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.services.unit_history import HistoryFill, UnitFill, fill_unit_history
+from app.backend.services.scope.unit_history import HistoryFill, UnitFill, fill_unit_history
 from tests.helpers import make_admin, make_dictionary, make_group, make_post, observation_payload
 
 CREATE = V1.path(ObservationRoutes.CREATE)
@@ -157,7 +157,7 @@ async def test_filled_post_is_not_touched_next_to_a_post_with_old_observations(c
 
 
 async def test_post_with_nothing_to_fill_is_not_locked(client, db, headers, monkeypatch):
-    from app.backend.services import unit_history
+    from app.backend.services.scope import unit_history
 
     h = headers(await make_admin(db))
     ids = await make_dictionary(db)

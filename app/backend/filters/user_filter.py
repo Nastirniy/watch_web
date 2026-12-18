@@ -21,7 +21,7 @@ from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
-from app.backend.services.units import UnitNodes
+from app.backend.services.scope.units import UnitNodes
 from app.backend.utils.columns import QueryT, not_archived
 
 
@@ -55,7 +55,7 @@ class UserCriteria(ListCriteria):
     username_alias: Optional[str] = None
     username_alias_contains: Optional[str] = None
     # The route narrows these (AccessControlService.narrow_scope_filters) and turns them into UnitNodes
-    # (services/units.py membership_nodes)
+    # (services/scope/units.py membership_nodes)
     post_ids: Optional[List[int]] = None
     group_ids: Optional[List[int]] = None
     corps_ids: Optional[List[int]] = None

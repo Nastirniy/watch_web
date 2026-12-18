@@ -117,7 +117,7 @@ async def test_union_rows_reads_the_rows_of_the_union(db, tags, combine, columns
 
 
 async def test_union_rows_gives_rows_by_position_and_scalars(db, tags):
-    """The two reads the later callers make: row[0] of a one-column union (api/v1/roles.py, services/units.py) and
+    """The two reads the later callers make: row[0] of a one-column union (api/v1/roles.py, services/scope/units.py) and
     .scalars().all() (a Result method sqlmodel's TupleResult does not type)"""
     compound = union(*_halves(Tag.id))
     assert sorted(row[0] for row in (await db.exec(union_rows(compound))).all()) == [1, 2, 3, 4]

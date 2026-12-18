@@ -234,7 +234,7 @@ class ObservationReportFilter:
         """Bands matching the report filters, their observation and its report relations eager-loaded.
         access_post_ids: the posts covered (None: every post); archived_post_ids: with include_deleted, the posts
         whose archived bands and observations are included (None: every post); unit_condition: corps_ids /
-        brigade_ids with placement (services/units.py observation_units_any)."""
+        brigade_ids with placement (services/scope/units.py observation_units_any)."""
         params, query = cls._filtered(params, access_post_ids, archived_post_ids, unit_condition)
         return query.options(*cls.loader_options(params.report_type))
 

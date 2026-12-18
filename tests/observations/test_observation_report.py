@@ -23,7 +23,7 @@ from app.backend.enums.general import (
 from app.backend.enums.routes import ObservationRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Category, Observation, ObservationFrequency, ObservationTag, SignalType, Tag
-from app.backend.services.observation_report_service import (
+from app.backend.services.reports.workbook import (
     _COLUMN_WIDTHS_ALL,
     _COLUMN_WIDTHS_PARTIAL,
     _HEADERS_ALL_FIELDS,

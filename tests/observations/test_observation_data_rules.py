@@ -19,8 +19,8 @@ from app.backend.enums.routes import ObservationRoutes, PostRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.filters.observation_report_filter import ObservationReportCriteria
 from app.backend.models.observation import Observation, ObservationFrequency
-from app.backend.services import observation_counts
-from app.backend.services.observation_report_service import ObservationReportService
+from app.backend.services.reports.workbook import ObservationReportService
+from app.backend.services.statistics import counts as observation_counts
 from tests.helpers import make_dictionary, make_observation, make_post, make_user
 
 OPERATOR = ["observation.view", "observation.create", "observation.update", "observation.archive"]

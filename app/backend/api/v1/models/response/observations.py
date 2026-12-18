@@ -10,7 +10,7 @@ from app.backend.api.v1.models.response.tags import TagBriefResponse
 from app.backend.api.v1.models.response.users import UserPublicResponse
 from app.backend.enums.general import Permissions, ScopeGroupKind
 from app.backend.models.observation import Observation
-from app.backend.services.units import recorded_units
+from app.backend.services.scope.units import recorded_units
 from app.backend.utils.validators import AbsentMembersModel, PlainTextModel, ResponseDatetime, ResponseModel
 
 if TYPE_CHECKING:

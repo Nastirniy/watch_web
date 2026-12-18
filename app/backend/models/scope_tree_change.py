@@ -15,7 +15,7 @@ app/backend for them).
 The version a reader compares is read in its own snapshot (auth/tree_cache.py): MAX(id) and COUNT(*) + SUM(removed),
 the number of rows ever committed. An insert never conflicts with another (no counter row, no hot row, no lock order),
 and the count sees a late commit (an id taken before a higher one and committed after it) that leaves MAX where it
-was. The media worker removes old rows (services/scope_tree_changes.py) and, in the same transaction, inserts one row
+was. The media worker removes old rows (services/scope/tree_changes.py) and, in the same transaction, inserts one row
 whose removed holds the rows it removed (and what they carried in removed): the number of rows ever committed never
 goes back, so two snapshots with the same number saw the same committed changes. The rows are never updated.
 

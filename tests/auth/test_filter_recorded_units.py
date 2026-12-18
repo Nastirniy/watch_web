@@ -17,7 +17,7 @@ from app.backend.enums.routes import MediaRoutes, ObservationRoutes, PostRoutes,
 from app.backend.models.audit import AuditLog
 from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
-from app.backend.services import units as units_service
+from app.backend.services.scope import units as units_service
 from tests.helpers import (
     assign,
     make_admin,

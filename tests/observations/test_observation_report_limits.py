@@ -22,10 +22,10 @@ from app.backend.filters.observation_report_filter import ObservationReportCrite
 from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.services import observation_report_data as report_data
-from app.backend.services import observation_report_service as report_service
-from app.backend.services.scope_groups import UNIT_KINDS
-from app.backend.services.units import UnitLabel
+from app.backend.services.reports import data as report_data
+from app.backend.services.reports import workbook as report_service
+from app.backend.services.scope.groups import UNIT_KINDS
+from app.backend.services.scope.units import UnitLabel
 from tests.helpers import (
     assign,
     column_width,

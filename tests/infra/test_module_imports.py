@@ -18,7 +18,7 @@ COLD_IMPORTS = [
     "app.backend.auth.sessions",
     "app.backend.models.session_liveness",
     "app.backend.utils.row_locks",
-    "app.backend.services.scope_groups",
+    "app.backend.services.scope.groups",
     "app.backend.utils.columns",
     "app.backend.models.presence_properties",
     "app.backend.filters.simple_engine",

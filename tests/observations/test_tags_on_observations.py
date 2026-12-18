@@ -5,7 +5,7 @@ from app.backend.api.v1 import V1
 from app.backend.enums.general import ObservationReportType, TagMatch
 from app.backend.enums.routes import ObservationRoutes, SearchRoutes, TagRoutes
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
-from app.backend.services.observation_report_service import _archived_label, _build_filter_rows, _named_id
+from app.backend.services.reports.workbook import _archived_label, _build_filter_rows, _named_id
 from tests.helpers import make_admin, make_dictionary, make_observation, make_post, make_user
 from tests.observations.helpers import attach_tag
 

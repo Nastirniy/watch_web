@@ -30,7 +30,7 @@ from app.backend.models.post import Post
 from app.backend.models.role_assignment import RoleAssignment, scope_columns
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
-from app.backend.services import moves as moves_service
+from app.backend.services.moves import pending as moves_service
 from tests.helpers import builtin_role, give, make_admin, make_group, make_post, make_user
 from tests.media_helpers import (
     CHUNK,
@@ -1515,7 +1515,8 @@ class _Locks:
     def __init__(self, monkeypatch):
         from sqlalchemy.dialects import mysql
 
-        from app.backend.services import move_queue, scope_groups
+        from app.backend.services.moves import queue as move_queue
+        from app.backend.services.scope import groups as scope_groups
         from app.backend.utils import row_locks
 
         self.seen = []
@@ -1622,7 +1623,7 @@ async def test_a_group_create_locks_its_parent_first(client, db, headers, storag
         seen.append(str(query))
         return await real(session, query, shared)
 
-    from app.backend.services import scope_groups
+    from app.backend.services.scope import groups as scope_groups
 
     monkeypatch.setattr(scope_groups, "lock_first", recording)
     created = await client.post(V1.path(ScopeGroupRoutes.ROOT), json={"name": "Below", "parent_id": parent.id}, headers=h)

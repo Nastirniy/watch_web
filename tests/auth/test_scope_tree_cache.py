@@ -24,7 +24,7 @@ from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.scope_tree_change import ScopeTreeChange, note_scope_tree_change
 from app.backend.models.user import User
-from app.backend.services import scope_tree_changes
+from app.backend.services.scope import tree_changes as scope_tree_changes
 from app.backend.utils.columns import table_of
 from tests.helpers import give, make_admin, make_group, make_place, make_post, make_user
 

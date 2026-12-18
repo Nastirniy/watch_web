@@ -32,13 +32,13 @@ from app.backend.errors.coded import CodedError
 from app.backend.errors.problems import ApiError
 from app.backend.models.observation import Observation
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.services import moves
-from app.backend.services import scope_groups as groups_service
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_scope_changed
-from app.backend.services.observation_counts import ObservationStats, observation_stats
-from app.backend.services.scope_groups import lock_groups
-from app.backend.services.units import observation_unit_condition, recorded_in, unit_post_ids
+from app.backend.services.moves import pending as moves
+from app.backend.services.scope import groups as groups_service
+from app.backend.services.scope.groups import lock_groups
+from app.backend.services.scope.units import observation_unit_condition, recorded_in, unit_post_ids
+from app.backend.services.statistics.counts import ObservationStats, observation_stats
 from app.backend.utils.columns import not_archived
 from app.backend.utils.row_locks import lock, lock_first
 
@@ -108,7 +108,7 @@ async def lock_unit(session: AsyncSession, auth: AuthContext, kind: Optional[Sco
     """get_unit for a write that may change what sits in the group or where it sits: its parent (from the request's
     tree) and the groups in also (the destination of a move) are locked first, then the group (groups top down). A
     group moved since the tree was read gets its new parent locked too. kind None: a group of any kind. started: the
-    write has begun already (a move: services/moves.py lock_for_move)."""
+    write has begun already (a move: services/moves/pending.py lock_for_move)."""
     check_visible(auth, unit_id)
     parent_id = auth.tree.group_parent.get(unit_id)
     query = select(ScopeGroup).where(col(ScopeGroup.id) == unit_id)
@@ -160,7 +160,7 @@ async def archive_unit(request: Request, session: AsyncSession, auth: AuthContex
     with cascade post.view and post.archive covering the unit, without cascade post.view and post.update covering the
     unit and where its posts go (its parent). The post checks are skipped while the request's tree shows no active
     post the archive would change (_posts_changed: for a detach only the posts directly in the unit) and asked after
-    all if the database held one and the service archived or moved it; then services/scope_groups.py archive_unit
+    all if the database held one and the service archived or moved it; then services/scope/groups.py archive_unit
     (409 corps_has_brigades). One audit row per changed row; with cascade the pending uploads of the archived posts
     are cancelled in the same transaction (error post_archived, part files removed after the commit), and the waiting
     moves of what is archived; committed."""

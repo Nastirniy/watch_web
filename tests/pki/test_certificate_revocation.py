@@ -15,7 +15,7 @@ from app.backend.enums.routes import AuditRoutes, AuthRoutes, SystemRoutes, User
 from app.backend.models.user import UserSession
 from app.backend.pki.authority import sha256_fingerprint
 from app.backend.pki.crl import split_pem_crls
-from app.backend.services.crl_publisher import crl_status, publish_crl
+from app.backend.services.certificates.crl import crl_status, publish_crl
 from tests.helpers import (
     assign,
     issue,

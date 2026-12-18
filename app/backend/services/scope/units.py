@@ -21,7 +21,7 @@ from app.backend.models.media import MediaFile
 from app.backend.models.observation import Observation
 from app.backend.models.observation_unit import ObservationUnit
 from app.backend.models.scope_group import ScopeGroup
-from app.backend.services.scope_groups import UNIT_KINDS
+from app.backend.services.scope.groups import UNIT_KINDS
 from app.backend.utils.columns import Archivable, not_archived, select_row, union_rows
 
 

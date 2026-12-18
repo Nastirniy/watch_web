@@ -6,7 +6,7 @@ import pytest
 from app.backend.config import settings
 from app.backend.enums.routes import SystemRoutes
 from app.backend.pki.crl import build_crl
-from app.backend.services.crl_publisher import publish_crl
+from app.backend.services.certificates.crl import publish_crl
 from tests.helpers import make_admin
 from tests.pki_helpers import legacy_root, pem
 

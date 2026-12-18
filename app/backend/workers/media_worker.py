@@ -38,7 +38,7 @@ from app.backend.build_info import build_info
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
 from app.backend.models.storyboard import VideoStoryboard, storyboard_relative_dir
-from app.backend.services import idempotency, move_queue, moves, scope_tree_changes
+from app.backend.services import idempotency
 from app.backend.services.events import cleanup as events_cleanup
 from app.backend.services.media import jobs, storyboard_jobs, uploads
 from app.backend.services.media.posters import POLL_SECONDS as TOOL_POLL_SECONDS
@@ -53,7 +53,10 @@ from app.backend.services.media.storyboards import (
     extract_storyboard,
     plan_storyboard,
 )
-from app.backend.services.report_files import sweep_report_temp
+from app.backend.services.moves import pending as moves
+from app.backend.services.moves import queue as move_queue
+from app.backend.services.reports.files import sweep_report_temp
+from app.backend.services.scope import tree_changes as scope_tree_changes
 from app.backend.utils.containment import contained
 from app.backend.utils.logging_config import get_logger
 from app.backend.workers import alive
@@ -398,12 +401,12 @@ class MediaWorker:
                 removed = await idempotency.remove_expired(self.session_maker)
                 if removed:
                     _logger.info(f"idempotency keys: {removed} row(s) older than a day removed")
-            # Versions of the scope tree older than ten minutes, the newest kept (services/scope_tree_changes.py)
+            # Versions of the scope tree older than ten minutes, the newest kept (services/scope/tree_changes.py)
             with contained("scope tree versions cleanup failed", level="WARNING"):  # worker loop: the next sweep tries again
                 removed = await scope_tree_changes.remove_old(self.session_maker)
                 if removed:
                     _logger.info(f"scope_tree_changes: {removed} old row(s) removed")
-            # Report files of a request that died (services/report_files.py)
+            # Report files of a request that died (services/reports/files.py)
             with contained("report temp sweep failed", level="WARNING"):  # worker loop: the next sweep tries again
                 swept = await asyncio.to_thread(sweep_report_temp, settings.storage.temp_path)
                 if swept.files:
@@ -433,7 +436,7 @@ class MediaWorker:
                 pass
 
     async def check_moves(self) -> None:
-        """One look at every waiting move (services/moves.py advance): a move nothing holds runs. A backup: the end of
+        """One look at every waiting move (services/moves/pending.py advance): a move nothing holds runs. A backup: the end of
         an upload and the requests that meet a move do the same, this catches a crash or a move nobody asks about"""
         async with self.session_maker() as session:
             move_ids = [move.id for move in await move_queue.waiting_moves(session)]

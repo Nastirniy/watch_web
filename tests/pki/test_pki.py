@@ -227,7 +227,7 @@ def test_write_certificate_dir(tmp_path):
 def test_secrets_never_appear_in_a_repr():
     """The .p12 and its password stay out of a repr, so out of a log line or an exception text"""
     from app.backend.models.user_certificate import UserCertificate
-    from app.backend.services.certificates import CertificatePackage
+    from app.backend.services.certificates.user_certificates import CertificatePackage
 
     package = CertificatePackage(certificate=UserCertificate(id=9, label="Laptop"), p12=b"P12DATA",
                                  password="pass-word", filename="Laptop-9.p12")

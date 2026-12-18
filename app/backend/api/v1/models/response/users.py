@@ -8,7 +8,7 @@ from app.backend.api.v1.models.response.posts import UnitRefResponse
 from app.backend.auth.scope import ScopeTree
 from app.backend.enums.general import ScopeGroupKind, UserType
 from app.backend.models.user import User
-from app.backend.services.user_units import UserUnits, users_units
+from app.backend.services.scope.user_units import UserUnits, users_units
 from app.backend.utils.validators import PlainTextModel, ResponseDatetime, SecureBaseModel
 
 
@@ -32,7 +32,7 @@ HOME_GROUP_ID = "Home group of the user instead of a home post (a corps, a briga
 
 class UserUnitFields(PlainTextModel):
     """Mixin of every user record (UserResponse, UserInfoResponse): the home node and the units around it, named as
-    they are now (services/user_units.UserUnits, filled by units_fields). Listed first among the bases, so its
+    they are now (services/scope/user_units.UserUnits, filled by units_fields). Listed first among the bases, so its
     members follow the record's own in the schema."""
     home: Optional[HomeRefResponse] = Field(default=None, description="The node the user belongs to now (the home post or the home group); null without a home")
     post: Optional[PostRefResponse] = Field(default=None, description="The home post of the user (post_id with its name and code); null without one")

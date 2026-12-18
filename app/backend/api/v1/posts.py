@@ -51,13 +51,14 @@ from app.backend.errors.problems import ApiError
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.models.place import Place
 from app.backend.models.post import Post
-from app.backend.services import move_queue, moves
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_dictionary_changed, publish_scope_changed
 from app.backend.services.media import uploads
-from app.backend.services.observation_counts import post_observation_stats
-from app.backend.services.scope_groups import get_group
-from app.backend.services.units import post_filter_of
+from app.backend.services.moves import pending as moves
+from app.backend.services.moves import queue as move_queue
+from app.backend.services.scope.groups import get_group
+from app.backend.services.scope.units import post_filter_of
+from app.backend.services.statistics.counts import post_observation_stats
 from app.backend.utils.row_locks import lock, lock_first
 from app.backend.utils.validators import UtcDatetime
 
@@ -410,7 +411,7 @@ async def _update_post(request: Request, post_id: int, post_data: PostUpdate, se
         check_place_create(auth, target, _location(sits_at), "create_place_update")
     locked = await lock_target(session, target)
     # A request that changes the group takes the locks of a move: the moves lock, the old and the new group, the post by
-    # id and its pending uploads (services/moves.py), all before the first plain read; the Post entity after them. The
+    # id and its pending uploads (services/moves/pending.py), all before the first plain read; the Post entity after them. The
     # current value sent back takes none: the row, under its lock, decides what the request is
     move_locks = None
     if "group_id" in post_data.model_fields_set and moves.takes_move_locks(auth.tree, Node.post(post_id), post_data.group_id):

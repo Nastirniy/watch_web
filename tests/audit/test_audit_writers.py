@@ -29,7 +29,7 @@ from app.backend.enums.routes import (
 from app.backend.models.audit import AuditLog
 from app.backend.models.observation import SignalType
 from app.backend.models.role import Permission
-from app.backend.services.unit_history import fill_unit_history
+from app.backend.services.scope.unit_history import fill_unit_history
 from tests.helpers import (
     assign,
     builtin_role,

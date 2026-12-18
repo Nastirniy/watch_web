@@ -1,11 +1,11 @@
-"""The queue of waiting moves: what the writes around a move read and lock. services/moves.py is the move itself.
+"""The queue of waiting moves: what the writes around a move read and lock. services/moves/pending.py is the move itself.
 
 Every write that moves a node takes the one row of move_locks first (lock_moves): moves run one after another whatever
 nodes they touch, so two moves of nodes that overlap, or of two nodes each going below the other, never deadlock on
 their group rows, and the check "no waiting move overlaps" and the insert of a waiting row stand together.
 
 A new upload reads the waiting moves under its shared lock on the post (waiting_at_post), the move locks every post
-below its node (services/moves.py lock_for_move): whichever comes second sees the other (the module docstring there).
+below its node (services/moves/pending.py lock_for_move): whichever comes second sees the other (the module docstring there).
 
 An archive locks the waiting moves of what it archives (lock_waiting) after its own rows and before its first plain
 read: a cancel or a run that changes such a row meanwhile waits for the archive instead of meeting it (MariaDB error
@@ -88,7 +88,7 @@ async def waiting_report(session: AsyncSession) -> WaitingReport:
 
 async def lock_waiting(session: AsyncSession, nodes: Iterable[Node]) -> List[PendingMove]:
     """The waiting moves of these nodes, locked (id order): a later lock of an archive, after its rows and sessions,
-    before its first plain read. The caller ends them in its transaction (services/moves.py cancel_locked)."""
+    before its first plain read. The caller ends them in its transaction (services/moves/pending.py cancel_locked)."""
     moved = list(nodes)
     # A post or group node always has an id (Node checks it)
     post_ids = sorted(node.entity_id for node in moved if node.kind == "post")

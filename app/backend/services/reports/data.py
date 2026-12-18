@@ -1,6 +1,6 @@
 """The data of an observation report (POST /observations/report) read before the workbook is written: the band rows
 with the row limit, the unit labels of each row, the labels of the units the filters name, the coverage line and the
-places of the rows. The layout of the workbook is services/observation_report_service.py; the names its filter
+places of the rows. The layout of the workbook is services/reports/workbook.py; the names its filter
 block may print are auth/report_filter_names.py.
 """
 from dataclasses import dataclass
@@ -13,9 +13,9 @@ from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ObservationReportType, ScopeGroupKind
 from app.backend.errors.coded import CodedError
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter, ReportBand
-from app.backend.services.observation_report_service import ReportCoverage
 from app.backend.services.places.refs import PlaceRef, place_refs
-from app.backend.services.units import (
+from app.backend.services.reports.workbook import ReportCoverage
+from app.backend.services.scope.units import (
     UnitLabel,
     coverage_units,
     observation_unit_labels,

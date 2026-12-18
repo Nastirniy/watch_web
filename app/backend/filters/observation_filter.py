@@ -26,7 +26,7 @@ from app.backend.utils.columns import QueryT, mapped_attribute
 @dataclass(frozen=True, kw_only=True)
 class ObservationMatch:
     """What an observation is matched by, shared by the list, search, count and the report (the unit filters
-    corps_ids / brigade_ids with placement become a unit_condition in the route, services/units.py)"""
+    corps_ids / brigade_ids with placement become a unit_condition in the route, services/scope/units.py)"""
     user_ids: Optional[List[int]] = None
     post_ids: Optional[List[int]] = None
     signal_type_ids: Optional[List[int]] = None
@@ -160,7 +160,7 @@ class ObservationFilterService(SimpleFilterEngine[ObservationCriteria]):
         query = cls._apply_soft_delete(query, params, col(Observation.post_id), archived_post_ids)
         if access_post_ids is not None:
             query = query.where(col(Observation.post_id).in_(list(access_post_ids)))
-        if unit_condition is not None:   # corps_ids / brigade_ids with placement (services/units.py)
+        if unit_condition is not None:   # corps_ids / brigade_ids with placement (services/scope/units.py)
             query = query.where(unit_condition)
         query = cls._apply_exact(query, col(Observation.id), params.id)
         query = query.where(*cls.observation_conditions(params))

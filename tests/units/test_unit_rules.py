@@ -9,8 +9,8 @@ from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.enums.routes import ScopeGroupRoutes
 from app.backend.errors.coded import CodedError
-from app.backend.services.scope_groups import ALLOWED_PARENT, UNIT_KINDS, check_placement
-from app.backend.services.units import coverage_units
+from app.backend.services.scope.groups import ALLOWED_PARENT, UNIT_KINDS, check_placement
+from app.backend.services.scope.units import coverage_units
 from tests.helpers import make_admin, make_group
 
 PARENT_KINDS = [None, *ScopeGroupKind]

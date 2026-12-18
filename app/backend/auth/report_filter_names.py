@@ -1,7 +1,7 @@
 """The names the report's filter block may print (POST /observations/report). A filter names a post, signal type,
 tag, place or user by id; the block prints the name only where the caller may learn it, else the id as #<id>. This is
 an access rule (what an export may tell a caller), so it lives in auth/, away from the layout of the workbook
-(services/observation_report_service.py) and the data it reads (services/observation_report_data.py).
+(services/reports/workbook.py) and the data it reads (services/reports/data.py).
 """
 from typing import Dict, List, Optional, Sequence, Set
 
@@ -15,7 +15,7 @@ from app.backend.models.observation import ObservationTag, SignalType, Tag
 from app.backend.models.place import Place
 from app.backend.models.post import Post
 from app.backend.models.user import User
-from app.backend.services.observation_report_service import archived_name
+from app.backend.services.reports.workbook import archived_name
 from app.backend.utils.columns import select_columns
 
 # Observation ids per read of the tags on the report's rows (an IN list of at most this many)

@@ -44,9 +44,9 @@ from app.backend.services.files import formats
 from app.backend.services.files.names import DANGEROUS_EXTENSIONS, extension_of
 from app.backend.services.media import jobs, renderer, uploads
 from app.backend.services.media import urls as thumb_urls
+from app.backend.services.media.manager import FileValidationConfig
 from app.backend.services.media.probe import has_no_video_stream, metadata_for, resolve_tools
-from app.backend.services.media_manager import FileValidationConfig
-from app.backend.services.move_queue import waiting_at_post
+from app.backend.services.moves.queue import waiting_at_post
 from app.backend.utils.db_errors import is_deadlock
 from app.backend.utils.logging_config import get_api_logger
 from app.backend.utils.row_locks import lock, lock_first, start_write
@@ -150,7 +150,7 @@ async def load_observation_for_upload(session: AsyncSession, auth: AuthContext, 
     insert never meets a parent row changed after the snapshot (MariaDB error 1020). The scope is decided before the
     locks (an observation never changes its post, and a refused caller locks nothing); the state, of the post and of
     the observation, only on the locked rows. A move locks the post too: the
-    waiting moves read after these locks decide, whichever came first (services/moves.py). Without lock_parents the
+    waiting moves read after these locks decide, whichever came first (services/moves/pending.py). Without lock_parents the
     check is an early refusal only: the store transaction of a one-shot upload asks again under its locks
     (MediaManager.store_file_from_path, refuse_waiting_move)."""
     if not lock_parents:

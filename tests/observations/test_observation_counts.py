@@ -144,7 +144,7 @@ async def test_days_without_observations(client, db, headers):
 async def test_days_without_observations_are_calendar_days_of_the_zone(client, db, headers):
     """23:30 Kyiv yesterday seen at 00:30 Kyiv today is one day, though only an hour has passed"""
     from app.backend.enums.general import StatsGroupBy
-    from app.backend.services.observation_counts import post_observation_stats
+    from app.backend.services.statistics.counts import post_observation_stats
 
     post = await make_post(db)
     ids = await make_dictionary(db)
@@ -166,7 +166,7 @@ async def test_the_service_returns_dataclasses_not_api_models(db):
     from pydantic import BaseModel
 
     from app.backend.enums.general import StatsGroupBy
-    from app.backend.services.observation_counts import post_observation_stats
+    from app.backend.services.statistics.counts import post_observation_stats
 
     post = await make_post(db)
     stats = await post_observation_stats(db, post.id, None, None, StatsGroupBy.DAY, "UTC", True)

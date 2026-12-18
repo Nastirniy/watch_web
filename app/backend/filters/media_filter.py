@@ -30,7 +30,7 @@ class MediaCriteria(ListCriteria):
     observation_ids: Optional[List[int]] = None
     post_ids: Optional[List[int]] = None    # the route turns them into access_post_ids (resolve_scope_many)
     user_ids: Optional[List[int]] = None
-    corps_ids: Optional[List[int]] = None   # the route turns units into unit_condition (services/units.py)
+    corps_ids: Optional[List[int]] = None   # the route turns units into unit_condition (services/scope/units.py)
     brigade_ids: Optional[List[int]] = None
     place_ids: Optional[List[int]] = None   # the place of the observation's post now (services/places/area.py)
     placement: UnitPlacement = UnitPlacement.RECORDED

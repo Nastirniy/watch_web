@@ -1,5 +1,5 @@
 """The dashboard's counting rules (GET /statistics): posts, users, observations and media over the posts a caller's
-statistics.view covers. Observations count by created_at (services/observation_counts.py); users by their home node
+statistics.view covers. Observations count by created_at (services/statistics/counts.py); users by their home node
 (the UserScope the route reads from the caller's grants).
 """
 from dataclasses import dataclass
@@ -18,8 +18,8 @@ from app.backend.models.observation import Observation
 from app.backend.models.post import Post
 from app.backend.models.user import User
 from app.backend.services.media.jobs import poster_counts
-from app.backend.services.observation_counts import PeriodObservationCounts, period_observation_counts
 from app.backend.services.places.area import posts_in_area
+from app.backend.services.statistics.counts import PeriodObservationCounts, period_observation_counts
 from app.backend.utils.columns import not_archived
 
 if TYPE_CHECKING:

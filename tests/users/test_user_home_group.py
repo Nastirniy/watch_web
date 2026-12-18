@@ -29,7 +29,7 @@ from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.audit import home_scope
-from app.backend.services.user_units import UserUnits
+from app.backend.services.scope.user_units import UserUnits
 from app.main import fastapi_app
 from tests.helpers import (
     assign,

@@ -18,7 +18,7 @@ The effective administrator (administrators_query, the one definition): an activ
 built-in system_administrator system role and the built-in administrator role at the root, whose user type puts every
 permission of both in effect, and, where login requires a client certificate (login_requires_client_certificate),
 holding an active certificate: someone who can log in and act as the administrator. The last-administrator guard
-(auth/privileges.py, services/certificates.revoke_certificate) and /health count these.
+(auth/privileges.py, services/certificates/user_certificates.py revoke_certificate) and /health count these.
 """
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, List, Set, Tuple, Union
@@ -41,7 +41,7 @@ from app.backend.models.role_assignment import RoleAssignment
 from app.backend.models.system_role_assignment import SystemRoleAssignment
 from app.backend.models.user import User
 from app.backend.models.user_certificate import UserCertificate
-from app.backend.services.certificates import state_clause
+from app.backend.services.certificates.user_certificates import state_clause
 from app.backend.utils.columns import not_archived, select_columns
 from app.backend.utils.row_locks import lock_first
 

@@ -9,7 +9,7 @@ from app.backend.api.versioning import PublishedVersion
 from app.backend.enums.general import MoveNodeKind, MoveStatus
 from app.backend.enums.routes import MoveRoutes
 from app.backend.errors.openapi import Responses
-from app.backend.services.moves import MoveView
+from app.backend.services.moves.pending import MoveView
 from app.backend.utils.validators import ResponseDatetime, ResponseModel
 
 

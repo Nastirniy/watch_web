@@ -1,5 +1,5 @@
 """What a move of a post or a group needs, without the web framework: the routes answer from it (auth/privileges.py,
-check_covers), and a queued move runs through it without a request (services/moves.py).
+check_covers), and a queued move runs through it without a request (services/moves/pending.py).
 
 move_requirements: the permissions a move needs and where (spec of authorization v3: X.view AND X.update at both ends,
 and post.view and post.update for what a group takes along). A post needs them covering its old and its new location,

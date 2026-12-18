@@ -166,7 +166,7 @@ def test_sanitize_filename_reads_the_extension_with_the_one_parser(name):
 @pytest.mark.asyncio
 async def test_a_leading_dot_name_is_stored_like_it_is_declared(db, tmp_path):
     from app.backend.api.shared.helpers.upload_helper import check_declared_format, validation_config_for
-    from app.backend.services.media_manager import MediaManager
+    from app.backend.services.media.manager import MediaManager
     from tests.helpers import make_dictionary, make_observation, make_post, make_user
     from tests.media_helpers import PNG_BYTES
 

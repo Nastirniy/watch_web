@@ -8,7 +8,7 @@ from app.backend.auth.context import load_scope_tree
 from app.backend.enums.routes import BrigadeRoutes, ObservationRoutes, PostRoutes, ScopeGroupRoutes, SearchRoutes
 from app.backend.models.observation import Observation
 from app.backend.models.observation_unit import ObservationUnit
-from app.backend.services.units import current_units_of_group
+from app.backend.services.scope.units import current_units_of_group
 from tests.helpers import make_admin, make_dictionary, make_group, make_post, observation_payload
 
 CREATE = V1.path(ObservationRoutes.CREATE)

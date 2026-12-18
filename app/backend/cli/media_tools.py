@@ -228,7 +228,7 @@ def sweep_nginx_temp(max_age_hours: float) -> int:
 
 def sweep_report_temp(max_age_hours: float) -> int:
     """Delete report files left by a process that died in the middle of POST /observations/report"""
-    from app.backend.services.report_files import sweep_report_temp as sweep
+    from app.backend.services.reports.files import sweep_report_temp as sweep
 
     result = sweep(settings.storage.temp_path, max_age_hours * 3600)
     print(f"removed {result.files} file(s), {result.bytes / (1024 * 1024):.1f} MB")

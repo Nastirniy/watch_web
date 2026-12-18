@@ -26,7 +26,7 @@ from app.backend.enums.general import Permissions
 from app.backend.enums.routes import StatisticsRoutes
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError
-from app.backend.services.dashboard_statistics import dashboard_statistics
+from app.backend.services.statistics.dashboard import dashboard_statistics
 from app.backend.utils.validators import UtcDatetime
 
 router = APIRouter(prefix=StatisticsRoutes.BASE.value, tags=[StatisticsRoutes.tag()])

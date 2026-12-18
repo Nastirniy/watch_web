@@ -27,8 +27,8 @@ from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import WORKSPACE_PROBLEMS, problems
 from app.backend.errors.problems import ApiError
 from app.backend.models.pending_move import PendingMove
-from app.backend.services import moves
-from app.backend.services.move_queue import node_of
+from app.backend.services.moves import pending as moves
+from app.backend.services.moves.queue import node_of
 
 router = APIRouter(prefix=MoveRoutes.BASE.value, tags=[MoveRoutes.tag()])
 

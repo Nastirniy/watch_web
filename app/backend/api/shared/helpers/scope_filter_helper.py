@@ -16,7 +16,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.enums.general import Permissions, UnitPlacement
-from app.backend.services import units as units_service
+from app.backend.services.scope import units as units_service
 
 M = TypeVar("M", bound=BaseModel)      # a query model or a report body
 

@@ -27,7 +27,7 @@ from app.backend.models.session_liveness import idle_timeout, live_clause
 from app.backend.models.user import User, UserSession
 from app.backend.models.user_certificate import UserCertificate
 from app.backend.services.audit import create_audit_log, home_node, home_scope, user_facts
-from app.backend.services.certificates import active_certificate, certificate_state
+from app.backend.services.certificates.user_certificates import active_certificate, certificate_state
 from app.backend.services.events import publish, publish_session_changed
 from app.backend.utils.logging_config import get_auth_logger
 from app.backend.utils.row_locks import lock_all
@@ -215,7 +215,7 @@ class AuthService:
         session_lifetimes.touch(user_session, now)
         await session_lifetimes.bind_certificate(user_session, certificate_fingerprint)
         if user_session.certificate_fingerprint_hash:
-            # A revocation holds the user row FOR UPDATE as well (services/certificates.py): read after the lock,
+            # A revocation holds the user row FOR UPDATE as well (services/certificates/user_certificates.py): read after the lock,
             # the certificate is as committed and stays so until the session is stored
             certificate = (await session.exec(select(UserCertificate).where(
                 col(UserCertificate.user_id) == user_id,

@@ -16,8 +16,8 @@ from app.backend.models.pending_move import PendingMove
 from app.backend.models.post import Post
 from app.backend.models.scope_group import ScopeGroup
 from app.backend.models.upload_session import UploadSession
-from app.backend.services import move_queue
 from app.backend.services.media import uploads
+from app.backend.services.moves import queue as move_queue
 from app.backend.utils.columns import QueryT, not_archived
 from app.backend.utils.row_locks import lock, lock_all, lock_first, lock_ids
 
@@ -204,7 +204,7 @@ class ArchiveChanges:
     # cascade: the pending upload sessions of the archived posts, locked (services/media/uploads.py lock_pending);
     # the caller cancels them in its transaction
     pending_uploads: List[UploadSession] = field(default_factory=list)
-    # the waiting moves of the archived groups and posts, locked (services/move_queue.py lock_waiting); the caller
+    # the waiting moves of the archived groups and posts, locked (services/moves/queue.py lock_waiting); the caller
     # cancels them in its transaction
     waiting_moves: List[PendingMove] = field(default_factory=list)
 

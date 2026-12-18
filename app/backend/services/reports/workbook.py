@@ -67,9 +67,9 @@ from app.backend.enums.general import (
 from app.backend.filters.observation_report_filter import ObservationReportCriteria, ReportBand, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
 from app.backend.services.places.refs import PlaceRef
-from app.backend.services.report_files import create_report_file
-from app.backend.services.scope_groups import UNIT_KINDS
-from app.backend.services.units import UnitLabel, asked_unit_ids
+from app.backend.services.reports.files import create_report_file
+from app.backend.services.scope.groups import UNIT_KINDS
+from app.backend.services.scope.units import UnitLabel, asked_unit_ids
 
 # The chunk the finished file is hashed in
 _HASH_CHUNK_BYTES = 1024 * 1024
@@ -608,7 +608,7 @@ class ObservationReportService:
         target: Optional[BinaryIO] = None,
     ) -> Optional[bytes]:
         """units: observation id -> unit kind -> label for the unit columns of all_fields, as the placement says
-        (services/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
+        (services/scope/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
         export_id: the request id, written into the file (a meta row and the custom document property `export_id`)
         to match the file with its audit row; None (no request) writes neither; names: the names of the filter rows
         (_build_filter_rows). The bands are ReportBand rows (filters/observation_report_filter.py load_rows: plain

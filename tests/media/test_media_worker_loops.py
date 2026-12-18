@@ -13,9 +13,11 @@ from sqlmodel import col, select
 
 from app.backend.config import settings
 from app.backend.models.idempotency_key import IdempotencyKey
-from app.backend.services import idempotency, move_queue, moves
+from app.backend.services import idempotency
 from app.backend.services.events import cleanup as events_cleanup
 from app.backend.services.media import jobs, storyboard_jobs, uploads
+from app.backend.services.moves import pending as moves
+from app.backend.services.moves import queue as move_queue
 from app.backend.workers import alive, media_worker
 from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user

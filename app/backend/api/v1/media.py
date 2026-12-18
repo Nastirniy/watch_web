@@ -96,7 +96,7 @@ from app.backend.services.media import jobs, renderer, uploads
 from app.backend.services.media import urls as thumb_urls
 from app.backend.services.media.manager import get_media_manager
 from app.backend.services.media.storyboards import build_vtt, layout_usable, status_for
-from app.backend.services.units import MediaShown, asked_unit_ids, observation_units_any
+from app.backend.services.scope.units import MediaShown, asked_unit_ids, observation_units_any
 from app.backend.utils.columns import mapped_attribute, not_archived
 from app.backend.utils.content_type import served_content_type
 from app.backend.utils.logging_config import get_api_logger

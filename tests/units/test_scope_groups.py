@@ -11,7 +11,7 @@ from app.backend.enums.general import Permissions, UserType
 from app.backend.enums.routes import AuthRoutes, PostRoutes, ScopeGroupRoutes
 from app.backend.models.audit import AuditLog
 from app.backend.models.role import Role
-from app.backend.services.scope_groups import MAX_GROUP_DEPTH
+from app.backend.services.scope.groups import MAX_GROUP_DEPTH
 from tests.helpers import assign, make_admin, make_group, make_post, make_role, make_user
 from tests.migration_helpers import HEAD, run_downgrade, run_migrate
 

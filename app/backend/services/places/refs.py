@@ -1,6 +1,6 @@
 """How a place is shown: its name and the units above it (the oblast, the raion, the hromada, the settlement).
 
-One query for the places of a page and one for their ancestors, like services/units.py post_unit_names. No FastAPI:
+One query for the places of a page and one for their ancestors, like services/scope/units.py post_unit_names. No FastAPI:
 the routes turn the dataclasses into response models.
 """
 from dataclasses import dataclass

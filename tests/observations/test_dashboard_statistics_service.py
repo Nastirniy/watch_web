@@ -2,13 +2,13 @@
 from datetime import datetime, timedelta, timezone
 
 from app.backend.auth.context import UserScope
-from app.backend.services.dashboard_statistics import (
+from app.backend.services.statistics.counts import PostObservationCount, period_observation_counts
+from app.backend.services.statistics.dashboard import (
     MediaCounts,
     PostCounts,
     UserCounts,
     dashboard_statistics,
 )
-from app.backend.services.observation_counts import PostObservationCount, period_observation_counts
 from tests.observations.helpers import make_statistics_world
 
 

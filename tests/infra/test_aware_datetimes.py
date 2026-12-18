@@ -45,7 +45,7 @@ NAIVE_ALLOWED: Dict[str, int] = {
     # last-run.json is written by services/backups/dump.py with an aware isoformat()
     "app/backend/services/backups/catalog.py": 2,
     # the signer answers the not_after of its CA certificate as an aware isoformat()
-    "app/backend/services/signer_client.py": 1,
+    "app/backend/services/certificates/signer_client.py": 1,
 }
 
 SCANNED_DIRS = (BACKEND_DIR, TESTS_DIR / "docker", PROJECT_ROOT / "tools")

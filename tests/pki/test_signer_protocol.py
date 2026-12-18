@@ -7,7 +7,7 @@ import pytest
 from loguru import logger
 
 from app.backend.enums.routes import SIGNER_PROTOCOL_HEADER, SignerProtocol, SignerRoutes
-from app.backend.services.signer_client import SignerClient, SignerProtocolMismatch, SignerUnavailable
+from app.backend.services.certificates.signer_client import SignerClient, SignerProtocolMismatch, SignerUnavailable
 from app.backend.signer.app import create_app
 from tests.pki_helpers import signer_settings_for, valid_sign_body
 
@@ -97,7 +97,7 @@ async def test_a_protocol_refusal_is_a_mismatch_with_one_log_line():
 
 async def test_issue_answers_503_on_a_protocol_mismatch(client, db, headers, pki):
     """A signer of another release: issue answers 503 certificate_authority_unavailable, nothing is stored"""
-    from app.backend.services.signer_client import use_signer_transport
+    from app.backend.services.certificates.signer_client import use_signer_transport
     from tests.helpers import issue, make_admin, make_user
     from tests.pki_helpers import certificate_rows_of, problem_code_of
     admin = await make_admin(db)

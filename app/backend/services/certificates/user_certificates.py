@@ -45,8 +45,8 @@ from app.backend.pki.store import (
     write_certificate_dir,
 )
 from app.backend.services.audit.subjects import home_scope, user_facts
+from app.backend.services.certificates.signer_client import SignerUnavailable, signer_client
 from app.backend.services.events import publish_certificate_changed, publish_session_changed
-from app.backend.services.signer_client import SignerUnavailable, signer_client
 from app.backend.utils.datetime_utils import as_utc, assume_utc
 from app.backend.utils.logging_config import get_security_logger
 from app.backend.utils.row_locks import lock as lock_row

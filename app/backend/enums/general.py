@@ -165,7 +165,7 @@ class FrequencyKind(Enum):
     VIDEO = "video"
 
 
-# Where each kind may sit is ALLOWED_PARENT in services/scope_groups.py; a new level is a new value here plus its entry
+# Where each kind may sit is ALLOWED_PARENT in services/scope/groups.py; a new level is a new value here plus its entry
 # there. The database column (scope_groups.kind) has no CHECK on it.
 class ScopeGroupKind(str, Enum):
     """Kind of a scope group: a plain group, or a unit of the organisation (corps > brigade). Fixed at create."""

@@ -9,7 +9,7 @@ from app.backend.config import settings
 from app.backend.enums.general import CertificateSource, RevocationReason
 from app.backend.models.user_certificate import CertificateAuthorityState
 from app.backend.pki.crl import build_crl, split_pem_crls
-from app.backend.services.crl_publisher import crl_status, publish_crl
+from app.backend.services.certificates.crl import crl_status, publish_crl
 from tests.helpers import make_certificate_row, make_user
 from tests.pki_helpers import legacy_root, make_leaf, pem
 

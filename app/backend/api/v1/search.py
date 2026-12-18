@@ -63,7 +63,7 @@ from app.backend.models.role import Role
 from app.backend.models.user import User
 from app.backend.services.audit import create_audit_log
 from app.backend.services.audit.settings import event_is_written
-from app.backend.services.units import (
+from app.backend.services.scope.units import (
     MediaShown,
     asked_unit_ids,
     membership_nodes,

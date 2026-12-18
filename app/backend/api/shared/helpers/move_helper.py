@@ -1,4 +1,4 @@
-"""What the move routes share with the upload routes: the answers around a waiting move (services/moves.py)."""
+"""What the move routes share with the upload routes: the answers around a waiting move (services/moves/pending.py)."""
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from fastapi import Request
@@ -17,7 +17,8 @@ from app.backend.enums.general import MovePlace, MoveStatus
 from app.backend.errors.coded import CodedError
 from app.backend.errors.problems import ApiError
 from app.backend.models.pending_move import PendingMove
-from app.backend.services import move_queue, moves
+from app.backend.services.moves import pending as moves
+from app.backend.services.moves import queue as move_queue
 from app.backend.utils.logging_config import get_api_logger
 from app.backend.utils.row_locks import start_write
 
@@ -38,7 +39,7 @@ def move_pending(move_id: int) -> ApiError:
 
 
 def move_step(data: BaseModel, target_field: str, expected_field: str, current: Optional[int]) -> moves.MoveStep:
-    """services/moves.py step_of for a request model. Presence counts: null is a place, an unset field is none"""
+    """services/moves/pending.py step_of for a request model. Presence counts: null is a place, an unset field is none"""
     if target_field not in data.model_fields_set:
         return moves.MoveStep.EDIT
     return moves.step_of(current, getattr(data, target_field), expected_field in data.model_fields_set,
@@ -89,7 +90,7 @@ def _own_session(session: AsyncSession) -> AsyncSession:
 
 async def run_due_move(session: AsyncSession, move_id: int) -> bool:
     """A request met a waiting move (a refused upload, GET /moves/{id}): when nothing holds it any more it runs now, in
-    a transaction of its own, by the claim every runner takes (services/moves.py run_move), so the timeouts need no
+    a transaction of its own, by the claim every runner takes (services/moves/pending.py run_move), so the timeouts need no
     worker. True when the move has ended, and then the request's transaction is over: its locks are gone, its next
     read sees the result. False: it still waits, and the request has only read (a database that refuses the look
     changes nothing either). Call it with no change pending on the session."""

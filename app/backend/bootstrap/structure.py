@@ -1,6 +1,6 @@
 """Unit structure at start-up: corps (directly under the root) > brigade (inside a corps) > post. No FastAPI here.
 
-These are the unit rules of check_placement (services/scope_groups.py), read over the whole table, archived rows
+These are the unit rules of check_placement (services/scope/groups.py), read over the whole table, archived rows
 included (a restore would bring a misplaced unit back). Plain groups are not checked.
 """
 from dataclasses import dataclass

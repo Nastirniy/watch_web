@@ -12,7 +12,7 @@ from app.backend.api.v1 import V1
 from app.backend.auth.scope import Node, ScopeTree
 from app.backend.enums.general import Permissions, ScopeGroupKind, UnitPlacement
 from app.backend.enums.routes import BrigadeRoutes, ObservationRoutes
-from app.backend.services.units import observation_units_any
+from app.backend.services.scope.units import observation_units_any
 from tests.helpers import (
     assign,
     make_admin,

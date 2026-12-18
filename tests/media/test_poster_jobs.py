@@ -14,8 +14,8 @@ from sqlmodel import col, select
 from app.backend.config import settings
 from app.backend.models.media import MediaFile
 from app.backend.services.media import jobs, posters
+from app.backend.services.media.manager import MediaManager
 from app.backend.services.media.posters import PosterError, is_near_black
-from app.backend.services.media_manager import MediaManager
 from app.backend.workers.media_worker import MediaWorker
 from tests.helpers import make_dictionary, make_media, make_observation, make_post, make_user
 from tests.media_helpers import MP4_BYTES

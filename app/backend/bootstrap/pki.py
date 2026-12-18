@@ -7,8 +7,8 @@ from app.backend.config import PkiConfig, settings
 from app.backend.database import get_session_maker
 from app.backend.pki.authority import CaCheckError, load_ca_certificate
 from app.backend.pki.crl import split_pem_crls
-from app.backend.services.crl_publisher import publish_crl
-from app.backend.services.signer_client import SignerRefused
+from app.backend.services.certificates.crl import publish_crl
+from app.backend.services.certificates.signer_client import SignerRefused
 from app.backend.utils.logging_config import get_main_logger
 
 _logger = get_main_logger()

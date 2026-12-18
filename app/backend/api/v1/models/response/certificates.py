@@ -7,7 +7,7 @@ from pydantic import Field
 from app.backend.api.shared.openapi_docs import header
 from app.backend.enums.general import CertificateSource, CertificateState, RevocationReason
 from app.backend.models.user_certificate import UserCertificate
-from app.backend.services.certificates import CertificatePackage, certificate_state
+from app.backend.services.certificates.user_certificates import CertificatePackage, certificate_state
 from app.backend.utils.validators import PlainTextModel, ResponseDatetime
 
 # Headers of a response carrying a package (the key and its password): never stored by a cache

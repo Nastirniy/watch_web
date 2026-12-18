@@ -8,7 +8,7 @@ from app.backend.auth.scope import ScopeTree
 from app.backend.enums.general import ScopeGroupKind
 from app.backend.models.post import Post
 from app.backend.services.places.refs import PlaceRef, place_refs
-from app.backend.services.units import post_unit_names, post_units
+from app.backend.services.scope.units import post_unit_names, post_units
 from app.backend.utils.validators import PlainTextModel, ResponseDatetime, ResponseModel
 
 
@@ -55,7 +55,7 @@ class PostUpdateResponse(PostResponse):
 
 def post_to_response(post: Post, tree: ScopeTree, names: Mapping[int, str],
                      places: Optional[Mapping[int, PlaceRef]] = None) -> PostResponse:
-    """tree: the request's scope tree; names: the unit names of the page (services/units.py post_unit_names); places:
+    """tree: the request's scope tree; names: the unit names of the page (services/scope/units.py post_unit_names); places:
     the places of the page (services/places/refs.py place_refs), the source of region, city and place of a bound post"""
     units = post_units(tree, post.group_id)
     ref = places.get(post.place_id) if places is not None and post.place_id is not None else None
