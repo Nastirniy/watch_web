@@ -36,15 +36,14 @@ from app.backend.services.observation_report_service import (
     _fmt_minutes,
 )
 from tests.helpers import (
-    assign,
     column_width,
     make_admin,
     make_dictionary,
     make_observation,
     make_post,
-    make_role,
     make_user,
 )
+from tests.observations.helpers import make_report_reader, report_filter_block
 
 
 def test_fmt_minutes_rounds_to_one_decimal():
@@ -559,13 +558,6 @@ async def test_two_bands_of_one_kind_are_two_rows(client, db, headers):
     assert rows[0][:4] == rows[1][:4] and rows[0][7] == rows[1][7] == "two bands"
 
 
-def _filter_rows_of(response, first_header=ALL_FIRST_HEADER):
-    assert response.status_code == 200, response.text
-    rows = list(openpyxl.load_workbook(io.BytesIO(response.content)).active.iter_rows(values_only=True))
-    header_at = next(i for i, row in enumerate(rows) if row[0] == first_header)
-    return {row[0]: row[1] for row in rows[:header_at] if row[0] and str(row[0]).endswith(":")}
-
-
 def _file_text(response) -> str:
     sheet = openpyxl.load_workbook(io.BytesIO(response.content)).active
     return "\n".join(str(value) for row in sheet.iter_rows(values_only=True) for value in row if value is not None)
@@ -583,7 +575,7 @@ async def test_filter_rows_name_posts_users_signal_types(client, db, headers):
     response = await client.post(REPORT, json={
         "report_type": "all_fields", "post_ids": [post.id], "user_ids": [author.id],
         "signal_type_ids": [signal_type.id], "disappeared_by_ids": [marker.id]}, headers=headers(admin))
-    block = _filter_rows_of(response)
+    block = report_filter_block(response)
     assert block["Пости:"] == f"Alpha post (#{post.id})"
     assert block["Користувачі:"] == f"{author.username_alias} (#{author.id})"
     assert block["Типи сигналів:"] == f"{signal_type.name} (#{signal_type.id})"
@@ -597,21 +589,12 @@ async def test_filter_rows_name_posts_users_signal_types(client, db, headers):
     assert row["Архів"] in ("", None)
 
 
-async def _reader(db, node, *extra, user_type=None):
-    role = await make_role(db, [Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE])
-    user = await make_user(db, user_type=user_type)
-    await assign(db, user, role, node)
-    for permission, at in extra:
-        await assign(db, user, await make_role(db, [permission]), at)
-    return user
-
-
 async def test_filter_rows_hide_foreign_user_names(client, db, headers):
     ids = await make_dictionary(db)
     other_type = (await make_dictionary(db))["signal_type_id"]
     mine = await make_post(db)
     other = await make_post(db)
-    reader = await _reader(db, Node.post(mine.id))
+    reader = await make_report_reader(db, Node.post(mine.id))
     foreign = await make_user(db, post_id=other.id)
     author = await make_user(db, post_id=other.id)       # home elsewhere, but the author of a row of the report
     await make_observation(db, author, mine, ids["signal_type_id"])
@@ -619,7 +602,7 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
     response = await client.post(REPORT, json={
         "report_type": "all_fields", "user_ids": [foreign.id, reader.id], "disappeared_by_ids": [foreign.id, reader.id],
         "signal_type_ids": [other_type]}, headers=headers(reader))
-    block = _filter_rows_of(response)
+    block = report_filter_block(response)
     assert block["Користувачі:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
     assert block["Зникнення зафіксував:"] == f"#{foreign.id}, {reader.username_alias} (#{reader.id})"
     assert block["Типи сигналів:"] == f"#{other_type}", "no signal_type.view and not in the rows"
@@ -629,15 +612,15 @@ async def test_filter_rows_hide_foreign_user_names(client, db, headers):
     authored = await client.post(REPORT, json={
         "report_type": "rc_freq_part", "user_ids": [author.id], "signal_type_ids": [ids["signal_type_id"]]},
         headers=headers(reader))
-    block = _filter_rows_of(authored, RC_FIRST_HEADER)
+    block = report_filter_block(authored, RC_FIRST_HEADER)
     assert block["Користувачі:"] == f"{author.username_alias} (#{author.id})", "the author of a row"
     assert block["Типи сигналів:"].endswith(f"(#{ids['signal_type_id']})"), "a type of the rows"
 
-    viewer = await _reader(db, Node.post(mine.id), (Permissions.USER_VIEW, Node.post(other.id)),
+    viewer = await make_report_reader(db, Node.post(mine.id), (Permissions.USER_VIEW, Node.post(other.id)),
                            user_type=UserType.ADMINISTRATOR)
     covered = await client.post(REPORT, json={"report_type": "all_fields", "disappeared_by_ids": [foreign.id]},
                                 headers=headers(viewer))
-    assert _filter_rows_of(covered)["Зникнення зафіксував:"] == f"{foreign.username_alias} (#{foreign.id})"
+    assert report_filter_block(covered)["Зникнення зафіксував:"] == f"{foreign.username_alias} (#{foreign.id})"
 
 
 async def test_filter_rows_name_tags_by_the_signal_type_rule(client, db, headers):
@@ -645,7 +628,7 @@ async def test_filter_rows_name_tags_by_the_signal_type_rule(client, db, headers
     too, which loads no tags), else #id; an archived tag is marked"""
     ids = await make_dictionary(db)
     mine = await make_post(db)
-    reader = await _reader(db, Node.post(mine.id))
+    reader = await make_report_reader(db, Node.post(mine.id))
     on_row = await db.get(Tag, ids["tag_id"])
     archived_on_row = await db.get(Tag, (await make_dictionary(db))["tag_id"])
     foreign = await db.get(Tag, (await make_dictionary(db))["tag_id"])
@@ -659,15 +642,15 @@ async def test_filter_rows_name_tags_by_the_signal_type_rule(client, db, headers
 
     for report_type, first_header in (("rc_freq_part", RC_FIRST_HEADER), ("all_fields", ALL_FIRST_HEADER)):
         response = await client.post(REPORT, json={"report_type": report_type, **body}, headers=headers(reader))
-        assert _filter_rows_of(response, first_header)["Теги (будь-який):"] == (
+        assert report_filter_block(response, first_header)["Теги (будь-який):"] == (
             f"{on_row.name} (#{on_row.id}), {archived_on_row.name} (архівовано) (#{archived_on_row.id}), "
             f"#{foreign.id}"), report_type
         assert foreign.name not in _file_text(response).split()
 
-    viewer = await _reader(db, Node.post(mine.id), (Permissions.TAG_VIEW, Node.post(mine.id)),
+    viewer = await make_report_reader(db, Node.post(mine.id), (Permissions.TAG_VIEW, Node.post(mine.id)),
                            user_type=UserType.ADMINISTRATOR)
     response = await client.post(REPORT, json={"report_type": "rc_freq_part", **body}, headers=headers(viewer))
-    assert _filter_rows_of(response, RC_FIRST_HEADER)["Теги (будь-який):"].endswith(
+    assert report_filter_block(response, RC_FIRST_HEADER)["Теги (будь-який):"].endswith(
         f"{foreign.name} (#{foreign.id})"), "tag.view held: every tag named"
 
 
@@ -681,7 +664,7 @@ async def test_filter_rows_mark_an_archived_post(client, db, headers):
     await db.commit()
     response = await client.post(REPORT, json={"report_type": "all_fields", "post_ids": [live.id, gone.id]},
                                  headers=headers(admin))
-    assert _filter_rows_of(response)["Пости:"] == f"Live post (#{live.id}), Gone post (архівовано) (#{gone.id})"
+    assert report_filter_block(response)["Пости:"] == f"Live post (#{live.id}), Gone post (архівовано) (#{gone.id})"
 
 
 # --- Grouped presets (D7, Task 4b): the preset's columns plus the emitter group ---

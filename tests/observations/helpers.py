@@ -1,15 +1,19 @@
 """Helpers of the observation tests"""
+import io
 import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import openpyxl
 from sqlmodel import col, select
 
 from app.backend.auth.scope import Node
 from app.backend.enums.general import Permissions
 from app.backend.models.observation import Observation, Tag
 from app.backend.models.user import UserSession
+from app.backend.services.observation_report_service import _HEADERS_ALL_FIELDS
 from tests.helpers import (
+    assign,
     give,
     make_admin,
     make_dictionary,
@@ -18,6 +22,7 @@ from tests.helpers import (
     make_observation,
     make_place,
     make_post,
+    make_role,
     make_user,
 )
 
@@ -108,3 +113,22 @@ async def make_statistics_world(db):
         online_a=online_a, plain_b=plain_b, inactive_b=inactive_b, archived_a=archived_a, group_user=group_user,
         at_c=at_c, homeless=homeless, signal_type_id=signal,
     )
+
+
+def report_filter_block(response, first_header=_HEADERS_ALL_FIELDS[0]):
+    """The filter block of a report answer: the label of each filter row (ending in a colon) to its value; first_header
+    is the first column header of the layout, which ends the block"""
+    assert response.status_code == 200, response.text
+    rows = list(openpyxl.load_workbook(io.BytesIO(response.content)).active.iter_rows(values_only=True))
+    header_at = next(i for i, row in enumerate(rows) if row[0] == first_header)
+    return {row[0]: row[1] for row in rows[:header_at] if row[0] and str(row[0]).endswith(":")}
+
+
+async def make_report_reader(db, node, *extra, user_type=None):
+    """A user holding observation.view and export.create at the node, plus each (permission, node) of extra"""
+    role = await make_role(db, [Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE])
+    user = await make_user(db, user_type=user_type)
+    await assign(db, user, role, node)
+    for permission, at in extra:
+        await assign(db, user, await make_role(db, [permission]), at)
+    return user

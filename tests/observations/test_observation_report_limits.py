@@ -22,6 +22,7 @@ from app.backend.filters.observation_report_filter import ObservationReportCrite
 from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.models.user import User
+from app.backend.services import observation_report_data as report_data
 from app.backend.services import observation_report_service as report_service
 from app.backend.services.scope_groups import UNIT_KINDS
 from app.backend.services.units import UnitLabel
@@ -107,7 +108,7 @@ async def test_rc_report_reads_no_unit_labels(client, db, headers, monkeypatch):
     async def refuse(*args, **kwargs):
         raise AssertionError("observation_unit_labels is not needed by the rc report")
 
-    monkeypatch.setattr(observations_routes, "observation_unit_labels", refuse)
+    monkeypatch.setattr(report_data, "observation_unit_labels", refuse)
     response = await client.post(REPORT, json={"report_type": "rc_freq_part", "corps_ids": [corps.id]}, headers=h)
     _, data = _rows(response, "Дата спостереження")
     assert len(data) == 1

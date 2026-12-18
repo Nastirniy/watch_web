@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import AbstractSet, Annotated, Dict, Iterator, List, Optional, Set, Tuple
+from typing import AbstractSet, Annotated, Dict, Iterator, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response, StreamingResponse
@@ -54,6 +54,7 @@ from app.backend.api.v1.models.response.observations import (
 from app.backend.auth.access_control import AccessControlService
 from app.backend.auth.context import AuthContext
 from app.backend.auth.dependencies import WORKSPACE_READ
+from app.backend.auth.report_filter_names import printable_filter_names
 from app.backend.auth.require import require
 from app.backend.auth.scope import ROOT, Node
 from app.backend.config import settings
@@ -68,30 +69,25 @@ from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError, field_problem
 from app.backend.filters.observation_filter import ObservationFilterService
 from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
-from app.backend.filters.observation_report_filter import ObservationReportFilter, ReportBand
-from app.backend.models.observation import Observation, ObservationFrequency, ObservationTag, SignalType, Tag
-from app.backend.models.place import Place
+from app.backend.filters.observation_report_filter import ObservationReportCriteria, ReportBand
+from app.backend.filters.simple_engine import as_criteria
+from app.backend.models.observation import Observation, ObservationFrequency, SignalType, Tag
 from app.backend.models.post import Post
-from app.backend.models.user import User
 from app.backend.services import idempotency
 from app.backend.services.audit import create_audit_log
 from app.backend.services.events import publish_observation_changed
 from app.backend.services.files.serve import file_headers
 from app.backend.services.media import uploads
-from app.backend.services.observation_report_service import ObservationReportService, ReportCoverage, archived_name
-from app.backend.services.places.refs import place_refs
+from app.backend.services.observation_report_data import load_report_data, load_report_places
+from app.backend.services.observation_report_service import ObservationReportService
 from app.backend.services.report_files import report_directory
 from app.backend.services.units import (
     asked_unit_ids,
-    coverage_units,
     current_units_of_group,
-    observation_unit_labels,
     observation_unit_rows,
     observation_units_any,
-    unit_ids_of_kind,
-    unit_labels,
 )
-from app.backend.utils.columns import mapped_attribute, not_archived, select_columns
+from app.backend.utils.columns import mapped_attribute, not_archived
 from app.backend.utils.db_errors import is_write_conflict
 from app.backend.utils.logging_config import request_id_context
 from app.backend.utils.row_locks import lock_first, start_write
@@ -531,72 +527,6 @@ async def get_report_types(
     return ObservationReportType.choices()
 
 
-# Observation ids per read of the tags on the report's rows (an IN list of at most this many)
-_TAG_READ_BATCH = 1000
-
-
-async def _tags_on_rows(session: AsyncSession, tag_ids: List[int], observation_ids: List[int]) -> Set[int]:
-    """The tags of tag_ids attached to an observation of the report (a preset loads no tags): read in batches,
-    stopping once every one is found"""
-    found: Set[int] = set()
-    for start in range(0, len(observation_ids), _TAG_READ_BATCH):
-        wanted = [tag_id for tag_id in tag_ids if tag_id not in found]
-        if not wanted:
-            break
-        rows = await session.exec(select(ObservationTag.tag_id).distinct().where(
-            col(ObservationTag.tag_id).in_(wanted),
-            col(ObservationTag.observation_id).in_(observation_ids[start:start + _TAG_READ_BATCH])))
-        found.update(rows.all())
-    return found
-
-
-async def _report_filter_names(session: AsyncSession, auth: AuthContext, params: ObservationReportParams,
-                               frequencies: List[ReportBand]) -> Dict[str, Dict[int, str]]:
-    """The names the report's filter rows may print, one read per kind, archived posts, signal types and tags
-    marked: every post of post_ids (each was checked against the caller's scope); a signal type of signal_type_ids
-    where signal_type.view is held anywhere or the type is in the rows; a tag of tag_ids where tag.view is held
-    anywhere or the tag is on a row; a user of user_ids / disappeared_by_ids who is the caller, whose home node
-    user.view covers (covers_home: a home post, a home group or none), or who is the author or disappeared_by of a row. Any other id stays #id."""
-    observations = {band.observation_id: band.observation for band in frequencies}.values()
-    names: Dict[str, Dict[int, str]] = {}
-    if params.post_ids:
-        post_rows = await session.exec(select(Post.id, Post.name, Post.is_deleted).where(col(Post.id).in_(params.post_ids)))
-        names["posts"] = {post_id: archived_name(name, archived) for post_id, name, archived in post_rows.all()}
-    if params.signal_type_ids:
-        in_rows = {observation.signal_type_id for observation in observations}
-        named_types = [type_id for type_id in params.signal_type_ids
-                       if type_id in in_rows or auth.has_anywhere(Permissions.SIGNAL_TYPE_VIEW)]
-        if named_types:
-            type_rows = await session.exec(select(SignalType.id, SignalType.name, SignalType.is_deleted)
-                                           .where(col(SignalType.id).in_(named_types)))
-            names["signal_types"] = {type_id: archived_name(name, archived) for type_id, name, archived in type_rows.all()}
-    if params.tag_ids:
-        named_tags = list(params.tag_ids)
-        if not auth.has_anywhere(Permissions.TAG_VIEW):
-            named_tags = sorted(await _tags_on_rows(session, named_tags, [o.id for o in observations]))
-        if named_tags:
-            tag_rows = await session.exec(select(Tag.id, Tag.name, Tag.is_deleted).where(col(Tag.id).in_(named_tags)))
-            names["tags"] = {tag_id: archived_name(name, archived) for tag_id, name, archived in tag_rows.all()}
-    if params.place_ids:
-        # Places are a dictionary every logged-in user reads: any id may be named
-        place_rows = await session.exec(select(Place.id, Place.name, Place.is_deleted)
-                                        .where(col(Place.id).in_(params.place_ids)))
-        names["places"] = {place_id: archived_name(name, archived) for place_id, name, archived in place_rows.all()}
-    asked_users = set(params.user_ids or ()) | set(params.disappeared_by_ids or ())
-    if asked_users:
-        users_in_rows: Set[Optional[int]] = {observation.user_id for observation in observations}
-        users_in_rows |= {observation.disappeared_by for observation in observations}
-        user_rows = await session.exec(
-            select_columns(User.id, User.username, User.username_alias, User.post_id, User.home_group_id)
-            .where(col(User.id).in_(sorted(asked_users))))
-        names["users"] = {
-            user_id: alias or username for user_id, username, alias, post_id, home_group_id in user_rows.all()
-            if user_id == auth.user.id or user_id in users_in_rows
-            or auth.covers_home(Permissions.USER_VIEW, post_id, home_group_id)
-        }
-    return names
-
-
 @router.post(
     ObservationRoutes.REPORT.value,
     response_class=Response,
@@ -669,38 +599,15 @@ async def generate_observation_report(
     dropped_count = AccessControlService.dropped_count(asked, params)
     scope = AccessControlService.scope_for_all(auth, Permissions.OBSERVATION_VIEW, Permissions.EXPORT_CREATE)
     asked_units = asked_unit_ids(params)
-    limit = settings.reports.max_rows
-    # Plain column rows (ReportBand), not entities with relations: a 20000-row report holds a few MB, not hundreds
-    frequencies = await ObservationReportFilter.load_rows(
-        session, params, scope, archived, limit=limit + 1,
-        unit_condition=observation_units_any(auth.tree, asked_units, params.placement),
-    )
-    if len(frequencies) > limit:
-        raise ApiError(ErrorCode.REPORT_TOO_LARGE, max_rows=limit)
-    units = {}
-    if params.report_type == ObservationReportType.ALL_FIELDS:      # the only report with unit columns
-        units = await observation_unit_labels(
-            session, auth.tree, {band.observation.id: band.observation for band in frequencies}.values(),
-            params.placement)
-    # The filter rows name the units the narrowing kept, by the rule that kept them: node_named with each right of the
-    # report (scope_group.view over the unit, or on one path with a node where the right is held: the units of the
-    # caller's posts the coverage line names) or recorded on an observation the report can include. An id of another
-    # kind than its field is shown as its number.
-    unit_filters = await unit_labels(session, unit_ids_of_kind(auth.tree, asked_units))
-
-    # The units of the posts the caller reads observations of: named as the unit columns of post responses name them
-    if scope is None:
-        coverage = ReportCoverage(all_posts=True, post_count=0)
-    else:
-        covered_posts = scope - auth.tree.archived_posts
-        coverage = ReportCoverage(
-            all_posts=False, post_count=len(covered_posts),
-            units=tuple((await unit_labels(session, coverage_units(auth.tree, covered_posts))).values()))
-    names = await _report_filter_names(session, auth, params, frequencies)
-    places = {}
-    if params.report_type == ObservationReportType.ALL_FIELDS:      # the only report with place columns
-        places = await place_refs(session, {band.observation.post.place_id for band in frequencies
-                                            if band.observation.post is not None and band.observation.post.place_id})
+    criteria = as_criteria(ObservationReportCriteria, params)
+    try:
+        data = await load_report_data(
+            session, auth.tree, criteria, scope, archived, asked_units, settings.reports.max_rows)
+    except CodedError as exc:
+        raise ApiError.from_coded(exc) from exc
+    frequencies = data.frequencies
+    names = await printable_filter_names(session, auth, criteria, frequencies)
+    places = await load_report_places(session, frequencies, criteria.report_type)
     export_id = request_id_context.get()
     # The workbook is written to a file of the temp directory and streamed from it, never held whole in memory. The
     # build takes seconds for a large report: a worker thread, so the loop serves other requests meanwhile. It reads
@@ -712,7 +619,8 @@ async def generate_observation_report(
     try:
         file_sha256 = await run_in_threadpool(
             ObservationReportService.generate_excel_file, report_path, frequencies, params,
-            units=units, unit_filters=unit_filters, export_id=export_id, coverage=coverage, names=names, places=places)
+            units=data.units, unit_filters=data.unit_filters, export_id=export_id, coverage=data.coverage, names=names,
+            places=places)
         response = await _commit_report_audit(
             request, session, auth, params, frequencies, scope=scope, asked_units=asked_units,
             dropped_count=dropped_count, file_sha256=file_sha256, report_path=report_path)
