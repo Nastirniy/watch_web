@@ -14,8 +14,8 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col, select
 
 from app.backend.enums.general import ConfidenceLevel, FrequencyKind, ObservationStatus, TagMatch, UnitPlacement
-from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
-from app.backend.filters.observation_tag_filter import ObservationTagFilter
+from app.backend.filters.observations.frequencies import ObservationFrequencyFilter
+from app.backend.filters.observations.tags import ObservationTagFilter
 from app.backend.filters.simple_engine import Column, ListCriteria, SimpleFilterEngine, stored_value
 from app.backend.models.observation import Observation
 from app.backend.models.post import Post

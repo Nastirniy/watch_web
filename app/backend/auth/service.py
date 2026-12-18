@@ -15,7 +15,7 @@ from app.backend.auth.certificates import (
     validate_certificate_data,
 )
 from app.backend.auth.scope import ROOT
-from app.backend.auth.token_signing import ALGORITHM, signing_key, verifying_key
+from app.backend.auth.tokens.signing import ALGORITHM, signing_key, verifying_key
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent
 from app.backend.enums.errors import AuthErrorCode

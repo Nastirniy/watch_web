@@ -67,9 +67,9 @@ from app.backend.enums.routes import ObservationRoutes
 from app.backend.errors.coded import CodedError
 from app.backend.errors.openapi import GUARDED, problems
 from app.backend.errors.problems import ApiError, field_problem
-from app.backend.filters.observation_filter import ObservationFilterService
-from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ReportBand
+from app.backend.filters.observations.frequencies import ObservationFrequencyFilter
+from app.backend.filters.observations.observations import ObservationFilterService
+from app.backend.filters.observations.report import ObservationReportCriteria, ReportBand
 from app.backend.filters.simple_engine import as_criteria
 from app.backend.models.observation import Observation, ObservationFrequency, SignalType, Tag
 from app.backend.models.post import Post

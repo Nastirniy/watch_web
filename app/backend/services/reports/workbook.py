@@ -64,7 +64,7 @@ from app.backend.enums.general import (
     TagMatch,
     UnitPlacement,
 )
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ReportBand, narrows_bands
+from app.backend.filters.observations.report import ObservationReportCriteria, ReportBand, narrows_bands
 from app.backend.filters.simple_engine import as_criteria, stored_value
 from app.backend.services.places.refs import PlaceRef
 from app.backend.services.reports.files import create_report_file
@@ -611,7 +611,7 @@ class ObservationReportService:
         (services/scope/units.py observation_unit_labels); unit_filters: the labels of corps_ids / brigade_ids;
         export_id: the request id, written into the file (a meta row and the custom document property `export_id`)
         to match the file with its audit row; None (no request) writes neither; names: the names of the filter rows
-        (_build_filter_rows). The bands are ReportBand rows (filters/observation_report_filter.py load_rows: plain
+        (_build_filter_rows). The bands are ReportBand rows (filters/observations/report.py load_rows: plain
         columns, no entity); anything with the same attributes works, an ObservationFrequency with its relations
         loaded included.
 

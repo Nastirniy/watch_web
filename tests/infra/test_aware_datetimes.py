@@ -39,7 +39,7 @@ NAIVE_ALLOWED: Dict[str, int] = {
     # schema_compat.updated_at through a core table with a plain DateTime
     "app/backend/migrations/support/compat.py": 1,
     # the keyring state: a text without an offset is refused one line below (a naive value is never returned)
-    "app/backend/auth/token_keys.py": 1,
+    "app/backend/auth/tokens/keys.py": 1,
     # the manifest: a text without an offset is refused one line below
     "app/backend/services/backups/manifest.py": 1,
     # last-run.json is written by services/backups/dump.py with an aware isoformat()

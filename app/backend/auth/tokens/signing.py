@@ -1,6 +1,6 @@
 """The token keyring of this process and the keys AuthService signs and verifies with (no FastAPI here).
 
-`token_keyring()` is the one cache of the process (auth/token_keys.py KeyringCache), built at its first use from
+`token_keyring()` is the one cache of the process (auth/tokens/keys.py KeyringCache), built at its first use from
 `keys_directory(settings)` and built again when `security.jwt_keys_dir`, the environment or (with the setting
 empty) the development directory changes (tests point the settings at keyrings of their own). Production reads the
 keyring with the permission checks; outside production an empty `jwt_keys_dir` means a development keyring in a
@@ -22,7 +22,7 @@ from typing import Callable, Optional
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from loguru import logger
 
-from app.backend.auth.token_keys import (
+from app.backend.auth.tokens.keys import (
     RELOAD_SECONDS,
     STATE_FILE,
     Keyring,

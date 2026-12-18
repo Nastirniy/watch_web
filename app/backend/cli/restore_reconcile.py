@@ -44,7 +44,7 @@ from typing import List, Optional
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.token_signing import is_production
+from app.backend.auth.tokens.signing import is_production
 from app.backend.bootstrap.media_root import MARKER_NAME, has_marker
 from app.backend.config import settings
 from app.backend.enums.audit import AuditEvent

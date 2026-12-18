@@ -9,7 +9,7 @@ from app.backend.auth.report_filter_names import printable_filter_names
 from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.general import ObservationReportType, Permissions, UserType
 from app.backend.enums.routes import ObservationRoutes
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
+from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Observation
 from tests.helpers import make_admin, make_dictionary, make_group, make_observation, make_place, make_post, make_user
 from tests.observations.helpers import attach_tag, make_report_reader, report_filter_block

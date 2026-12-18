@@ -100,13 +100,13 @@ def imported_modules(path) -> set[str]:
 
 def test_token_key_code_and_pki_do_not_import_each_other():
     backend = ROOT / "app" / "backend"
-    token_files = [backend / "auth" / "token_keys.py", backend / "auth" / "token_signing.py",
+    token_files = [backend / "auth" / "tokens" / "keys.py", backend / "auth" / "tokens" / "signing.py",
                    backend / "cli" / "jwt_keys.py"]
     pki_prefixes = ("app.backend.pki", "app.backend.signer")
     for path in token_files:
         for module in imported_modules(path):
             assert not module.startswith(pki_prefixes), f"{path.name} imports {module}"
-    token_modules = ("app.backend.auth.token_keys", "app.backend.auth.token_signing", "app.backend.cli.jwt_keys")
+    token_modules = ("app.backend.auth.tokens.keys", "app.backend.auth.tokens.signing", "app.backend.cli.jwt_keys")
     pki_files = [*(backend / "pki").rglob("*.py"), *(backend / "signer").rglob("*.py")]
     assert pki_files
     for path in pki_files:

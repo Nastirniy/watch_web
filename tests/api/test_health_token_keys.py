@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.backend.api.system import health_checks
-from app.backend.auth import token_signing
-from app.backend.auth.token_keys import STATE_FILE
+from app.backend.auth.tokens import signing as token_signing
+from app.backend.auth.tokens.keys import STATE_FILE
 from app.backend.config import settings
 from app.backend.enums.routes import SystemRoutes
 from app.backend.utils.alembic_history import code_head

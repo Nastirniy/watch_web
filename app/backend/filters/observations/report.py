@@ -25,8 +25,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select, SelectOfScalar
 
 from app.backend.enums.general import BandRows, ObservationReportType
-from app.backend.filters.observation_filter import ObservationFilterService, ObservationMatch
-from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
+from app.backend.filters.observations.frequencies import ObservationFrequencyFilter
+from app.backend.filters.observations.observations import ObservationFilterService, ObservationMatch
 from app.backend.filters.simple_engine import as_criteria
 from app.backend.models.observation import (
     Category,

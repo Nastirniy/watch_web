@@ -17,7 +17,7 @@ JWT_KEYS_DIR (the tool service). With `check --if-configured` and no directory, 
 MYSETTINGS_APP__ENVIRONMENT is `development` (development images, tests); otherwise exit 2.
 The api image runs `check --if-configured` before uvicorn. Exit 0 ok, 2 refused: one line `jwt_keys: <message>` on
 stderr, never key material. The tool builds no Settings (the tool service has no database settings) and imports only
-auth/token_keys. init, rotate and prune change files and must run as the keyring's owner, never as root.
+auth/tokens/keys.py. init, rotate and prune change files and must run as the keyring's owner, never as root.
 """
 import argparse
 import os
@@ -27,8 +27,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from app.backend.auth import token_keys
-from app.backend.auth.token_keys import RELOAD_SECONDS, KeyringError
+from app.backend.auth.tokens import keys as token_keys
+from app.backend.auth.tokens.keys import RELOAD_SECONDS, KeyringError
 from app.backend.enums.general import AppEnvironment
 
 ENV_DIRECTORIES = ("MYSETTINGS_SECURITY__JWT_KEYS_DIR", "JWT_KEYS_DIR")  # the api's setting first: check what it reads

@@ -10,8 +10,8 @@ from app.backend.auth.scope import ROOT, Node
 from app.backend.enums.general import ObservationReportType, Permissions
 from app.backend.enums.routes import BrigadeRoutes, CorpsRoutes
 from app.backend.filters.media_filter import MediaCriteria, MediaFilterService
-from app.backend.filters.observation_filter import ObservationCriteria, ObservationFilterService
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
+from app.backend.filters.observations.observations import ObservationCriteria, ObservationFilterService
+from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter
 from app.backend.filters.post_filter import PostCriteria, PostFilterService
 from app.backend.filters.user_filter import UserCriteria, UserFilterService
 from app.backend.models.audit import AuditLog

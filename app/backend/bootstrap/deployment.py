@@ -1,13 +1,13 @@
 """Checks of the deployment itself, before anything else starts (no FastAPI here).
 
 Production never runs without a usable token keyring: the directory is set, holds an active key, every key file
-parses and nothing in it is writable by its group or open to other users (auth/token_keys.py). Outside production
+parses and nothing in it is writable by its group or open to other users (auth/tokens/keys.py). Outside production
 one line says the process is not production.
 """
 from collections.abc import Callable
 
-from app.backend.auth.token_keys import KeyringError, load_keyring
-from app.backend.auth.token_signing import is_production, keys_directory
+from app.backend.auth.tokens.keys import KeyringError, load_keyring
+from app.backend.auth.tokens.signing import is_production, keys_directory
 from app.backend.config import Settings
 from app.backend.utils.logging_config import get_main_logger
 

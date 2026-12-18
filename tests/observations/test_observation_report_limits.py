@@ -18,7 +18,7 @@ from app.backend.auth.scope import Node
 from app.backend.config import settings
 from app.backend.enums.general import ObservationReportType, Permissions, UserType
 from app.backend.enums.routes import ObservationRoutes
-from app.backend.filters.observation_report_filter import ObservationReportCriteria
+from app.backend.filters.observations.report import ObservationReportCriteria
 from app.backend.models.observation import Category, Observation, ObservationFrequency, SignalType, Tag
 from app.backend.models.post import Post
 from app.backend.models.user import User

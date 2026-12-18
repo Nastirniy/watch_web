@@ -12,7 +12,7 @@ from app.backend.auth.context import AuthContext
 from app.backend.enums.errors import ErrorCode, FieldErrorCode
 from app.backend.enums.general import FrequencyKind, Permissions
 from app.backend.errors.problems import ApiError, field_problem
-from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
+from app.backend.filters.observations.frequencies import ObservationFrequencyFilter
 from app.backend.models.observation import Observation, ObservationFrequency
 from app.backend.utils.columns import mapped_attribute
 from app.backend.utils.datetime_utils import as_utc

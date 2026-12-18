@@ -24,7 +24,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.backend.api.versioning import PublishedVersion
 from app.backend.auth import sessions as session_lifetimes
 from app.backend.auth.service import AuthService
-from app.backend.auth.token_keys import init_keyring
+from app.backend.auth.tokens.keys import init_keyring
 from app.backend.bootstrap.permissions import seed_roles_and_permissions
 from app.backend.config import settings
 from app.backend.database import get_session

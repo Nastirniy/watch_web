@@ -1,4 +1,4 @@
-"""The keyring of the process (auth/token_signing.py): where it lives, the development keyring, threads."""
+"""The keyring of the process (auth/tokens/signing.py): where it lives, the development keyring, threads."""
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -6,9 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from loguru import logger
 
-from app.backend.auth import token_signing
 from app.backend.auth.service import AuthService
-from app.backend.auth.token_keys import (
+from app.backend.auth.tokens import signing as token_signing
+from app.backend.auth.tokens.keys import (
     STATE_FILE,
     KeyringError,
     activate_pending,
@@ -16,7 +16,7 @@ from app.backend.auth.token_keys import (
     load_keyring,
     writer_lock,
 )
-from app.backend.auth.token_signing import development_keys_directory, keys_directory, token_keyring
+from app.backend.auth.tokens.signing import development_keys_directory, keys_directory, token_keyring
 from app.backend.config import settings
 from app.backend.enums.general import AppEnvironment
 from tests.auth.helpers import use_token_keyring, utc_now

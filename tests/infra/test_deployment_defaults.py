@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from app.backend.auth.token_keys import init_keyring
+from app.backend.auth.tokens.keys import init_keyring
 from app.backend.bootstrap.deployment import check_deployment
 from app.backend.config import Settings
 from tests.auth.helpers import utc_now

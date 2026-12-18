@@ -10,8 +10,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from loguru import logger
 
-from app.backend.auth import token_keys
-from app.backend.auth.token_keys import (
+from app.backend.auth.tokens import keys as token_keys
+from app.backend.auth.tokens.keys import (
     DIR_MODE,
     FILE_MODE,
     LOCK_FILE,

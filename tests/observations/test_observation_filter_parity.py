@@ -7,13 +7,13 @@ import pytest
 from sqlmodel import col, select
 
 from app.backend.enums.general import BandRows, FrequencyKind, ObservationReportType, ObservationStatus, TagMatch
-from app.backend.filters.observation_filter import (
+from app.backend.filters.observations.frequencies import ObservationFrequencyFilter
+from app.backend.filters.observations.observations import (
     ObservationCriteria,
     ObservationFilterService,
     ObservationMatch,
 )
-from app.backend.filters.observation_frequency_filter import ObservationFrequencyFilter
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
+from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Observation
 from tests.helpers import make_dictionary, make_observation, make_post, make_user
 from tests.observations.helpers import attach_tag

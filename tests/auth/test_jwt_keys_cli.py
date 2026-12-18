@@ -6,7 +6,7 @@ from typing import Optional
 
 import pytest
 
-from app.backend.auth.token_keys import STATE_FILE, activate_pending, add_pending, load_keyring
+from app.backend.auth.tokens.keys import STATE_FILE, activate_pending, add_pending, load_keyring
 from app.backend.cli import jwt_keys
 from tests.auth.helpers import read_keyring_state, utc_now, write_keyring_state
 

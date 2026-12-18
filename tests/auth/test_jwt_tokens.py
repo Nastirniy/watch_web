@@ -8,10 +8,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from loguru import logger
 
-from app.backend.auth import token_keys, token_signing
 from app.backend.auth.service import AuthService
-from app.backend.auth.token_keys import activate_pending, add_pending, prune
-from app.backend.auth.token_signing import token_keyring
+from app.backend.auth.tokens import keys as token_keys
+from app.backend.auth.tokens import signing as token_signing
+from app.backend.auth.tokens.keys import activate_pending, add_pending, prune
+from app.backend.auth.tokens.signing import token_keyring
 from app.backend.config import settings
 from tests.auth.helpers import (
     hand_made_token,

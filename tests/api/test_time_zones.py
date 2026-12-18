@@ -21,8 +21,8 @@ from app.backend.enums.routes import (
     SearchRoutes,
     StatisticsRoutes,
 )
-from app.backend.filters.observation_filter import ObservationCriteria, ObservationFilterService
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
+from app.backend.filters.observations.observations import ObservationCriteria, ObservationFilterService
+from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Observation
 from app.main import fastapi_app
 from tests.helpers import make_dictionary, make_observation, make_post, make_user, observation_payload

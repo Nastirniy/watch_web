@@ -5,7 +5,7 @@ from app.backend.auth.context import load_scope_tree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ObservationReportType, ScopeGroupKind, UnitPlacement
 from app.backend.errors.coded import CodedError
-from app.backend.filters.observation_report_filter import ObservationReportCriteria
+from app.backend.filters.observations.report import ObservationReportCriteria
 from app.backend.services.reports.data import load_report_data, load_report_places
 from app.backend.services.scope.units import asked_unit_ids
 from tests.helpers import make_dictionary, make_group, make_observation, make_place, make_post, make_user

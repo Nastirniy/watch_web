@@ -33,8 +33,8 @@ from app.backend.filters.category_filter import CategoryFilterService
 from app.backend.filters.certificate_filter import CertificateFilterService
 from app.backend.filters.media_filter import MediaFilterService
 from app.backend.filters.media_format_filter import MediaFormatFilterService
-from app.backend.filters.observation_filter import ObservationFilterService
-from app.backend.filters.observation_report_filter import ObservationReportCriteria
+from app.backend.filters.observations.observations import ObservationFilterService
+from app.backend.filters.observations.report import ObservationReportCriteria
 from app.backend.filters.place_filter import PlaceFilterService
 from app.backend.filters.post_filter import PostFilterService
 from app.backend.filters.role_filter import RoleFilterService

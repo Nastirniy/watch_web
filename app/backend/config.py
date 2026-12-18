@@ -46,7 +46,7 @@ class DatabaseConfig(BaseModel):
 
 
 class SecurityConfig(BaseModel):
-    # The Ed25519 keyring that signs the tokens (auth/token_keys.py, auth/token_signing.py): required in production;
+    # The Ed25519 keyring that signs the tokens (auth/tokens/keys.py, auth/tokens/signing.py): required in production;
     # empty outside production: a development keyring in a per-user directory outside the repository
     jwt_keys_dir: str = ""
     token_issuer: str = "watch-web"           # iss of every token; checked when a token is read

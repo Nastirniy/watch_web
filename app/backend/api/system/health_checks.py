@@ -11,8 +11,8 @@ from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.integrity import authorization_report
-from app.backend.auth.token_keys import KeyringError, rotation_overdue
-from app.backend.auth.token_signing import token_keyring
+from app.backend.auth.tokens.keys import KeyringError, rotation_overdue
+from app.backend.auth.tokens.signing import token_keyring
 from app.backend.bootstrap import schema_range
 from app.backend.config import settings
 from app.backend.enums.general import ObservationStatus, ServiceHealthStatus, ServiceUptimeStatus
@@ -446,7 +446,7 @@ async def check_events_health(session: AsyncSession) -> Optional[EventsHealthMod
 
 
 async def check_token_keys_health() -> Optional[TokenKeysHealthModel]:
-    """The token_keys part of /health from the process cache (auth/token_signing.token_keyring: no loader of its own,
+    """The token_keys part of /health from the process cache (auth/tokens/signing.py token_keyring: no loader of its own,
     no disk read beyond the cache's interval). None only when this process never loaded a keyring (production never
     gets here: the start refuses). Degraded when the rotation is overdue, or when the keyring on disk can no longer be
     read (`reload_failing`: the process still signs with the keyring it kept, a restart would fail; the cache logs

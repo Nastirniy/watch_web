@@ -12,7 +12,7 @@ from app.backend.auth.scope import ScopeTree
 from app.backend.enums.errors import ErrorCode
 from app.backend.enums.general import ObservationReportType, ScopeGroupKind
 from app.backend.errors.coded import CodedError
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter, ReportBand
+from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter, ReportBand
 from app.backend.services.places.refs import PlaceRef, place_refs
 from app.backend.services.reports.workbook import ReportCoverage
 from app.backend.services.scope.units import (

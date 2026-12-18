@@ -9,7 +9,7 @@ from sqlmodel import col, select
 from app.backend.api.v1 import V1
 from app.backend.enums.general import ObservationReportType
 from app.backend.enums.routes import ObservationRoutes
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ObservationReportFilter
+from app.backend.filters.observations.report import ObservationReportCriteria, ObservationReportFilter
 from app.backend.models.observation import Observation, ObservationFrequency
 from app.main import fastapi_app
 from tests.helpers import make_dictionary, make_observation, make_post, make_user

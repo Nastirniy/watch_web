@@ -7,7 +7,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.backend.auth.token_keys import init_keyring
+from app.backend.auth.tokens.keys import init_keyring
 from app.backend.config import settings
 from app.backend.migrations.support.compat import write_min_code_head
 

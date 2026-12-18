@@ -357,7 +357,7 @@ class _PostGroup(Protocol):
 
 class PlacedObservation(Protocol):
     """What observation_unit_labels reads of an observation: its id and, for the current placement, its post (an
-    Observation, or a plain report row of filters/observation_report_filter.py)"""
+    Observation, or a plain report row of filters/observations/report.py)"""
     @property
     def id(self) -> int: ...
 

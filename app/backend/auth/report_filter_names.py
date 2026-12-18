@@ -10,7 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.backend.auth.context import AuthContext
 from app.backend.enums.general import Permissions
-from app.backend.filters.observation_report_filter import ObservationReportCriteria, ReportBand
+from app.backend.filters.observations.report import ObservationReportCriteria, ReportBand
 from app.backend.models.observation import ObservationTag, SignalType, Tag
 from app.backend.models.place import Place
 from app.backend.models.post import Post

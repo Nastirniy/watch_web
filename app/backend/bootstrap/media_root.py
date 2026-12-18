@@ -48,7 +48,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.backend.auth.token_signing import is_production
+from app.backend.auth.tokens.signing import is_production
 from app.backend.config import Settings
 from app.backend.services.backups.reconcile import RootProof, newest_rows, proof_of
 from app.backend.utils.logging_config import get_main_logger

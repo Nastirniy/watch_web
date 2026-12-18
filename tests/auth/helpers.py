@@ -16,8 +16,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from app.backend.auth import token_signing
-from app.backend.auth.token_keys import STATE_FILE, init_keyring, writer_lock
+from app.backend.auth.tokens import signing as token_signing
+from app.backend.auth.tokens.keys import STATE_FILE, init_keyring, writer_lock
 from app.backend.config import settings
 from app.backend.models.user import UserSession
 

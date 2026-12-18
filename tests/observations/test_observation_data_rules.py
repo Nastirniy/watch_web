@@ -17,7 +17,7 @@ from app.backend.api.v1.models.request.observations import ObservationFrequencyC
 from app.backend.enums.general import ObservationReportType
 from app.backend.enums.routes import ObservationRoutes, PostRoutes
 from app.backend.errors.coded import CodedError
-from app.backend.filters.observation_report_filter import ObservationReportCriteria
+from app.backend.filters.observations.report import ObservationReportCriteria
 from app.backend.models.observation import Observation, ObservationFrequency
 from app.backend.services.reports.workbook import ObservationReportService
 from app.backend.services.statistics import counts as observation_counts
