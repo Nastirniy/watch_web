@@ -105,7 +105,7 @@ class AuthorizationHealthModel(ResponseModel):
 
 
 class MovesHealthModel(ResponseModel):
-    """Moves that wait for the uploads below them (services/moves.py), counts only"""
+    """Moves that wait for the uploads below them, counts only"""
     waiting: int = Field(..., description="Moves waiting now")
     oldest_waiting_seconds: Optional[int] = Field(None, description="Seconds the oldest of them has waited; null: none")
 
@@ -128,7 +128,7 @@ class EventsHealthModel(ResponseModel):
 
 
 class TokenKeysHealthModel(ResponseModel):
-    """The keyring that signs the tokens (auth/token_keys.py): whether its rotation is overdue, nothing else"""
+    """The keyring that signs the tokens: whether its rotation is overdue, nothing else"""
     status: str = Field(..., description="healthy, or degraded: the rotation of the signing key is overdue, or the "
                                          "keyring on disk can no longer be re-read (the process signs on with the "
                                          "keyring it loaded; a restart would fail)")

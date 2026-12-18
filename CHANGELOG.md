@@ -5,6 +5,12 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Contract: two schema descriptions no longer name a source file
+
+### Changed
+
+- The descriptions of `MovesHealthModel` and `TokenKeysHealthModel` named a source file. Contract: one schema description no longer names a source file; no change to any field or status.
+
 ## A disk that fills during the backup dump is no_space
 
 ### Changed (backup tool only, no migration, no change to the contract file)

@@ -68174,7 +68174,7 @@
           "oldest_waiting_seconds"
         ],
         "title": "MovesHealthModel",
-        "description": "Moves that wait for the uploads below them (services/moves.py), counts only"
+        "description": "Moves that wait for the uploads below them, counts only"
       },
       "NginxFileNameInvalidProblem": {
         "properties": {
@@ -90879,7 +90879,7 @@
           "rotation_overdue"
         ],
         "title": "TokenKeysHealthModel",
-        "description": "The keyring that signs the tokens (auth/token_keys.py): whether its rotation is overdue, nothing else"
+        "description": "The keyring that signs the tokens: whether its rotation is overdue, nothing else"
       },
       "UnitObservationStatsResponse": {
         "properties": {
