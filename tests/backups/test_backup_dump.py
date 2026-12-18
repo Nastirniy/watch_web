@@ -1,4 +1,5 @@
 """Backups: create (mariadb-dump), the lock, the off-host copy and prune (spec sections 2 and 3)"""
+import errno
 import gzip
 import hashlib
 import os
@@ -130,6 +131,40 @@ def test_no_space_refused(cfg, fakes, monkeypatch):
     assert exc.value.code == "no_space" and exc.value.refused is True
     assert fakes.dump.records() == []
     assert read_last_run(Path(cfg.dir)).error_code == "no_space"
+
+
+def _fail_second_write(monkeypatch, number: int) -> None:
+    original = dump_module._HashingWriter.write
+    calls = {"count": 0}
+
+    def write(self, data):
+        calls["count"] += 1
+        if calls["count"] > 1:
+            raise OSError(number, os.strerror(number))
+        return original(self, data)
+
+    monkeypatch.setattr(dump_module._HashingWriter, "write", write)
+
+
+@pytest.mark.parametrize("number", [errno.ENOSPC, errno.EDQUOT])
+def test_disk_full_during_the_dump_is_no_space(cfg, fakes, monkeypatch, number):
+    fakes.dump.configure(body="-- data\n" * 200000)
+    _fail_second_write(monkeypatch, number)
+    with pytest.raises(BackupFailure) as exc:
+        run(cfg, fakes)
+    assert exc.value.code == "no_space" and exc.value.refused is True
+    assert folders(Path(cfg.dir)) == []
+    assert read_last_run(Path(cfg.dir)).error_code == "no_space"
+
+
+def test_other_write_error_during_the_dump_is_unchanged(cfg, fakes, monkeypatch):
+    fakes.dump.configure(body="-- data\n" * 200000)
+    _fail_second_write(monkeypatch, errno.EIO)
+    with pytest.raises(OSError) as exc:
+        run(cfg, fakes)
+    assert exc.value.errno == errno.EIO
+    assert folders(Path(cfg.dir)) == []
+    assert read_last_run(Path(cfg.dir)).error_code == "error"
 
 
 def test_space_needed_grows_with_the_last_backup(cfg, fakes, monkeypatch):

@@ -146,7 +146,7 @@ Error codes:
 
 | Code | Cause |
 |------|-------|
-| `no_space` | free space below 1.5 x the last backup + `min_free_mb` |
+| `no_space` | free space below 1.5 x the last backup + `min_free_mb`, or the disk (or quota) filled during the dump (nothing is kept) |
 | `busy` | another command holds the lock |
 | `unsupported_objects` | the database holds a view, trigger, routine, event or non-InnoDB table; the names are in the log |
 | `dump_failed` | the dump tool failed; its message is in the log |

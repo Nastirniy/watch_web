@@ -5,6 +5,14 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## A disk that fills during the backup dump is no_space
+
+### Changed (backup tool only, no migration, no change to the contract file)
+
+- When the backup directory filled up (or a quota ran out) while the dump was being written, the tool ended with a
+  traceback and recorded `error_code: error`. It now logs one line, records `no_space` and exits 3 like the check
+  before the dump; no backup folder and no `.tmp-` folder are left. Any other write error behaves as before.
+
 ## sqlmodel 0.0.50 (typing only)
 
 ### Changed (no migration, no change to the contract file, no change in behavior)

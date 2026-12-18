@@ -4,6 +4,7 @@ The dump streams through gzip into <dir>/.tmp-<id>/; the manifest is written las
 so a folder named like a backup is always complete. The tables and the migration revision of the manifest come from
 the dump stream itself (the same snapshot as the data).
 """
+import errno
 import gzip
 import hashlib
 import io
@@ -47,6 +48,7 @@ DUMP_ARGS = ("--single-transaction", "--quick", "--hex-blob", "--default-charact
 CHUNK = 1024 * 1024
 CARRY = 64 * 1024          # text kept across chunk borders for the line patterns below
 STDERR_LOG_LIMIT = 2000
+DISK_FULL_ERRNOS = frozenset({errno.ENOSPC, errno.EDQUOT})      # a full disk or an exhausted quota
 
 _CREATE_TABLE = re.compile(r"^CREATE TABLE `((?:[^`]|``)+)`", re.MULTILINE)
 # mariadb-dump 11.8 puts the rows on the line after VALUES; older dumps keep them on the same line
@@ -144,6 +146,11 @@ def _dump(tools: ClientTools, db: DatabaseConfig, target: Path, timeout_seconds:
                 facts.sha256 = hashing.sha256.hexdigest()
                 facts.size = hashing.size
             exit_code = process.wait()
+        except OSError as exc:
+            if exc.errno not in DISK_FULL_ERRNOS:
+                raise
+            _logger.error("Backups: the backup directory ran out of space during the dump")
+            raise BackupFailure("no_space") from exc
         finally:
             timer.cancel()
             if process.poll() is None:
