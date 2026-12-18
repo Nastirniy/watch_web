@@ -43,7 +43,7 @@ move_base_role (PATCH /users/{user_id} with post_id or home_group_id that change
 base role of a type sits at the home node, so it follows the home. plan_base_role_move reads and checks, before the
 route looks at the new node (scope before existence, as create), move_base_role writes:
 
-            the assignment of the type's tree base role at the old home node (auth/scope.home_node: the root for a
+            the assignment of the type's tree base role at the old home node (auth/tree/scope.home_node: the root for a
                user without a home); none there, or an at_root base role (it sits at the root whatever the home):
                nothing moves. Every other assignment stays: another role at the old home, the base role at another
                node (given by hand, or left by a move made before this rule: the rows do not tell them apart;

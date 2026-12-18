@@ -7,15 +7,10 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## Contract: schema descriptions no longer name source files
 
-### Changed
+### Changed (descriptions only, no field or status changes)
 
-- The descriptions of `AuthorizationHealthModel` and `UserType` named a source file. Contract: schema descriptions no longer name source files; no field or status changes.
-
-## Contract: two schema descriptions no longer name a source file
-
-### Changed
-
-- The descriptions of `MovesHealthModel` and `TokenKeysHealthModel` named a source file. Contract: the two schema descriptions no longer name a source file; no change to any field or status.
+- The descriptions of `MovesHealthModel`, `TokenKeysHealthModel`, `AuthorizationHealthModel` and `UserType` named a
+  source file of the server; the files moved into packages, so the descriptions no longer name any.
 
 ## A disk that fills during the backup dump is no_space
 

@@ -1,5 +1,5 @@
 """The read-only report of users whose type's base role is not held at their home node
-(auth/integrity.base_roles_away_from_home, `python -m app.backend.cli.authz_report --base-roles`)."""
+(auth/roles/integrity.base_roles_away_from_home, `python -m app.backend.cli.authz_report --base-roles`)."""
 import pytest
 from sqlmodel import col, func, select
 

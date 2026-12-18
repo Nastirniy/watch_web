@@ -29,7 +29,7 @@ def home_in(scope: UserScope) -> Optional[ColumnElement[bool]]:
     """The one SQL form of "the users a UserScope covers" (AuthContext.user_scope; the lists of users and of their
     certificates, the statistics, the home side of the unit filters): the home post is one of scope.posts, or the
     user has no home post and the home group is one of scope.groups (bad data with both: the post wins, as in
-    auth/scope.home_node). A None part is every home post / every home group; both None: no condition at all (None),
+    auth/tree/scope.home_node). A None part is every home post / every home group; both None: no condition at all (None),
     every user, users without a home included. Both parts empty: no user (false)."""
     if scope.posts is None and scope.groups is None:
         return None

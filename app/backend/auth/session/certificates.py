@@ -234,7 +234,7 @@ async def hash_certificate_data(
 async def cn_hash_matches(certificate_cn: str) -> ColumnElement[bool]:
     """SQL condition: the certificate row holds this name under the rule of its own scheme (scheme 1 rows were
     hashed with hash_data, scheme 2 rows with hash_cn)."""
-    # models load auth.sessions, which imports this module
+    # models load auth.session.sessions, which imports this module
     from app.backend.models.user_certificate import UserCertificate
     return or_(
         and_(col(UserCertificate.cn_hash_scheme) == CN_SCHEME_LEGACY,

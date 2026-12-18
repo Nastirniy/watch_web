@@ -457,7 +457,7 @@ async def revoke_certificate(
     The user row is the first lock after the administrators' one (lock_certificate_owner), as for every write that
     ends sessions of the user: a session touch takes it shared (auth/session/sessions.py touch_session), so it waits for the
     revocation instead of changing a session row this write reads and then ends (MariaDB error 1020)."""
-    # auth.service and auth.integrity import this module: imported here to avoid the cycle
+    # auth.service and auth.roles.integrity import this module: imported here to avoid the cycle
     from app.backend.auth.roles.integrity import (
         an_administrator_exists,
         is_administrator,

@@ -115,7 +115,7 @@ async def _base_assignments(
         session: AsyncSession, auth: AuthContext, user_type: UserType, home: Node,
 ) -> List[Tuple[Role, Optional[Node]]]:
     """The first assignments of a new user, the base roles of the type (auth/roles/user_types.py): the tree base role at
-    the home node (auth/scope.home_node: the home post, the home group, the root without a home; the root too for
+    the home node (auth/tree/scope.home_node: the home post, the home group, the root without a home; the root too for
     an at_root base role), each system base role without a node (None). The caller needs user.create covering the
     node of the tree base role (403 permission_required_for_action) and every permission of each base role where it
     acts, the root for a system role (403 grant_exceeds_own_permissions)."""

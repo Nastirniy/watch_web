@@ -19,7 +19,7 @@ __all__ = ["ROOT_NAME", "home_node", "home_scope", "node_name", "role_name", "us
 
 def home_scope(user: User) -> Node:
     """The scope of the audit rows about a user (user, session and certificate events) and the place of their
-    events: their home node now (auth/scope.home_node: the home post, the home group, the root without a home)"""
+    events: their home node now (auth/tree/scope.home_node: the home post, the home group, the root without a home)"""
     return home_node(user.post_id, user.home_group_id)
 
 

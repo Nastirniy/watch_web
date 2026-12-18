@@ -11,7 +11,7 @@ A guide without an audience is seen by everyone. A guide for node N is seen by
   - a manager: guide.update in effect (a system permission, so a system grant at the root): every guide, also one
     whose node is archived;
   - a caller related to N: N lies on a path through the caller's home node (the home post or the home group:
-    auth/scope.home_node) or through the node of one of the
+    auth/tree/scope.home_node) or through the node of one of the
     caller's tree grants in effect (a grant at an archived node applies nowhere and is left out; AuthContext already
     leaves out archived roles), in either direction: N contains it (its brigade, its corps) or lies inside it.
     System grants never widen the audience; a user without a home and without tree grants sees only guides

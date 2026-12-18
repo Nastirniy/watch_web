@@ -125,7 +125,7 @@ async def test_a_base_role_that_is_not_at_the_old_home_is_left_alone(client, db,
 
 
 async def test_a_user_without_a_home_takes_the_base_role_from_the_root(client, db, headers):
-    """The home node of a user without a home is the root (auth/scope.home_node): the base role given there at the
+    """The home node of a user without a home is the root (auth/tree/scope.home_node): the base role given there at the
     create follows the first home"""
     _corps, brigade, _plain, _posts = await make_unit_tree(db)
     caller = await make_admin(db)

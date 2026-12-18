@@ -3,7 +3,7 @@
 
 A request sees every change of the tree on the very next request, with no TTL wait: post create, move, archive and
 restore; group create, move and archive; the kind of a unit (corps and brigade create). Requests without a change read
-the tree once. The openable nodes of X-Workspace (auth/workspaces.can_open) follow the tree of the request: an unknown,
+the tree once. The openable nodes of X-Workspace (auth/tree/workspaces.can_open) follow the tree of the request: an unknown,
 archived or foreign node answers 403 workspace_access_denied, so the status shows which tree the request had.
 """
 from datetime import datetime

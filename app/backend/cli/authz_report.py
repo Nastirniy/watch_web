@@ -7,7 +7,7 @@ read-only; with --v3 the dry run of migration 030_authorization_v3 on a database
 
 --base-roles reads the database of the settings as it is now (any current revision; read-only, safe while the API
 runs) and lists the users whose type's tree base role is not held at their home node
-(auth/integrity.base_roles_away_from_home): a home move takes the base role along only from the old home, so a user
+(auth/roles/integrity.base_roles_away_from_home): a home move takes the base role along only from the old home, so a user
 moved before that rule (2026-12-10) kept it at an earlier home and the next move moves nothing. One line per user:
 id, username, type, home node, the base role and the nodes where it is held ("nowhere" when at none), with
 "inactive" / "archived" where it applies; types whose base role acts at the root are never listed. Nothing is

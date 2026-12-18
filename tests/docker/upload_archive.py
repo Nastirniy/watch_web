@@ -1,6 +1,6 @@
 """Uploads against archives of their parents on MariaDB (innodb_snapshot_isolation): the races the SQLite tests
 cannot run. An upload decides its scope before its locks and the state (archived post, archived observation) on the
-locked rows (api/shared/helpers/upload_helper.load_observation_for_upload, MediaManager._lock_parents): nothing may
+locked rows (api/shared/helpers/media/uploads.load_observation_for_upload, MediaManager._lock_parents): nothing may
 land in an archived parent.
 
 Not part of the pytest suite. It needs a throwaway MariaDB 11.8 and the API of the checked-out commit started

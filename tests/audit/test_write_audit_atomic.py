@@ -655,7 +655,7 @@ async def test_a_resumable_complete_releases_its_poster_hold(client, db, headers
 # --- static guard: no audit row after a commit --------------------------------------------------------------------
 
 # Wrappers of create_audit_log: observations._audit_frequency, search.log_search, user_certificates._audit (builds the
-# WriteAudit callback), scope_group_helper.audit_group
+# WriteAudit callback), api/shared/helpers/scope/groups.audit_group
 AUDIT_WRITERS = {"create_audit_log", "audit_group", "_audit_frequency", "log_search", "_audit"}
 # A call passing one of these keywords hands a callable that writes the audit row to a service (posts._store_post,
 # media_formats._store_with_audit, uploads.abort_session, certificates.*): the audit row is written by that call.

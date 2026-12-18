@@ -69,11 +69,11 @@ class AuthContext:
     grants: Tuple[Grant, ...] = ()      # what the user holds where: one per role assignment of a role not archived
     tree: ScopeTree = field(default_factory=ScopeTree.empty)
     session_id: Optional[str] = None    # user_sessions.id of the access token (audit, logout)
-    # The node the web works in (X-Workspace, validated by auth/workspaces.can_open) and the mode (X-Workspace-Mode).
+    # The node the web works in (X-Workspace, validated by auth/tree/workspaces.can_open) and the mode (X-Workspace-Mode).
     # It grants nothing and filters nothing: it is recorded in audit rows, and view mode refuses writes
     workspace: Optional[Node] = None
     workspace_mode: WorkspaceMode = WorkspaceMode.WORK
-    # the openable posts and groups of auth/workspaces._reach, filled at the first can_open of the request
+    # the openable posts and groups of auth/tree/workspaces._reach, filled at the first can_open of the request
     workspace_sets: Dict[str, FrozenSet[int]] = field(init=False, repr=False, compare=False, default_factory=dict)
     # every permission of the grants in effect, computed once (require() reads it on every request)
     _held_anywhere: FrozenSet[str] = field(init=False, repr=False, compare=False, default=frozenset())
@@ -201,7 +201,7 @@ class AuthContext:
 
     def covers_home(self, permission: Union[Permissions, str], post_id: Optional[int],
                     home_group_id: Optional[int]) -> bool:
-        """The one definition of "the permission covers a user", by the ids of their home (auth/scope.home_node): a
+        """The one definition of "the permission covers a user", by the ids of their home (auth/tree/scope.home_node): a
         home post: in effect at the post (has_at_post); a home group: held at the group or above it, at a node not
         archived (covers: a grant below the home group covers nothing); no home: held at the root. The list form is
         user_scope."""

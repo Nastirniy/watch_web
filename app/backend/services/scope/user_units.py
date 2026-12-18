@@ -47,7 +47,7 @@ class UserUnits:
 
 
 def _home_of(user: User) -> Optional[Node]:
-    """The node the user belongs to (auth/scope.home_node: the home post or the home group); None without a home,
+    """The node the user belongs to (auth/tree/scope.home_node: the home post or the home group); None without a home,
     the one place that does not call that the root: a record shows no home then"""
     node = home_node(user.post_id, user.home_group_id)
     return None if node.kind == "root" else node

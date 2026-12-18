@@ -256,7 +256,7 @@ def test_the_filter_service_refuses_units_without_home_posts(field):
     ("a1b", {"a1b"}),
 ])
 async def test_login_serial_hashes_are_pinned(value, forms):
-    """The login matches a serial by these hashes (auth/certificates.serial_hashes): exact sets, so a change of
+    """The login matches a serial by these hashes (auth/session/certificates.serial_hashes): exact sets, so a change of
     serial_forms cannot quietly change which stored rows a login finds"""
     assert serial_forms(value) == forms
     assert await serial_hashes(value) == {await hash_data(form) for form in forms}

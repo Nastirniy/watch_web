@@ -11,7 +11,7 @@ shows the counts. Nothing here reaches FastAPI.
 
 base_roles_away_from_home lists the users whose type's tree base role is not held at their home node (read-only, the
 command `python -m app.backend.cli.authz_report --base-roles` prints it): a home move takes the base role along only
-from the old home (auth/assignments.move_base_role), so a user moved before that rule, or whose base role was removed
+from the old home (auth/roles/assignments.move_base_role), so a user moved before that rule, or whose base role was removed
 by hand, keeps none at the home and the next move moves nothing.
 
 The effective administrator (administrators_query, the one definition): an active, not archived user holding the
@@ -211,7 +211,7 @@ class BaseRoleAway:
 
 async def base_roles_away_from_home(session: AsyncSession) -> Tuple[BaseRoleAway, ...]:
     """Every user, archived and deactivated ones included (a restore brings them back as they are), of a type whose
-    tree base role is not at_root and who does not hold that built-in role at the home node (auth/scope.home_node:
+    tree base role is not at_root and who does not hold that built-in role at the home node (auth/tree/scope.home_node:
     the root without a home), by id. Types with an at_root base role (it never follows the home) are left out. Two
     reads, nothing written."""
     follows = {user_type.value: spec.tree_base.role.value for user_type, spec in USER_TYPES.items()

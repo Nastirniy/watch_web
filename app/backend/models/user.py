@@ -24,7 +24,7 @@ class User(SQLModel, table=True):
     # Home post: membership only (which delegated administrators manage the user), grants nothing by itself
     post_id: Optional[int] = Field(default=None, foreign_key="posts.id")
     # Home group (a corps, a brigade or a plain group) instead of a home post; at most one of post_id /
-    # home_group_id (enforced by the API, no DB CHECK). The home node is read through auth/scope.home_node only
+    # home_group_id (enforced by the API, no DB CHECK). The home node is read through auth/tree/scope.home_node only
     home_group_id: Optional[int] = Field(default=None, foreign_key="scope_groups.id", index=True)
     # UserType: the pages of the web client and the ceiling of the roles the user may hold; no DB CHECK, a new type
     # is a new enum value
@@ -66,7 +66,7 @@ class UserSession(SQLModel, table=True):
     ip_address: Optional[str] = Field(default=None, max_length=45)
     user_agent: Optional[str] = Field(default=None, max_length=255)  # VARCHAR(255) on MySQL already
     last_activity: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
-    # When the session ends unless a request comes: every request moves it (auth/sessions.touch)
+    # When the session ends unless a request comes: every request moves it (auth/session/sessions.touch)
     expires_at: datetime = Field(index=True)
     # SHA-256 of the client certificate fingerprint the session was opened with (production login through nginx);
     # every request must present the same certificate. Empty for development logins.

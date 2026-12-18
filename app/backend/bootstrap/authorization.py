@@ -25,7 +25,7 @@ async def check_authorization_catalog(session: AsyncSession, allow_extra: bool =
 
     allow_extra: the schema is newer than this code (a rollback by tag, bootstrap/schema_range.py) and was not seeded
     by it: a built-in role may hold permissions a newer release added. They are logged, left as they are, and put in
-    effect by nobody that this code does not know (auth/integrity.effective_permissions). Missing ones still stop it.
+    effect by nobody that this code does not know (auth/roles/integrity.effective_permissions). Missing ones still stop it.
     """
     problems = []
     for name, level in (await session.exec(select(Permission.name, Permission.level))).all():
