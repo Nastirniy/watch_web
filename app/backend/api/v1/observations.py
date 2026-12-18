@@ -604,6 +604,8 @@ async def generate_observation_report(
         data = await load_report_data(
             session, auth.tree, criteria, scope, archived, asked_units, settings.reports.max_rows)
     except CodedError as exc:
+        if exc.code != ErrorCode.REPORT_TOO_LARGE:  # the one problem it raises; anything else is a 500, never undeclared
+            raise
         raise ApiError.from_coded(exc) from exc
     frequencies = data.frequencies
     names = await printable_filter_names(session, auth, criteria, frequencies)

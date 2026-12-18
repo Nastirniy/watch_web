@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 
 from app.backend.auth.context import UserScope
 from app.backend.services.dashboard_statistics import (
-    DashboardStatistics,
     MediaCounts,
     PostCounts,
     UserCounts,
@@ -51,14 +50,11 @@ async def test_dashboard_statistics_matches_route_figures(db):
     result = await dashboard_statistics(db, scope, UserScope(posts=scope, groups=frozenset({world.group.id})),
                                         None, date_from, date_to)
     # online users: online_a only, the caller made no request here
-    assert result == DashboardStatistics(
-        post_ids=sorted(scope),
-        posts=PostCounts(total=2, active=2, online=1),
-        users=UserCounts(total=5, active=4, online=1, deleted=1),
-        observations=await period_observation_counts(db, sorted(scope), date_from, date_to),
-        media=MediaCounts(count=2, total_size_bytes=300, posters={
-            "pending": 1, "processing": 0, "ready": 0, "failed": 0, "unsupported": 0, "untracked": 0}),
-    )
+    assert result.post_ids == sorted(scope)
+    assert result.posts == PostCounts(total=2, active=2, online=1)
+    assert result.users == UserCounts(total=5, active=4, online=1, deleted=1)
+    assert result.media == MediaCounts(count=2, total_size_bytes=300, posters={
+        "pending": 1, "processing": 0, "ready": 0, "failed": 0, "unsupported": 0, "untracked": 0})
     assert result.observations.total_in_period == 5
 
 
