@@ -448,7 +448,7 @@ async def revoke_certificate(
     certificate_already_revoked when it is revoked; set revoked_at, revoked_by and revocation_reason, end the live
     sessions bound to it, write the audit row (write_audit), commit. Everything lands in one transaction: a session of
     the revoked device never outlives the revocation. The CRL is published by the caller after the commit
-    (crl_publisher.publish_crl).
+    (services/certificates/crl.publish_crl).
 
     Where login requires a client certificate the last effective administrator keeps an active one: a revocation that
     leaves no effective administrator is CodedError last_admin_required, nothing changes (integrity.py; the same

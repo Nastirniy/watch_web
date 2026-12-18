@@ -187,7 +187,7 @@ fabric.properties
 # .idea
 # Local certificates, keys and scratch data (never commit)
 *.pem
-certificates/
+/certificates/
 app/certificates/
 downloaded_thumbnails/
 test_media/
@@ -201,7 +201,7 @@ api-contract/export/
 uploads/
 temp/
 logs/
-reports/
+/reports/
 app/uploads/
 app/temp/
 
