@@ -51,7 +51,7 @@ LOGIN = {
 }
 RUN = str(int(time.time()))[-6:]
 PYTHON = os.environ.get("BASE_ROLES_PYTHON", sys.executable)
-ONE, TWO, NOWHERE = 8, 4, 4          # users per kind of "away"
+ONE, TWO, NOWHERE = (int(os.environ.get("BASE_ROLES_SCALE", "1")) * n for n in (8, 4, 4))   # users per kind of "away"
 
 headers: dict = {}
 problems: List[tuple] = []
