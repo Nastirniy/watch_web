@@ -3,15 +3,19 @@
 The registry (load_registry, cached REGISTRY_CACHE_TTL_SECONDS) holds the active, non-archived rows that accept some
 type: a format's content type and aliases without opaque and forbidden types (FormatSpec.all_mimes); a legacy row
 left with none is no accepted format. Each upload purpose sees its media types (PURPOSE_MEDIA_TYPES: observation
-media are image, video and audio, user guide files document). Every upload is checked four times: the declared
-Content-Type, the file extension, the type detected from the bytes (services/files/sniff.py, the one sniffer) and the
-size against the format's max_file_size_bytes capped by storage.max_file_size_gb; a text/* format also holds the file
-to UTF-8. Anything outside is answered with 415 (format) or 413 (size), with an Accept-Post header naming what the
+media are image, video and audio, user guide files document; observation_registry is the first, and the route checks
+in api/shared/helpers/media/uploads.py restrict whatever registry they get to their purpose). Every upload is
+checked four times: the declared Content-Type, the file extension, the type detected from the bytes
+(services/files/sniff.py, the one sniffer) and the size against the format's max_file_size_bytes capped by
+storage.max_file_size_gb; a text/* format also holds the file to UTF-8. Anything outside is answered with 415 (format) or 413 (size), with an Accept-Post header naming what the
 purpose accepts. GET /media/formats lists the observation media formats for clients; administrators manage every row,
 as it is, through /media-formats.
 
-default_formats() seeds the rows a database lacks (seed_media_formats, never touching an existing row) and is the
-reference for what imgproxy renders, ffmpeg decodes and browsers play.
+default_formats() seeds the rows a database lacks (seed_media_formats, never touching an existing row nor taking an
+extension a live row owns) and is the reference for what imgproxy renders, ffmpeg decodes and browsers play.
+canonical_content_type turns a filter value into the name rows store (an alias of one default format becomes that
+format's name, migration 032); find_conflict is the uniqueness rule of the administration (content type and each
+extension).
 """
 from __future__ import annotations
 

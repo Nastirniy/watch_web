@@ -22,6 +22,12 @@ one by one). Such a folder left in place never blocks an upload: the store reuse
 place and moves anything else there to _orphaned/<time>/ itself (store._clear_place). A row whose file is nowhere is
 listed (MissingGuideFile); one whose file sits under _orphaned gets it back, as a media original does, with the
 folders it needs made 0750 as the store makes them.
+
+plan_reconcile also reads the ids on disk (id_counters.disk_ids, young files included) against the id counters and
+lists the raises apply needs (raise_id_counters runs them before anything moves); it fills `blocked`, and the CLI
+then changes nothing, when a folder cannot be listed, a raise is too large (id_counters.blocks) or not one file of a
+kind the database holds is on disk (_absent_files: a share that is not mounted). newest_rows and proof_of are the
+media root check's proof (bootstrap/media_root.py), on the same path rule as the walk.
 """
 import asyncio
 import os
