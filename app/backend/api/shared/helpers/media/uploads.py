@@ -91,7 +91,10 @@ def too_large(spec: formats.FormatSpec, actual: Optional[int] = None, limit: Opt
 
 
 def check_declared_format(registry: formats.FormatRegistry, media_type: str, filename: str, content_type: Optional[str] = None) -> formats.FormatSpec:
-    """Reject before touching the body (registry: formats.observation_registry): unknown media_type, extension or declared Content-Type outside the registry"""
+    """Reject before touching the body: unknown media_type, extension or declared Content-Type outside the registry.
+    Held to the observation formats whatever registry it is handed (formats.observation_registry or the whole one):
+    a document type is unknown here and the 415 names only image, video and audio formats"""
+    registry = registry.restricted(UploadPurpose.OBSERVATION_MEDIA)
     media_type = (media_type or "").lower()
     if media_type not in registry.media_types():
         raise _unsupported(registry, ErrorCode.MEDIA_TYPE_UNKNOWN, media_type)
@@ -107,7 +110,9 @@ def check_declared_format(registry: formats.FormatRegistry, media_type: str, fil
 def check_guide_format(registry: formats.FormatRegistry, filename: str, content_type: Optional[str] = None) -> formats.FormatSpec:
     """The document format of a user guide file, before the body is read (registry: formats.load_registry): a
     dangerous extension, an extension of no document format or a declared Content-Type outside the format is 415
-    with Accept-Post (the store checks the bytes again: services/files/store.py)"""
+    with Accept-Post (the store checks the bytes again: services/files/store.py). Held to the document formats:
+    the 415 names no media format even with the whole registry"""
+    registry = registry.restricted(UploadPurpose.USER_GUIDE)
     media_type = MediaType.DOCUMENT.value
     extension = extension_of(filename)
     if extension in DANGEROUS_EXTENSIONS:

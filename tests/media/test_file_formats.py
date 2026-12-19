@@ -71,6 +71,41 @@ async def test_guide_purpose_refuses_a_jpeg(db):
 
 
 @pytest.mark.asyncio
+async def test_the_observation_check_holds_to_its_purpose_with_any_registry(db):
+    """check_declared_format handed the whole registry (load_registry, not observation_registry) answers as with the
+    observation registry: document is no media type of an observation upload, and the 415 names no document format"""
+    from app.backend.api.shared.helpers.media.uploads import check_declared_format
+    from app.backend.enums.errors import ErrorCode
+    from app.backend.errors.problems import ApiError
+
+    whole = await formats.load_registry(db, use_cache=False)
+    with pytest.raises(ApiError) as refused:
+        check_declared_format(whole, "document", "plan.pdf", "application/pdf")
+    assert refused.value.code == ErrorCode.MEDIA_TYPE_UNKNOWN
+    assert "application/pdf" not in (refused.value.headers or {})["Accept-Post"]
+    assert "application/pdf" not in refused.value.params["accepted_content_types"]
+    assert ".pdf" not in refused.value.params["accepted_extensions"]
+
+
+@pytest.mark.asyncio
+async def test_the_guide_check_holds_to_its_purpose_with_the_whole_registry(db):
+    """check_guide_format with the whole registry: a PDF is accepted, a JPEG refused with only document formats in
+    Accept-Post and the accepted lists"""
+    from app.backend.api.shared.helpers.media.uploads import check_guide_format
+    from app.backend.enums.errors import ErrorCode
+    from app.backend.errors.problems import ApiError
+
+    whole = await formats.load_registry(db, use_cache=False)
+    assert check_guide_format(whole, "Guide.pdf", "application/pdf").content_type == "application/pdf"
+    with pytest.raises(ApiError) as refused:
+        check_guide_format(whole, "a.jpg", "image/jpeg")
+    assert refused.value.code == ErrorCode.MEDIA_EXTENSION_NOT_ACCEPTED
+    assert (refused.value.headers or {})["Accept-Post"].startswith("application/pdf")
+    assert "image/jpeg" not in (refused.value.headers or {})["Accept-Post"]
+    assert ".jpg" not in refused.value.params["accepted_extensions"]
+
+
+@pytest.mark.asyncio
 async def test_media_format_api_accepts_document_with_application_type(client, db, headers):
     admin = await make_admin(db)
     body = {"media_type": "document", "content_type": "application/epub+zip", "label": "EPUB",
