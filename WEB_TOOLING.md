@@ -3,7 +3,7 @@
 How the web project takes the API contract from this backend and checks itself against it with the stock
 tools only: openapi-typescript 7, TypeScript 5 (strict) and openapi-fetch 0.17. There is no extra catalog and
 no custom checker: everything comes from the OpenAPI document FastAPI generates. Every command below was run
-on a clean project. Background on the error format: `API.md`.
+on a clean project. Background on the error format: API.md "Errors".
 
 ## 1. The contract: one file per API version
 
@@ -20,7 +20,7 @@ curl -o api-contract/v1/openapi.json https://<api-origin>/api/v1/openapi.json
 ```
 
 Commit it in the web project too: a diff of `openapi.json` in a pull request is the change of the API it
-adopts. To rewrite it in this repository without a server: `python -m app.backend.cli.api_contract`.
+adopts; the backend's `CHANGELOG.md` says per release what changed for the client (`Client:` lines).
 
 When the web client starts using v2 for some resources, generate its types into a second file
 (`openapi-typescript ./api-contract/v2/openapi.json --default-non-nullable false -o ./src/api/schema-v2.ts`) and create a second
@@ -123,7 +123,9 @@ export type FieldErrorCode = Schemas["FieldErrorCode"];
 | The types degrade to `any` (broken generation) | `Unused '@ts-expect-error' directive`: the lines marked `@ts-expect-error` must stay errors |
 
 Write the handling of important statuses as exhaustive `switch` statements with a declared return type,
-the way `onUnauthorized` does, and the compiler tells you about every new code.
+the way `onUnauthorized` does, and the compiler tells you about every new code. Operation ids are the endpoint
+names (`update_post`, `create_user`), so generators that name functions after them (orval, openapi-generator)
+produce readable names too.
 
 Lists and searches answer 422 `validation_error` (item code `extra_forbidden`) for a query parameter they do not
 know (API.md, "Lists and filters"): send only parameters of the contract, and no cache-busting `_=` or tracking
@@ -192,37 +194,19 @@ git diff --exit-code src/api/schema.ts   # the committed types match the committ
 
 ## 7. How the backend keeps the contract from changing by accident
 
-Every route declares the problems it answers on its decorator (`responses=problems(...)`), and the backend
-tests fail on any problem the app answers that its operation does not declare. `api-contract/v1/openapi.json`
-is committed and `tests/api/test_api_contract.py` fails while the code and the file differ, naming the changed
-operations and schemas. An intended change is accepted by rewriting the file
-(`python -m app.backend.cli.api_contract`), committed with the code, noted in `CHANGELOG.md` and announced to the
-web team; the web project's `npm run api:all` then shows exactly what it has to adapt.
+The backend tests fail while the code and `api-contract/v1/openapi.json` differ or a route answers a problem it does
+not declare; an intended change rewrites the file and gets a CHANGELOG entry with its `Client:` line.
 
 ## 8. Development server: one origin through its proxy
 
-The whole backend of a given release on your machine (API, worker, imgproxy, nginx, database in Docker), and the
-checklist for publishing to production: WEB_DEV_AND_RELEASE.md. Its stack listens on `http://127.0.0.1:18089`;
-use that as the proxy target below instead of a venv API on port 60800.
+The API sends no CORS headers: in production the web client comes from the same nginx and origin as the API. In
+development do the same with the dev server that `npm run dev` starts: let it proxy the backend paths, and call the
+API with relative URLs (`/api/v1/...`), never `http://localhost:8000/...`.
 
-The API sends no CORS headers: in production the web client comes from the same nginx and origin as the API.
-In development do the same with the dev server that `npm run dev` (or `npm start`) starts: let it proxy the API
-paths, and call the API with relative URLs (`/api/v1/...`), never `http://localhost:8000/...`.
-
-The paths the production nginx claims (`nginx-app.conf`, `tests/infra/test_nginx_conf.py` checks them against the
-routes): `/api` (the documents included: `/api/v1/docs`), `/problems`, `/health` (also `/health/ready`) and
-`/media-images`, the signed thumbnail, preview and storyboard sheet URLs (an `<img src>` without a token). The URLs
-the media lists hold (`thumbnail_urls`, share links) are relative (`/media-images/...`) while
-`storage.imgproxy.public_base_url` is empty, so through the dev server `/media-images` needs the proxy too. Only the
-cue URLs inside the WebVTT of `GET /api/v1/media/{media_id}/storyboard` are absolute (a `blob:` track cannot resolve
-relative ones): `public_base_url` when it is set, else the origin the API saw (scheme from `X-Forwarded-Proto`, host
-from the `Host` header, which nginx sets to `$host`, without the port). Behind a dev proxy that origin is not the dev
-server's (with `changeOrigin: true` it is the stack's nginx, without its port), so when storyboards are tested through
-the dev proxy set `public_base_url` to the dev server's origin (for example `http://localhost:5173`). `/media-images` is answered by imgproxy behind nginx, not by the API: it works
-against the stack of this section (port 18089) and not against a bare venv API on port 60800, which has no imgproxy.
-Point the proxy at the API
-started in development mode (`environment = "development"`: the login takes the certificate fields from a JSON
-body, no client certificate needed).
+Proxy to the local backend stack of WEB_DEV_AND_RELEASE.md Part 1 (`http://127.0.0.1:18089`, its nginx: thumbnails,
+streaming, uploads and events go the production way). The paths are every one the backend publishes: `/api` (video
+streams, uploads and the documents included), `/problems`, `/health` and `/media-images` (the signed thumbnail,
+preview and storyboard sheet URLs, relative while `storage.imgproxy.public_base_url` is empty).
 
 Vite (`vite.config.ts`):
 
@@ -231,7 +215,7 @@ export default defineConfig({
   server: {
     proxy: Object.fromEntries(
       ["/api", "/problems", "/health", "/media-images"]
-        .map((path) => [path, { target: "http://127.0.0.1:60800", changeOrigin: true }]),
+        .map((path) => [path, { target: "http://127.0.0.1:18089", changeOrigin: true }]),
     ),
   },
 });
@@ -244,7 +228,7 @@ module.exports = {
   devServer: {
     proxy: [{
       context: ["/api", "/problems", "/health", "/media-images"],
-      target: "http://127.0.0.1:60800",
+      target: "http://127.0.0.1:18089",
       changeOrigin: true,
     }],
   },
@@ -252,7 +236,14 @@ module.exports = {
 ```
 
 Other dev servers have the same option (Create React App: `"proxy"` in `package.json`; Angular: `proxy.conf.json`).
-The port is `server.port` of the API configuration.
+With another stack port (`E2E_NGINX_PORT`) change the target. A bare API run from a venv (`server.port` of `app/config.toml`,
+60800) works as a target for the REST calls, but `/media-images` needs imgproxy behind nginx, so use the stack
+for thumbnails, streams and storyboards.
+
+Only the cue URLs inside the WebVTT of `GET /api/v1/media/{media_id}/storyboard` are absolute (a `blob:` track cannot
+resolve relative ones): `public_base_url` when it is set, else the origin the API saw. Behind a dev proxy that is the
+stack's nginx, not the dev server, so when storyboards are tested through the dev proxy set `public_base_url` to the
+dev server's origin (for example `http://localhost:5173`).
 
 ## 9. Seek previews in a player
 
@@ -303,19 +294,12 @@ sendStreamToken(accessToken);
 <video controls preload="metadata" src={`/api/v1/media/${media.id}/stream`} />
 ```
 
-Refresh tokens work once: `refreshAccessToken` must be single-flight across the app's tabs as well (one refresh at a
-time, the others wait for its tokens, e.g. with `navigator.locks.request`), or a second tab's refresh fails with
-`invalid_refresh_token`. Never retry with a refresh token that refreshed already: after
-`security.refresh_reuse_grace_seconds` (30) of that refresh, or with an older token, the API ends the whole session
-(`refresh_token_reused`, API.md "Authentication").
+`refreshAccessToken` must be single-flight across the app's tabs (API.md "Authentication": a refresh token works
+once).
 
 On the first visit the worker controls the page only after a reload (`navigator.serviceWorker.controller` is
 `null` until then); where workers are unavailable (`registerStreamWorker` returns `null`), fetch the media with
 the token and play a blob URL instead, without seeking before it is loaded.
-
-nginx keeps the API's permission for a stream 30 seconds (API.md, "Video and audio in a player"): access taken
-away stops a stream within about 30 s. `ETag` is the file's sha256 on `/stream` and `/download`, and `If-None-Match`
-with it answers `304` on both (API.md, "Stored files").
 
 ## 11. Events
 

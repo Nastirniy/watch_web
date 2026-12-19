@@ -3,8 +3,8 @@
 For the developers of the web client. Part 1 runs the whole backend locally (API, media worker, imgproxy, nginx,
 MariaDB) in Docker, so the web client is developed and tested against exactly the release it will meet in production.
 Part 2 is the checklist for publishing a version to the production server, backend and web client together.
-Related: WEB_TOOLING.md (types from the contract, translations, the dev server proxy), API.md (the contract in
-words), RELEASE.md (the operator's runbook for backend releases).
+Start with WEB_START.md. Related: WEB_TOOLING.md (types from the contract, translations, the dev server proxy),
+API.md (client behaviour the contract cannot express), RELEASE.md (the operator's runbook for backend releases).
 
 ## Part 1. The backend on your machine
 
@@ -78,24 +78,8 @@ and the same port in your dev server proxy.
 
 ### Point the web dev server at it
 
-As WEB_TOOLING.md section 8 says, with the target `http://127.0.0.1:18089` (the stack's nginx, not the API
-directly, so thumbnails, streaming and events go the production way):
-
-```ts
-// vite.config.ts
-export default defineConfig({
-  server: {
-    proxy: Object.fromEntries(
-      ["/api", "/problems", "/health", "/media-images"]
-        .map((path) => [path, { target: "http://127.0.0.1:18089", changeOrigin: true }]),
-    ),
-  },
-});
-```
-
-These are every path the backend publishes: the API (video streams and uploads included, under `/api/`), the
-problem pages, `/health`, and `/media-images/` (the signed thumbnail and preview URLs the API hands out, relative
-because `storage.imgproxy.public_base_url` is empty). Call everything with relative URLs.
+Proxy `/api`, `/problems`, `/health` and `/media-images` to `http://127.0.0.1:18089` (the stack's nginx, not the API
+directly) and call everything with relative URLs: the Vite and webpack snippets are in WEB_TOOLING.md section 8.
 
 ### Log in
 
@@ -115,15 +99,10 @@ answers 503 here (no certificate authority in the stack); that is expected.
 
 ### Types and translations of the same release
 
-Generate the types from the contract of the release you test, never from another branch:
-
-```
-npx openapi-typescript <backend folder>/api-contract/v1/openapi.json --default-non-nullable false -o src/api/schema.ts
-```
-
-(or from the running stack: `http://127.0.0.1:18089/api/v1/openapi.json`, the same document). Then `tsc` and the
-translation check as WEB_TOOLING.md sections 3 to 5 describe. `CHANGELOG.md` of the backend lists what changed
-for the client in each release.
+Generate the types from `api-contract/v1/openapi.json` of the release you test (or from the running stack,
+`http://127.0.0.1:18089/api/v1/openapi.json`, the same document), never from another branch: `npm run api:all`,
+WEB_TOOLING.md sections 1 to 5. What changed for the client in a release: the entries of the backend's `CHANGELOG.md`
+under its tag whose first line is not `Client: none`.
 
 ### Move to a newer backend release
 
@@ -149,21 +128,21 @@ fix is `down -v` (a fresh database) and `up -d` with the older tag.
 | `SCHEMA CHECK FAILED (api)` in the api log | the database is from a newer release than the image: use that release, or `down -v` |
 | 502 from nginx | the api is not up yet, or restarted: wait, read its log |
 | `bind: address already in use` / port forbidden | another port: `E2E_NGINX_PORT=18189` (and `E2E_DIRECT_PORT=18190`) |
-| a type error after generating | the contract changed: read CHANGELOG.md of the backend for that release |
+| a type error after generating | the contract changed: read the `Client:` entries of that tag in the backend's CHANGELOG.md |
 
 ## Part 2. Publishing to production
 
 The backend operator follows RELEASE.md; the web team delivers the client build. Backend first, then the web
 client. While there is no production data, a release may also change v1 in a breaking way (a renamed field, code or
-route; CHANGELOG.md says so), so check the CHANGELOG of the tag first. Once production runs, the plan is that within
-API version v1 the backend only adds (new routes, new optional fields, new codes, `deprecated` on old routes), so the
-web client in production keeps working on the new backend for the minutes between the two steps; a breaking change
-then needs a new version next to v1.
+route: an entry `Client: breaking` in CHANGELOG.md), so read the `Client:` entries of the tag first. Once production
+runs, the plan is that within API version v1 the backend only adds (new routes, new optional fields, new codes,
+`deprecated` on old routes), so the web client in production keeps working on the new backend for the minutes between
+the two steps; a breaking change then needs a new version next to v1.
 
 ### Before (web team and backend team together)
 
-- [ ] The backend tag is chosen (`watch-web:<tag>`), its CHANGELOG entries read: new or changed operations,
-      problem codes, events.
+- [ ] The backend tag is chosen (`watch-web:<tag>`), its CHANGELOG entries that are not `Client: none` read: new
+      or changed operations, problem codes, events.
 - [ ] The web client is generated from `api-contract/v1/openapi.json` of that tag, `tsc` passes, every new problem
       code and event has its translation and handling (WEB_TOOLING.md sections 3 to 5 and 11).
 - [ ] The web client was tested locally against that tag (Part 1): log in, the changed screens, an upload, a
@@ -174,11 +153,8 @@ then needs a new version next to v1.
 
 ### Step 1: the backend (operator, RELEASE.md)
 
-1. `deploy/release.sh build` on the build machine; `save` and the files archive ("Move a release to the server").
-2. On the server: unpack the files, `deploy/release.sh load`, then `deploy/release.sh deploy <tag> --dry-run` and
-   `deploy/release.sh deploy <tag>`.
-3. Verify (RELEASE.md, "Verify"): `deploy/release.sh status`; on the server `curl -s http://127.0.0.1:8000/health`
-   shows `"version": "<tag>"`.
+The operator builds, moves, deploys and verifies the tag with `deploy/release.sh` (RELEASE.md); wait until
+`/health` on the server shows `"version": "<tag>"`.
 
 ### Step 2: the web client
 

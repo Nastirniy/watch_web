@@ -10,11 +10,11 @@ Three ways to get a file into the system. Pick by connection quality and file si
 
 All three need `media.view` + `media.create` and write access to the observation's post, apply the same format registry (`GET /media/formats`) and the same per-format size limit, and end with the same response (`media_file_id`, `thumbnail_status`, `thumbnail_urls`, metadata).
 
-While a move waits above the post (a move of the post, its group or its brigade, see "A move during work" in `API.md`), new uploads by any of the three routes answer 409 `move_pending` with `move_id` and `Retry-After`; uploads already running continue.
+While a move waits above the post, new uploads by any of the three routes answer 409 `move_pending` with `move_id` and `Retry-After`; uploads already running continue ("While a move waits" below).
 
 The same bytes are stored once per observation: uploading a file whose content is already attached to that observation answers the existing `media_file_id`, and the file keeps its first `original_filename`. In another observation the same content is a new file.
 
-Every error is an RFC 9457 problem (`application/problem+json`, see `API.md`). Decide by `code` (it names exactly one message, use it as the translation key); `detail` is English fallback text; the other members are the values below (`offset`, `session_status`, `accepted_extensions`, ...), at the top level of the body. The tables list the codes.
+Errors are problems as everywhere (API.md "Errors"); the tables below say what the client does with each code.
 
 ## Resumable upload, step by step
 
@@ -68,7 +68,7 @@ Content-Length: 8388608
 | 204 | Stored. `Upload-Offset` header is the new offset. | Send the next chunk from that offset. |
 | 409 | `upload_offset_mismatch`: `Upload-Offset` does not match. The header `Upload-Offset` and `offset` carry the real offset (`sent_offset` is what you sent). `upload_writer_busy`: another chunk is still being written. `upload_session_completing`: a `complete` is storing the file. | Mismatch: continue from the offset in the header. Busy: wait one second and ask `GET` for the offset. Completing: ask `GET` until the status is `completed`. |
 | 413 | `upload_chunk_too_large` (`max_chunk_bytes`) or `upload_chunk_overrun` (`expected_size`). Nothing was written. | Fix the chunking. |
-| 410 | `upload_session_closed`: session is `completed`, `aborted` or `expired` (`session_status`); an archive of the observation, its post or a unit with its posts cancels the session (`aborted`, see "Archived observation or post"). `upload_bytes_missing`: the bytes the server had stored are gone; the session is aborted (`session_status`). | Completed: you are done, `media_file_id` is the file. Cancelled by an archive: tell the user, do not open a new session for that observation. Otherwise open a new session. |
+| 410 | `upload_session_closed`: session is `completed`, `aborted` or `expired` (`session_status`); an archive of the observation, its post or a unit with its posts cancels the session (`aborted`, see "Archived observation or post" below). `upload_bytes_missing`: the bytes the server had stored are gone; the session is aborted (`session_status`). | Completed: you are done, `media_file_id` is the file. Cancelled by an archive: tell the user, do not open a new session for that observation. Otherwise open a new session. |
 | 404 | `observation_not_found`: the observation of the session is archived (a session its archive did not cancel). Nothing was written. | Tell the user; abort the session. |
 | 400 | `upload_offset_required` (header missing), `upload_chunk_empty`, or `upload_chunk_not_stored` (the transfer broke mid-chunk or the disk refused the bytes, and the file was truncated back to the session's offset; or the request stalled so long that another request took the session over, see below). `offset` and the `Upload-Offset` header are the session's offset. | Ask `GET` for the offset and resend. |
 | 500 | `internal_error`: an unexpected failure (its `error_id` is in the server log); the file was truncated back to `offset`. | Ask `GET` for the offset and resend; stop after a few tries. |
@@ -97,7 +97,7 @@ POST /api/v1/media/uploads/{id}/complete
 | Status | Meaning | What the client does |
 |--------|---------|----------------------|
 | 200 | File stored. Same body as the other uploads plus `upload_id`. A video starts with `thumbnail_status: pending` and gets its poster from the worker shortly. | Done. |
-| 409 | `upload_incomplete`: bytes still missing (`missing_bytes`, `offset`, `expected_size`). `upload_session_completing`: another `complete` is storing the file right now (status `completing`). `upload_writer_busy`: a chunk request still holds the session. `post_archived` (`post_id`): the post was archived after the session opened (only for an uploader whose `media.create` comes from a group or the root, see "Archived post" below); the session stays `open`. | Incomplete: send the rest, then complete again. Completing: ask `GET` until the status is `completed` (or `open` again after a server-side failure), or call `complete` again later. Busy: complete again after a second. Archived post: tell the user; complete again once the post is restored, or abort. |
+| 409 | `upload_incomplete`: bytes still missing (`missing_bytes`, `offset`, `expected_size`). `upload_session_completing`: another `complete` is storing the file right now (status `completing`). `upload_writer_busy`: a chunk request still holds the session. `post_archived` (`post_id`): the post was archived after the session opened (only for an uploader whose `media.create` comes from a group or the root, see "Archived observation or post" below); the session stays `open`. | Incomplete: send the rest, then complete again. Completing: ask `GET` until the status is `completed` (or `open` again after a server-side failure), or call `complete` again later. Busy: complete again after a second. Archived post: tell the user; complete again once the post is restored, or abort. |
 | 404 | `observation_not_found`: the observation of the session is archived. Before the file is stored the session stays as it is; when the archive came while the file was being stored, nothing is stored and the session is aborted (`error` `observation_not_found`; for an archived post 409 `post_archived`, `error` `post_archived`). | Tell the user; do not retry. |
 | 422 | `upload_checksum_mismatch` (`expected_sha256`, `actual_sha256`). The session is aborted and the bytes deleted. | Open a new session and send again. |
 | 415 / 413 | The content did not match the declared format (same 415 codes as on open, plus `media_extension_dangerous`) or `media_file_too_large`. Session aborted. | Tell the user. |
@@ -125,28 +125,18 @@ move, chunks and `complete` need `media.view` and `media.create` at the post's n
 
 ### Archived observation or post
 
-An archive cancels every pending upload of what it archives, at once: archiving an observation
-(`POST /observations/{id}/archive`), a post (`POST /posts/{id}/archive`) or a corps or brigade with its posts
-(`cascade=true`) ends every `open` session of the affected observations as `aborted` in the same transaction and
-deletes their received bytes. `error` is `observation_not_found` for an observation archive and `post_archived` for a
-post or unit archive. The next chunk and `complete` of such a session answer 410 `upload_session_closed`
-(`session_status` `aborted`), and so does a chunk that was streaming when the archive came: it stores nothing more.
-A restore of the observation or the post does not reopen the
-session: open a new one. A `complete` that is storing the file when the archive comes is not cancelled, but stores
-nothing: it answers 409 `post_archived` (or 404 `observation_not_found`) and the session ends `aborted` with that
-`error`. The one-shot uploads follow the same rule: a file whose observation or post is archived while it is being
-stored is refused with the same codes. Opening a session for an archived observation answers 404
-`observation_not_found`.
+An archive cancels every pending upload of what it archives, at once: archiving an observation, a post, or a corps or
+brigade with its posts (`cascade=true`) ends every `open` session of the affected observations as `aborted` and deletes
+their bytes; `error` is `observation_not_found` for an observation archive and `post_archived` for a post or unit
+archive. The next chunk or `complete` of such a session, and a chunk streaming at that moment, answer 410
+`upload_session_closed`. A restore does not reopen the session: open a new one. A `complete` that is storing the file
+when the archive comes stores nothing: it answers 409 `post_archived` (or 404 `observation_not_found`) and the session
+ends `aborted`; the one-shot uploads are refused with the same codes.
 
-### Archived post
-
-While the post of a session is archived, an uploader whose `media.view` / `media.create` come from an assignment on
-the post itself gets 403 on every session route (create, chunk, status, complete, abort): an assignment on an archived
-post stops applying. The session then expires on its own. An uploader who holds them through a scope group or the
-root (they keep applying to an archived post) gets 409 `post_archived` on create and `complete`. The archive of the
-post cancels its sessions (above); a session the archive did not cancel (archived before this rule) stays `open` and
-completes after a restore. A session that is already aborted or expired answers 410 `upload_session_closed` on
-`complete` whatever the state of the post.
+While a post is archived, an uploader whose `media.view` / `media.create` come from an assignment on the post itself
+gets 403 on every session route (that assignment stops applying; the session expires on its own); one who holds them
+through a scope group or the root gets 409 `post_archived` on create and `complete`. A session the archive did not
+cancel (from before this rule) stays `open` and completes after a restore.
 
 ### 4. Give up
 
@@ -180,16 +170,16 @@ write. Read the progress from the session itself (`HEAD`, `GET /api/v1/media/upl
 
 ## Sizes and timeouts to keep in mind
 
-| Item | Value | Where |
-|------|-------|-------|
-| Max chunk | 64 MB | `storage.upload.max_chunk_bytes`; nginx `client_max_body_size` on the uploads location stays above it, so the API answers an oversized chunk |
-| Recommended chunk | 8 MB | `storage.upload.recommended_chunk_bytes` |
-| Session lifetime | 24 h since creation | `storage.upload.session_ttl_hours` |
-| A chunk request's hold on the session lapses | 150 to 180 s after its last byte | `WRITER_STALE_SECONDS` (180 s), renewed every `WRITER_RENEW_SECONDS` (30 s) while bytes arrive, in `services/media/uploads.py` |
-| A `complete` whose request died holds the session for | 1 h | `COMPLETION_STALE_SECONDS` in `services/media/uploads.py` |
-| A silent session stops holding a waiting move | 300 s after its last byte | `moves.upload_stale_seconds` |
-| Per-format file limit | see `GET /media/formats` | `media_formats.max_file_size_bytes` |
-| nginx request timeout for a chunk | 300 s | `proxy_read_timeout` on the uploads location |
+| Item | Value |
+|------|-------|
+| Max chunk | 64 MB (`max_chunk_bytes` of the session) |
+| Recommended chunk | 8 MB |
+| Session lifetime | 24 h since creation (`expires_at`) |
+| A chunk request's hold on the session lapses | 150 to 180 s after its last byte |
+| A `complete` whose request died holds the session for | 1 h |
+| A silent session stops holding a waiting move | 300 s after its last byte |
+| Per-format file limit | `max_file_size_bytes` in `GET /media/formats` |
+| nginx request timeout for a chunk | 300 s |
 
 ## The one-shot routes
 

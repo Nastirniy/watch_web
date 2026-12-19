@@ -32,15 +32,22 @@ The API applies migrations and seeds the admin account on start. Migration comma
 
 ## Documentation
 
-| File | Contents |
-| --- | --- |
-| [API.md](API.md) | Client contract: errors (RFC 9457), localization keys, versioning |
-| [WEB_TOOLING.md](WEB_TOOLING.md) | Web client tooling: openapi-typescript, typed translations |
-| [UPLOADS.md](UPLOADS.md) | Resumable upload protocol |
-| [ENV.md](ENV.md) | Settings and environment variables |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Production topology, Docker Compose, nginx, systemd |
-| [PKI.md](PKI.md) | Client certificate authority, issuing and revoking certificates, CRL |
-| [CHANGELOG.md](CHANGELOG.md) | API and database changes |
+This page is for backend developers. The web team starts with [WEB_START.md](WEB_START.md).
+
+| File | Contents | For |
+| --- | --- | --- |
+| [WEB_START.md](WEB_START.md) | What the web team reads, in order; the contract URLs, the web kit | web |
+| [WEB_TOOLING.md](WEB_TOOLING.md) | Typed client from the contract (openapi-typescript, openapi-fetch), typed translations, dev server proxy, the web kit starters | web |
+| [API.md](API.md) | Client behaviour the OpenAPI document cannot express: errors, retries, authorization in the UI, events, moves, uploads during moves, files | web |
+| [UPLOADS.md](UPLOADS.md) | Resumable upload protocol | web |
+| [WEB_DEV_AND_RELEASE.md](WEB_DEV_AND_RELEASE.md) | The backend on a web developer's machine; publishing a release with the web client | web |
+| [CHANGELOG.md](CHANGELOG.md) | API and database changes per release, each with its `Client:` line (history: `docs/history/`) | both |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Production topology, Docker Compose, nginx, systemd, health, maintenance tools | operators |
+| [RELEASE.md](RELEASE.md) | Build, move, deploy, verify and roll back a release (`deploy/release.sh`) | operators |
+| [BACKUPS.md](BACKUPS.md) | Database backups, restore and undo | operators |
+| [PKI.md](PKI.md) | Client certificate authority, issuing and revoking certificates, CRL | operators |
+| [ENV.md](ENV.md) | Settings and environment variables | operators |
 
 The OpenAPI document of each API version is committed in `api-contract/v1/openapi.json` and served at
-`/api/v1/openapi.json` (viewers at `/api/v1/docs` and `/api/v1/redoc`).
+`/api/v1/openapi.json` (viewers at `/api/v1/docs` and `/api/v1/redoc`); `python -m app.backend.cli.api_contract`
+rewrites the committed file after an intended change.
