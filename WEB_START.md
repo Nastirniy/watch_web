@@ -16,8 +16,10 @@ read, in which order, and where the reference lives.
 
 ## The reference: the OpenAPI document
 
-Every operation, field, parameter, permission and problem code is in the OpenAPI document; the documents above do
-not repeat it.
+Every operation, field, parameter and problem code is in the OpenAPI document; the documents above do not repeat
+it. The permissions each route requires are not in the document: `GET /api/v1/auth/route-access` lists them (and
+whether the caller holds them), `GET /api/v1/auth/me` what the caller holds where (API.md "Authorization: pages,
+buttons, scope").
 
 | URL | What |
 |-----|------|

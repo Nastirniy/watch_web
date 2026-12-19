@@ -15,6 +15,14 @@ How to read it:
 
 ## Unreleased
 
+### Descriptions in the contract: dictionary operations, backup error codes, three events
+
+Client: none
+
+Descriptions only, no type changes: the 13 operations of categories, signal types and tags that had none now say
+their filters, conflicts and 404 rules; `BackupLastRunResponse.error_code` lists every code; `scope.changed` names a
+create, `user.changed` a home group, `dictionary.changed` places (to every stream).
+
 ### Hand-over to the web team (2026-12-19)
 
 Client: none

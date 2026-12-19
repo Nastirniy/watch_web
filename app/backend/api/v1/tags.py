@@ -40,6 +40,7 @@ async def list_tags(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))]
 ) -> List[TagResponse]:
+    """Tags with filters, live ones only unless include_deleted (requires tag.archive)."""
     AccessControlService.check_include_deleted(auth, filters, Permissions.TAG_ARCHIVE)
     query = select(Tag)
     query = TagFilterService.apply_filters(query, filters)
@@ -59,6 +60,8 @@ async def create_tag(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_CREATE]))]
 ) -> TagResponse:
+    """Add a tag. A name equal to another one, case ignored: tag_name_taken, or tag_name_archived when that one
+    is archived (restore it instead)."""
     current_user = auth.user
     existing_result = await session.exec(
         select(Tag).where(
@@ -104,6 +107,7 @@ async def get_tag(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW]))]
 ) -> TagResponse:
+    """One live tag; an archived or unknown one: 404."""
     result = await session.exec(
         select(Tag).where(
             col(Tag.id) == tag_id,
@@ -132,6 +136,8 @@ async def update_tag(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.TAG_VIEW, Permissions.TAG_UPDATE]))]
 ) -> TagResponse:
+    """Partial update. A new name follows the rule of create. Archived or unknown: 404 until restored (POST
+    /{tag_id}/restore)."""
     current_user = auth.user
     tag = await lock_first(session, select(Tag).where(
         col(Tag.id) == tag_id,

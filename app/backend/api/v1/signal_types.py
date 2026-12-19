@@ -42,6 +42,7 @@ async def list_signal_types(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))]
 ) -> List[SignalTypeResponse]:
+    """Signal types with filters, live ones only unless include_deleted (requires signal_type.archive)."""
     AccessControlService.check_include_deleted(auth, filters, Permissions.SIGNAL_TYPE_ARCHIVE)
     query = select(SignalType)
     query = SignalTypeFilterService.apply_filters(query, filters)
@@ -67,6 +68,9 @@ async def create_signal_type(
             Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_CREATE])),
         ]
 ) -> SignalType:
+    """Add a signal type. category_id, when given, names a live category (404 category_not_found otherwise). A code
+    equal to another one, case ignored: signal_type_code_taken, or signal_type_code_archived when that one is
+    archived (restore it instead)."""
     current_user = auth.user
     # Validate category if provided
     if signal_type_data.category_id is not None:
@@ -134,6 +138,7 @@ async def get_signal_type(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW]))]
 ) -> SignalTypeWithCategoryResponse:
+    """One live signal type; an archived or unknown one: 404."""
     result = await session.exec(
         select(SignalType).where(
             col(SignalType.id) == signal_type_id,
@@ -166,6 +171,8 @@ async def update_signal_type(
             Depends(require(all=[Permissions.SIGNAL_TYPE_VIEW, Permissions.SIGNAL_TYPE_UPDATE])),
         ]
 ) -> SignalType:
+    """Partial update; a new code or category follows the rules of create. Archived or unknown: 404 until restored
+    (POST /{signal_type_id}/restore)."""
     current_user = auth.user
     signal_type = await lock_first(session, select(SignalType).where(
         col(SignalType.id) == signal_type_id,

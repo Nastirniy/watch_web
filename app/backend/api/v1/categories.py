@@ -42,6 +42,7 @@ async def list_categories(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW]))]
 ) -> List[CategoryResponse]:
+    """Categories with filters, live ones only unless include_deleted (requires category.archive)."""
     AccessControlService.check_include_deleted(auth, filters, Permissions.CATEGORY_ARCHIVE)
     query = select(Category)
     query = CategoryFilterService.apply_filters(query, filters)
@@ -62,6 +63,8 @@ async def create_category(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_CREATE]))]
 ) -> Category:
+    """Add a category. A name equal to another one, case ignored: category_name_taken, or
+    category_name_archived when that one is archived (restore it instead)."""
     current_user = auth.user
     existing_result = await session.exec(
         select(Category).where(
@@ -110,6 +113,7 @@ async def get_category(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW]))]
 ) -> CategoryResponse:
+    """One live category; an archived or unknown one: 404."""
     result = await session.exec(
         select(Category).where(
             col(Category.id) == category_id,
@@ -139,6 +143,8 @@ async def update_category(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.CATEGORY_UPDATE]))]
 ) -> Category:
+    """Partial update. A new name follows the rule of create (category_name_taken / category_name_archived).
+    Archived or unknown: 404 until restored (POST /{category_id}/restore)."""
     current_user = auth.user
     category = await lock_first(session, select(Category).where(
         col(Category.id) == category_id,
@@ -281,6 +287,8 @@ async def list_category_signal_types(
         session: SessionDep,
         auth: Annotated[AuthContext, Depends(require(all=[Permissions.CATEGORY_VIEW, Permissions.SIGNAL_TYPE_VIEW]))]
 ) -> List[SignalTypeResponse]:
+    """The live signal types of a live category, by sort_order, paged; include_inactive adds the ones with
+    is_active false. Archived or unknown category: 404."""
     category_result = await session.exec(
         select(Category).where(
             col(Category.id) == category_id,

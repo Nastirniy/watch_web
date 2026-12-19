@@ -40,8 +40,10 @@ class DatabaseStatusResponse(ResponseModel):
 class BackupLastRunResponse(ResponseModel):
     outcome: str = Field(description="ok or failed")
     at: ResponseDatetime = Field(description="When the run ended")
-    error_code: Optional[str] = Field(None, description="Why it failed (no_space, dump_failed, timeout, "
-                                                        "copy_failed, ...); null when ok")
+    error_code: Optional[str] = Field(None, description="Why it failed: no_space, dump_failed, timeout, copy_failed, "
+                                                        "unsupported_objects, tools_missing, busy, load_failed, "
+                                                        "unsafe_dump or error; a later release may add a code: "
+                                                        "show an unknown one as it is; null when ok")
 
 
 class BackupCopyResponse(ResponseModel):

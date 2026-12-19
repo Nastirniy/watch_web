@@ -127,7 +127,8 @@ class MoveChanged(EventEnvelope):
 
 
 class ScopeChanged(EventEnvelope):
-    """The scope tree changed around this node (a move, an archive, a restore): reread GET /auth/me and the tree"""
+    """The scope tree changed around this node (a create, sent at the new node's parent; a move, an archive, a
+    restore): reread GET /auth/me and the tree"""
     type: Literal["scope.changed"]
     data: EmptyData
 
@@ -142,8 +143,9 @@ class SecurityCertificateMismatch(EventEnvelope):
 
 class UserChanged(EventEnvelope):
     """A user record changed: created, updated (name, home, activation, type), archived, restored, or a role
-    assignment added or removed. Sent to the holders of user.view in effect at the user's home node (scope: the home
-    post, or the root) and to the user themself; a move of the home reaches the old home too"""
+    assignment added or removed. Sent to the holders of user.view covering the user's home node (scope: the home
+    post; the home group, delivered to holders at the group and above it, never below; the root without a home) and
+    to the user themself; a move of the home reaches the old home too"""
     type: Literal["user.changed"]
     data: UserChangedData
 
@@ -172,8 +174,8 @@ class RoleChanged(EventEnvelope):
 
 class DictionaryChanged(EventEnvelope):
     """An entry of a dictionary was created, updated, archived or restored (a guide's files too). Sent to the holders
-    of its view permission at any node (category.view, signal_type.view, tag.view, media_format.view); guides to
-    every stream. No scope"""
+    of its view permission at any node (category.view, signal_type.view, tag.view, media_format.view); guides and
+    places to every stream. No scope"""
     type: Literal["dictionary.changed"]
     data: DictionaryChangedData
 

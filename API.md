@@ -1,7 +1,7 @@
 # API for the web client
 
-The OpenAPI document is the reference for every operation, field, parameter, permission and problem code (Swagger
-at `/api/v1/docs`). This file holds only what that document cannot express: flows, order, retries, state machines,
+The OpenAPI document is the reference for every operation, field, parameter and problem code (Swagger at
+`/api/v1/docs`); the permissions of each route are `GET /auth/route-access`. This file holds only what that document cannot express: flows, order, retries, state machines,
 what to show when, and the duties of the client. Start with `WEB_START.md`; the typed client, the `Problem` union and
 the translation checks are `WEB_TOOLING.md` (sections 2 to 5).
 
@@ -62,8 +62,10 @@ Every free-text field (names, codes, labels, descriptions, comments, a guide's t
 
 - It is stored and returned as the characters the user typed (trimmed; HTML entities a client sends are decoded
   first). Render it as text, never as HTML.
-- Control characters answer `text_control_character`; single-line fields also refuse line breaks and the bidi
-  controls. Script patterns (`<script`, `javascript:`, `onload=`, ...) answer `text_script_pattern`.
+- Multi-line fields keep line breaks and tabs: every `description` and the observation `comment` (a textarea).
+  Every other field is single-line (an input): it also refuses line breaks, U+2028 / U+2029 and the bidi controls.
+- Control characters and lone surrogates answer `text_control_character` (ZWJ / ZWNJ are allowed); the length
+  limit counts the decoded text. Script patterns (`<script`, `javascript:`, `onload=`, ...) answer `text_script_pattern`.
 - There is no keyword list: "drop" or "select" is ordinary text. Fields with a grammar of their own (`username`,
   certificate labels) keep it.
 
@@ -154,6 +156,8 @@ permissions held anywhere; `at_root` lists those the route needs in effect at th
 where a grant further down does not count. `GET /auth/route-access` tells in advance which routes the user may call.
 `post_access_denied` / `post_write_denied` name the post (`post_id`): the permission is held, but not in effect there.
 For `filter_outside_scope` the `missing` list is fixed per list, whatever the ids: never present it as the reason.
+`no_post_assigned`: the permission is held, but in effect at no post (for example only at a scope group without
+posts); word it as "no post in your reach", not as a missing assignment.
 
 ### Server errors (500 `internal_error`)
 
@@ -286,6 +290,8 @@ to show as enabled; never decide access from them, the route answers 403 where a
   `rights_changed` and `scope.changed` are the hint to check.
 - Never infer a filter from the workspace. The API does not narrow a list, a count or a report by it: a screen that
   shows one post sends `post_ids` itself, and a screen that shows everything the caller may see sends nothing.
+- The media stream (`/stream`) is authorised through a 30 s nginx cache whose key has no `X-Workspace`: build nothing
+  on the header being checked there.
 
 **View mode.** `X-Workspace-Mode: view` makes the screen read-only: a request that is not GET, HEAD or OPTIONS answers
 403 `workspace_read_only` before anything is written, unless its operation carries `x-workspace-read: true` in the
@@ -489,7 +495,8 @@ nodes move as usual. Uploads while a move waits, and what holds it: UPLOADS.md "
 When nothing holds the move any more it runs (at the end of the last upload, at a request that meets it, or at the
 media worker's next look), with the permission checks run again for the user who asked; a refused move ends `failed`
 with the problem code in `error`, and nothing moves. `GET /moves/{id}` follows it (enough for "waiting for 3 uploads,
-120 MB left, 2 min 10 s"); a move nothing holds runs before that answers, so polling it is enough. Someone refused with
+120 MB left, 2 min 10 s"); a move nothing holds runs before that answers, so polling it is enough (not in view mode: a GET there runs
+nothing, so a waiting move stays `waiting` until a request in work mode, an upload's end or the worker runs it). Someone refused with
 `move_pending` who cannot read the move (404 `move_not_found`) simply tries again after `Retry-After`.
 `POST /moves/{id}/cancel` lifts the block at once; running uploads are untouched.
 
@@ -548,7 +555,7 @@ the development login): warn the person when `not_after` is near.
 
 Backups are made and restored on the server (`BACKUPS.md`); `GET /database/status` and `GET /database/backups` only
 report. Show a warning when `summary.stale` is true, when `last_run.outcome` is `failed` (with
-`last_run.error_code`), and when `summary.copy.configured` and the newest backup has `copied: false`. 503
+`last_run.error_code`, whose values its schema lists: translate the known ones, show another as it is), and when `summary.copy.configured` and the newest backup has `copied: false`. 503
 `backups_not_configured`: hide the page or say so; 503 `backup_directory_unavailable`: retry later.
 
 ## Audit log

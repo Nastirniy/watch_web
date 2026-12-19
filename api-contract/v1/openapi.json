@@ -10976,6 +10976,7 @@
           "CATEGORIES"
         ],
         "summary": "List Categories",
+        "description": "Categories with filters, live ones only unless include_deleted (requires category.archive).",
         "operationId": "list_categories",
         "security": [
           {
@@ -11330,6 +11331,7 @@
           "CATEGORIES"
         ],
         "summary": "Create Category",
+        "description": "Add a category. A name equal to another one, case ignored: category_name_taken, or\ncategory_name_archived when that one is archived (restore it instead).",
         "operationId": "create_category",
         "security": [
           {
@@ -11552,6 +11554,7 @@
           "CATEGORIES"
         ],
         "summary": "Get Category",
+        "description": "One live category; an archived or unknown one: 404.",
         "operationId": "get_category",
         "security": [
           {
@@ -11749,6 +11752,7 @@
           "CATEGORIES"
         ],
         "summary": "Update Category",
+        "description": "Partial update. A new name follows the rule of create (category_name_taken / category_name_archived).\nArchived or unknown: 404 until restored (POST /{category_id}/restore).",
         "operationId": "update_category",
         "security": [
           {
@@ -12418,6 +12422,7 @@
           "CATEGORIES"
         ],
         "summary": "List Category Signal Types",
+        "description": "The live signal types of a live category, by sort_order, paged; include_inactive adds the ones with\nis_active false. Archived or unknown category: 404.",
         "operationId": "list_category_signal_types",
         "security": [
           {
@@ -12659,6 +12664,7 @@
           "SIGNAL_TYPES"
         ],
         "summary": "List Signal Types",
+        "description": "Signal types with filters, live ones only unless include_deleted (requires signal_type.archive).",
         "operationId": "list_signal_types",
         "security": [
           {
@@ -13150,6 +13156,7 @@
           "SIGNAL_TYPES"
         ],
         "summary": "Create Signal Type",
+        "description": "Add a signal type. category_id, when given, names a live category (404 category_not_found otherwise). A code\nequal to another one, case ignored: signal_type_code_taken, or signal_type_code_archived when that one is\narchived (restore it instead).",
         "operationId": "create_signal_type",
         "security": [
           {
@@ -13382,6 +13389,7 @@
           "SIGNAL_TYPES"
         ],
         "summary": "Get Signal Type",
+        "description": "One live signal type; an archived or unknown one: 404.",
         "operationId": "get_signal_type",
         "security": [
           {
@@ -13579,6 +13587,7 @@
           "SIGNAL_TYPES"
         ],
         "summary": "Update Signal Type",
+        "description": "Partial update; a new code or category follows the rules of create. Archived or unknown: 404 until restored\n(POST /{signal_type_id}/restore).",
         "operationId": "update_signal_type",
         "security": [
           {
@@ -14276,6 +14285,7 @@
           "TAGS"
         ],
         "summary": "List Tags",
+        "description": "Tags with filters, live ones only unless include_deleted (requires tag.archive).",
         "operationId": "list_tags",
         "security": [
           {
@@ -14631,6 +14641,7 @@
           "TAGS"
         ],
         "summary": "Create Tag",
+        "description": "Add a tag. A name equal to another one, case ignored: tag_name_taken, or tag_name_archived when that one\nis archived (restore it instead).",
         "operationId": "create_tag",
         "security": [
           {
@@ -14853,6 +14864,7 @@
           "TAGS"
         ],
         "summary": "Get Tag",
+        "description": "One live tag; an archived or unknown one: 404.",
         "operationId": "get_tag",
         "security": [
           {
@@ -15050,6 +15062,7 @@
           "TAGS"
         ],
         "summary": "Update Tag",
+        "description": "Partial update. A new name follows the rule of create. Archived or unknown: 404 until restored (POST\n/{tag_id}/restore).",
         "operationId": "update_tag",
         "security": [
           {
@@ -53936,7 +53949,7 @@
               }
             ],
             "title": "Error Code",
-            "description": "Why it failed (no_space, dump_failed, timeout, copy_failed, ...); null when ok"
+            "description": "Why it failed: no_space, dump_failed, timeout, copy_failed, unsupported_objects, tools_missing, busy, load_failed, unsafe_dump or error; a later release may add a code: show an unknown one as it is; null when ok"
           }
         },
         "type": "object",
@@ -59154,7 +59167,7 @@
           "data"
         ],
         "title": "DictionaryChanged",
-        "description": "An entry of a dictionary was created, updated, archived or restored (a guide's files too). Sent to the holders\nof its view permission at any node (category.view, signal_type.view, tag.view, media_format.view); guides to\nevery stream. No scope"
+        "description": "An entry of a dictionary was created, updated, archived or restored (a guide's files too). Sent to the holders\nof its view permission at any node (category.view, signal_type.view, tag.view, media_format.view); guides and\nplaces to every stream. No scope"
       },
       "DictionaryChangedData": {
         "properties": {
@@ -81419,7 +81432,7 @@
           "data"
         ],
         "title": "ScopeChanged",
-        "description": "The scope tree changed around this node (a move, an archive, a restore): reread GET /auth/me and the tree"
+        "description": "The scope tree changed around this node (a create, sent at the new node's parent; a move, an archive, a\nrestore): reread GET /auth/me and the tree"
       },
       "ScopeGroupArchiveAuditEntry": {
         "properties": {
@@ -94052,7 +94065,7 @@
           "data"
         ],
         "title": "UserChanged",
-        "description": "A user record changed: created, updated (name, home, activation, type), archived, restored, or a role\nassignment added or removed. Sent to the holders of user.view in effect at the user's home node (scope: the home\npost, or the root) and to the user themself; a move of the home reaches the old home too"
+        "description": "A user record changed: created, updated (name, home, activation, type), archived, restored, or a role\nassignment added or removed. Sent to the holders of user.view covering the user's home node (scope: the home\npost; the home group, delivered to holders at the group and above it, never below; the root without a home) and\nto the user themself; a move of the home reaches the old home too"
       },
       "UserChangedData": {
         "properties": {
