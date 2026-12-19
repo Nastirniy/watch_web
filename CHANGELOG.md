@@ -5,6 +5,19 @@ Format: Keep a Changelog. Entries are grouped by step of the permission refactor
 
 ## [Unreleased] - Permission system refactor
 
+## Web kit: typed audit log translations and the Ukrainian texts
+
+### Added (web kit and documents only; the API and the contract file are unchanged)
+
+- `Messages` gains the required member `audit`: `events` (one message per audit event code, nested like the code,
+  `audit.events.user.login`, since a dot is the key separator of i18n libraries), `categories`, optional
+  `param_values` (texts of fixed-list params). A locale without a message for an event, or with one for a code the
+  API no longer has, fails `tsc` like a problem code.
+- `client.ts`: the `AuditEntry`, `AuditEventCode`, `AuditCategory` types and `auditText()` (fixed-list values
+  translated first; `legacy.unknown` without a message shows its old English `message`).
+- `src/i18n/uk-audit.ts`: Ukrainian texts of all 103 events (`legacy.unknown` and `legacy.migrate` included), the
+  nine categories and the fixed-list param values. WEB_TOOLING.md section 5, API.md "Audit log".
+
 ## Base roles: `python -m app.backend.cli.base_roles` moves the base role of the listed users to their home
 
 ### Added (a tool that changes the database; no migration; the contract file gains the optional audit param `via` of the two events)

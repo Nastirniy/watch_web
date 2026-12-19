@@ -1300,7 +1300,9 @@ the built-in `administrator` role) reads the entries of the nodes where it is in
 - `event` is the key of exactly one message in the localisation package, like a problem `code`: the message takes
   the entry's `params` (typed per event in the OpenAPI document, `<CamelCode>AuditParams`; openapi-typescript
   narrows `params` by `event`). An optional param is absent, never null. The web must ship a message for every
-  code of `GET /audit-logs/events` before it shows the page.
+  code of `GET /audit-logs/events` before it shows the page. The web kit types these messages (`Messages["audit"]`, nested like the code: `audit.events.user.login`),
+  builds the text with `auditText()` and ships the Ukrainian texts (`api-contract/web-kit/src/i18n/uk-audit.ts`;
+  WEB_TOOLING.md, section 5).
 - `legacy.unknown` is an entry the catalog cannot describe, every row written before the event catalog among them
   (all rows from before the deploy of migration 031): `params` `{action, resource_type, message?, stored_event?,
   details?}`. `message` is the old English sentence, `stored_event` the code the row holds (only when it is

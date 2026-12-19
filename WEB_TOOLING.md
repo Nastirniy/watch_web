@@ -37,9 +37,10 @@ Copy from `api-contract/web-kit/` of this repository:
 
 | File | What it does |
 |------|--------------|
-| `src/api/client.ts` | openapi-fetch client; the `Problem`, `ProblemCode`, `FieldErrorCode` types derived from the generated schema; `problemText()` and `fieldMessages()` (translation with English fallback, form field from `pointer`); `apiFailure()` and `infrastructureText()` (an error the API did not answer, see section 4) |
+| `src/api/client.ts` | openapi-fetch client; the `Problem`, `ProblemCode`, `FieldErrorCode` types derived from the generated schema; `problemText()` and `fieldMessages()` (translation with English fallback, form field from `pointer`); the `AuditEntry`, `AuditEventCode`, `AuditCategory` types and `auditText()` (an audit entry's text, section 5); `apiFailure()` and `infrastructureText()` (an error the API did not answer, see section 4) |
 | `src/api/contract-check.ts` | Compile-time checks of the contract (section 4); not imported by the app |
 | `src/i18n/messages.ts` | The `Messages` type a locale is checked against (section 5) |
+| `src/i18n/uk-audit.ts` | Ukrainian texts of the audit log page (every event code, the categories, the values of fixed-list params), checked against `Messages["audit"]`: the `audit` member of the Ukrainian locale (section 5) |
 | `tsconfig.json` | `strict` and `noImplicitReturns` are required by the checks; merge into your own tsconfig |
 
 `package.json` scripts:
@@ -159,12 +160,27 @@ export default {
 | A problem or field error code without a translation | `TS2741: Property '<code>' is missing ...` |
 | A translation of a code the API no longer has | `TS2353: Object literal may only specify known properties ...` |
 | pydantic codes (`builtin_field_errors`) without a translation | allowed: the body's English `detail` is shown |
+| An audit event code without a message, or a message of a code the API no longer has (`audit.events`) | `TS2741` / `TS2353`, as for problems |
 
 Placeholders `{param}` are the members of the problem body; the component schema of each code lists them
 with their types, and `required` tells which are always present (an optional member can be absent, so do not
 put it in the text). pydantic's `{expected_plural}` and `{error}` are never sent; write the plural in the
 translation instead. A placeholder that is not a member stays visible as `{x}` and shows in your i18n
 library's missing-interpolation warning.
+
+The audit log page (API.md, "Audit log") reads the `audit` member: `events` holds one message per event code,
+nested like the code (`user.login` is `audit.events.user.login`, because a dot is the key separator of most i18n
+libraries, i18next among them), `categories` the names of the audit categories, `param_values` the texts of params
+whose values come from a fixed list (`audit.param_values.cause.certificate_revoked`). Placeholders are the entry's
+`params`; use only the required members of its `<CamelCode>AuditParams` schema. `auditText(entry, t)` builds the
+text: it replaces fixed-list values by their translation, then translates the event; `legacy.unknown` without a
+message shows its old English `message`. The Ukrainian texts are ready in `src/i18n/uk-audit.ts`:
+
+```ts
+import { ukAudit } from "./uk-audit";
+
+export default { problems: { /* ... */ }, field_errors: { /* ... */ }, infrastructure: { /* ... */ }, audit: ukAudit } satisfies Messages;
+```
 
 ## 6. In CI of the web project
 

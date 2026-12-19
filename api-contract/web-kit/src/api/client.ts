@@ -11,6 +11,13 @@ export type ProblemCode = Problem["code"];
 export type FieldErrorCode = Schemas["FieldErrorCode"];
 export type FieldError = Schemas["FieldError"];
 
+/** Every audit entry type of the API: its component schemas <Code>AuditEntry, discriminated by `event` */
+export type AuditEntry = { [K in keyof Schemas]: K extends `${string}AuditEntry` ? Schemas[K] : never }[keyof Schemas];
+/** Every audit event code ("user.login", "legacy.unknown", ...): the keys of the "audit.events" translations */
+export type AuditEventCode = AuditEntry["event"];
+/** The audit categories: the keys of the "audit.categories" translations */
+export type AuditCategory = Schemas["AuditCategory"];
+
 // The web client and the API share one origin (the same nginx; in development the dev server's proxy, WEB_TOOLING.md
 // section 8), so every URL is relative: "/api/v1/...". The API sends no CORS headers; never put another origin here.
 const API_URL = "";
@@ -20,6 +27,28 @@ export const api = createClient<paths>({ baseUrl: API_URL });
 /** Text of a problem for the user: the translation of its code with its params, or the English detail. */
 export function problemText(problem: Problem, t: (key: string, params: Record<string, unknown>) => string | undefined): string {
   return t(`problems.${problem.code}`, problem) ?? problem.detail;
+}
+
+/**
+ * Text of an audit entry for the user (API.md, "Audit log"): the translation of `audit.events.<event>` with the
+ * entry's params. A param whose value comes from a fixed list (cause, reason, role_kind, via, ...) is replaced by
+ * its translation `audit.param_values.<param>.<value>` first; a value without one is shown as it is. Without a
+ * translation of the event: for legacy.unknown its old English `message`, otherwise the code itself.
+ */
+export function auditText(entry: AuditEntry, t: (key: string, params: Record<string, unknown>) => string | undefined): string {
+  const raw: Record<string, unknown> = ("params" in entry && entry.params) ? { ...entry.params } : {};
+  const params: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(raw)) {
+    params[name] = typeof value === "string" ? t(`audit.param_values.${name}.${value}`, {}) ?? value : value;
+  }
+  const text = t(`audit.events.${entry.event}`, params);
+  if (text !== undefined) {
+    return text;
+  }
+  if (entry.event === "legacy.unknown" && typeof raw.message === "string") {
+    return raw.message;
+  }
+  return entry.event;
 }
 
 /**
