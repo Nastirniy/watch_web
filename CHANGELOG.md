@@ -15,6 +15,8 @@ How to read it:
 
 ## Unreleased
 
+## 2026.12.19-986b53e
+
 ### Descriptions in the contract: dictionary operations, backup error codes, three events
 
 Client: none
