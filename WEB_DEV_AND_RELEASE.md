@@ -1,7 +1,7 @@
 # Web team: the backend on your machine, and publishing to production
 
 For the developers of the web client. Part 1 runs the whole backend locally (API, media worker, imgproxy, nginx,
-MySQL) in Docker, so the web client is developed and tested against exactly the release it will meet in production.
+MariaDB) in Docker, so the web client is developed and tested against exactly the release it will meet in production.
 Part 2 is the checklist for publishing a version to the production server, backend and web client together.
 Related: WEB_TOOLING.md (types from the contract, translations, the dev server proxy), API.md (the contract in
 words), RELEASE.md (the operator's runbook for backend releases).
@@ -13,7 +13,7 @@ words), RELEASE.md (the operator's runbook for backend releases).
 `tests/docker/compose.test.yml` starts the production pipeline on one machine (Docker Desktop on Windows or macOS,
 Docker on Linux): the API in development mode, the media worker, imgproxy, nginx with the production locations
 (`nginx-app.conf`, `nginx-proxy.conf`: thumbnails, video streaming, uploads, the event stream behave as in
-production), and MySQL. Differences from production: plain http, no client certificates (the login takes the
+production), and MariaDB 11.8. Differences from production: plain http, no client certificates (the login takes the
 certificate fields in a JSON body), everything on `127.0.0.1:18089`.
 
 ### What you need
@@ -65,7 +65,7 @@ Windows PowerShell: `$env:WATCH_WEB_TAG = "<tag>"` instead of `export`, the rest
 
 The first start creates the database and runs every migration: about 3 minutes on Docker Desktop (measured
 2026-11-26), `ps` shows the api `starting` meanwhile. If `up` stops with `dependency failed to start: container
-watch-web-e2e-mysql-1 is unhealthy` on the very first run (MySQL initialises its data directory slowly), run the same
+watch-web-e2e-mariadb-1 is unhealthy` on the very first run (MariaDB initialises its data directory slowly), run the same
 `up -d` again. Without `WATCH_WEB_TAG` the stack runs `watch-web:e2e`.
 
 - Logs: `docker compose -f tests/docker/compose.test.yml logs -f api media-worker`
@@ -118,7 +118,7 @@ answers 503 here (no certificate authority in the stack); that is expected.
 Generate the types from the contract of the release you test, never from another branch:
 
 ```
-npx openapi-typescript <backend folder>/api-contract/v1/openapi.json -o src/api/schema.d.ts --default-non-nullable false
+npx openapi-typescript <backend folder>/api-contract/v1/openapi.json --default-non-nullable false -o src/api/schema.ts
 ```
 
 (or from the running stack: `http://127.0.0.1:18089/api/v1/openapi.json`, the same document). Then `tsc` and the
@@ -144,7 +144,7 @@ fix is `down -v` (a fresh database) and `up -d` with the older tag.
 | What you see | What to do |
 |--------------|------------|
 | `pull access denied for watch-web` or `No such image` | the image of `WATCH_WEB_TAG` is not loaded: `docker image ls watch-web`, load or build it |
-| `dependency failed to start: ... is unhealthy` on the first `up` | run `up -d` again: the first MySQL start or the first migration took longer than its check waited |
+| `dependency failed to start: ... is unhealthy` on the first `up` | run `up -d` again: the first MariaDB start or the first migration took longer than its check waited |
 | api stays `starting` / `unhealthy` | `docker compose -f tests/docker/compose.test.yml logs api`; the first start migrates for about 3 minutes |
 | `SCHEMA CHECK FAILED (api)` in the api log | the database is from a newer release than the image: use that release, or `down -v` |
 | 502 from nginx | the api is not up yet, or restarted: wait, read its log |
