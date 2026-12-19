@@ -152,6 +152,10 @@ with uncommitted changes (a tag must name exactly one commit) and skips a tag th
 builds it again). Check the image: `docker image inspect watch-web:<tag> --format '{{json .Config.Labels}}'` shows
 version, revision and created.
 
+Then name the release in `CHANGELOG.md`, in a commit of its own after the build (it changes no file of the
+image, so the tag keeps naming the built commit): rename `## Unreleased` to `## <tag>` and open a new, empty
+`## Unreleased` above it. The web team reads the entries under the tag it builds against (WEB_START.md).
+
 ## Move a release to the server
 
 A release is the image plus the deployment files of the same commit (compose files, `deploy/`, nginx snippets,
@@ -325,7 +329,7 @@ Rolling back twice goes one release further back each time. To return to the new
 
 ### The release that checks public image links (`/media-images/`, `auth_request`)
 
-The release of the public image link change (CHANGELOG, "Public media images stop with their media") needs the API
+The release of the public image link change (docs/history/CHANGELOG-to-2026-12.md, "Public media images stop with their media") needs the API
 and nginx changed in this order, because the new nginx files call a route only the new API has:
 
 1. Deploy the new API (`release.sh deploy <tag>`).

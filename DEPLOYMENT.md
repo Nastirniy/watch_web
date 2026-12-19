@@ -598,7 +598,7 @@ user: roles, home post and access rows become role assignments (a role at the ro
 6. Fix the reported differences through the API: the type of a user (`PATCH /users/{user_id}`, `user_type`), the
    assignments (`/users/{user_id}/assignments`), scope groups for the posts (`/scope-groups`, `group_id` of a post).
 7. The web client moves to the new auth fields at the same deploy: `is_admin`, `accessible_post_ids`, `roles` and the
-   post-access routes are gone (CHANGELOG.md, "Migration guide for the web client").
+   post-access routes are gone (docs/history/CHANGELOG-to-2026-12.md, "Migration guide for the web client").
 
 Downgrade (with the new code, before the old one starts): `python -m alembic downgrade 020_post_archive`. It undoes
 what the migrations 021 - 023 and the seeding of the new version changed, and nothing else. This holds only for a
@@ -687,7 +687,7 @@ keeps logging in until it expires or is revoked. The steps, each explained in `P
    first.
 2. Deploy the new version as usual. Migration `024_user_certificates` turns every user's certificate into a `legacy`
    row of `user_certificates` with the same hashes: everyone keeps logging in. The web client moves at the same
-   deploy (CHANGELOG.md, "PKI client certificates": `PATCH /users/{user_id}` no longer takes a certificate).
+   deploy (docs/history/CHANGELOG-to-2026-12.md, "PKI client certificates": `PATCH /users/{user_id}` no longer takes a certificate).
 3. `PKI_DIR` and the signer (PKI.md, section 3): create the folder with its owners and modes outside the project
    directory, `signer init`, `sign-crl` for the existing root with its key (PKI.md, section 4), then move that key
    offline; fill `.env` (`COMPOSE_FILE`, `PKI_DIR`, `PKI_SIGNER_UID`, `PKI_SOCKET_GID`,
@@ -720,7 +720,7 @@ and put the old `ssl_client_certificate` / `ssl_crl` back in nginx.
 ### Audit log (migration 031)
 
 Migration `031_audit_events` adds `event`, `category`, `request_id`, `scope_key`, `scope_post_id`,
-`scope_group_id` and `params` to `audit_logs`, six indexes, and backfills the existing rows (CHANGELOG, "Audit
+`scope_group_id` and `params` to `audit_logs`, six indexes, and backfills the existing rows (docs/history/CHANGELOG-to-2026-12.md, "Audit
 log"). The start runs it.
 
 1. Make a backup first (`BACKUPS.md`).
@@ -757,7 +757,7 @@ forward.
 ### Media types (migration 032)
 
 Migration `032_canonical_media_types` rewrites stored media types to their canonical (IANA first) names through a
-frozen map (`migrations/support/media_types_v1.py`; CHANGELOG, "Media types"): the aliases in
+frozen map (`migrations/support/media_types_v1.py`; docs/history/CHANGELOG-to-2026-12.md, "Media types"): the aliases in
 `media_files.mime_type` and at the start of `media_files.playback_type` (`video/x-matroska` -> `video/matroska`,
 `audio/x-wav` -> `audio/wav`, `image/pjpeg` -> `image/jpeg`, ...), only on rows whose file extension belongs to the
 target format, `text/plain` on `.md` / `.csv` files by the extension, `upload_sessions.declared_content_type`, the
@@ -781,7 +781,8 @@ change; `033_user_guides` after it only creates two empty tables.
    `SELECT COUNT(*) FROM media_files`.
 
 Rollback: the downgrade changes nothing (the canonical names are valid for the code before 032). Older code accepts
-document uploads as observation media: see the CHANGELOG rollback note before running it.
+document uploads as observation media: see "Rollback" under "User guides and file formats" in
+docs/history/CHANGELOG-to-2026-12.md before running it.
 
 ### Scheduled cleanup (cron)
 

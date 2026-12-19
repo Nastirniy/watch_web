@@ -6,7 +6,7 @@ import shlex
 
 import yaml
 
-from tests.paths import PROJECT_ROOT
+from tests.paths import CHANGELOG_HISTORY, PROJECT_ROOT
 
 ROOT = PROJECT_ROOT
 COMPOSE_FILES = ("docker-compose.yml", "docker-compose.pki.yml", "docker-compose.backup.yml",
@@ -222,7 +222,7 @@ def test_upgrade_installs_the_nginx_limits():
         assert backup < text.index("sudo cp nginx-http.conf"), f"{where}: the backup comes first"
         assert backup < text.index("sudo cp nginx-app.conf"), f"{where}: the backup comes first"
         assert text.index("sudo cp nginx-app.conf") < text.index("sudo nginx -t"), where
-    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changelog = CHANGELOG_HISTORY.read_text(encoding="utf-8")
     entry = changelog[changelog.index("## Token signing: Ed25519 keys with rotation"):]
     entry = entry[:entry.index("\n## ", 1)]
     assert "nginx-http.conf" in entry and "nginx-app.conf" in entry and "nginx -t" in entry
@@ -249,13 +249,13 @@ def test_cross_references_and_env_example_comment():
 
 def test_token_keys_files_are_ascii():
     """release.sh, RELEASE.md and .env.example are also covered by tests/infra/test_release_script.py and
-    tests/pki/test_pki_deployment.py; CHANGELOG.md holds Ukrainian report text, so only its token keys entry"""
+    tests/pki/test_pki_deployment.py; the CHANGELOG history holds Ukrainian report text, so only its token keys entry"""
     for name in ("watch-web-jwt-rotate.service", "watch-web-jwt-rotate.timer", "watch-web-jwt-prune.service",
                  "watch-web-jwt-prune.timer"):
         (SYSTEMD / name).read_bytes().decode("ascii")
     for name in ("DEPLOYMENT.md", "ENV.md", "RELEASE.md", ".env.example", "deploy/release.sh", "docker-compose.yml"):
         (ROOT / name).read_bytes().decode("ascii")
-    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changelog = CHANGELOG_HISTORY.read_text(encoding="utf-8")
     start = changelog.index("## Token signing: Ed25519 keys with rotation")
     changelog[start:changelog.index("\n## ", start + 1)].encode("ascii")
 
